@@ -3541,31 +3541,31 @@ function DataCenter({ onNotice, onNavigate, initialImportJobId }: {
       <div className="data-status">مصادر البيانات الحالية — دون بيانات تجريبية</div>
     </section>
     {(user?.isStaff || canManageImports) && (
-      <section className="panel" style={{ marginTop: 16 }} aria-label="مساحات Onyx">
-        <div className="panel-head">
-          <div>
-            <h2>مساحات Onyx</h2>
-            <p>نقطة دخول واحدة لإدارة اللقطات والتحليل ومصالحة أرصدة المخزون.</p>
+      <>
+        <section className="panel" style={{ marginTop: 16 }} aria-label="مساحات Onyx">
+          <div className="panel-head">
+            <div>
+              <h2>مساحات Onyx</h2>
+              <p>نقطة دخول واحدة لإدارة اللقطات والتحليل ومصالحة أرصدة المخزون.</p>
+            </div>
+            <PackageCheck size={22} />
           </div>
-          <PackageCheck size={22} />
+          <div className="toolbar-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+            {user?.isStaff && (
+              <Button variant="outline" onClick={() => setSection('onyx')}>
+                <PackageCheck size={16} /> إدارة لقطات Onyx وتحليلها
+              </Button>
+            )}
+            {canManageImports && <OnyxInventoryReconciliationWorkspace />}
+          </div>
+          <p className="report-note" style={{ marginTop: 10 }}>
+            قراءة اللقطات والتحليل منفصلان عن المصالحة؛ المعاينة لا تعدّل الرصيد، وأي تطبيق أو تراجع يخضعان لضوابط الخادم وسجل التدقيق.
+          </p>
+        </section>
+        <div style={{ marginTop: 16 }}>
+          <ErpReadSyncPanel canManage={canManageImports} />
         </div>
-        <div className="toolbar-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-          {user?.isStaff && (
-            <Button variant="outline" onClick={() => setSection('onyx')}>
-              <PackageCheck size={16} /> إدارة لقطات Onyx وتحليلها
-            </Button>
-          )}
-          {canManageImports && <OnyxInventoryReconciliationWorkspace />}
-        </div>
-        <p className="report-note" style={{ marginTop: 10 }}>
-          قراءة اللقطات والتحليل منفصلان عن المصالحة؛ المعاينة لا تعدّل الرصيد، وأي تطبيق أو تراجع يخضعان لضوابط الخادم وسجل التدقيق.
-        </p>
-      </section>
-    {(user?.isStaff || canManageImports) && (
-      <div style={{ marginTop: 16 }}>
-        <ErpReadSyncPanel canManage={canManageImports} />
-      </div>
-    )}
+      </>
     )}
   </>;
 }
