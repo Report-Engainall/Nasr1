@@ -14,9 +14,15 @@ INSERT INTO public.authorization_capabilities (
 )
 ON CONFLICT (capability_key) DO NOTHING;
 
-INSERT INTO public.authorization_role_capabilities(role,capability_key,grant_source)
-SELECT rc.role,'inventory.order_reservation.reallocate',
-       'RBAC-V2:EXPIRED-ORDER-FEFO-REALLOCATION'
+INSERT INTO public.authorization_role_capabilities(
+  role,capability_key,grant_source,valid_from,expires_at
+)
+SELECT
+  rc.role,
+  'inventory.order_reservation.reallocate',
+  'RBAC-V2:EXPIRED-ORDER-FEFO-REALLOCATION:'||rc.grant_source,
+  rc.valid_from,
+  rc.expires_at
   FROM public.authorization_role_capabilities rc
  WHERE rc.capability_key='inventory.transfer.execute'
    AND rc.role IN ('admin','manager')
