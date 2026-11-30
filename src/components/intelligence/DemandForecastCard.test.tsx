@@ -6,7 +6,7 @@ import type { DemandForecastResult, DemandScenarioResult } from "@/lib/intellige
 import type { ReplenishmentRecommendation } from "@/lib/intelligence/replenishment";
 import type { DemandScenarioStockImpact } from "@/lib/intelligence/demand-scenario-stock-impact";
 import { buildDemandForecastCsv, downloadIntelligenceCsv } from "@/lib/intelligence/intelligence-csv";
-import { DemandForecastCard } from "./DemandForecastCard";
+import { DemandForecastCard, describeDemandScenarioStockImpactWithheldReason } from "./DemandForecastCard";
 
 vi.mock("@/lib/intelligence/intelligence-csv", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/lib/intelligence/intelligence-csv")>();
@@ -123,14 +123,40 @@ describe("DemandForecastCard", () => {
     expect(impact).toHaveTextContent("لا تُحتسب أوامر الشراء الواردة");
   });
 
-  it("withholds stock projections when inventory used historical demand rather than the same forecast", () => {
+  it("explains withheld stock evidence in Arabic without exposing internal status codes", () => {
     render(<DemandForecastCard result={forecast} state="ready" replenishmentRecommendations={[
       { ...stockRecommendation, demandSource: "HISTORICAL" },
     ]} />);
     const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
     const impact = within(lab).getByRole("region", { name: "أثر السيناريو على تغطية المخزون" });
     expect(impact).toHaveTextContent("حُجب إسقاط المخزون");
+    expect(impact).toHaveTextContent("أدلة الطلب أو المؤشرات أو إصدارات المعادلات لا تطابق مصدر إعادة التوريد");
+    expect(impact).not.toHaveTextContent("INVENTORY_AND_DEMAND_EVIDENCE_MISMATCH");
     expect(impact).not.toHaveTextContent("المتبقي في السيناريو");
+  });
+
+  it("provides a user-safe Arabic explanation for every known stock-impact withholding reason", () => {
+    const knownReasons = [
+      "SCENARIO_NOT_VERIFIED",
+      "SCENARIO_IDENTITY_INVALID",
+      "SCENARIO_HORIZONS_INVALID",
+      "INVENTORY_SOURCE_UNAVAILABLE",
+      "PRODUCT_INVENTORY_NOT_UNIQUE",
+      "INVENTORY_AND_DEMAND_EVIDENCE_MISMATCH",
+      "INVENTORY_QUANTITY_INVALID",
+      "SCENARIO_HORIZON_QUANTITY_INVALID",
+      "SCENARIO_ASSUMPTION_MISMATCH",
+      "SCENARIO_STOCK_PROJECTION_UNSAFE",
+      "SCENARIO_LEAD_TIME_QUANTITY_UNSAFE",
+      "SCENARIO_LEAD_TIME_PROJECTION_UNSAFE",
+    ];
+    for (const reason of knownReasons) {
+      const message = describeDemandScenarioStockImpactWithheldReason(reason);
+      expect(message.length).toBeGreaterThan(20);
+      expect(message).not.toContain(reason);
+    }
+    expect(describeDemandScenarioStockImpactWithheldReason("FUTURE_UNKNOWN_REASON"))
+      .toBe("تعذر التحقق من مطابقة لقطة المخزون وأدلة الطلب؛ لم يُعرض إسقاط للمخزون.");
   });
 
   it("withholds what-if results whenever the forecast needs review", () => {
