@@ -977,18 +977,18 @@ async function main() {
   await rpc(foreignCustomerDb, "select public.get_customer_account_statement() as result");
 
   const directPrivileges = await managerDb.unsafe(
-    "select has_table_privilege('authenticated','public.customer_invoice_items','SELECT') as invoice_item_select," +
-      "has_table_privilege('anon','public.customer_invoice_items','SELECT') as anon_invoice_item_select," +
-      "has_table_privilege('authenticated','public.customer_financial_source_bindings','SELECT') as binding_read," +
-      "has_table_privilege('authenticated','public.customer_financial_source_change_requests','SELECT') as request_read," +
-      "has_table_privilege('authenticated','public.customer_financial_source_sync_evidence','SELECT') as sync_read," +
-      "has_table_privilege('service_role','public.customer_financial_source_bindings','UPDATE') as service_binding_update," +
-      "has_table_privilege('service_role','public.customer_financial_source_change_requests','UPDATE') as service_request_update," +
-      "has_table_privilege('service_role','public.customer_financial_source_reconciliation_evidence','INSERT') as service_evidence_insert," +
-      "has_table_privilege('service_role','public.customer_financial_source_sync_evidence','INSERT') as service_sync_insert," +
-      "has_function_privilege('authenticated','public.record_customer_financial_source_sync(uuid,uuid,text,text,timestamp with time zone,text,integer,text[],text,text,text)','EXECUTE') as sync_execute," +
-      "has_function_privilege('authenticated','public.record_customer_financial_source_reconciliation_evidence(uuid,timestamp with time zone,text,text,text[],jsonb,text)','EXECUTE') as evidence_execute," +
-      "has_function_privilege('service_role','public.record_customer_financial_source_sync(uuid,uuid,text,text,timestamp with time zone,text,integer,text[],text,text,text)','EXECUTE') as service_sync_execute",
+    "select pg_catalog.has_table_privilege('authenticated'::name,'public.customer_invoice_items'::text,'SELECT'::text) as invoice_item_select," +
+      "pg_catalog.has_table_privilege('anon'::name,'public.customer_invoice_items'::text,'SELECT'::text) as anon_invoice_item_select," +
+      "pg_catalog.has_table_privilege('authenticated'::name,'public.customer_financial_source_bindings'::text,'SELECT'::text) as binding_read," +
+      "pg_catalog.has_table_privilege('authenticated'::name,'public.customer_financial_source_change_requests'::text,'SELECT'::text) as request_read," +
+      "pg_catalog.has_table_privilege('authenticated'::name,'public.customer_financial_source_sync_evidence'::text,'SELECT'::text) as sync_read," +
+      "pg_catalog.has_table_privilege('service_role'::name,'public.customer_financial_source_bindings'::text,'UPDATE'::text) as service_binding_update," +
+      "pg_catalog.has_table_privilege('service_role'::name,'public.customer_financial_source_change_requests'::text,'UPDATE'::text) as service_request_update," +
+      "pg_catalog.has_table_privilege('service_role'::name,'public.customer_financial_source_reconciliation_evidence'::text,'INSERT'::text) as service_evidence_insert," +
+      "pg_catalog.has_table_privilege('service_role'::name,'public.customer_financial_source_sync_evidence'::text,'INSERT'::text) as service_sync_insert," +
+      "pg_catalog.has_function_privilege('authenticated'::name,'public.record_customer_financial_source_sync(uuid,uuid,text,text,timestamp with time zone,text,integer,text[],text,text,text)'::text,'EXECUTE'::text) as sync_execute," +
+      "pg_catalog.has_function_privilege('authenticated'::name,'public.record_customer_financial_source_reconciliation_evidence(uuid,timestamp with time zone,text,text,text[],jsonb,jsonb,text)'::text,'EXECUTE'::text) as evidence_execute," +
+      "pg_catalog.has_function_privilege('service_role'::name,'public.record_customer_financial_source_sync(uuid,uuid,text,text,timestamp with time zone,text,integer,text[],text,text,text)'::text,'EXECUTE'::text) as service_sync_execute",
   );
   assert.equal(directPrivileges[0].invoice_item_select, true,
     "authenticated invoice-line reads are granted only behind the restrictive RLS policy");
