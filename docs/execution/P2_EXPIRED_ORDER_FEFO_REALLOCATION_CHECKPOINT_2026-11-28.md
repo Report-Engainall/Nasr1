@@ -259,3 +259,12 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - Latest changed test blob: `0485736263b522e8b3970b37521b7a3c9662a458`. Exact PostgreSQL 17/P2/P1 acceptance on the new branch head is required; the prior typed-array SHA remains FAIL.
 - No hosted/production database, stock balances, reservations, sales, or supplier receipts were modified.
 - Next action: inspect the next exact-head P2 Playwright and standalone PostgreSQL 17 runs. Continue only from their first concrete failure; do not repeat earlier successful assertions on unchanged code.
+
+## 2026-12-01 — Preserve the intended aggregate-only mismatch in the FEFO fail-closed test
+
+- The exact P2 job `142269454540` in run `46538144873`, on PR head `8312598949b7d6389fbf04b13f76dff557f08733`, failed at `scripts/test-inventory-batch-fefo.mjs:496`: the expected `40001 aggregate available balance` rejection did not occur.
+- Root cause: the test used an ordinary `UPDATE inventory_balances.quantity_on_hand` to create a warehouse aggregate mismatch. The installed `inventory_balances_batch_sync_after_update` trigger correctly reconciled the batch subledger to that aggregate before the business RPC ran, so the purported “batch has free stock / warehouse aggregate has none” condition was never present.
+- Commit `02c8bcc30c2679d15b2877f72ba8b5a912f6e435` changes only this disposable test fixture: it now uses the existing `withReservationLedgerDriftFixture` helper, which disables only that aggregate-to-batch sync trigger for the local fixture mutation and restores it in a `finally` block before the production RPC is invoked. The test additionally asserts the exact mismatch exists (aggregate available = 0 while the replacement batch retains one free unit) before calling reallocation.
+- The operational FEFO function/migration is unchanged. No production trigger, stock, reservation, order, or movement record was changed.
+- Earlier PG17 standalone acceptance was PASS on the pre-fixture-correction head `8312598949b7d6389fbf04b13f76dff557f08733`; that does not transfer to the new test head. The integrated P2 run `46538144873` failed on the prior fixture logic. Exact-head P2 and P1 acceptance required for this commit.
+- Next action: inspect the new exact-head P2 workflow; if the expected 40001 path now reaches the guard, verify rollback assertions, then continue with the subsequent acceptance assertions only if they execute.
