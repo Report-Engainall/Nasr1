@@ -194,4 +194,25 @@ describe("evidence passport strict clock contract", () => {
     expect(result.metrics[0].warnings).toContain("DOMAIN_REVIEW_REQUIRED");
     expect(result.metrics[0].warnings).toContain("METRIC_CALCULATION_TIMESTAMP_INVALID");
   });
+
+  it.each([
+    Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY,
+    "NaN", "Infinity", "-Infinity", "not-a-number", "",
+  ])("withholds a verified metric with a non-decimal value: %s", value => {
+    const report = input();
+    report.metrics[0].value = value;
+    const result = buildEvidencePassport(report);
+    expect(result.metrics[0].status).toBe("UNVERIFIED");
+    expect(result.metrics[0].warnings).toContain("METRIC_VALUE_INVALID");
+    expect(result.status).toBe("UNVERIFIED");
+  });
+
+  it("preserves exact high-precision decimal strings without converting them to Number", () => {
+    const report = input();
+    report.metrics[0].value = "12345678901234567890.123456789";
+    const result = buildEvidencePassport(report);
+    expect(result.metrics[0].status).toBe("VERIFIED");
+    expect(result.metrics[0].value).toBe("12345678901234567890.123456789");
+  });
+
 });
