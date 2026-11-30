@@ -494,7 +494,7 @@ async function main(){
   [order3],
  ))[0].count;
  const fallbackBatchSnapshots=await fixtureQuery(
-  "select b.id::text id,b.quantity_on_hand::text on_hand " +
+  "select b.id::text id,b.quantity_on_hand::text quantity_on_hand " +
   "from public.inventory_batches b " +
   "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid and w.is_active=true " +
   "where b.organization_id=$1::uuid and b.product_id=$2::uuid and b.id<>$3::uuid " +
