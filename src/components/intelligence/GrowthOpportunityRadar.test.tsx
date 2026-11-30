@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GrowthOpportunityRadarResult } from "@/lib/intelligence/growth-opportunities";
 import {
   buildGrowthOpportunityCsv,
+  buildGrowthOpportunityWithheldCsv,
   filterAndSortGrowthOpportunities,
   GrowthOpportunityRadar,
   normalizeGrowthOpportunitySearch,
@@ -197,6 +198,31 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     }).map(item => item.id)).toEqual([opportunity.id]);
   });
 
+  it("exports withheld signals separately from verified opportunities and preserves source coverage", () => {
+    const csv = buildGrowthOpportunityWithheldCsv({
+      withheld: [{
+        signalId: "=HYPERLINK(\"https://example.invalid\",\"signal\")",
+        kind: "PRODUCT_UNAVAILABLE_DEMAND",
+        reason: "METRIC_SCOPE_MISMATCH",
+      }],
+      sourceCoverage: partialRadar.sourceCoverage,
+      evaluatedSignals: 2,
+    });
+
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("إشارة محجوبة");
+    expect(csv).toContain("الفترة أو الوحدة أو العملة لا تطابق المصدر");
+    expect(csv).toContain("تغطية مصدر");
+    expect(csv).toContain("غير متاح");
+    expect(csv).toContain("TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START");
+    expect(csv).toContain("'=HYPERLINK");
+    expect(csv).toContain("إشارات محجوبة مستقلة عن الفرص المثبتة");
+    expect(() => buildGrowthOpportunityWithheldCsv({
+      withheld: [],
+      evaluatedSignals: -1,
+    })).toThrow("growth_opportunity_withheld_export_invalid");
+  });
+
   it("clamps pagination and returns the final partial page without dropping records", () => {
     const opportunities = Array.from({ length: 12 }, (_, index) => ({
       ...verifiedOpportunity,
@@ -250,6 +276,26 @@ describe("GrowthOpportunityRadar", () => {
     fireEvent.change(search, { target: { value: "unmatched-evidence-reference" } });
     expect(screen.getByText("لا توجد فرص تطابق البحث والتصفية الحالية؛ وسّع نطاق البحث أو امسح عوامل التصفية."))
       .toBeInTheDocument();
+  });
+
+  it("offers a separate withheld-signal export without representing them as verified opportunities", () => {
+    const result: GrowthOpportunityRadarResult = {
+      ...partialRadar,
+      evaluatedSignals: 3,
+      withheld: [{
+        signalId: "withheld-demand-1",
+        kind: "PRODUCT_UNAVAILABLE_DEMAND",
+        reason: "METRIC_SCOPE_MISMATCH",
+      }],
+    };
+    render(<GrowthOpportunityRadar result={result} />);
+    const details = screen.getByText(/الإشارات المحجوبة بسبب نقص المصدر أو المقارنة/).closest("details");
+    expect(details).not.toBeNull();
+    expect(within(details as HTMLElement).getByRole("button", { name: "تصدير الإشارات المحجوبة CSV" }))
+      .toBeInTheDocument();
+    expect(within(details as HTMLElement).getByText("الفترة أو الوحدة أو العملة لا تطابق المصدر"))
+      .toBeInTheDocument();
+    expect(screen.queryByText("1 فرصة مثبتة")).not.toBeInTheDocument();
   });
 
   it("renders every source's independent coverage and failure message", () => {
