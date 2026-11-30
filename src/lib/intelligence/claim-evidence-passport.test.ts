@@ -303,4 +303,33 @@ describe("claim evidence passports", () => {
     expect(built[1].status).toBe("UNVERIFIED");
     expect(built[1].boundaries).toContain("CLAIM_METRIC_SOURCE_MISSING_OR_AMBIGUOUS");
   });
+
+  it.each([
+    Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY,
+    "NaN", "Infinity", "-Infinity", "not-a-number", "",
+  ])("downgrades a claim whose verified metric value is not decimal: %s", value => {
+    const built = buildClaimEvidencePassports(
+      passport(
+        [metric("metric-1", "receivable.outstanding", "invoice-1", { value })],
+        [record("invoice-1", "customer_invoices")],
+      ),
+      [oneMetricClaim()],
+    );
+    expect(built[0].status).toBe("UNVERIFIED");
+    expect(built[0].boundaries).toContain("CLAIM_SOURCE_INTEGRITY_NOT_VERIFIED");
+  });
+
+  it("retains an exact decimal string in a source-verified claim", () => {
+    const exactValue = "12345678901234567890.123456789";
+    const built = buildClaimEvidencePassports(
+      passport(
+        [metric("metric-1", "receivable.outstanding", "invoice-1", { value: exactValue })],
+        [record("invoice-1", "customer_invoices")],
+      ),
+      [oneMetricClaim()],
+    );
+    expect(built[0].status).toBe("VERIFIED");
+    expect(built[0].metrics[0].value).toBe(exactValue);
+  });
+
 });
