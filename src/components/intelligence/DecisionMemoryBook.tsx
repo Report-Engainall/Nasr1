@@ -860,7 +860,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
       {result.totalCount>result.loadedCount?<p className="text-xs text-amber-700 sm:col-span-4">التصدير يضم النتائج المطابقة من {result.loadedCount} قراراً محمّلاً فقط من أصل {result.totalCount}؛ السجلات غير المحمّلة غير مشمولة.</p>:null}
       <p className="text-xs text-muted-foreground sm:col-span-4" role="status">{selectedReviewKind!=="ALL"?"فئة طابور المراجعة: "+reviewQueueLabels[selectedReviewKind]+" · ":""}نتائج البحث: {filteredRecords.length} من {result.loadedCount} قراراً محمّلاً · البحث لا يشمل صفحات لم تُحمّل من الخادم.</p>
     </section>:null}
-    {result.records.length?<>
+    {filteredRecords.length?<>
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span>عرض {filteredRecords.length===0?0:currentPage*DECISION_MEMORY_DISPLAY_PAGE_SIZE+1}–{Math.min((currentPage+1)*DECISION_MEMORY_DISPLAY_PAGE_SIZE,filteredRecords.length)} من {filteredRecords.length} نتيجة · أصلها {result.loadedCount} قراراً محمّلاً</span>
         {pageCount>1?<div className="flex items-center gap-2">
