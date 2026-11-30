@@ -1242,10 +1242,15 @@ BEGIN
       )
       SELECT 1
         FROM ordered_quantities oq
-        FULL JOIN net_reservations nr
-          -- product_id is NOT NULL on both source tables, so equality preserves the set comparison and is hash/merge joinable on PG17.
-          ON nr.product_id=oq.product_id
+        LEFT JOIN net_reservations nr
+          ON nr.product_id IS NOT DISTINCT FROM oq.product_id
        WHERE coalesce(oq.quantity,0) IS DISTINCT FROM coalesce(nr.quantity,0)
+      UNION ALL
+      SELECT 1
+        FROM net_reservations nr
+        LEFT JOIN ordered_quantities oq
+          ON oq.product_id IS NOT DISTINCT FROM nr.product_id
+       WHERE coalesce(nr.quantity,0) IS DISTINCT FROM coalesce(oq.quantity,0)
     ) THEN
       RAISE EXCEPTION USING ERRCODE='55000',
         MESSAGE='order net reservation quantity does not match ordered quantity; shipment refused';
