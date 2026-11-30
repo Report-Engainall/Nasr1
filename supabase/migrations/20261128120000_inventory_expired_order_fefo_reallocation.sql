@@ -1690,6 +1690,23 @@ BEGIN
         WHERE b.organization_id=v_org AND b.product_id=ANY(v_product_ids)
           AND b.quantity_on_hand>b.quantity_reserved
           AND (b.expiry_date IS NULL OR b.expiry_date>=v_today)
+       UNION
+       SELECT source_batch.warehouse_id
+         FROM public.inventory_movements source_movement
+         JOIN public.inventory_batches source_batch
+           ON source_batch.id=source_movement.inventory_batch_id
+          AND source_batch.organization_id=v_org
+        WHERE source_movement.reference_type='order'
+          AND source_movement.reference_id=v_order.id
+          AND source_movement.movement_type IN ('reserve','release_reservation')
+        GROUP BY source_batch.id,source_batch.warehouse_id,source_batch.expiry_date
+       HAVING pg_catalog.sum(
+         CASE WHEN source_movement.movement_type='reserve' THEN source_movement.quantity
+              WHEN source_movement.movement_type='release_reservation' THEN -source_movement.quantity
+              ELSE 0 END
+       )>0
+          AND source_batch.expiry_date IS NOT NULL
+          AND source_batch.expiry_date<v_today
      )
    ORDER BY s.warehouse_id
    FOR SHARE OF s;
