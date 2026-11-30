@@ -584,7 +584,7 @@ async function main() {
       "staff receipt page returns APP_ONLY receipt while holding eligible source bindings");
     await expectFailure(
       "staff receipt page source snapshot blocks concurrent cutover",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId, customerId],
       ),
@@ -606,7 +606,7 @@ async function main() {
       "finance staff RLS receipt read returns the APP_ONLY receipt");
     await expectFailure(
       "direct finance receipt RLS read blocks an exclusive source cutover until its transaction ends",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId, customerId],
       ),
@@ -723,7 +723,7 @@ async function main() {
     assert.equal(lockedPrint.receipt.id, sourceTestReceiptId);
     await expectFailure(
       "source cutover cannot take an exclusive binding lock during customer receipt printing",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId, customerId],
       ),
@@ -731,7 +731,7 @@ async function main() {
     );
     await expectFailure(
       "customer receipt print holds the saved receipt header against concurrent mutation",
-      serviceDb.unsafe(
+      db.unsafe(
         "select id from public.customer_payment_receipts where id=$1::uuid for update nowait",
         [sourceTestReceiptId],
       ),
@@ -743,7 +743,7 @@ async function main() {
     // or a phantom allocation could appear after the reconciled DTO was assembled.
     await expectFailure(
       "customer receipt print rejects a concurrent FK KEY SHARE reference that could append a phantom allocation",
-      serviceDb.unsafe(
+      db.unsafe(
         "select id from public.customer_payment_receipts where id=$1::uuid for key share nowait",
         [sourceTestReceiptId],
       ),
@@ -753,7 +753,7 @@ async function main() {
 
     await expectFailure(
       "customer receipt print holds all existing allocation rows against concurrent mutation",
-      serviceDb.unsafe(
+      db.unsafe(
         "select id from public.customer_payments where receipt_id=$1::uuid for update nowait",
         [sourceTestReceiptId],
       ),
@@ -771,7 +771,7 @@ async function main() {
     assert.equal(staffLockedPrint.receipt.id, sourceTestReceiptId);
     await expectFailure(
       "staff receipt printer blocks a concurrent FK KEY SHARE reference that could append a phantom allocation",
-      serviceDb.unsafe(
+      db.unsafe(
         "select id from public.customer_payment_receipts where id=$1::uuid for key share nowait",
         [sourceTestReceiptId],
       ),
@@ -780,7 +780,7 @@ async function main() {
     );
     await expectFailure(
       "staff receipt printer blocks concurrent allocation-row mutation",
-      serviceDb.unsafe(
+      db.unsafe(
         "select id from public.customer_payments where receipt_id=$1::uuid for update nowait",
         [sourceTestReceiptId],
       ),
@@ -870,7 +870,7 @@ async function main() {
       "customer RLS invoice-line read returns the APP_ONLY line while holding its source binding");
     await expectFailure(
       "customer direct invoice RLS read blocks an exclusive source cutover until its transaction ends",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId, customerId],
       ),
@@ -895,7 +895,7 @@ async function main() {
       "finance staff RLS invoice-line read returns the APP_ONLY line");
     await expectFailure(
       "staff direct invoice RLS read blocks an exclusive source cutover until its transaction ends",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId, customerId],
       ),
@@ -1242,7 +1242,7 @@ async function main() {
     );
     await expectFailure(
       "invoice journal-line mutation holds the customer binding against concurrent cutover",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings " +
         "where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId,customerId],
@@ -1259,7 +1259,7 @@ async function main() {
     );
     await expectFailure(
       "payment journal-line mutation holds the customer binding against concurrent cutover",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings " +
         "where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId,customerId],
@@ -1277,7 +1277,7 @@ async function main() {
     );
     await expectFailure(
       "source-bound credit-memo journal-line write holds the customer binding against concurrent cutover",
-      serviceDb.unsafe(
+      db.unsafe(
         "select 1 from public.customer_financial_source_bindings " +
         "where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId,customerId],
