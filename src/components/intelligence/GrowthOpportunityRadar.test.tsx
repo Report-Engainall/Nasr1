@@ -8,6 +8,7 @@ import {
   buildGrowthOpportunityWithheldCsv,
   describeGrowthSourceWarning,
   filterAndSortGrowthOpportunities,
+  filterGrowthOpportunityWithheldSignals,
   GrowthOpportunityRadar,
   normalizeGrowthOpportunitySearch,
   paginateGrowthOpportunities,
@@ -199,6 +200,24 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     }).map(item => item.id)).toEqual([opportunity.id]);
   });
 
+  it("searches withheld signals by Arabic kind, reason and stable source reference", () => {
+    const signals: GrowthOpportunityRadarResult["withheld"] = [
+      { signalId: "unavailable-demand-01", kind: "PRODUCT_UNAVAILABLE_DEMAND", reason: "SAMPLE_INSUFFICIENT" },
+      { signalId: "product-performance-02", kind: "PRODUCT_PERFORMANCE_CHANGE", reason: "METRIC_SCOPE_MISMATCH" },
+    ];
+
+    expect(filterGrowthOpportunityWithheldSignals(signals, "unavailable-demand-01"))
+      .toEqual([signals[0]]);
+    expect(filterGrowthOpportunityWithheldSignals(signals, "طلب على منتج غير متاح"))
+      .toEqual([signals[0]]);
+    expect(filterGrowthOpportunityWithheldSignals(signals, "الفترة أو الوحدة"))
+      .toEqual([signals[1]]);
+    expect(filterGrowthOpportunityWithheldSignals(signals, "لا يوجد مرجع"))
+      .toEqual([]);
+    expect(filterGrowthOpportunityWithheldSignals(signals, ""))
+      .toEqual(signals);
+  });
+
   it("translates known source warnings and uses an Arabic fallback for unknown codes", () => {
     expect(describeGrowthSourceWarning("PRODUCT_UNIT_VARIANTS_WITHHELD"))
       .toBe("حُجبت بعض متغيرات وحدات المنتج لعدم قابلية المقارنة.");
@@ -359,6 +378,25 @@ describe("GrowthOpportunityRadar", () => {
     expect(within(details as HTMLElement).getByText("طلب على منتج غير متاح"))
       .toBeInTheDocument();
     expect(screen.queryByText("1 فرصة مثبتة")).not.toBeInTheDocument();
+  });
+
+  it("filters withheld-signal details in the mounted radar by source reference", () => {
+    const result: GrowthOpportunityRadarResult = {
+      ...partialRadar,
+      withheld: [
+        { signalId: "unavailable-demand-01", kind: "PRODUCT_UNAVAILABLE_DEMAND", reason: "SAMPLE_INSUFFICIENT" },
+        { signalId: "product-performance-02", kind: "PRODUCT_PERFORMANCE_CHANGE", reason: "METRIC_SCOPE_MISMATCH" },
+      ],
+    };
+    render(<GrowthOpportunityRadar result={result} />);
+    fireEvent.click(screen.getByText(/الإشارات المحجوبة بسبب نقص المصدر أو المقارنة/));
+    const search = screen.getByRole("searchbox", { name: "ابحث في الإشارات المحجوبة" });
+
+    expect(screen.getByText("2 من 2 إشارة محجوبة مطابقة")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "product-performance-02" } });
+    expect(screen.getByText("مرجع الإشارة: product-performance-02")).toBeInTheDocument();
+    expect(screen.queryByText("مرجع الإشارة: unavailable-demand-01")).not.toBeInTheDocument();
+    expect(screen.getByText("1 من 2 إشارة محجوبة مطابقة")).toBeInTheDocument();
   });
 
   it("downloads withheld-signal CSV from the existing radar details action", () => {
