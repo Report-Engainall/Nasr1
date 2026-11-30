@@ -518,6 +518,8 @@ async function main(){
  );
  assert.equal(fallbackBalanceSnapshots.length,affectedWarehouseIds.length,
   "every warehouse touched by the FEFO negative fixture must have one aggregate balance snapshot");
+ assert.ok(fallbackBatchSnapshots.some(row=>row.warehouse_id===warehouse),
+  "negative fixture must include a source-warehouse free lot so the existing batch-sync trigger rejects the pre-existing drift before mutation");
  await withReservationLedgerDriftFixture(async()=>{
   if(fallbackBatchSnapshots.length){
    await db.unsafe(
@@ -526,18 +528,10 @@ async function main(){
     [fallbackBatchSnapshots.map(row=>row.id)],
    );
   }
-  if(fallbackBalanceSnapshots.length){
-   await db.unsafe(
-    "update public.inventory_balances ib set quantity_on_hand=coalesce((" +
-    "select pg_catalog.sum(b.quantity_on_hand) from public.inventory_batches b " +
-    "where b.organization_id=$2::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id" +
-    "),0),last_movement_at=now(),updated_at=now() " +
-    "where ib.id=any($1::uuid[])",
-    [fallbackBalanceSnapshots.map(row=>row.id),org],
-   );
-  }
-  // Preserve one intentional target mismatch: the replacement batch still has
-  // one free physical unit while the target aggregate reports zero availability.
+  // Do not reconcile the deliberately inconsistent source aggregates here.
+  // The production AFTER trigger must remain enabled for the RPC call and reject
+  // the first source-balance update with its existing fail-closed 55000 guard.
+  // The complete snapshot is restored below before the positive retry.
   await db.unsafe(
    "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
    "where id=$1::uuid",
