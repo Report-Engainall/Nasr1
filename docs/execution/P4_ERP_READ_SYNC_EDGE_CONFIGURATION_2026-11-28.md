@@ -121,3 +121,15 @@ The migration and function are not deployed to a hosted project by this work. CI
 ## Operational hand-off to P1
 
 The existing Integration/Onyx workspace can invoke \`erp-read-sync\` with the request contract above. It should display \`complete\` versus \`continuation_required\`, counts, timestamps and a safe configuration error code. It must never display a cursor or imply a live connection while provider settings are absent.
+
+
+## P4 follow-up — replay-safe per-run read budgets (2026-12-01)
+
+- Implementation commit: `a59e25b649868ee20436422c77fa6fa764a8066d`.
+- `runIncrementalReadOnlySync` counts successfully fetched provider pages independently from newly committed pages. A replay/idempotency hit cannot bypass `maxPages` by advancing a durable checkpoint without a new commit.
+- `recordsRead` counts provider rows returned by every fetched page, including duplicate replay pages, so `maxRecords` remains a bound on actual read work and not only writes.
+- Added two deterministic Vitest regressions: duplicate pages advancing the checkpoint still consume the page budget; duplicate page rows still consume the record budget.
+- Exact-head verification after this commit: P1 Admin Context and P2 Playwright Critical Paths were queued at last observation. No PASS is claimed. The parent SHA `632075c` run passed the P4 strict TypeScript step, then its P2 local-stack job failed before PostgreSQL 17 migration application at unrelated migration `20261120121500_decision_memory_projection_narrow_failures.sql` (SQLSTATE 42601); downstream database steps were skipped. This is not P4 database acceptance evidence.
+- Branch remains a Draft PR and is still behind current `main`; P1 must synchronize it, resolve shared-path ownership, and run required exact-head checks.
+- Remaining hard gates: P2-owned durable-store PostgreSQL 17 acceptance; P1-owned Integration Hub action binding; verified installed ERP edition/licence/official API contract/credentials/sandbox. Vendor transport stays disabled until those facts are confirmed.
+- No production database, deployment, live ERP request, inventory/financial write or secret change was performed.
