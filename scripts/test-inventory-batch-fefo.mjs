@@ -164,6 +164,95 @@ async function main(){
   [replacement.receiptId,product],
  ))[0];
  assert.ok(replacementCandidate,"replacement receipt must create a traceable batch in the alternate warehouse");
+
+ // Prove the new FEFO command capability is bound to both warehouse endpoints.
+ // Revoke only the alternate destination assignment while keeping the expired
+ // source warehouse assigned; the manager must not consume the destination lot.
+ const activeAlternateScope=(await db.unsafe(
+  "select revision,is_active from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,alternateWarehouse.id],
+ ))[0];
+ assert.ok(activeAlternateScope?.is_active,"the destination warehouse must be assigned before the negative authorization proof");
+ await as(admin);
+ const revokedAlternateScope=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,false,$4::integer) result",
+  [manager.id,alternateWarehouse.id,"P2 FEFO deny reallocation outside assigned destination",activeAlternateScope.revision],
+ );
+ assert.equal(revokedAlternateScope.changed,true);
+ assert.equal(revokedAlternateScope.is_active,false);
+ await as(manager);
+ const destinationDenied=(await db.unsafe(
+  "select public.current_actor_has_capability('inventory.order_reservation.reallocate',$1::uuid) allowed",
+  [alternateWarehouse.id],
+ ))[0];
+ assert.equal(destinationDenied.allowed,false,"a manager without destination assignment must be denied FEFO reallocation capability");
+ const scopedReplacementQuantity=(await db.unsafe(
+  "select coalesce(pg_catalog.sum(b.quantity_on_hand-b.quantity_reserved),0)::text quantity " +
+  "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
+  "and b.quantity_on_hand>b.quantity_reserved " +
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
+  "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
+  [org,product],
+ ))[0];
+ assert.equal(Number(scopedReplacementQuantity.quantity),0,
+  "the manager must have no other in-scope FEFO candidate during the unassigned-destination denial proof");
+ const deniedReallocationMovementCount=(await db.unsafe(
+  "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
+  [order3],
+ ))[0].count;
+ const deniedReallocationSource=(await db.unsafe(
+  "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
+  [originalReservation.id],
+ ))[0];
+ const deniedReallocationTarget=(await db.unsafe(
+  "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
+  [replacementCandidate.batch_id],
+ ))[0];
+ await assert.rejects(
+  () => rpc(
+   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
+   [order3,"fefo-no-destination-scope-"+randomUUID().replaceAll("-",""),"Must not consume an unassigned warehouse lot"],
+  ),
+  error => String(error?.code)==="P0001" && String(error?.message).includes("insufficient non-expired FEFO stock"),
+  "reallocation must fail closed when replacement stock exists only in an unassigned warehouse",
+ );
+ await db.unsafe("reset role");
+ const deniedReallocationMovementCountAfter=(await db.unsafe(
+  "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
+  [order3],
+ ))[0].count;
+ const deniedReallocationSourceAfter=(await db.unsafe(
+  "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
+  [originalReservation.id],
+ ))[0];
+ const deniedReallocationTargetAfter=(await db.unsafe(
+  "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
+  [replacementCandidate.batch_id],
+ ))[0];
+ assert.equal(deniedReallocationMovementCountAfter,deniedReallocationMovementCount,
+  "an unassigned destination must not append release or reserve movement evidence");
+ assert.equal(deniedReallocationSourceAfter.reserved,deniedReallocationSource.reserved,
+  "an unassigned destination must leave the expired source reservation unchanged");
+ assert.equal(deniedReallocationTargetAfter.reserved,deniedReallocationTarget.reserved,
+  "an unassigned destination must leave its replacement batch reservation unchanged");
+
+ // Restore the same audited assignment with its persisted revision. The original
+ // FEFO success path below then proves valid, assigned cross-warehouse reallocation.
+ const inactiveAlternateScope=(await db.unsafe(
+  "select revision,is_active from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,alternateWarehouse.id],
+ ))[0];
+ await as(admin);
+ const restoredAlternateScope=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,$4::integer) result",
+  [manager.id,alternateWarehouse.id,"P2 FEFO restore authorized destination for positive acceptance",inactiveAlternateScope.revision],
+ );
+ assert.equal(restoredAlternateScope.changed,true);
+ assert.equal(restoredAlternateScope.is_active,true);
+ await db.unsafe("reset role");
+
  const stillProcessing=(await db.unsafe("select status from public.orders where id=$1::uuid",[order3]))[0];
  assert.equal(stillProcessing.status,"processing","failed shipment must leave order status unchanged");
 
@@ -323,6 +412,55 @@ async function main(){
  assert.equal(reallocationReplay.reallocation_id,reallocated.reallocation_id);
  assert.equal(reallocationReplay.replacement_allocations.length,1,
   "replayed reallocation returns the original saved replacement evidence without rebooking stock");
+
+ // The replay is also protected by live endpoint scopes: revoking the destination
+ // must deny disclosure of the saved allocation without appending new movements.
+ const scopeBeforeReplayRevoke=(await db.unsafe(
+  "select revision from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,alternateWarehouse.id],
+ ))[0];
+ await as(admin);
+ const replayScopeRevoked=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,false,$4::integer) result",
+  [manager.id,alternateWarehouse.id,"P2 FEFO prevent stale replay after destination revocation",scopeBeforeReplayRevoke.revision],
+ );
+ assert.equal(replayScopeRevoked.changed,true);
+ assert.equal(replayScopeRevoked.is_active,false);
+ await as(manager);
+ const deniedReplayMovementCount=(await db.unsafe(
+  "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
+  [order3],
+ ))[0].count;
+ await assert.rejects(
+  () => rpc(
+   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
+   [order3,reallocationKey,reallocationReason],
+  ),
+  error => String(error?.code)==="42501",
+  "idempotent replay must re-check both endpoint warehouse assignments",
+ );
+ await db.unsafe("reset role");
+ const deniedReplayMovementCountAfter=(await db.unsafe(
+  "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
+  [order3],
+ ))[0].count;
+ assert.equal(deniedReplayMovementCountAfter,deniedReplayMovementCount,
+  "a denied idempotent replay must not append movement rows");
+ const scopeBeforeReplayRestore=(await db.unsafe(
+  "select revision from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,alternateWarehouse.id],
+ ))[0];
+ await as(admin);
+ const replayScopeRestored=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,$4::integer) result",
+  [manager.id,alternateWarehouse.id,"P2 FEFO restore destination after replay authorization proof",scopeBeforeReplayRestore.revision],
+ );
+ assert.equal(replayScopeRestored.changed,true);
+ assert.equal(replayScopeRestored.is_active,true);
+ await as(manager);
+
  const noExpiredRemainder=await rpc(
   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
   [order3,"fefo-noop-"+randomUUID().replaceAll("-",""),"Verify all active reservations are valid"],
