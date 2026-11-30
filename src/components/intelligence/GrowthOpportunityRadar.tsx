@@ -195,7 +195,7 @@ export function buildGrowthOpportunityWithheldCsv(input: {
     "نوع السجل", "معرّف الإشارة", "نوع الفرصة", "السبب أو حالة المصدر",
     "عدد الإشارات", "عدد الأدلة", "تحذيرات المصدر", "رسالة المصدر أو حدود التغطية",
   ];
-  const rows = input.withheld.map(item => [
+  const rows: Array<Array<string | number | null>> = input.withheld.map(item => [
     "إشارة محجوبة",
     item.signalId,
     item.kind === "UNKNOWN" ? "نوع غير محدد" : growthKindLabels[item.kind],
