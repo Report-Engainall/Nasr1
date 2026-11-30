@@ -264,6 +264,10 @@ describe("DecisionMemoryBook outcome learning controls", () => {
     await waitFor(()=>expect(openReview).toHaveAttribute("aria-expanded","true"));
     expect(screen.getByText(/نتائج البحث: 1 من 1 قراراً محمّلاً/)).toBeInTheDocument();
     fireEvent.click(overdueTile);
+    expect(overdueTile).toHaveAttribute("aria-pressed","true");
+    expect(screen.getByText(/فئة طابور المراجعة: مراجعات متأخرة/)).toBeInTheDocument();
+    fireEvent.click(overdueTile);
+    expect(overdueTile).toHaveAttribute("aria-pressed","false");
     expect(screen.queryByText(/فئة طابور المراجعة: مراجعات متأخرة/)).not.toBeInTheDocument();
 
     const search=screen.getByLabelText("بحث في القرارات المحمّلة");

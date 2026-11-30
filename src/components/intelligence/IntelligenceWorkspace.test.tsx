@@ -507,8 +507,9 @@ describe("production intelligence workspace inventory screens", () => {
     fireEvent.change(reasonInput, { target: { value: reason } });
     const defer = within(card as HTMLElement).getByRole("button", { name: "تأجيل مع السبب" });
     fireEvent.click(defer);
-    expect(await within(register).findByText("نتيجة الاتصال غير مؤكدة")).toBeInTheDocument();
-    fireEvent.click(defer);
+    expect(await screen.findByText("نتيجة الاتصال غير مؤكدة")).toBeInTheDocument();
+    const retryDefer = within(card as HTMLElement).getByRole("button", { name: "تأجيل مع السبب" });
+    fireEvent.click(retryDefer);
 
     await waitFor(() => expect(mocks.deferDecision).toHaveBeenCalledTimes(2));
     expect(mocks.deferDecision.mock.calls[0][0].eventId).toBe(mocks.deferDecision.mock.calls[1][0].eventId);
