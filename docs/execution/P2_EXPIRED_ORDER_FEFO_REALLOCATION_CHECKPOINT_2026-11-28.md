@@ -216,3 +216,12 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - Added a tracked database-role boundary: every ordinary fixture query temporarily resets to the disposable local database owner and restores `authenticated` afterward, preserving the session JWT claims used by trigger/RPC checks.
 - Only the deliberate direct-table denial probe and the `current_actor_has_capability` checks remain on the authenticated role. This explicitly tests that direct manager reads remain denied while evidence is inspected through the owner-only local fixture connection context.
 - No application table grants or production database permissions changed. The earlier #701 failure on `8554c232` remains a failure; full P2/PG17 acceptance must rerun on the new SHA.
+
+
+## 2026-12-01 — Isolate FEFO denied-destination stock fixture
+
+- The exact-head #701 P2 job `46534805637` failed because the shared local seed contained `88.125` sellable units in the manager's own assigned warehouse. The test incorrectly assumed the manager had no other FEFO candidate.
+- The negative cross-warehouse test now snapshots expiry dates for only the product's eligible batches in warehouses the manager can operate, temporarily ages those local test-fixture lots, and proves scoped alternative availability is zero. It restores each original expiry date before positive reallocation, cancellation and shipment acceptance continue.
+- The unassigned alternate-warehouse lot remains untouched; the manager must fail closed without adding release/reserve movements or changing either reservation counter.
+- This change is limited to the disposable local PostgreSQL acceptance fixture; it changes no operational SQL, authorization grant, production inventory, or live ERP state.
+- On exact SHA `4d831125`, P2 was **FAILED** on this fixture assumption; P1 Vitest/strict TypeScript and standalone storefront PostgreSQL 17 acceptance were **SUCCESS**. These results do not carry to the next SHA.

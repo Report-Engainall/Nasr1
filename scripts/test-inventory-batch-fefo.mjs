@@ -293,6 +293,24 @@ async function main(){
   "manager must use the scoped inventory RPC rather than read protected batch rows directly",
  );
  await resetRole();
+ // The shared CI seed may contain sellable units of this product in the manager's
+ // own warehouse. Temporarily age only eligible local fixture batches so the denial
+ // proof has exactly one possible destination: the revoked warehouse. Restore all
+ // saved expiry dates before the positive FEFO reallocation checks continue.
+ const inScopeLotExpirySnapshot=await fixtureQuery(
+  "select b.id::text id,b.expiry_date::text expiry_date " +
+  "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
+  "and b.quantity_on_hand>b.quantity_reserved " +
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
+  "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
+  [org,product],
+ );
+ if(inScopeLotExpirySnapshot.length){
+  await fixtureQuery(
+   "update public.inventory_batches b set expiry_date=$2::date where b.id=any($1::uuid[])",
+   [inScopeLotExpirySnapshot.map(row=>row.id),expiredDate],
+  );
+ }
  const scopedReplacementQuantity=(await fixtureQuery(
   "select coalesce(pg_catalog.sum(b.quantity_on_hand-b.quantity_reserved),0)::text quantity " +
   "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
@@ -343,6 +361,14 @@ async function main(){
   "an unassigned destination must leave the expired source reservation unchanged");
  assert.equal(deniedReallocationTargetAfter.reserved,deniedReallocationTarget.reserved,
   "an unassigned destination must leave its replacement batch reservation unchanged");
+ if(inScopeLotExpirySnapshot.length){
+  await fixtureQuery(
+   "update public.inventory_batches b set expiry_date=snapshot.expiry_date " +
+   "from pg_catalog.jsonb_to_recordset($1::jsonb) as snapshot(id uuid,expiry_date date) " +
+   "where b.id=snapshot.id",
+   [JSON.stringify(inScopeLotExpirySnapshot)],
+  );
+ }
 
  // Restore the same audited assignment with its persisted revision. The original
  // FEFO success path below then proves valid, assigned cross-warehouse reallocation.
