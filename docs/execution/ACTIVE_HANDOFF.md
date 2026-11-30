@@ -67,13 +67,15 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 ## 6. Owner checkpoints — update your block, do not append a new report
 
 **P1 — Product/UI/integration**
-- State: PR #706 execution-control repair merged; product work remains active
-- Current PRs: #699, #705
-- Last completed slice / exact SHA: compact single-file session handoff, corrected AGENTS ownership/start protocol, archived stale 837 KB cursor; PR #706 merge commit `c2a1f4bcde99727308f55603d4128087efad0b72`
-- Focused acceptance actually run: main-vs-branch compare showed 5 commits ahead / 0 behind and exactly 3 intended control files; verified on main that AGENTS points to ACTIVE_HANDOFF and the old cursor displays the archive banner. No application tests run (no source code changed).
-- Blocker (if any): #699/#705 exact-head checks require fresh retrieval; #686/#700 must drop stale shared-control-file changes before merge.
-- Next concrete file/action: refresh the current heads/checks of #699 and #705; finish the customer-finance and service-desk flows in their existing screens, then trace the existing route/navigation registry to mount unreachable shipped capabilities in role-appropriate screens (targeted tracing only), coordinating #697/#686.
- 
+- State: active; implementation fixes pushed to both existing PRs; exact-head CI is running, not yet accepted
+- Current PRs: #699 (`p1/customer-financial-source-ui-guard-20261127-r2`), #705 (`p1/customer-service-document-review-context-20261128`)
+- Last completed slice / exact SHA:
+  - #699: closed the nullable-source TypeScript guard in invoice pagination; removed undeclared `@testing-library/user-event` reliance from the two customer UI test suites; corrected source-mode and Arabic-money assertions/fixtures; normalized external ERP decimal digits to Latin consistently; corrected the partial-ledger fixture to keep visible running balances arithmetically continuous. Head: `89a274d5d8bb8a8cd21104212d8875d153c9f85c`.
+  - #705: corrected the literal-newline print fixture; displayed ERP movement references in isolated LTR `bdi`; added an explicit per-row `مرجع عميل غير معتمد — مراجعة فقط` status in the XLSX export. Head: `eff756cf6a3e232caeef73a7752998f39713f5a0`.
+- Focused acceptance actually run: old #705 head `64626eb` had P1 failure in two print/export assertions, P2 checks subsequently passed on its prior head; fixes are on the newer SHA above. New exact-head GitHub checks currently running: #699 P1 run `46528929004` / P2 run `46528929252`; #705 P1 run `46529057154` / P2 run `46529057101`. Do not transfer results from earlier SHAs. No local test command was run in this session.
+- Blocker (if any): both PRs still target the older merge base `12b0db37a97128a19073f907ba12fb700251802b`, which is 11 commits behind `main` observed at `c2a1f4bcde99727308f55603d4128087efad0b72`. Rebase/update-branch is required before merge; this session's GitHub connector exposes no safe update-branch/tree-read operation. #699/#705 remain Draft. P2/Playwright exact-head runs are not yet complete.
+- Next concrete file/action: inspect exact-head P1/P2 jobs on the four run IDs above; fix only newly failing assertions on the affected PR branch, then hand #699/#705 to programmer 1 for safe synchronization/review against current `main`. After synchronization, rerun only required exact-head checks; do not merge or deploy from this lane.
+
 **P2 — Database/transactions/inventory**
 - State: active
 - Current PRs: #697, #701; reconcile #585; support #686
