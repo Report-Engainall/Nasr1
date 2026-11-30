@@ -317,8 +317,10 @@ describe("GrowthOpportunityRadar", () => {
       }],
     };
     render(<GrowthOpportunityRadar result={result} />);
-    const details = screen.getByText(/الإشارات المحجوبة بسبب نقص المصدر أو المقارنة/).closest("details");
+    const summary = screen.getByText(/الإشارات المحجوبة بسبب نقص المصدر أو المقارنة/);
+    const details = summary.closest("details");
     expect(details).not.toBeNull();
+    fireEvent.click(summary);
     expect(within(details as HTMLElement).getByRole("button", { name: "تصدير الإشارات المحجوبة CSV" }))
       .toBeInTheDocument();
     expect(within(details as HTMLElement).getByText("الفترة أو الوحدة أو العملة لا تطابق المصدر"))
@@ -342,6 +344,7 @@ describe("GrowthOpportunityRadar", () => {
         }],
       };
       render(<GrowthOpportunityRadar result={result} />);
+      fireEvent.click(screen.getByText(/الإشارات المحجوبة بسبب نقص المصدر أو المقارنة/));
       fireEvent.click(screen.getByRole("button", { name: "تصدير الإشارات المحجوبة CSV" }));
       expect(createObjectURL).toHaveBeenCalledTimes(1);
       expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
