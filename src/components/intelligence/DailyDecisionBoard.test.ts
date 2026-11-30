@@ -245,7 +245,11 @@ describe("daily decision work queue", () => {
       proposedResult: '=HYPERLINK("https://example.invalid","open")',
       owner: "\t@SUM(A1:A2)",
       decisionReason: 'contains "quotes", commas, and a newline\nsecond line',
-      candidateSnapshot: { priority: "P1", priorityScore: 4.25 } as unknown as NonNullable<DecisionMemoryRecord["candidateSnapshot"]>,
+      candidateSnapshot: {
+        priority: "P1",
+        priorityScore: 4.25,
+        proof: { evidenceIds: [], metricKeys: [], formulaVersions: [], asOf: null },
+      } as unknown as NonNullable<DecisionMemoryRecord["candidateSnapshot"]>,
     });
     const csv = buildDailyDecisionBoardCsv({
       records: [unsafe],
