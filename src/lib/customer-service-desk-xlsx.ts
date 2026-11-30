@@ -34,13 +34,14 @@ function sheets(document: CustomerServiceDeskPrintDocument): Sheet[] {
   ];
   const cases: CellValue[][] = [
     ["رقم الحالة", "العميل", "كود العميل", "الموضوع", "النوع", "الأولوية", "الحالة",
-      "رقم مستند ERP", "مرجع حركة ERP", "عملة المستند", "المصدر المشار إليه", "وقت لقطة الكشف المشار إليها", "نوع الحركة ERP",
+      "رقم مستند ERP", "حالة المرجع", "مرجع حركة ERP", "عملة المستند", "المصدر المشار إليه", "وقت لقطة الكشف المشار إليها", "نوع الحركة ERP",
       "تاريخ الفتح", "آخر تحديث", "موعد الاستجابة", "أول استجابة", "تأخر الاستجابة",
       "موعد الحل", "تأخر الحل", "مستوى التصعيد", "المسؤول", "استحقاق المهمة", "مهمة مرتبطة"],
     ...document.cases.map((row) => [
       row.caseCode, row.customerName, row.customerCode, row.subject, row.caseType,
       row.priority, row.status,
-      row.documentReview?.documentNumber ?? "", row.documentReview?.entryReference ?? "",
+      row.documentReview?.documentNumber ?? "", row.documentReview ? "مرجع عميل غير معتمد — مراجعة فقط" : "",
+      row.documentReview?.entryReference ?? "",
       row.documentReview?.currencyCode ?? "", row.documentReview?.sourceLabel ?? "",
       row.documentReview?.sourceAsOf ?? "", row.documentReview?.entryTypeLabel ?? "",
       row.createdAt, row.updatedAt, row.responseDueAt,
