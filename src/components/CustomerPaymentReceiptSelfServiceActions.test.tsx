@@ -70,6 +70,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce(sourceResponse() as never)
       .mockResolvedValueOnce(sourceResponse() as never)
       .mockResolvedValueOnce({ data: printPayload(), error: null } as never)
+      .mockResolvedValueOnce(sourceResponse() as never)
       .mockResolvedValueOnce(sourceResponse() as never);
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
     const popupWindow = popup.window as unknown as Window;
