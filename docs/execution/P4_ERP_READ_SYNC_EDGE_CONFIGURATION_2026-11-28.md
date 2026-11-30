@@ -133,3 +133,15 @@ The existing Integration/Onyx workspace can invoke \`erp-read-sync\` with the re
 - Branch remains a Draft PR and is still behind current `main`; P1 must synchronize it, resolve shared-path ownership, and run required exact-head checks.
 - Remaining hard gates: P2-owned durable-store PostgreSQL 17 acceptance; P1-owned Integration Hub action binding; verified installed ERP edition/licence/official API contract/credentials/sandbox. Vendor transport stays disabled until those facts are confirmed.
 - No production database, deployment, live ERP request, inventory/financial write or secret change was performed.
+
+
+## P4 follow-up — reject colliding pagination query parameters (2026-12-01)
+
+- Implementation commit: `414de9c46b04ac10a71684a285ea1f7edffc893e`.
+- Contract validation now rejects duplicate query parameter names across `cursorParameter`, `modifiedSinceParameter` and `pageSizeParameter`. Previously, `URLSearchParams.set()` could overwrite a cursor or modified-since filter with a page-size value, causing pagination to replay the first page or silently omit a delta filter.
+- Optional parameter names are validated when present, including empty strings; an explicitly supplied blank parameter is no longer treated as absent.
+- Added four regression assertions for cursor/page-size collision, modified-since/page-size collision, blank cursor name and blank page-size name. Validation fails in connector construction before any HTTP request.
+- Exact-head CI is pending for this implementation. No local checkout/test runtime was available in this session; authored assertions are not claimed as executed.
+- Existing per-run replay budget fix remains in the same PR: fetched provider pages and rows count against the run budgets even when the store reports duplicate replay; committed-page count remains distinct.
+- PR remains Draft and requires one-time P1 synchronization with current `main`; P2's PostgreSQL 17 persistence acceptance and P1's Integration Hub action remain outstanding. Provider transport remains disabled until installed edition/licence, official API contract, scope, credentials and sandbox are verified.
+- No production DB, external ERP request, Edge deployment, inventory/finance write or secret update was performed.
