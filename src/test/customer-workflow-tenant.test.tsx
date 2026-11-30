@@ -2094,6 +2094,8 @@ describe("customer quote workspace tenant boundary", () => {
         statementReads += 1;
         return {
           data: {
+            // A stale APP_ONLY response after source cutover must be rejected by the client.
+            source_mode: "APP_ONLY",
             invoices: [{
               id: "b1111111-1111-4111-8111-111111111111",
               invoice_number: "INV-FOREGROUND-PAYMENT-STALE", currency: "YER",
@@ -2122,7 +2124,8 @@ describe("customer quote workspace tenant boundary", () => {
     });
 
     expect(sourceReads).toBe(5);
-    expect(statementReads).toBe(1);
+    // One new unified statement read is expected; its stale APP_ONLY payload is rejected.
+    expect(statementReads).toBe(2);
     expect(host?.textContent).not.toContain("INV-FOREGROUND-PAYMENT-STALE");
     expect(host?.textContent).toContain("مصدر الحساب المحدد: المتكامل.");
     expect(host?.querySelector('[aria-label="ترقيم سندات قبض العميل"]')).toBeNull();
