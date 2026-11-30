@@ -5,7 +5,7 @@
 **This is the only live session handoff.** Read this file first; do not start from old reports.
 
 ## 1. Start here — maximum 30 seconds
-1. Read this file only. Fetch the current `main` head once and record the SHA. Last verified main merge before this checkpoint: `c2a1f4bcde99727308f55603d4128087efad0b72` (PR #706; execution-control files only). Fetch `main` once at next launch and refresh this line if it has moved.
+1. Read this file only. Fetch the current `main` head once and record the SHA. Last code-bearing main commit observed: `e736b4aca848fef0eaaa99c5342bfba81522dee0` (PR #583, 2026-11-28 09:27:55 UTC). Execution-control PR #706 was merged at `c2a1f4bcde99727308f55603d4128087efad0b72`; later ACTIVE_HANDOFF updates are metadata-only. Fetch `main` once at next launch and refresh this line if code has moved.
 2. Refresh the state/head of the PRs listed below. A PR being open, mergeable, or having an old PASS does not mean it is accepted. Use the current PR head and exact-head checks.
 3. Take the next unblocked implementation item from your owner lane and start editing. Do not repeat repository discovery, full architecture scans, old audits, or reread the master specification. Read only the task's code, direct callers, server contract and focused tests.
 4. Do not redo anything already merged into main. Do not open a second PR for an outcome already covered below.
