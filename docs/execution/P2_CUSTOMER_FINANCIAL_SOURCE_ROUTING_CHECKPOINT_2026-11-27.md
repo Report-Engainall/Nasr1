@@ -436,3 +436,11 @@ Fetch the exact-head workflow runs for the final PR #697 head after this checkpo
 - No privilege was broadened. `organization_id`, unit price, line total and other financial columns remain outside the customer's invoice-line column grant. The restrictive source-policy logic is unchanged.
 - The previous 42501 outcome on exact head `9c005c580e831a1825eb615b02eeee265619e2fa` remains a FAIL for that head, and the interim `b5a3454a7feb75cecde8dfe68d5adae8fbfe0ffc` CI result is not sufficient to accept the source RLS path. Exact PostgreSQL 17/P2/P1 tests must run on the corrected code and checkpoint head.
 - Current known main has advanced since the earlier branch base; P1 must synchronize this PR with the latest main before final acceptance. P2 does not merge.
+
+## 2026-12-01 — Correct reconciliation-evidence privilege probe to the actual eight-argument RPC
+
+- Exact P2 job `142270052200` in run `46538277615`, on head `0f9f94566dd8930816201809bf4388c0051aafc1`, progressed beyond the prior invoice-line RLS failure but then stopped at the direct-privilege probe with `42883`: `record_customer_financial_source_reconciliation_evidence(uuid,timestamptz,text,text,text[],jsonb,text)` does not exist.
+- Source migration definition in `20261127230000_customer_financial_source_routing.sql` declares the evidence writer with **eight** arguments: `(uuid,timestamptz,text,text,text[],jsonb,jsonb,text)`. The actual `recordReconciliation` test helper already called all eight correctly; only the `has_function_privilege` assertion used the stale seven-argument signature.
+- Commit `3de97994a6ba3f1531b61272a9775ca7c7f42b67` updates only the privilege-probe query in `scripts/test-customer-financial-source-routing.mjs`: it now checks the actual eight-argument signature and schema-qualifies/casts `pg_catalog.has_table_privilege` and `pg_catalog.has_function_privilege` inputs for deterministic overload resolution. No grants, RPC definition, table policy, financial data, or production permissions were changed.
+- Changed test blob: `af2d4921a8f30cb04d26dac5ce1c988c85039bdf`. Exact-head PG17/P2/P1 runs are required for this fix. The prior run `46538277615` remains FAIL and cannot accept this head.
+- Current main had advanced to `22caeb6beffc59f481992fd1397c38951300aa8d` at the latest observation. P1 owns synchronization of this feature branch and final merge.
