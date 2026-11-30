@@ -237,7 +237,7 @@ describe("product revenue concentration client evidence contract", () => {
   });
 
   it("maps thrown transport failures to UNAVAILABLE without substituting data", async () => {
-    mocks.rpc.mockRejectedValue(new Error("network unavailable"));
+    mocks.rpc.mockRejectedValueOnce(new Error("network unavailable"));
 
     await expect(fetchProductRevenueConcentration(request)).resolves.toMatchObject({
       ok: false,

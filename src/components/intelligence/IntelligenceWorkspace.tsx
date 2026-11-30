@@ -287,6 +287,9 @@ function DecisionOutcomeCard({
             className="rounded-lg border bg-background p-2"
             value={actionReason}
             maxLength={2000}
+            aria-label={outcome.state === "DEFERRED"
+              ? "سبب إعادة القرار للمراجعة"
+              : "سبب الاعتماد أو الرفض أو التأجيل"}
             aria-describedby={"decision-reason-help-" + outcome.id}
             onChange={(event) => onReasonChange(outcome.id, event.target.value)}
           />
@@ -2386,11 +2389,6 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
             </div>
             <p className="report-note">التعرض المالي للمخزون غير متاح لأن سجلات تكلفة الشراء لا تحتوي رمز عملة موثقاً، ومتوسط المخزون التاريخي غير متاح لعدم وجود لقطات أرصدة يومية. مهلة التوريد لا تُحسب إلا من تواريخ أوامر الشراء والاستلام الفعلية؛ لا ينشئ النظام أمراً تلقائياً.</p>
           </section>
-          <BusinessHealthMap
-            result={businessHealthMap}
-            state={loading || inventoryLoading || retentionLoading ? "loading" : businessHealthMapState}
-            onRetry={() => setRefreshKey((value) => value + 1)}
-          />
           <ExecutiveLiquidityCommandCenter refreshKey={refreshKey} onDecisionSaved={() => setRefreshKey(value => value + 1)} />
           <section className="panel space-y-3">
             <h2>التحصيلات المجدولة والتوقع النقدي</h2>

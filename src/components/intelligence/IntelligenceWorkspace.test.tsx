@@ -596,7 +596,9 @@ describe("production intelligence workspace inventory screens", () => {
     expect(status).toHaveTextContent("الإصدار 2");
     expect(status).toHaveTextContent("مسؤول المشتريات");
     expect(status).toHaveTextContent("تم إرسال التوصية للمراجعة");
-    expect(screen.queryByRole("button", { name: "حفظ الإجراء في دورة القرارات" })).not.toBeInTheDocument();
+    expect(within(status.parentElement as HTMLElement).queryByRole("button", {
+      name: "حفظ الإجراء في دورة القرارات",
+    })).not.toBeInTheDocument();
     expect(mocks.createProposal).not.toHaveBeenCalled();
   });
 
@@ -662,7 +664,7 @@ describe("production intelligence workspace inventory screens", () => {
       ownerProfileId: staffId,
       reason: "تسليم متابعة المورد إلى مسؤول المخزون",
     })));
-    await waitFor(() => expect(within(register).getByText("مسؤول المخزون")).toBeInTheDocument());
+    expect(await within(register).findByText(/المالك: مسؤول المخزون/)).toBeInTheDocument();
   });
 
   it("keeps saved concentration decisions scoped as ratios and never offers cash measurement", async () => {

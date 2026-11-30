@@ -94,11 +94,17 @@ export async function fetchProductRevenueConcentration(input: {
     return { ok: false, status: "ERROR", message: "فترة أو وقت لقطة تركّز الفواتير غير صالح." };
   }
   try {
-    const { data, error } = await supabase.rpc("fetch_business_health_product_revenue_concentration", {
-      p_from: input.from,
-      p_to: input.to,
-      p_as_of: input.asOf,
-    });
+    let rpcResult: Awaited<ReturnType<typeof supabase.rpc>>;
+    try {
+      rpcResult = await supabase.rpc("fetch_business_health_product_revenue_concentration", {
+        p_from: input.from,
+        p_to: input.to,
+        p_as_of: input.asOf,
+      });
+    } catch {
+      return { ok: false, status: "UNAVAILABLE", message: "تعذر الاتصال بمصدر تركّز الفواتير." };
+    }
+    const { data, error } = rpcResult;
     if (error) return mapFailure(error);
 
     const raw = object(data);

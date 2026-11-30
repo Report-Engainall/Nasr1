@@ -262,6 +262,7 @@ function exportMetric(metric: DecisionMemoryMetricResult | null): string {
 
 /** Exports only the records supplied by the caller, preserving their source and verification scope. */
 export function buildDecisionMemoryCsv(records: DecisionMemoryRecord[]): string {
+  if(records.length===0)return String.fromCharCode(0xfeff);
   const headers = [
     "معرف القرار", "القرار", "قاعدة القرار", "حالة القرار", "إصدار القرار",
     "المسؤول", "حالة توثيق الذاكرة", "المشكلة", "الوقائع المثبتة",

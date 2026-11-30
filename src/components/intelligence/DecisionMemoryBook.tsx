@@ -369,6 +369,8 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
   const [selectedReviewKind,setSelectedReviewKind]=useState<DecisionReviewQueueKind|"ALL">("ALL");
 
   const [learningCandidates,setLearningCandidates]=useState<DecisionPolicyLearningCandidate[]>([]);
+  // Keep the server-returned create result visible while a read-after-write query catches up.
+  const [createdLearningCandidates,setCreatedLearningCandidates]=useState<DecisionPolicyLearningCandidate[]>([]);
   const [learningTotal,setLearningTotal]=useState(0);
   const [learningOffset,setLearningOffset]=useState(0);
   const [learningLoading,setLearningLoading]=useState(true);
@@ -398,8 +400,17 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
           setLearningLoading(false);
           return;
         }
-        setLearningCandidates(response.items);
-        setLearningTotal(response.total);
+        const serverIds=new Set(response.items.map(item=>item.id));
+        const pendingCreates=learningOffset===0
+          ?createdLearningCandidates.filter(item=>!serverIds.has(item.id))
+          :[];
+        setLearningCandidates([...response.items,...pendingCreates].slice(0,LEARNING_CANDIDATE_PAGE_SIZE));
+        setLearningTotal(response.total+pendingCreates.length);
+        setCreatedLearningCandidates(current=>{
+          if(learningOffset!==0)return current;
+          const remaining=current.filter(item=>!serverIds.has(item.id));
+          return remaining.length===current.length?current:remaining;
+        });
         setLearningLoadError("");
       }else{
         setLearningCandidates([]);
@@ -415,7 +426,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
       setLearningLoading(false);
     });
     return ()=>{active=false;};
-  },[learningRefreshKey,learningOffset]);
+  },[learningRefreshKey,learningOffset,createdLearningCandidates]);
 
   async function createLearningCandidate(suggestion:ReturnType<typeof buildDecisionPolicyReviewSuggestions>[number]){
     const eligible=result?.status==="VERIFIED"&&result.loadedCount===result.totalCount&&
@@ -440,6 +451,12 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
         return;
       }
       setLearningCreateKeys(current=>{const next={...current};delete next[suggestion.id];return next;});
+      if(response.candidate){
+        setCreatedLearningCandidates(current=>[
+          response.candidate!,
+          ...current.filter(item=>item.id!==response.candidate!.id),
+        ]);
+      }
       setLearningOffset(0);
       setLearningRefreshKey(current=>current+1);
       setLearningActionMessage(response.duplicate

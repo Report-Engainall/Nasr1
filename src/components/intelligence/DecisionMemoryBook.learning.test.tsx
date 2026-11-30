@@ -252,7 +252,7 @@ describe("DecisionMemoryBook outcome learning controls", () => {
     };
     render(<DecisionMemoryBook result={result}/>);
     expect(screen.getByText("طابور مراجعة القرارات والمتابعة")).toBeInTheDocument();
-    expect(screen.getByText(/متأخرة \\d+ يوم/)).toBeInTheDocument();
+    expect(screen.getByText(/متأخرة [0-9]+ يوم/)).toBeInTheDocument();
     expect(screen.getByText(/يغطي الطابور 1 قراراً محمّلاً من أصل 3/)).toBeInTheDocument();
     const overdueTile=screen.getByRole("button",{name:/مراجعات متأخرة/});
     expect(overdueTile).toHaveAttribute("aria-pressed","false");
