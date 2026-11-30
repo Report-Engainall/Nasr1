@@ -6,6 +6,7 @@ import type { GrowthOpportunityRadarResult } from "@/lib/intelligence/growth-opp
 import {
   buildGrowthOpportunityCsv,
   buildGrowthOpportunityWithheldCsv,
+  describeGrowthSourceWarning,
   filterAndSortGrowthOpportunities,
   GrowthOpportunityRadar,
   normalizeGrowthOpportunitySearch,
@@ -198,6 +199,13 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     }).map(item => item.id)).toEqual([opportunity.id]);
   });
 
+  it("translates known source warnings and uses an Arabic fallback for unknown codes", () => {
+    expect(describeGrowthSourceWarning("PRODUCT_UNIT_VARIANTS_WITHHELD"))
+      .toBe("حُجبت بعض متغيرات وحدات المنتج لعدم قابلية المقارنة.");
+    expect(describeGrowthSourceWarning("FUTURE_UNKNOWN_SOURCE_WARNING"))
+      .toBe("تنبيه جودة بيانات المصدر؛ يلزم مراجعة تغطيته قبل اعتماد النتيجة.");
+  });
+
   it("exports withheld signals separately from verified opportunities and preserves source coverage", () => {
     const csv = buildGrowthOpportunityWithheldCsv({
       withheld: [{
@@ -215,6 +223,7 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     expect(csv).toContain("الفترة أو الوحدة أو العملة لا تطابق المصدر");
     expect(csv).toContain("تغطية مصدر");
     expect(csv).toContain("غير متاح");
+    expect(csv).toContain("بدأ تتبع البحث بعد بداية الفترة؛ لا يغطي المصدر كامل الفترة المطلوبة.");
     expect(csv).toContain("TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START");
     expect(csv).toContain("'=HYPERLINK");
     expect(csv).toContain("إشارات محجوبة مستقلة عن الفرص المثبتة");
@@ -337,7 +346,8 @@ describe("GrowthOpportunityRadar", () => {
     expect(within(coverage).getByText("تغطية جزئية")).toBeInTheDocument();
     expect(within(coverage).getByText("غير متاح")).toBeInTheDocument();
     expect(within(coverage).getByText("مصدر أداء المنتجات غير متاح حالياً.")).toBeInTheDocument();
-    expect(within(coverage).getByText("TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START")).toBeInTheDocument();
+    expect(within(coverage).getByText("بدأ تتبع البحث بعد بداية الفترة؛ لا يغطي المصدر كامل الفترة المطلوبة.")).toBeInTheDocument();
+    expect(within(coverage).queryByText("TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START")).not.toBeInTheDocument();
   });
 
   it("exports filtered opportunity evidence with spreadsheet-safe cells and UTF-8 BOM", () => {
