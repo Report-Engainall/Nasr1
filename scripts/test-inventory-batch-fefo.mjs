@@ -324,8 +324,8 @@ async function main(){
    await db.unsafe(
     "update public.inventory_balances ib set quantity_on_hand=coalesce((" +
     "select pg_catalog.sum(b.quantity_on_hand) from public.inventory_batches b " +
-    "where b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id),0), " +
-    "last_movement_at=now(),updated_at=now() where ib.id=any($1::uuid[])",
+    "where b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id),0) " +
+    "where ib.id=any($1::uuid[])",
     [inScopeBalanceSnapshot.map(row=>row.id)],
    );
   });
