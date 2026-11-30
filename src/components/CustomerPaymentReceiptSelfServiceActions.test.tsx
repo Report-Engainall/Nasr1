@@ -54,7 +54,7 @@ function printPayload() {
 function sourceResponse(source: CustomerFinancialSource = appOnly) {
   return { data: { ...source }, error: null };
 }
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); rpc.mockReset(); vi.restoreAllMocks(); });
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: vi.fn() } }));
 
 describe("CustomerPaymentReceiptSelfServiceActions", () => {
