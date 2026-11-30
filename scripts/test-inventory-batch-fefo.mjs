@@ -138,13 +138,22 @@ async function main(){
  ))[0];
  assert.ok(alternateWarehouse,"FEFO cross-warehouse rollback acceptance requires one isolated unassigned tenant warehouse");
 
- // The local P2 seed intentionally leaves the two RLS fixtures unassigned.
+ // Re-read the current scope revision instead of assuming the fixture has never
+ // been assigned. The scope RPC uses optimistic concurrency and requires the
+ // exact persisted revision even when the local seed contains an inactive row.
+ const priorAlternateScope=await db.unsafe(
+  "select revision from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' " +
+  "and warehouse_id=$3::uuid",
+  [org,manager.id,alternateWarehouse.id],
+ );
+ const expectedScopeRevision=priorAlternateScope[0]?.revision ?? 0;
  // Grant the manager explicit, audited scope on this one disposable destination
  // using the authenticated local administrator, matching the production scope API.
  await as(admin);
  const alternateScope=await rpc(
-  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,0) result",
-  [manager.id,alternateWarehouse.id,"P2 FEFO cross-warehouse acceptance destination scope"],
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,$4::integer) result",
+  [manager.id,alternateWarehouse.id,"P2 FEFO cross-warehouse acceptance destination scope",expectedScopeRevision],
  );
  assert.equal(alternateScope.changed,true,"local admin must persist the additional manager warehouse scope");
  assert.equal(alternateScope.is_active,true,"the destination scope must be active before the manager receives the lot");
