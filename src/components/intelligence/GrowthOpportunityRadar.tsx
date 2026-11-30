@@ -179,6 +179,76 @@ export function buildGrowthOpportunityCsv(opportunities: GrowthOpportunity[]): s
   return "\uFEFF" + [coverageNote, headers, ...rows].map(row => row.map(growthCsvCell).join(",")).join("\r\n");
 }
 
+
+export function buildGrowthOpportunityWithheldCsv(input: {
+  withheld: GrowthOpportunityRadarResult["withheld"];
+  sourceCoverage?: GrowthOpportunityRadarResult["sourceCoverage"];
+  evaluatedSignals: number;
+}): string {
+  if (!input || !Array.isArray(input.withheld) ||
+      !Number.isSafeInteger(input.evaluatedSignals) || input.evaluatedSignals < 0 ||
+      (input.sourceCoverage !== undefined && !Array.isArray(input.sourceCoverage))) {
+    throw new Error("growth_opportunity_withheld_export_invalid");
+  }
+
+  const headers = [
+    "نوع السجل", "معرّف الإشارة", "نوع الفرصة", "السبب أو حالة المصدر",
+    "عدد الإشارات", "عدد الأدلة", "تحذيرات المصدر", "رسالة المصدر أو حدود التغطية",
+  ];
+  const rows = input.withheld.map(item => [
+    "إشارة محجوبة",
+    item.signalId,
+    item.kind === "UNKNOWN" ? "نوع غير محدد" : growthKindLabels[item.kind],
+    withheldLabels[item.reason],
+    null,
+    null,
+    null,
+    "إشارة لم تستوف شروط الإثبات؛ ليست فرصة مثبتة ولا تتضمن أثراً مالياً أو إجراءً منفذاً.",
+  ]);
+  for (const source of input.sourceCoverage ?? []) {
+    rows.push([
+      "تغطية مصدر",
+      "",
+      sourceLabels[source.key],
+      sourceStatusLabels[source.status],
+      source.signalCount,
+      source.evidenceCount,
+      source.warnings.join(" | "),
+      source.message ?? "",
+    ]);
+  }
+  const coverageNote = [
+    "تنبيه التغطية",
+    "",
+    "",
+    "",
+    input.evaluatedSignals,
+    "",
+    "",
+    "إشارات محجوبة مستقلة عن الفرص المثبتة؛ راجع حالة كل مصدر قبل اعتبار الرادار شاملاً.",
+  ];
+  return "\uFEFF" + [coverageNote, headers, ...rows]
+    .map(row => row.map(growthCsvCell).join(","))
+    .join("\\r\\n");
+}
+
+export function downloadGrowthOpportunityWithheldCsv(input: {
+  withheld: GrowthOpportunityRadarResult["withheld"];
+  sourceCoverage?: GrowthOpportunityRadarResult["sourceCoverage"];
+  evaluatedSignals: number;
+}): void {
+  if (input.withheld.length === 0) return;
+  const blob = new Blob([buildGrowthOpportunityWithheldCsv(input)], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "nasr1-growth-withheld-signals-" + new Date().toISOString().slice(0, 10) + ".csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 export function downloadGrowthOpportunityCsv(opportunities: GrowthOpportunity[]): void {
   if (opportunities.length === 0) return;
   const blob = new Blob([buildGrowthOpportunityCsv(opportunities)], {
@@ -620,6 +690,20 @@ export function GrowthOpportunityRadar({
       {result.withheld.length > 0 ? (
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-sm font-semibold">الإشارات المحجوبة بسبب نقص المصدر أو المقارنة ({result.withheld.length})</summary>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">تصدير مراجع الإشارات المحجوبة وحدود كل مصدر منفصلة عن الفرص المثبتة.</p>
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-2 text-xs"
+              onClick={() => downloadGrowthOpportunityWithheldCsv({
+                withheld: result.withheld,
+                sourceCoverage: result.sourceCoverage,
+                evaluatedSignals: result.evaluatedSignals,
+              })}
+            >
+              تصدير الإشارات المحجوبة CSV
+            </button>
+          </div>
           <ul className="mt-2 space-y-1 text-xs">
             {result.withheld.map((item, index) => (
               <li key={item.signalId + ":" + index}>{withheldLabels[item.reason]}</li>
