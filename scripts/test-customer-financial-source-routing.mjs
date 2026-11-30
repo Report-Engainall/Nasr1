@@ -899,8 +899,10 @@ async function main() {
     [sourceTestInvoiceId, orgId, customerId],
   );
   const appOnlyInvoiceItemRows = await customerDb.unsafe(
-    "select id from public.customer_invoice_items where id=$1::uuid and organization_id=$2::uuid and invoice_id=$3::uuid",
-    [sourceTestInvoiceItemId, orgId, sourceTestInvoiceId],
+    // organization_id is intentionally not granted as a selectable invoice-line column;
+    // own-invoice RLS scopes this lookup using the granted line and parent ids.
+    "select id from public.customer_invoice_items where id=$1::uuid and invoice_id=$2::uuid",
+    [sourceTestInvoiceItemId, sourceTestInvoiceId],
   );
   assert.equal(appOnlyInvoiceRows.length, 1, "APP_ONLY customer can read a real own invoice row");
   assert.equal(appOnlyInvoiceItemRows.length, 1, "APP_ONLY customer can read a real own invoice line");
@@ -924,8 +926,8 @@ async function main() {
     assert.equal(lockedCustomerInvoices.length, 1,
       "customer RLS invoice read returns the APP_ONLY invoice while holding its source binding");
     const lockedCustomerInvoiceItems = await tx.unsafe(
-      "select id from public.customer_invoice_items where id=$1::uuid and organization_id=$2::uuid and invoice_id=$3::uuid",
-      [sourceTestInvoiceItemId, orgId, sourceTestInvoiceId],
+      "select id from public.customer_invoice_items where id=$1::uuid and invoice_id=$2::uuid",
+      [sourceTestInvoiceItemId, sourceTestInvoiceId],
     );
     assert.equal(lockedCustomerInvoiceItems.length, 1,
       "customer RLS invoice-line read returns the APP_ONLY line while holding its source binding");
