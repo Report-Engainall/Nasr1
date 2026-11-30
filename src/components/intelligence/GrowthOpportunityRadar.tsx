@@ -84,6 +84,22 @@ export function normalizeGrowthOpportunitySearch(value: string): string {
     .replace(/\s+/g, " ");
 }
 
+
+export function filterGrowthOpportunityWithheldSignals(
+  signals: GrowthOpportunityRadarResult["withheld"],
+  searchText: string,
+): GrowthOpportunityRadarResult["withheld"] {
+  const query = normalizeGrowthOpportunitySearch(searchText);
+  if (!query) return [...signals];
+  return signals.filter(signal => normalizeGrowthOpportunitySearch([
+    signal.signalId,
+    signal.kind === "UNKNOWN" ? "نوع غير محدد" : growthKindLabels[signal.kind],
+    signal.kind,
+    signal.reason,
+    withheldLabels[signal.reason],
+  ].join(" ")).includes(query));
+}
+
 export function filterAndSortGrowthOpportunities(
   opportunities: GrowthOpportunity[],
   filters: GrowthOpportunityFilters,
@@ -417,6 +433,7 @@ export function GrowthOpportunityRadar({
   const [priorityFilter, setPriorityFilter] = useState<GrowthOpportunityPriorityFilter>("ALL");
   const [kindFilter, setKindFilter] = useState<GrowthOpportunityKindFilter>("ALL");
   const [page, setPage] = useState(0);
+  const [withheldSearchText, setWithheldSearchText] = useState("");
   const allOpportunities = result?.opportunities ?? [];
   const filteredOpportunities = filterAndSortGrowthOpportunities(allOpportunities, {
     searchText,
@@ -424,6 +441,7 @@ export function GrowthOpportunityRadar({
     kind: kindFilter,
   });
   const paginatedOpportunities = paginateGrowthOpportunities(filteredOpportunities, page);
+  const filteredWithheld = filterGrowthOpportunityWithheldSignals(result?.withheld ?? [], withheldSearchText);
   const priorityCounts = allOpportunities.reduce(
     (counts, opportunity) => {
       counts[opportunity.priority] += 1;
@@ -731,17 +749,37 @@ export function GrowthOpportunityRadar({
       {result.withheld.length > 0 ? (
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-sm font-semibold">الإشارات المحجوبة بسبب نقص المصدر أو المقارنة ({result.withheld.length})</summary>
-          <ul className="mt-2 space-y-1 text-xs">
-            {result.withheld.map((item, index) => (
-              <li key={item.signalId + ":" + index} className="rounded-md border p-2">
-                <p className="font-medium">
-                  {item.kind === "UNKNOWN" ? "نوع غير محدد" : growthKindLabels[item.kind]}
-                </p>
-                <p className="mt-1 break-all text-muted-foreground">مرجع الإشارة: {item.signalId}</p>
-                <p className="mt-1">{withheldLabels[item.reason]}</p>
-              </li>
-            ))}
-          </ul>
+          <label className="mt-2 grid gap-1 text-xs">
+            <span>ابحث في الإشارات المحجوبة</span>
+            <input
+              type="search"
+              aria-label="ابحث في الإشارات المحجوبة"
+              value={withheldSearchText}
+              onChange={event => setWithheldSearchText(event.target.value)}
+              placeholder="معرّف الإشارة أو نوع الفرصة أو سبب الحجب..."
+              className="rounded-lg border bg-background px-3 py-2"
+            />
+          </label>
+          <p role="status" className="mt-2 text-xs text-muted-foreground">
+            {filteredWithheld.length} من {result.withheld.length} إشارة محجوبة مطابقة
+          </p>
+          {filteredWithheld.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs">
+              {filteredWithheld.map((item, index) => (
+                <li key={item.signalId + ":" + index} className="rounded-md border p-2">
+                  <p className="font-medium">
+                    {item.kind === "UNKNOWN" ? "نوع غير محدد" : growthKindLabels[item.kind]}
+                  </p>
+                  <p className="mt-1 break-all text-muted-foreground">مرجع الإشارة: {item.signalId}</p>
+                  <p className="mt-1">{withheldLabels[item.reason]}</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p role="status" className="mt-2 rounded-lg border p-3 text-xs text-muted-foreground">
+              لا توجد إشارات محجوبة تطابق البحث الحالي.
+            </p>
+          )}
         </details>
       ) : null}
       {result.warnings.length > 0 ? (
