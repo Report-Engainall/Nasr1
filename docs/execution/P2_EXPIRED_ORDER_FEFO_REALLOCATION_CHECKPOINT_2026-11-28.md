@@ -175,3 +175,28 @@ The PostgreSQL 17 script now creates a separate two-unit processing order, reduc
 - Changed finalizer advisory lock acquisition to a PL/pgSQL loop ordered by `product_id`; each product mutex is acquired explicitly and sequentially, rather than relying on target-list evaluation order in a set-returning `PERFORM` query.
 - Cancellation now fails closed when an order already has a sale movement, requiring the documented return workflow instead of releasing reservations a second time.
 - This completes the finalizer lock-order/cancellation boundary review; exact-head PostgreSQL 17 and full CI results remain required. No production operation was performed.
+
+
+## 2026-12-01 — Warehouse-scope closure for reservation repair
+
+**Working PR:** #701  
+**Branch:** `p2/expired-order-fefo-reallocation-20261128`  
+**Source baseline before this delivery:** `bd3df0cfe2997a58aeb22a87741c4091c0e38355`
+
+### Security defect addressed
+
+- Added `inventory.order_reservation.reconcile` as a warehouse-scoped capability; admin/manager grant windows inherit from the existing FEFO reallocation capability.
+- The incomplete-reservation worklist hides orders with any outstanding batch reservation in an unassigned source warehouse. Replacement availability is limited to authorized warehouses.
+- Shortage repair and excess release lock the source assignment rows and reject unassigned source warehouses with SQLSTATE `42501` before the idempotency advisory lock. Both paths revalidate after locking the order.
+- Replay responses re-check recorded allocation warehouses. Shortage repair locks destination assignment rows before selecting replacement FEFO lots, and the selection itself is capability-filtered.
+- The PG17 script now covers denied calls, zero idempotency writes on authorization failure, hidden worklist rows, and capability scope/grant-window parity.
+
+### Verification boundary
+
+- Migration, PG17 acceptance script and this P2 checkpoint are included in one functional commit on the existing #701 branch.
+- PostgreSQL 17 has **not** yet run on the new commit in this session. The existing #701 CI was queued on the pre-change SHA and cannot be carried forward; only terminal exact-head checks count.
+- No production/hosted DB writes, live stock/orders, deployment, or ERP write occurred.
+
+### Next action
+
+Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible failures, and hand the branch to P1 for synchronization/review. P2 does not merge to `main`.

@@ -28,6 +28,28 @@ SELECT
    AND rc.role IN ('admin','manager')
 ON CONFLICT (role,capability_key) DO NOTHING;
 
+-- Shortage repair and excess release are separate warehouse-scoped commands.
+INSERT INTO public.authorization_capabilities (
+  capability_key,domain,resource,action,sensitivity,scope_kind,
+  approval_mode,separation_of_duties,state_requirements,legacy_operation_id,is_active
+) VALUES (
+  'inventory.order_reservation.reconcile','inventory','order_reservation','reconcile',
+  'inventory','warehouse','none',false,
+  '{"requires_reason":true,"requires_order_state":["confirmed","processing"],"warehouse_scope_required":true}'::jsonb,
+  NULL,true
+)
+ON CONFLICT (capability_key) DO NOTHING;
+
+INSERT INTO public.authorization_role_capabilities(
+  role,capability_key,grant_source,valid_from,expires_at
+)
+SELECT rc.role,'inventory.order_reservation.reconcile',
+  'RBAC-V2:ORDER-RESERVATION-RECONCILE:'||rc.grant_source,rc.valid_from,rc.expires_at
+  FROM public.authorization_role_capabilities rc
+ WHERE rc.capability_key='inventory.order_reservation.reallocate'
+   AND rc.role IN ('admin','manager')
+ON CONFLICT (role,capability_key) DO NOTHING;
+
 -- A confirmed order can outlive the batch it originally reserved. Do not permit
 -- shipment of expired stock; let a manager atomically move the reservation to
 -- another non-expired FEFO lot while preserving the immutable movement history.
@@ -553,11 +575,29 @@ BEGIN
        FROM public.inventory_batches b JOIN public.warehouses w ON w.id=b.warehouse_id AND w.organization_id=v_org AND w.is_active=true
       WHERE b.organization_id=v_org AND b.product_id=g.product_id AND b.quantity_on_hand>b.quantity_reserved
         AND (b.expiry_date IS NULL OR b.expiry_date>=v_today)
+        AND public.current_actor_has_capability('inventory.order_reservation.reconcile',b.warehouse_id)
     )
    ) ORDER BY p.item_code,p.id) lines
   FROM gaps g JOIN public.products p ON p.id=g.product_id AND p.organization_id=v_org
   LEFT JOIN expired e ON e.order_id=g.order_id
   GROUP BY g.order_id,g.order_number,g.status,g.created_at,e.order_id
+  HAVING NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT im.warehouse_id
+        FROM public.inventory_movements im
+       WHERE im.reference_type='order' AND im.reference_id=g.order_id
+         AND im.movement_type IN ('reserve','release_reservation')
+       GROUP BY im.warehouse_id,im.inventory_batch_id
+      HAVING pg_catalog.sum(
+        CASE WHEN im.movement_type='reserve' THEN im.quantity
+             WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+      )<>0
+    ) outstanding_source
+    WHERE outstanding_source.warehouse_id IS NULL
+       OR NOT coalesce(public.current_actor_has_capability(
+            'inventory.order_reservation.reconcile',outstanding_source.warehouse_id
+          ),false)
+  )
  ),
  page AS MATERIALIZED (SELECT * FROM grouped ORDER BY created_at,order_id LIMIT p_limit OFFSET p_offset)
  SELECT (SELECT pg_catalog.count(*) FROM grouped),
@@ -604,6 +644,49 @@ BEGIN
  IF p_order_id IS NULL OR v_key !~ '^[A-Za-z0-9_-]{16,128}$' OR v_reason IS NULL OR pg_catalog.char_length(v_reason)>500 THEN
   RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='order id, valid idempotency key and reason of 1..500 characters are required';
  END IF;
+ SELECT o.* INTO v_order FROM public.orders o WHERE o.id=p_order_id AND o.organization_id=v_org;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='order was not found in the active organization'; END IF;
+  -- Lock all outstanding source warehouse assignment rows before idempotency.
+  -- Batch grouping prevents offsetting lot ledgers hiding a protected source.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor
+     AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT im.warehouse_id
+         FROM public.inventory_movements im
+        WHERE im.reference_type='order' AND im.reference_id=v_order.id
+          AND im.movement_type IN ('reserve','release_reservation')
+        GROUP BY im.warehouse_id,im.inventory_batch_id
+       HAVING pg_catalog.sum(
+         CASE WHEN im.movement_type='reserve' THEN im.quantity
+              WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+       )<>0
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+
+  IF EXISTS (
+    SELECT 1 FROM (
+      SELECT im.warehouse_id
+        FROM public.inventory_movements im
+       WHERE im.reference_type='order' AND im.reference_id=v_order.id
+         AND im.movement_type IN ('reserve','release_reservation')
+       GROUP BY im.warehouse_id,im.inventory_batch_id
+      HAVING pg_catalog.sum(
+        CASE WHEN im.movement_type='reserve' THEN im.quantity
+             WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+      )<>0
+    ) outstanding_source
+    WHERE outstanding_source.warehouse_id IS NULL
+       OR NOT coalesce(public.current_actor_has_capability(
+            'inventory.order_reservation.reconcile',outstanding_source.warehouse_id
+          ),false)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reconciliation authority is required for every outstanding source warehouse';
+  END IF;
+
  v_payload:=pg_catalog.jsonb_build_object('operation','reconcile_missing','order_id',p_order_id,'reason',v_reason);
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_org::text||':order-reservation-reconcile:'||v_key,0));
  SELECT x.* INTO v_existing FROM public.inventory_order_reservation_reconciliations x
@@ -612,11 +695,81 @@ BEGIN
   IF v_existing.request_payload IS DISTINCT FROM v_payload THEN
    RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='reservation reconciliation idempotency payload conflict';
   END IF;
+  -- Replays can disclose allocation details after original movements settle.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT (allocation.value->>'warehouse_id')::uuid
+         FROM pg_catalog.jsonb_array_elements(
+           coalesce(v_existing.result->'allocations','[]'::jsonb)
+         ) AS allocation(value)
+        WHERE jsonb_typeof(allocation.value->'warehouse_id')='string'
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.jsonb_array_elements(
+        coalesce(v_existing.result->'allocations','[]'::jsonb)
+      ) AS allocation(value)
+     WHERE jsonb_typeof(allocation.value->'warehouse_id') IS DISTINCT FROM 'string'
+        OR NOT coalesce(public.current_actor_has_capability(
+             'inventory.order_reservation.reconcile',
+             (allocation.value->>'warehouse_id')::uuid
+           ),false)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reconciliation authority is required to replay this result';
+  END IF;
+
   RETURN v_existing.result||pg_catalog.jsonb_build_object('idempotent_replay',true);
  END IF;
 
  SELECT o.* INTO v_order FROM public.orders o WHERE o.id=p_order_id AND o.organization_id=v_org FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='order was not found in the active organization'; END IF;
+ -- Recheck scope after locking the order and retain warehouse-row locks to commit.
+  -- Lock all outstanding source warehouse assignment rows before idempotency.
+  -- Batch grouping prevents offsetting lot ledgers hiding a protected source.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor
+     AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT im.warehouse_id
+         FROM public.inventory_movements im
+        WHERE im.reference_type='order' AND im.reference_id=v_order.id
+          AND im.movement_type IN ('reserve','release_reservation')
+        GROUP BY im.warehouse_id,im.inventory_batch_id
+       HAVING pg_catalog.sum(
+         CASE WHEN im.movement_type='reserve' THEN im.quantity
+              WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+       )<>0
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+
+  IF EXISTS (
+    SELECT 1 FROM (
+      SELECT im.warehouse_id
+        FROM public.inventory_movements im
+       WHERE im.reference_type='order' AND im.reference_id=v_order.id
+         AND im.movement_type IN ('reserve','release_reservation')
+       GROUP BY im.warehouse_id,im.inventory_batch_id
+      HAVING pg_catalog.sum(
+        CASE WHEN im.movement_type='reserve' THEN im.quantity
+             WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+      )<>0
+    ) outstanding_source
+    WHERE outstanding_source.warehouse_id IS NULL
+       OR NOT coalesce(public.current_actor_has_capability(
+            'inventory.order_reservation.reconcile',outstanding_source.warehouse_id
+          ),false)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reconciliation authority is required for every outstanding source warehouse';
+  END IF;
+
  IF v_order.status NOT IN ('confirmed','processing') THEN
   RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='only confirmed or processing orders can reconcile reservations';
  END IF;
@@ -735,12 +888,28 @@ BEGIN
   IF v_reserved>v_ordered THEN v_has_excess:=true; END IF;
   v_missing:=greatest(v_ordered-v_reserved,0);
   v_left:=v_missing;
+  -- Lock every eligible replacement warehouse assignment until commit.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT b.warehouse_id
+         FROM public.inventory_batches b
+         JOIN public.warehouses w ON w.id=b.warehouse_id AND w.organization_id=v_org AND w.is_active=true
+        WHERE b.organization_id=v_org AND b.product_id=v_product
+          AND b.quantity_on_hand>b.quantity_reserved
+          AND (b.expiry_date IS NULL OR b.expiry_date>=v_today)
+          AND public.current_actor_has_capability('inventory.order_reservation.reconcile',b.warehouse_id)
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
   FOR v_lot IN
    SELECT b.id batch_id,b.product_id,b.warehouse_id,b.quantity_on_hand,b.quantity_reserved,ib.id balance_id
     FROM public.inventory_batches b JOIN public.inventory_balances ib ON ib.product_id=b.product_id AND ib.warehouse_id=b.warehouse_id
     JOIN public.warehouses w ON w.id=b.warehouse_id AND w.organization_id=v_org AND w.is_active=true
    WHERE b.organization_id=v_org AND b.product_id=v_product AND b.quantity_on_hand>b.quantity_reserved
      AND (b.expiry_date IS NULL OR b.expiry_date>=v_today)
+     AND public.current_actor_has_capability('inventory.order_reservation.reconcile',b.warehouse_id)
    ORDER BY b.expiry_date ASC NULLS LAST,b.received_at,b.warehouse_id,b.id
    FOR UPDATE OF b,ib
   LOOP
@@ -820,6 +989,49 @@ BEGIN
     OR v_reason IS NULL OR pg_catalog.char_length(v_reason)>500 THEN
   RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='order id, valid idempotency key and reason of 1..500 characters are required';
  END IF;
+ SELECT o.* INTO v_order FROM public.orders o WHERE o.id=p_order_id AND o.organization_id=v_org;
+ IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='order was not found in the active organization'; END IF;
+  -- Lock all outstanding source warehouse assignment rows before idempotency.
+  -- Batch grouping prevents offsetting lot ledgers hiding a protected source.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor
+     AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT im.warehouse_id
+         FROM public.inventory_movements im
+        WHERE im.reference_type='order' AND im.reference_id=v_order.id
+          AND im.movement_type IN ('reserve','release_reservation')
+        GROUP BY im.warehouse_id,im.inventory_batch_id
+       HAVING pg_catalog.sum(
+         CASE WHEN im.movement_type='reserve' THEN im.quantity
+              WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+       )<>0
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+
+  IF EXISTS (
+    SELECT 1 FROM (
+      SELECT im.warehouse_id
+        FROM public.inventory_movements im
+       WHERE im.reference_type='order' AND im.reference_id=v_order.id
+         AND im.movement_type IN ('reserve','release_reservation')
+       GROUP BY im.warehouse_id,im.inventory_batch_id
+      HAVING pg_catalog.sum(
+        CASE WHEN im.movement_type='reserve' THEN im.quantity
+             WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+      )<>0
+    ) outstanding_source
+    WHERE outstanding_source.warehouse_id IS NULL
+       OR NOT coalesce(public.current_actor_has_capability(
+            'inventory.order_reservation.reconcile',outstanding_source.warehouse_id
+          ),false)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reconciliation authority is required for every outstanding source warehouse';
+  END IF;
+
  v_payload:=pg_catalog.jsonb_build_object('operation','release_excess','order_id',p_order_id,'reason',v_reason);
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_org::text||':order-reservation-reconcile:'||v_key,0));
  SELECT x.* INTO v_existing FROM public.inventory_order_reservation_reconciliations x
@@ -828,11 +1040,81 @@ BEGIN
   IF v_existing.request_payload IS DISTINCT FROM v_payload THEN
    RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='excess reservation release idempotency payload conflict';
   END IF;
+  -- Replays can disclose allocation details after original movements settle.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT (allocation.value->>'warehouse_id')::uuid
+         FROM pg_catalog.jsonb_array_elements(
+           coalesce(v_existing.result->'allocations','[]'::jsonb)
+         ) AS allocation(value)
+        WHERE jsonb_typeof(allocation.value->'warehouse_id')='string'
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.jsonb_array_elements(
+        coalesce(v_existing.result->'allocations','[]'::jsonb)
+      ) AS allocation(value)
+     WHERE jsonb_typeof(allocation.value->'warehouse_id') IS DISTINCT FROM 'string'
+        OR NOT coalesce(public.current_actor_has_capability(
+             'inventory.order_reservation.reconcile',
+             (allocation.value->>'warehouse_id')::uuid
+           ),false)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reconciliation authority is required to replay this result';
+  END IF;
+
   RETURN v_existing.result||pg_catalog.jsonb_build_object('idempotent_replay',true);
  END IF;
 
  SELECT o.* INTO v_order FROM public.orders o WHERE o.id=p_order_id AND o.organization_id=v_org FOR UPDATE;
  IF NOT FOUND THEN RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='order was not found in the active organization'; END IF;
+ -- Recheck scope after locking the order and retain warehouse-row locks to commit.
+  -- Lock all outstanding source warehouse assignment rows before idempotency.
+  -- Batch grouping prevents offsetting lot ledgers hiding a protected source.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor
+     AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT im.warehouse_id
+         FROM public.inventory_movements im
+        WHERE im.reference_type='order' AND im.reference_id=v_order.id
+          AND im.movement_type IN ('reserve','release_reservation')
+        GROUP BY im.warehouse_id,im.inventory_batch_id
+       HAVING pg_catalog.sum(
+         CASE WHEN im.movement_type='reserve' THEN im.quantity
+              WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+       )<>0
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+
+  IF EXISTS (
+    SELECT 1 FROM (
+      SELECT im.warehouse_id
+        FROM public.inventory_movements im
+       WHERE im.reference_type='order' AND im.reference_id=v_order.id
+         AND im.movement_type IN ('reserve','release_reservation')
+       GROUP BY im.warehouse_id,im.inventory_batch_id
+      HAVING pg_catalog.sum(
+        CASE WHEN im.movement_type='reserve' THEN im.quantity
+             WHEN im.movement_type='release_reservation' THEN -im.quantity ELSE 0 END
+      )<>0
+    ) outstanding_source
+    WHERE outstanding_source.warehouse_id IS NULL
+       OR NOT coalesce(public.current_actor_has_capability(
+            'inventory.order_reservation.reconcile',outstanding_source.warehouse_id
+          ),false)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reconciliation authority is required for every outstanding source warehouse';
+  END IF;
+
  IF v_order.status NOT IN ('confirmed','processing') THEN
   RAISE EXCEPTION USING ERRCODE='55000',MESSAGE='only confirmed or processing orders can release excess reservations';
  END IF;

@@ -160,6 +160,11 @@ async function main(){
   [warehouse],
  ))[0];
  assert.equal(sourceCapabilityDenied.allowed,false);
+ const reconcileCapabilityDenied=(await db.unsafe(
+  "select public.current_actor_has_capability('inventory.order_reservation.reconcile',$1::uuid) allowed",
+  [warehouse],
+ ))[0];
+ assert.equal(reconcileCapabilityDenied.allowed,false);
  const sourceScopedWorklist=await rpc("select public.list_orders_with_expired_fefo_reservations(50,0) result");
  assert.equal(sourceScopedWorklist.orders.some(entry=>entry.order_id===order3),false,
   "worklist must not expose an expired order whose source warehouse is outside the manager scope");
@@ -179,6 +184,25 @@ async function main(){
   [org,sourceDeniedKey],
  ))[0].count;
  assert.equal(sourceDeniedLedger,0,"a source-scope denial must happen before an idempotency record is created");
+ const sourceReconcileDeniedKey="fefo-source-reconcile-denied-"+randomUUID().replaceAll("-","");
+ await as(manager);
+ await assert.rejects(
+  () => rpc("select public.reconcile_incomplete_order_reservations($1::uuid,$2::text,$3::text) result",
+   [order3,sourceReconcileDeniedKey,"Denied source scope must precede shortage idempotency"]),
+  error => String(error?.code)==="42501",
+  "shortage repair must reject an unassigned source warehouse before the idempotency lock");
+ const sourceReleaseDeniedKey="fefo-source-release-denied-"+randomUUID().replaceAll("-","");
+ await assert.rejects(
+  () => rpc("select public.release_excess_order_reservations($1::uuid,$2::text,$3::text) result",
+   [order3,sourceReleaseDeniedKey,"Denied source scope must precede excess idempotency"]),
+  error => String(error?.code)==="42501",
+  "excess release must reject an unassigned source warehouse before the idempotency lock");
+ await db.unsafe("reset role");
+ const sourceDeniedRepairRows=await db.unsafe(
+  "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=ANY($2::text[])",
+  [org,[sourceReconcileDeniedKey,sourceReleaseDeniedKey]],
+ );
+ assert.equal(sourceDeniedRepairRows.length,0,"denied repair calls must not create idempotency rows");
  const inactiveSourceScope=(await db.unsafe(
   "select revision from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
@@ -1390,6 +1414,48 @@ async function main(){
  assert.equal(Number(afterPhysicalLoss.reserved),1);
  assert.equal(Number(aggregateAfterPhysicalLoss.quantity_available),0);
 
+ await db.unsafe("reset role");
+ const noStockActiveScope=(await db.unsafe(
+  "select revision,is_active from public.authorization_profile_scopes "+
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,warehouse],
+ ))[0];
+ assert.ok(noStockActiveScope?.is_active);
+ await as(admin);
+ const noStockScopeRevoked=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,false,$4::integer) result",
+  [manager.id,warehouse,"P2 prove shortage worklist and repair respect source warehouse scope",noStockActiveScope.revision],
+ );
+ assert.equal(noStockScopeRevoked.changed,true);
+ assert.equal(noStockScopeRevoked.is_active,false);
+ await as(manager);
+ const hiddenNoStockQueue=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
+ assert.equal(hiddenNoStockQueue.orders.some(row=>row.order_id===reconcileFailureOrder),false,
+  "incomplete reservation worklist must hide orders whose active source warehouse is unassigned");
+ const noStockScopeDeniedKey="fefo-no-stock-scope-denied-"+randomUUID().replaceAll("-","");
+ await assert.rejects(
+  () => rpc("select public.reconcile_incomplete_order_reservations($1::uuid,$2::text,$3::text) result",
+   [reconcileFailureOrder,noStockScopeDeniedKey,"Source warehouse scope is required before repair"]),
+  error => String(error?.code)==="42501",
+  "shortage repair must fail closed when the order source warehouse is unassigned");
+ await db.unsafe("reset role");
+ const noStockScopeDeniedRows=await db.unsafe(
+  "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=$2",
+  [org,noStockScopeDeniedKey],
+ );
+ assert.equal(noStockScopeDeniedRows.length,0);
+ const noStockRevokedScope=(await db.unsafe(
+  "select revision from public.authorization_profile_scopes "+
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,warehouse],
+ ))[0];
+ await as(admin);
+ const noStockScopeRestored=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,$4::integer) result",
+  [manager.id,warehouse,"P2 restore shortage warehouse scope after denial proof",noStockRevokedScope.revision],
+ );
+ assert.equal(noStockScopeRestored.changed,true);
+ await db.unsafe("reset role");
  await as(manager);
  const noStockWorklist=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
  const noStockEntry=noStockWorklist.orders.find(row=>row.order_id===reconcileFailureOrder);
@@ -1499,6 +1565,48 @@ async function main(){
   [product,warehouse,extraReserveAggregate.quantity_available,excessOrder,manager.id,excessLateBatch.batch_id],
  );
 
+ await db.unsafe("reset role");
+ const excessActiveScope=(await db.unsafe(
+  "select revision,is_active from public.authorization_profile_scopes "+
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,warehouse],
+ ))[0];
+ assert.ok(excessActiveScope?.is_active);
+ await as(admin);
+ const excessScopeRevoked=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,false,$4::integer) result",
+  [manager.id,warehouse,"P2 prove excess worklist and release respect source warehouse scope",excessActiveScope.revision],
+ );
+ assert.equal(excessScopeRevoked.changed,true);
+ assert.equal(excessScopeRevoked.is_active,false);
+ await as(manager);
+ const hiddenExcessQueue=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
+ assert.equal(hiddenExcessQueue.orders.some(row=>row.order_id===excessOrder),false,
+  "incomplete reservation worklist must hide excess orders whose active source warehouse is unassigned");
+ const excessScopeDeniedKey="fefo-excess-scope-denied-"+randomUUID().replaceAll("-","");
+ await assert.rejects(
+  () => rpc("select public.release_excess_order_reservations($1::uuid,$2::text,$3::text) result",
+   [excessOrder,excessScopeDeniedKey,"Source warehouse scope is required before excess release"]),
+  error => String(error?.code)==="42501",
+  "excess release must fail closed when the order source warehouse is unassigned");
+ await db.unsafe("reset role");
+ const excessScopeDeniedRows=await db.unsafe(
+  "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=$2",
+  [org,excessScopeDeniedKey],
+ );
+ assert.equal(excessScopeDeniedRows.length,0);
+ const excessRevokedScope=(await db.unsafe(
+  "select revision from public.authorization_profile_scopes "+
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,warehouse],
+ ))[0];
+ await as(admin);
+ const excessScopeRestored=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,$4::integer) result",
+  [manager.id,warehouse,"P2 restore excess warehouse scope after denial proof",excessRevokedScope.revision],
+ );
+ assert.equal(excessScopeRestored.changed,true);
+ await db.unsafe("reset role");
  await as(manager);
  const excessWorklist=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
  const excessEntry=excessWorklist.orders.find(row=>row.order_id===excessOrder);
@@ -1664,7 +1772,12 @@ async function main(){
    "has_function_privilege('authenticated','public.list_orders_with_incomplete_inventory_reservations(integer,integer)','EXECUTE') authenticated_worklist_execute,"+
    "has_function_privilege('service_role','public.list_orders_with_incomplete_inventory_reservations(integer,integer)','EXECUTE') service_worklist_execute,"+
    "has_table_privilege('authenticated','public.inventory_order_reservation_reconciliations','SELECT') authenticated_table_read,"+
-   "has_table_privilege('service_role','public.inventory_order_reservation_reconciliations','SELECT') service_table_read"
+   "has_table_privilege('service_role','public.inventory_order_reservation_reconciliations','SELECT') service_table_read,"+
+   "(select scope_kind from public.authorization_capabilities where capability_key='inventory.order_reservation.reconcile') reconciliation_scope_kind,"+
+   "(select count(*)::integer from public.authorization_role_capabilities where capability_key='inventory.order_reservation.reconcile' and role in ('admin','manager')) reconciliation_role_grants,"+
+   "(select pg_catalog.bool_and(target.valid_from=source.valid_from and target.expires_at is not distinct from source.expires_at) "+
+   "from public.authorization_role_capabilities target join public.authorization_role_capabilities source on source.role=target.role "+
+   "and source.capability_key='inventory.order_reservation.reallocate' where target.capability_key='inventory.order_reservation.reconcile') reconciliation_grant_windows_match"
  );
  const excessReleasePrivileges=await db.unsafe(
   "select "+
@@ -1681,6 +1794,9 @@ async function main(){
  assert.equal(reconciliationPrivileges[0].authenticated_table_read,false);
  assert.equal(reconciliationPrivileges[0].service_table_read,false,
   "the reconciliation idempotency ledger must remain server-only");
+ assert.equal(reconciliationPrivileges[0].reconciliation_scope_kind,"warehouse");
+ assert.equal(reconciliationPrivileges[0].reconciliation_role_grants,2);
+ assert.equal(reconciliationPrivileges[0].reconciliation_grant_windows_match,true);
  assert.equal(excessReleasePrivileges[0].anon_execute,false);
  assert.equal(excessReleasePrivileges[0].authenticated_execute,true);
  assert.equal(excessReleasePrivileges[0].service_execute,false,
