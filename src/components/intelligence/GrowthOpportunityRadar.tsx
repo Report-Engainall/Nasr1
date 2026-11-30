@@ -229,7 +229,7 @@ export function buildGrowthOpportunityWithheldCsv(input: {
   ];
   return "\uFEFF" + [coverageNote, headers, ...rows]
     .map(row => row.map(growthCsvCell).join(","))
-    .join("\\r\\n");
+    .join("\r\n");
 }
 
 export function downloadGrowthOpportunityWithheldCsv(input: {
