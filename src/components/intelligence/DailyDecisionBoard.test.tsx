@@ -89,6 +89,34 @@ function decision(overrides: Partial<DecisionMemoryRecord> = {}): DecisionMemory
 }
 
 describe("daily decision queue search and filters", () => {
+  it("keeps deferred and executed decisions in the open queue while excluding terminal outcomes", () => {
+    const records = [
+      decision({ decisionId: "proposal", state: "PROPOSED" }),
+      decision({ decisionId: "deferred", state: "DEFERRED" }),
+      decision({ decisionId: "awaiting-measurement", state: "EXECUTED" }),
+      decision({ decisionId: "measured", state: "MEASURED" }),
+      decision({ decisionId: "rejected", state: "REJECTED" }),
+    ];
+    expect(filterDailyDecisionRecords(records, { ...allFilters, state: "OPEN" }, now)
+      .map(record => record.decisionId).sort())
+      .toEqual(["awaiting-measurement", "deferred", "proposal"]);
+  });
+
+  it("paginates every matched record and clamps a stale page to the final available page", () => {
+    const records = Array.from({ length: 23 }, (_, index) => decision({ decisionId: "page-" + (index + 1) }));
+    const first = selectDailyDecisionBoardRows(records, allFilters, now, 10, 0);
+    const second = selectDailyDecisionBoardRows(records, allFilters, now, 10, 10);
+    const third = selectDailyDecisionBoardRows(records, allFilters, now, 10, 20);
+    const beyond = selectDailyDecisionBoardRows(records, allFilters, now, 10, 990);
+    expect(first.records).toHaveLength(10);
+    expect(second.records).toHaveLength(10);
+    expect(third.records).toHaveLength(3);
+    expect(third.pageIndex).toBe(2);
+    expect(beyond.pageIndex).toBe(2);
+    expect([...first.records, ...second.records, ...third.records].map(record => record.decisionId))
+      .toEqual(records.map(record => record.decisionId));
+  });
+
   it("normalizes Arabic diacritics and searches loaded decision context", () => {
     const record = decision({
       proposedResult: "إِعَادَة تَنْشِيط العميل",
@@ -284,7 +312,8 @@ describe("daily decision queue search and filters", () => {
       decision({ decisionId: "measured", state: "MEASURED", reviewDisposition: "SCHEDULED", reviewAt: "2026-11-27T00:00:00.000Z" }),
     ];
     expect(summarizeDailyDecisionQueue(records, now)).toEqual({
-      overdue: 1,
+      open: 6,
+      overdue: 1;
       dueWithin24Hours: 1,
       dueWithinSevenDays: 1,
       unscheduled: 1,

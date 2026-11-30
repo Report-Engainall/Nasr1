@@ -48,7 +48,7 @@ function metricValue(metric: DecisionMemoryMetricResult | null): string {
   return [amount, metric.currency ?? metric.unit, metric.unitOfMeasure].filter(Boolean).join(" ");
 }
 
-export type DailyDecisionStateFilter = "ALL" | DecisionMemoryRecord["state"];
+export type DailyDecisionStateFilter = "ALL" | "OPEN" | DecisionMemoryRecord["state"];
 export type DailyDecisionPriorityFilter = "ALL" | "P0" | "P1" | "P2" | "P3" | "UNRANKED";
 export type DailyDecisionDueFilter = "ALL" | "OVERDUE" | "DUE_24H" | "DUE_7_DAYS" | "UNSCHEDULED";
 
@@ -80,7 +80,9 @@ export function filterDailyDecisionRecords(
   const dayAhead = now + 24 * 60 * 60 * 1000;
   const weekAhead = now + 7 * 24 * 60 * 60 * 1000;
   return records.filter(record => {
-    if (filters.state !== "ALL" && record.state !== filters.state) return false;
+    if (filters.state === "OPEN") {
+      if (record.state === "REJECTED" || record.state === "MEASURED") return false;
+    } else if (filters.state !== "ALL" && record.state !== filters.state) return false;
     if ((filters.owner ?? "ALL") !== "ALL" &&
         (record.owner.trim() || "غير معيّن") !== filters.owner) return false;
     const savedPriority = record.candidateSnapshot?.priority ?? null;
@@ -155,6 +157,7 @@ function compareOrder(left: DecisionMemoryRecord, right: DecisionMemoryRecord, n
 }
 
 export interface DailyDecisionQueueSummary {
+  open: number;
   overdue: number;
   dueWithin24Hours: number;
   dueWithinSevenDays: number;
@@ -168,7 +171,8 @@ export function summarizeDailyDecisionQueue(
   now: number,
 ): DailyDecisionQueueSummary {
   const summary: DailyDecisionQueueSummary = {
-    overdue: 0,
+    open: 0,
+    overdue: 0;
     dueWithin24Hours: 0,
     dueWithinSevenDays: 0,
     unscheduled: 0,
@@ -181,6 +185,7 @@ export function summarizeDailyDecisionQueue(
     if (record.state === "IN_REVIEW") summary.inReview += 1;
     if (record.state === "EXECUTED") summary.awaitingMeasurement += 1;
     const terminal = record.state === "REJECTED" || record.state === "MEASURED";
+    if (!terminal) summary.open += 1;
     if (terminal) continue;
     const due = record.reviewAt ? Date.parse(record.reviewAt) : Number.NaN;
     if (record.reviewDisposition === "SCHEDULED" && Number.isFinite(due)) {
@@ -659,7 +664,9 @@ export function DailyDecisionBoard({
 
       {result.records.length > 0 ? (
         <section className="space-y-2" aria-label="مؤشرات قائمة القرارات المحمّلة">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7">
+            <button type="button" aria-label="عرض القرارات المفتوحة" onClick={() => { setSearchText(""); setStateFilter("OPEN"); setOwnerFilter("ALL"); setPriorityFilter("ALL"); setDueFilter("ALL"); setRequestedPageIndex(0); }}
+              className="rounded-lg border p-2 text-start hover:bg-muted/50"><p className="text-xs text-muted-foreground">قرارات مفتوحة</p><strong className="text-lg tabular-nums">{queueSummary.open}</strong></button>
             <button type="button" aria-label="عرض القرارات المتأخرة" onClick={() => { setSearchText(""); setStateFilter("ALL"); setOwnerFilter("ALL"); setPriorityFilter("ALL"); setDueFilter("OVERDUE"); setRequestedPageIndex(0); }}
               className="rounded-lg border p-2 text-start hover:bg-muted/50"><p className="text-xs text-muted-foreground">متأخرة</p><strong className="text-lg tabular-nums">{queueSummary.overdue}</strong></button>
             <button type="button" aria-label="عرض القرارات المستحقة خلال 24 ساعة" onClick={() => { setSearchText(""); setStateFilter("ALL"); setOwnerFilter("ALL"); setPriorityFilter("ALL"); setDueFilter("DUE_24H"); setRequestedPageIndex(0); }}
@@ -697,6 +704,7 @@ export function DailyDecisionBoard({
                 onChange={event => { setStateFilter(event.target.value as DailyDecisionStateFilter); setRequestedPageIndex(0); }}
                 className="w-full rounded-lg border bg-background px-3 py-2">
                 <option value="ALL">كل الحالات</option>
+                <option value="OPEN">القرارات المفتوحة بما فيها المؤجلة والمنفذة بانتظار القياس</option>
                 {Object.entries(stateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
