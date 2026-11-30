@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
 const mocks = vi.hoisted(() => ({ runErpReadSync: vi.fn() }));
@@ -185,7 +185,7 @@ describe("ErpReadSyncPanel", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "التالي" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "صفحات معاينة بيانات ERP" })).getByRole("button", { name: "التالي" }));
     await screen.findByText("ERP-PRODUCT-021");
     expect(mocks.runErpReadSync).toHaveBeenNthCalledWith(2, {
       provider: "onyx_pro",
