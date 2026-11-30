@@ -661,14 +661,28 @@ function validateContract(connection: ErpConnection, contract: ErpReadContract):
   )) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "مسار cursor التالي في عقد ERP غير صالح.");
   }
-  if (contract.modifiedSinceParameter && !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(contract.modifiedSinceParameter)) {
+  if (contract.modifiedSinceParameter !== undefined &&
+      !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(contract.modifiedSinceParameter)) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "معامل modified-since غير صالح.");
   }
-  if (contract.cursorParameter && !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(contract.cursorParameter)) {
+  if (contract.cursorParameter !== undefined &&
+      !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(contract.cursorParameter)) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "معامل cursor غير صالح.");
   }
-  if (contract.pageSizeParameter && !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(contract.pageSizeParameter)) {
+  if (contract.pageSizeParameter !== undefined &&
+      !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(contract.pageSizeParameter)) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "معامل حجم الصفحة غير صالح.");
+  }
+  const queryParameterNames = [
+    contract.cursorParameter,
+    contract.modifiedSinceParameter,
+    contract.pageSizeParameter,
+  ].filter((name): name is string => name !== undefined);
+  if (new Set(queryParameterNames).size !== queryParameterNames.length) {
+    throw new ErpConnectorError(
+      "INVALID_PROVIDER_CONTRACT",
+      "يجب أن تكون أسماء معاملات cursor وmodified-since وحجم الصفحة فريدة حتى لا يستبدل أحدها الآخر.",
+    );
   }
   const cursorExpiredStatuses = contract.cursorExpiredHttpStatuses;
   const reservedHttpStatuses = new Set([401, 403, 408, 425, 429]);

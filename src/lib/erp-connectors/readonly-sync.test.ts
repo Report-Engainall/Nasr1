@@ -289,6 +289,26 @@ describe("server-side ERP read connector contract", () => {
     expect(new URL(requestedUrl).searchParams.has("limit")).toBe(false);
   });
 
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      pageSizeParameter: "cursor",
+    })).toThrowError(/أسماء معاملات cursor وmodified-since وحجم الصفحة فريدة/);
+
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      pageSizeParameter: "modified_since",
+    })).toThrowError(/أسماء معاملات cursor وmodified-since وحجم الصفحة فريدة/);
+
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      cursorParameter: "   ",
+    })).toThrowError(/معامل cursor غير صالح/);
+
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      pageSizeParameter: "",
+    })).toThrowError(/معامل حجم الصفحة غير صالح/);
+
   it("does not allow authentication, permission or retryable statuses as cursor-expiry signals", () => {
     for (const statuses of [[401], [403], [408], [425], [429], [500], [200], [404, 404]]) {
       expect(() => new OfficialJsonErpReadConnector(connection, {
