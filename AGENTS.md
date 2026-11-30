@@ -2,19 +2,19 @@
 
 Canonical product: متجر الأغبري | Aghbari Commerce.  
 Repository: `Report-Engainall/Nasr1`.  
-Only development/synchronization branch: `main`.  
-Only current execution pointer: `docs/bolt-source-reconciliation/CURRENT_EXECUTION_STATE.md`.  
+Canonical integration branch: `main`; feature work uses short-lived `p1/`, `p2/`, `p3/`, `p4/` branches targeting main.  
+Only current execution pointer: `docs/execution/ACTIVE_HANDOFF.md`.  
 Only acceptance matrix: `docs/bolt-source-reconciliation/REMAINING_SCREEN_ACCEPTANCE_MATRIX_2026-10-22.csv`.
 
-## Start-of-session protocol — one pass, then execution
+## Start-of-session protocol — one pass, then immediate implementation
 
-1. Read the first 100 lines of `docs/bolt-source-reconciliation/CURRENT_EXECUTION_STATE.md` and execute the newest owner-specific action. Older content is historical evidence, not a checklist to repeat.
-2. Fetch the live `main` head once. Record it; do not repeat repository discovery in the same launch unless the ref changes or a concrete conflict requires it.
-3. Read only the files, callers and contracts owned by the selected task. Do not reread the full specification, requirement registry, API-OPS register or repository when they are not affected.
-4. Inspect the target flow and begin editing immediately. Preserve accepted work; extend the existing implementation rather than replacing it.
-5. Update only the directly affected acceptance row and the top execution checkpoint when an outcome, blocker or next action actually changes. Never create parallel plans, status ledgers or resume files.
+1. Read only the first 80 lines of `docs/execution/ACTIVE_HANDOFF.md` and your own owner checkpoint. Do not read `CURRENT_EXECUTION_STATE.md`, the full master specification, the full acceptance matrix, or old session briefs at startup.
+2. Fetch the live `main` head exactly once and refresh only the active PRs named in the handoff. Record the SHA; do not repeat repository discovery unless main changes or a concrete conflict requires it.
+3. Select the next unblocked task in your owner lane and start coding immediately. Read only its source files, direct callers, contracts and focused tests.
+4. Preserve accepted code. Continue the existing active PR/branch first; finish and hand off completed vertical slices before taking unrelated work.
+5. Update your own owner block in `ACTIVE_HANDOFF.md` after each completed slice and before ending a session. Use the latest file SHA; on conflict, refetch and reapply only your block. P1 alone updates the global queue, main SHA and merge/exclusion record. Update only affected acceptance rows.
 
-**Hard limit:** repository orientation is an entry step, not a work product. Once the task and owned paths are known, stop inspecting and implement.
+**Hard limit:** orientation is not a deliverable. No full-repository scan, architecture inventory, repeated audit, or report-only launch. Start implementation after this one-pass entry.
 
 ## Source-control and preservation
 
@@ -45,7 +45,7 @@ Only acceptance matrix: `docs/bolt-source-reconciliation/REMAINING_SCREEN_ACCEPT
 
 ## Four-programmer execution model — mandatory
 
-The user explicitly requires four coordinated programmers. These are four non-overlapping workstream owners, not permission to create competing implementations. **P1 is ChatGPT and remains the single accountable product lead, final UI integrator and only merger to `main`; P4 is a distinct ERP connector/synchronization owner.**
+The user explicitly requires four coordinated programmers. These are four non-overlapping workstream owners, not permission to create competing implementations. **P1 is ChatGPT acting as programmer 1: product/UI/integration lead, cross-workstream coordinator and sole merger to `main`. P2 owns data/transactions/security; P3 owns intelligence; P4 owns ERP connectors/synchronization.** P2/P3/P4 deliver complete, tested slices to P1; none of them merges to `main` or creates competing UI/engines.
 
 ### Ownership boundaries
 
@@ -54,11 +54,11 @@ The user explicitly requires four coordinated programmers. These are four non-ov
 - **P3 — Intelligence, analytics and decision systems.** Owns deterministic intelligence engines, AI privacy/provider governance, source-backed BI, forecasting, decision snapshots/lifecycle, customer/retention analytics, process bottleneck analysis, intelligent reports and their focused tests. Paid AI is prohibited. P3 does not create duplicate financial, inventory, commerce transaction or ERP connector engines and does not bypass P2's source/authorization contracts.
 - **P4 — ERP connectors and automated synchronization.** Owns discovery and implementation of supported Onyx Pro and Al-Mutakamel ERP modules/connectors, including customer self-service/e-commerce, customer orders, product/pricing/stock, sales/returns, warehouse picking/receiving/counts, collections, supplier/purchasing, distribution/route tracking, financial read reports and optional BI/MIS modules where licensed; server-side connection/transport, scheduled or event-driven incremental sync, sync orchestration/checkpoints/retries/dead-letter, source-to-canonical mapping, connector health/receipts and reconciliation tooling. P4 must first reconcile existing Onyx import/export and inventory work (including open PRs such as #538 and #605) and reuse the existing Integration Hub, import engine, DLV-009 27-column profile and Onyx screens. P4 does not own database authorization, accounting posting rules or final UI navigation; those remain P2/P1 responsibilities. No direct database access or vendor capability is assumed without verified support.
 - **UI integration rule.** P1 owns final UI composition/navigation for P2/P3/P4 features. P2/P3/P4 may supply focused components only when agreed in advance; P1 mounts them into existing screens. No role may independently create a second screen, service, engine, schema or route for an already-owned capability.
-- **One owner per work item and one owner per shared file.** Before parallel work begins, P1 assigns an exact outcome, owned paths, excluded paths, dependency contract and acceptance command. If two tasks need the same files, sequence them; never let agents overwrite one another.
+- **One owner per work item and source file.** Before parallel work begins, P1 assigns an exact outcome, owned paths, excluded paths, dependency contract and acceptance command. If two tasks need the same source files, sequence them. P1 owns AGENTS.md, the global queue, the acceptance matrix and merge records. All four owners update only their own checkpoint block in the single ACTIVE_HANDOFF.md using the latest blob SHA; on a concurrent-write conflict, refetch and reapply the owner's block without overwriting another.
 
 ### Mandatory large-batch delivery per launch — outcome enforced
 
-- Every launch assigns one substantial, bounded, executable outcome to each unblocked owner P1/P2/P3/P4. A plan, report, checklist, code review, test run or branch alone is not a completed launch.
+- Every launch assigns at least one substantial, bounded, executable outcome to each unblocked owner P1/P2/P3/P4. Prefer multiple related end-to-end outcomes per owner in the same launch when paths do not collide. A plan, report, checklist, code review, test run or branch alone is not a completed launch.
 - Each owner changes working product code in its own domain unless the only remaining action is a verified external prerequisite. Even then, complete the local adapter, contract, queue, persistence, reconciliation and UI portions that do not require that prerequisite.
 - Bundle related work end-to-end: data/contract → authorization → service/connector behavior → existing user/admin workflow or usable integration receipt → focused acceptance. No disconnected visual shell, production stub, fake button or unmounted service.
 - Select the largest safe coherent slice, not an arbitrary file count. Prefer one substantial PR per owner/outcome over a chain of tiny PRs. Do not split one feature into sequential UI-only, API-only and test-only PRs when it can be delivered together.
@@ -71,7 +71,7 @@ The user explicitly requires four coordinated programmers. These are four non-ov
 
 ### Continuous integration and immediate merge
 
-1. Read this file and the newest checkpoint at the top of `CURRENT_EXECUTION_STATE.md`; fetch the live `main` head once. Continue from the exact recorded next action, not from memory or an old report.
+1. Read this file and the first 80 lines of `docs/execution/ACTIVE_HANDOFF.md`; fetch the live `main` head once. Continue from the exact owner checkpoint and active PR, not from memory or an old report. The 837 KB `CURRENT_EXECUTION_STATE.md` is historical evidence only.
 2. Reconcile the existing open PR queue before creating any branch. Compare overlapping PRs by changed files, commits and exact-SHA checks. Select one best current-main implementation; transplant only unique required work; never merge two implementations of the same feature.
 3. P1/P2/P3/P4 feature work uses short-lived branches from current `main` with prefixes `p1/`, `p2/`, `p3/`, and `p4/`. Every PR targets `main`. Do not develop features directly on `main`.
 4. Build a complete vertical slice, not a visual stub: UI/contract/service/authorization/data behavior and the smallest applicable regression acceptance. Do not open a PR for notes, screenshots or a report alone.
@@ -80,7 +80,7 @@ The user explicitly requires four coordinated programmers. These are four non-ov
 7. After each merge, verify the resulting `main` SHA and the required post-merge checks for high-risk changes. Update only the affected row(s) in the one canonical acceptance matrix and the top checkpoint in the one execution pointer.
 8. Close duplicate PRs only after confirming all unique code/tests have been preserved in the selected implementation. Delete a branch only after its work is merged or explicitly confirmed redundant; never discard unmerged work. No force-push, history rewrite or conflict bypass.
 9. If one workstream is blocked, the other workstreams continue on disjoint files. P1 records the exact blocking dependency and resumes it when available; do not stop the whole product for one external integration.
-10. Keep progress operational: one-line owner/branch/PR/next-action handoffs are enough. No parallel plans, duplicate matrices, status essays, repeated repository scans or documentation-only PRs. Update the canonical cursor only when the real next action changes or work merges.
+10. Keep progress operational: compact owner/branch/PR/next-action checkpoints are enough. No parallel plans, duplicate matrices, status essays or repeated repository scans. Do not create documentation-only PRs as a substitute for product work; exception: an owner-requested change to the execution control system that removes a verified recurring blocker. Update the canonical handoff when a real deliverable, blocker, next action or merge changes.
 
 ### Work selection and finish criteria
 
@@ -90,7 +90,7 @@ The user explicitly requires four coordinated programmers. These are four non-ov
 - GitHub Actions and isolated local PostgreSQL 17/Playwright are the default free verification route. Use the narrow existing workflows; do not create overlapping CI workflows or rerun successful jobs unnecessarily.
 - No external database writes, deployments, hosted migrations or secret changes until the actual running app's Supabase project ref is proven from effective runtime configuration. Broad user permission does not make an unidentified production target safe.
 - Never consume Vercel build/deployment/preview credits for coding or routine checks. Preserve those credits for the explicitly authorized final hosting/E2E phase only.
-- The first five-hour work window is a **focused integration sprint**, not a promise that the entire B2B ERP, external providers, populated-data acceptance and production release can be completed in five hours. Do not fake completion or change NO-GO to GO to satisfy a time target. The overall product plan is a 90-day rolling delivery with small merges throughout, not a three-month documentation phase.
+- Do not defer product completion to an arbitrary multi-month roadmap. Deliver complete, testable vertical slices continuously; never fake completion or change NO-GO to GO to satisfy a time target.
 
 ## Tooling and quota-protection policy — mandatory for every programmer/agent
 
