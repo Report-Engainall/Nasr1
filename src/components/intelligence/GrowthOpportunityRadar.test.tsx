@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     roles: ["manager"] as string[],
   },
   createDecisionOutcomeProposal: vi.fn(),
+  createUnavailableProductDemandFollowUpTask: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: mocks.user }) }));

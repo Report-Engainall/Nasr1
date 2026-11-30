@@ -79,10 +79,11 @@ export function buildDemandScenarioStockImpact(input: {
   recommendations: readonly ReplenishmentRecommendation[] | null | undefined;
 }): DemandScenarioStockImpact {
   const scenario = input.scenario;
+  const changePercent = scenario?.changePercent;
   if (!scenario || typeof scenario !== "object" || scenario.status !== "SIMULATED" ||
       scenario.assumptionBoundary !== "USER_SUPPLIED" || scenario.accountingFact !== false ||
-      !Number.isInteger(scenario.changePercent) || scenario.changePercent === null ||
-      scenario.changePercent < -100 || scenario.changePercent > 300) {
+      typeof changePercent !== "number" || !Number.isInteger(changePercent) ||
+      changePercent < -100 || changePercent > 300) {
     return withheld(scenario, "SCENARIO_NOT_VERIFIED");
   }
   if (!validLabel(scenario.productRef, 200) || !validLabel(scenario.unitOfMeasure, 64) ||
@@ -114,7 +115,7 @@ export function buildDemandScenarioStockImpact(input: {
       !validEvidence(recommendation.forecastFormulaVersions) ||
       !validEvidence(scenario.evidenceIds) || !validEvidence(scenario.metricKeys) ||
       !validEvidence(scenario.formulaVersions) ||
-      !recommendation.forecastEvidenceIds.every(id => recommendation.evidenceIds.includes(id)) ||
+      !recommendation.forecastEvidenceIds.every((id: string) => recommendation.evidenceIds.includes(id)) ||
       !sameSet(recommendation.forecastEvidenceIds, scenario.evidenceIds) ||
       !sameSet(recommendation.forecastMetricKeys, scenario.metricKeys) ||
       !sameSet(recommendation.forecastFormulaVersions, scenario.formulaVersions)) {
@@ -167,7 +168,7 @@ export function buildDemandScenarioStockImpact(input: {
       belowReorderPoint: atp - scenarioExpected! < reorderPoint,
     });
   }
-  const scenarioLead = [leadLow, leadExpected, leadHigh].map(value => scale(toNumber(value) as number, scenario.changePercent));
+  const scenarioLead = [leadLow, leadExpected, leadHigh].map(value => scale(toNumber(value) as number, changePercent));
   if (scenarioLead.some(value => value === null) ||
       scenarioLead[0]! > scenarioLead[1]! || scenarioLead[1]! > scenarioLead[2]!) {
     return withheld(scenario, "SCENARIO_LEAD_TIME_QUANTITY_UNSAFE");

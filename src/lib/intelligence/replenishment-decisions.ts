@@ -89,7 +89,9 @@ function recommendationMatchesSources(
   const available = minor(product.availableToPromise.value);
   const reorderPoint = minor(product.reorderPoint.value);
   const sold = minor(product.soldQuantityWindow.value);
-  const leadDays = minor(product.supplierLeadTimeDays.value);
+  const supplierLeadTimeDays = product.supplierLeadTimeDays.value;
+  if (supplierLeadTimeDays === null) return false;
+  const leadDays = minor(supplierLeadTimeDays);
   const incoming = minor(product.incomingPurchaseQuantity.value);
   const minimum = product.minimumOrderQuantity ? minor(product.minimumOrderQuantity.value) : 0n;
   const multiple = product.orderMultiple ? minor(product.orderMultiple.value) : null;
@@ -105,7 +107,7 @@ function recommendationMatchesSources(
   const incomingValue = incoming as bigint;
   const resolvedForecast = resolveReplenishmentForecastForLeadTime({
     demandForecast, productRef: product.productRef.trim(), asOf,
-    period, quantityUnit, leadTimeDays: product.supplierLeadTimeDays.value,
+    period, quantityUnit, leadTimeDays: supplierLeadTimeDays,
   });
   const forecastDemand = recommendation.demandSource === "FORECAST" ? resolvedForecast : null;
   if (recommendation.demandSource === "FORECAST" && !forecastDemand) return false;
@@ -231,12 +233,14 @@ export function buildReplenishmentDecisionCandidates(input: {
     if (!evidenceReady) continue;
 
     if (!recommendationMatchesSources(product, recommendation, input.asOf, input.demandForecast)) continue;
+    const supplierLeadTimeDays = product.supplierLeadTimeDays.value;
+    if (supplierLeadTimeDays === null) continue;
     const forecast = recommendation.demandSource === "FORECAST"
       ? resolveReplenishmentForecastForLeadTime({
           demandForecast: input.demandForecast, productRef, asOf: input.asOf,
           period: product.soldQuantityWindow.period as { from: string; to: string },
           quantityUnit: product.quantityUnit,
-          leadTimeDays: product.supplierLeadTimeDays.value,
+          leadTimeDays: supplierLeadTimeDays,
         })
       : null;
     if (recommendation.demandSource === "FORECAST" && !forecast) continue;

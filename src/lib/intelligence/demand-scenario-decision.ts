@@ -160,7 +160,8 @@ export function buildDemandScenarioDecisionCandidate(
   )) return null;
 
   const assumption = scenario.changePercent > 0 ? "+" + scenario.changePercent : String(scenario.changePercent);
-  const validStockImpact = stockImpact?.status === "READY" &&
+  const stockImpactLeadTime = stockImpact?.status === "READY" ? stockImpact.leadTime : null;
+  const validStockImpact = stockImpact?.status === "READY" && stockImpactLeadTime !== null &&
     validStockImpactForScenario(stockImpact, scenario);
   if (stockImpact?.status === "READY" && !validStockImpact) return null;
   const identity = [
@@ -183,15 +184,15 @@ export function buildDemandScenarioDecisionCandidate(
     ] : []),
   ].join("|");
   const candidateId = "demand.whatif:" + fingerprint64(identity);
-  const inventorySummary = validStockImpact
+  const inventorySummary = validStockImpact && stockImpactLeadTime
     ? " لقطة المخزون: ATP " + stockImpact.availableToPromise + " " + scenario.unitOfMeasure +
       "، ونقطة إعادة الطلب " + stockImpact.reorderPoint + " " + scenario.unitOfMeasure +
       "؛ المتبقي الافتراضي بعد 7/30/90 يوماً: " +
       [...stockImpact.horizons].sort((a, b) => a.days - b.days).map(item =>
         item.days + " يوم " + item.scenarioRemainingAtp + " (عجز محتمل " + item.scenarioPotentialShortfall + ")"
       ).join("، ") +
-      "؛ والتقدير المحسوب لمهلة المورد باستخدام أفق توقع " + stockImpact.leadTime.sourceHorizonDays + " يوم، العجز المحتمل " +
-      stockImpact.leadTime.scenarioPotentialShortfall + ". هذا إسقاط محافظ ATP ناقص الطلب؛ يستبعد الوارد لعدم ثبوت تواريخ الاستلام، وليس رصيداً مرحّلاً."
+      "؛ والتقدير المحسوب لمهلة المورد باستخدام أفق توقع " + stockImpactLeadTime.sourceHorizonDays + " يوم، العجز المحتمل " +
+      stockImpactLeadTime.scenarioPotentialShortfall + ". هذا إسقاط محافظ ATP ناقص الطلب؛ يستبعد الوارد لعدم ثبوت تواريخ الاستلام، وليس رصيداً مرحّلاً."
     : "";
   const evidenceIds = [...new Set([
     ...scenario.evidenceIds,
