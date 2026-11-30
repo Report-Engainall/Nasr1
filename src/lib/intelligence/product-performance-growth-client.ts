@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import { decimalToMinorUnits, minorUnitsToNumber } from "./financial-precision";
 import type { EvidencePeriod, EvidenceRecord, MetricSnapshot } from "./types";
 import type { GrowthOpportunitySignal } from "./growth-opportunities";

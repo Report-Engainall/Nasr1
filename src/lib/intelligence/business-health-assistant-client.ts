@@ -5,7 +5,7 @@ import { fetchCustomerRetentionAggregate } from "./customer-retention-client";
 import type { CustomerRetentionReport } from "./customer-retention";
 import { buildBusinessHealthMap, type BusinessHealthMapResult } from "./business-health-map";
 import { buildCashflowForecast } from "./cashflow-forecast";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import { buildDeadStockReport } from "./dead-stock";
 import { buildLiquiditySnapshot, type LiquidityCurrencyInput } from "./liquidity";
 import { buildReplenishmentRecommendations } from "./replenishment";

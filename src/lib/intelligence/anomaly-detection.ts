@@ -1,5 +1,5 @@
 import { buildEvidencePassport } from "./evidence-passport";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import { decimalToMinorUnits, minorUnitsToNumber, roundedPercentageHundredths } from "./financial-precision";
 import type { EvidencePeriod, EvidenceRecord, EvidenceStatus, MetricSnapshot, MetricUnit } from "./types";
 

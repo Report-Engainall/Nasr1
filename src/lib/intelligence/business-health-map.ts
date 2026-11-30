@@ -4,7 +4,8 @@ import type { DeadStockClass, DeadStockReport } from "./dead-stock";
 import type { EvidencePeriod, EvidenceStatus } from "./types";
 import type { LiquidityPosition, LiquiditySnapshot } from "./liquidity";
 import type { ReplenishmentRecommendation } from "./replenishment";
-import { timestampMicroseconds, type ProductRevenueConcentrationSnapshot } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
+import type { ProductRevenueConcentrationSnapshot } from "./product-revenue-concentration-client";
 import type { SupplierPostedPayableActivitySnapshot } from "./supplier-posted-payable-activity-client";
 import { buildSupplierPayableConcentrationTrend, type SupplierPayableConcentrationTrend } from "./supplier-payable-concentration-trend";
 

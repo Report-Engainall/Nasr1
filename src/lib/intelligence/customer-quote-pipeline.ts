@@ -1,4 +1,4 @@
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 export interface CustomerQuotePipelineSnapshot {
   asOf:string; period:{from:string;to:string;timeZone:"UTC"}; completePopulation:true;
   totalQuotes:number; requestedForPricing:number; awaitingCustomerResponse:number;

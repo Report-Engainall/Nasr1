@@ -1,5 +1,5 @@
 import type {DataCompleteness,EvidencePassport,EvidenceRecord,EvidenceStatus,MetricSnapshot} from "./types";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 export interface BuildEvidencePassportInput {id:string;generatedAt:string;asOf:string;evidenceRecords:EvidenceRecord[];metrics:MetricSnapshot[]}
 const validTime=(value:unknown):value is string=>timestampMicroseconds(value)!==null;
 const unique=(v:string[])=>[...new Set(v.filter(Boolean))];

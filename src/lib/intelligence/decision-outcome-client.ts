@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import type { CashflowMeasurementProof } from "./cashflow-schedule-client";
 import { parseDecisionMemorySnapshot } from "./decision-memory-client";
 import type { DecisionMemorySnapshot } from "./decision-memory";

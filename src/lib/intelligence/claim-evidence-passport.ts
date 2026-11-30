@@ -5,7 +5,7 @@ import type {
   EvidenceStatus,
   MetricSnapshot,
 } from "./types";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 
 export type ClaimKind = "OBSERVATION" | "DRIVER" | "CAUSE";
 export type ClaimDomain =

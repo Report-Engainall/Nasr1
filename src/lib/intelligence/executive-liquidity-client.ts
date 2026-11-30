@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { decimalToMinorUnits, minorUnitsToNumber } from "./financial-precision";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 
 export type ExecutiveEvidenceStatus = "VERIFIED" | "NEEDS_REVIEW" | "UNVERIFIED" | "UNAVAILABLE";
 export type ExecutiveCompleteness = "COMPLETE" | "PARTIAL" | "UNKNOWN";

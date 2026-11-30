@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { decimalToMinorUnits, minorUnitsToNumber } from "./financial-precision";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 
 export type CustomerReceivableBucketName =
   | "NOT_DUE" | "OVERDUE_1_30" | "OVERDUE_31_60" | "OVERDUE_61_90" | "OVERDUE_90_PLUS" | "UNKNOWN_DUE_DATE";

@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 
 export interface CustomerServiceIntelligenceSummary {
   openCount: number;

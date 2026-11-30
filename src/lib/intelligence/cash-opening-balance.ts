@@ -1,6 +1,6 @@
 import type { CashReconciliationWorkspace } from "@/lib/finance-cash-account-reconciliation";
 import { decimalToMinorUnits, minorUnitsToNumber } from "./financial-precision";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import type { EvidenceRecord, MetricSnapshot } from "./types";
 
 export interface ApprovedCashOpeningBalanceResult {

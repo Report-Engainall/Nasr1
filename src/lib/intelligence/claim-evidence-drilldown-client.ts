@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type { EvidenceRecord } from "./types";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 
 type JsonScalar = string | number | null;
 export type ClaimEvidenceRow = Record<string, JsonScalar>;

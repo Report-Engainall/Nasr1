@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import { buildCustomerRetentionActionQueue, buildCustomerRetentionReport, type CustomerRetentionActionQueue, type CustomerRetentionCoverage, type CustomerRetentionRecord, type CustomerRetentionReport, type CustomerRetentionSaleRecord } from "./customer-retention";
 import { buildGrowthOpportunityRadar, type GrowthOpportunityRadarResult, type GrowthOpportunitySignal, type GrowthOpportunitySourceCoverage } from "./growth-opportunities";
 import { fetchUnavailableProductSearchDemand } from "./unavailable-product-search-demand-client";

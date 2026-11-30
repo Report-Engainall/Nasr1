@@ -1,6 +1,7 @@
 import { buildDailyDecisions, type DecisionRule } from "./daily-decisions";
 import { buildSupplierPayableConcentrationTrend } from "./supplier-payable-concentration-trend";
-import { timestampMicroseconds, type ProductRevenueConcentrationSnapshot } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
+import type { ProductRevenueConcentrationSnapshot } from "./product-revenue-concentration-client";
 import type { SupplierPostedPayableActivitySnapshot } from "./supplier-posted-payable-activity-client";
 import type { DecisionCandidate, EvidencePeriod, EvidenceRecord, MetricSnapshot } from "./types";
 

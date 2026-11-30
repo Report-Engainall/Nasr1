@@ -1,5 +1,5 @@
 import type { SupplierPostedPayableActivitySnapshot } from "./supplier-posted-payable-activity-client";
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 import {
   decimalToMinorUnits,
   percentageToHundredths,

@@ -1,4 +1,4 @@
-import { timestampMicroseconds } from "./product-revenue-concentration-client";
+import { timestampMicroseconds } from "./timestamp-precision";
 export type ProcessBottleneckKey = "ORDERS" | "QUOTES" | "PURCHASE" | "INVOICES" | "TASKS";
 export type ProcessWaitClass =
   | "MIXED_OR_UNATTRIBUTED" | "INTERNAL_RESPONSE" | "INTERNAL_DRAFT_REVIEW"
