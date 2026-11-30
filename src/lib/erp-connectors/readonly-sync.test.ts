@@ -224,6 +224,34 @@ describe("server-side ERP read connector contract", () => {
     })).toThrowError(/cursor أو modified-since/);
   });
 
+  it("rejects malformed provider response and field paths before any HTTP read", () => {
+    const fetcher = vi.fn();
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      itemsPath: ["data", " "] as unknown as readonly string[],
+    }, { fetcher })).toThrowError(/مسار الحقل itemsPath غير صالح/);
+
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      externalIdPath: ["id", null] as unknown as readonly string[],
+    }, { fetcher })).toThrowError(/مسار الحقل externalIdPath غير صالح/);
+
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      fieldPaths: {
+        ...productContract.fieldPaths,
+        item_code: ["code", "\nprivate"] as unknown as readonly string[],
+      },
+    }, { fetcher })).toThrowError(/مسار الحقل fieldPaths.item_code غير صالح/);
+
+    expect(() => new OfficialJsonErpReadConnector(connection, {
+      ...productContract,
+      nextCursorPath: ["meta", " next_cursor"] as unknown as readonly string[],
+    }, { fetcher })).toThrowError(/مسار cursor التالي في عقد ERP غير صالح/);
+
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("requires explicit cursor continuation for paged delta reads", async () => {
     expect(() => new OfficialJsonErpReadConnector(connection, {
       ...productContract,

@@ -522,10 +522,16 @@ function validateTimestamp(value: unknown): string {
   return normalized;
 }
 
-function getPath(value: unknown, path: readonly string[], label: string): unknown {
-  if (!path.length || path.length > 12 || path.some((part) => !part || part.length > 100)) {
+function assertValidObjectPath(path: unknown, label: string): asserts path is readonly string[] {
+  if (!Array.isArray(path) || path.length < 1 || path.length > 12 ||
+      path.some((part) => typeof part !== "string" || !part.trim() ||
+        part !== part.trim() || part.length > 100 || /[\u0000-\u001f\u007f]/.test(part))) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "مسار الحقل " + label + " غير صالح.");
   }
+}
+
+function getPath(value: unknown, path: readonly string[], label: string): unknown {
+  assertValidObjectPath(path, label);
   let current: unknown = value;
   for (const part of path) {
     if (!isRecord(current) || !Object.prototype.hasOwnProperty.call(current, part)) return undefined;
@@ -620,8 +626,16 @@ function validateContract(connection: ErpConnection, contract: ErpReadContract):
       "اسم ترويسة تتبع طلب ERP غير مسموح؛ تُقبل رؤوس معرفات التتبع فقط.",
     );
   }
-  if (!contract.itemsPath.length || !contract.externalIdPath.length || !contract.sourceUpdatedAtPath.length) {
+  if (!Array.isArray(contract.itemsPath) || !contract.itemsPath.length ||
+      !Array.isArray(contract.externalIdPath) || !contract.externalIdPath.length ||
+      !Array.isArray(contract.sourceUpdatedAtPath) || !contract.sourceUpdatedAtPath.length) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "عقد ERP يفتقد مسار السجلات أو معرف المصدر أو وقت التحديث.");
+  }
+  assertValidObjectPath(contract.itemsPath, "itemsPath");
+  assertValidObjectPath(contract.externalIdPath, "externalIdPath");
+  assertValidObjectPath(contract.sourceUpdatedAtPath, "sourceUpdatedAtPath");
+  if (!isRecord(contract.fieldPaths)) {
+    throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "خريطة حقول ERP غير صالحة.");
   }
   if (!contract.cursorParameter && !contract.modifiedSinceParameter) {
     throw new ErpConnectorError("INCREMENTAL_SYNC_UNSUPPORTED", "لم يُحدد في عقد المزود cursor أو modified-since موثق للمزامنة التفاضلية.");
@@ -657,7 +671,8 @@ function validateContract(connection: ErpConnection, contract: ErpReadContract):
     !Array.isArray(contract.nextCursorPath) ||
     contract.nextCursorPath.length < 1 ||
     contract.nextCursorPath.length > 12 ||
-    contract.nextCursorPath.some((segment) => typeof segment !== "string" || !segment.trim() || segment.length > 100)
+    contract.nextCursorPath.some((segment) => typeof segment !== "string" || !segment.trim() ||
+      segment !== segment.trim() || segment.length > 100 || /[\u0000-\u001f\u007f]/.test(segment))
   )) {
     throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "مسار cursor التالي في عقد ERP غير صالح.");
   }
@@ -705,9 +720,10 @@ function validateContract(connection: ErpConnection, contract: ErpReadContract):
   }
   const allowedFields = new Set(SAFE_FIELDS[contract.objectType]);
   for (const [field, sourcePath] of Object.entries(contract.fieldPaths)) {
-    if (!allowedFields.has(field as ErpCanonicalField) || !sourcePath?.length) {
+    if (!allowedFields.has(field as ErpCanonicalField)) {
       throw new ErpConnectorError("UNSAFE_FIELD_MAPPING", "حقل ERP " + field + " غير مسموح في إسقاط " + contract.objectType + ".");
     }
+    assertValidObjectPath(sourcePath, "fieldPaths." + field);
   }
   for (const field of REQUIRED_FIELDS[contract.objectType]) {
     if (!contract.fieldPaths[field]) {
