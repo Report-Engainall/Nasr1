@@ -354,6 +354,10 @@ describe("GrowthOpportunityRadar", () => {
       .toBeInTheDocument();
     expect(within(details as HTMLElement).getByText("الفترة أو الوحدة أو العملة لا تطابق المصدر"))
       .toBeInTheDocument();
+    expect(within(details as HTMLElement).getByText("مرجع الإشارة: withheld-demand-1"))
+      .toBeInTheDocument();
+    expect(within(details as HTMLElement).getByText("طلب على منتج غير متاح"))
+      .toBeInTheDocument();
     expect(screen.queryByText("1 فرصة مثبتة")).not.toBeInTheDocument();
   });
 
