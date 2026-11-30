@@ -792,7 +792,7 @@ describe("customer quote workspace tenant boundary", () => {
     expect(host?.textContent).toContain("تغير مصدر الحساب المالي أثناء تحميل تفاصيل الفاتورة");
     expect(host?.textContent).not.toContain("INV-DETAIL-CUTOVER");
     expect(host?.textContent).not.toContain("سعر الوحدة");
-    expect(host?.textContent).not.toContain("25.00");
+    expect(host?.textContent).not.toContain("٢٥ YER");
   });
 
   it("fails closed on invoice details when the source resolver fails after the detail read", async () => {
@@ -858,10 +858,10 @@ describe("customer quote workspace tenant boundary", () => {
 
     expect(mocks.rpc).toHaveBeenCalledWith("get_customer_invoice_pdf", { p_invoice_id: invoiceId });
     expect(sourceReads).toBe(3);
-    expect(host?.textContent).toContain("تعذر التحقق من مصدر الحساب بعد تحميل تفاصيل الفاتورة");
+    expect(host?.textContent).toContain("تعذر إعادة التحقق من مصدر الحساب بعد تحميل تفاصيل الفاتورة");
     expect(host?.textContent).not.toContain("INV-DETAIL-UNVERIFIED");
     expect(host?.textContent).not.toContain("سعر الوحدة");
-    expect(host?.textContent).not.toContain("25.00");
+    expect(host?.textContent).not.toContain("٢٥ YER");
   });
 
   it("cancels a stale invoice PDF preflight when a newer invoice is opened", async () => {
@@ -1032,7 +1032,7 @@ describe("customer quote workspace tenant boundary", () => {
     });
     expect(sourceReads).toBe(3);
     expect(host?.textContent).toContain("INV-PDF-OUTPUT-CUTOVER");
-    expect(host?.textContent).toContain("25.00");
+    expect(host?.textContent).toContain("٢٥ YER");
 
     const exportButton = Array.from(host?.querySelectorAll<HTMLButtonElement>("button") ?? [])
       .find((button) => button.textContent?.includes(exportLabel));
@@ -1050,7 +1050,7 @@ describe("customer quote workspace tenant boundary", () => {
         : "تغير مصدر الحساب؛ أوقفنا تصدير تفاصيل الفاتورة القديمة.",
     );
     expect(host?.textContent).not.toContain("INV-PDF-OUTPUT-CUTOVER");
-    expect(host?.textContent).not.toContain("25.00");
+    expect(host?.textContent).not.toContain("٢٥ YER");
     expect(host?.querySelector('[aria-label="تفاصيل الفاتورة"]')).toBeNull();
     },
   );
@@ -1144,7 +1144,7 @@ describe("customer quote workspace tenant boundary", () => {
     expect(headers).not.toContain("الإجمالي");
     expect(headers).not.toContain("الإجمالي المستحق");
     expect(host?.textContent).not.toContain("12.50");
-    expect(host?.textContent).not.toContain("25.00");
+    expect(host?.textContent).not.toContain("٢٥ YER");
     expect(host?.textContent).toContain("صنف مخفي السعر");
     expect(mocks.queries.some((query) => query.table === "customer_invoice_items")).toBe(false);
   });
@@ -1238,7 +1238,7 @@ describe("customer quote workspace tenant boundary", () => {
     expect(host?.textContent).toContain("الأسعار والإجماليات مخفية");
     expect(host?.textContent).not.toContain("سعر الوحدة");
     expect(host?.textContent).not.toContain("الإجمالي المستحق");
-    expect(host?.textContent).not.toContain("25.00");
+    expect(host?.textContent).not.toContain("٢٥ YER");
   });
 
   it("does not advertise more customer invoices when no 101st row is returned", async () => {
@@ -1313,6 +1313,7 @@ describe("customer quote workspace tenant boundary", () => {
       if (name === "get_customer_account_statement") {
         return {
           data: {
+            source_mode: "APP_ONLY",
             invoices: [{ id: "11111111-1111-4111-8111-111111111111", invoice_number: "INV-CUTOVER-STALE", order_id: "22222222-2222-4222-8222-222222222222", customer_id: "33333333-3333-4333-8333-333333333333", status: "issued", issued_at: "2026-11-27T00:00:00Z", due_at: null, currency: "YER" }],
             payments: [],
             credits: [],
@@ -1557,7 +1558,7 @@ describe("customer quote workspace tenant boundary", () => {
       if (name === "get_my_customer_financial_source") {
         sourceReads += 1;
         return {
-          data: sourceReads <= 2
+          data: sourceReads <= 3
             ? { source_mode: "APP_ONLY", source_status: "active", source_as_of: null, last_synced_at: null, verified_at: null, revision: 81, is_stale: false, can_read_app_ledger: true }
             : { source_mode: "MUTAKAMEL", source_status: "active", source_as_of: "2026-11-28T00:00:00Z", last_synced_at: "2026-11-28T00:00:00Z", verified_at: "2026-11-28T00:00:00Z", revision: 82, is_stale: false, can_read_app_ledger: false },
           error: null,
@@ -1585,7 +1586,7 @@ describe("customer quote workspace tenant boundary", () => {
     });
 
     await mountQuoteWorkspace("/payments");
-    expect(sourceReads).toBe(2);
+    expect(sourceReads).toBe(3);
     const paymentRow = Array.from(host?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])
       .find((row) => row.textContent?.includes("INV-PAYMENT-OUTPUT-CUTOVER"));
     expect(paymentRow).toBeDefined();
@@ -1600,7 +1601,7 @@ describe("customer quote workspace tenant boundary", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(sourceReads).toBe(3);
+    expect(sourceReads).toBe(4);
     expect(host?.textContent).toContain("تغير مصدر الحساب؛ أوقفنا تصدير سجل الدفعات القديم.");
     expect(host?.textContent).not.toContain("INV-PAYMENT-OUTPUT-CUTOVER");
     expect(
@@ -1844,7 +1845,7 @@ describe("customer quote workspace tenant boundary", () => {
       expect(printSpy).not.toHaveBeenCalled();
       expect(host?.textContent).toContain("تغير مصدر الحساب المالي؛ لم تتم طباعة الفاتورة القديمة.");
       expect(host?.textContent).not.toContain("INV-PRINT-CUTOVER");
-      expect(host?.textContent).not.toContain("25.00");
+      expect(host?.textContent).not.toContain("٢٥ YER");
     } finally {
       if (originalPrintDescriptor) Object.defineProperty(window, "print", originalPrintDescriptor);
       else Reflect.deleteProperty(window, "print");
@@ -2083,7 +2084,7 @@ describe("customer quote workspace tenant boundary", () => {
       if (name === "get_my_customer_financial_source") {
         sourceReads += 1;
         return {
-          data: sourceReads <= 2
+          data: sourceReads <= 3
             ? { source_mode: "APP_ONLY", source_status: "active", source_as_of: null, last_synced_at: null, verified_at: null, revision: 111, is_stale: false, can_read_app_ledger: true }
             : { source_mode: "MUTAKAMEL", source_status: "active", source_as_of: "2026-11-28T00:00:00Z", last_synced_at: "2026-11-28T00:00:00Z", verified_at: "2026-11-28T00:00:00Z", revision: 112, is_stale: false, can_read_app_ledger: false },
           error: null,
@@ -2110,8 +2111,8 @@ describe("customer quote workspace tenant boundary", () => {
     });
 
     await mountQuoteWorkspace("/payments");
-    expect(sourceReads).toBe(2);
-    expect(statementReads).toBe(1);
+    expect(sourceReads).toBe(4);
+    expect(statementReads).toBe(2);
     expect(host?.textContent).toContain("INV-FOREGROUND-PAYMENT-STALE");
 
     await act(async () => {
