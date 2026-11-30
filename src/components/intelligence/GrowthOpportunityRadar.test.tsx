@@ -227,6 +227,24 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     expect(csv).toContain("TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START");
     expect(csv).toContain("'=HYPERLINK");
     expect(csv).toContain("إشارات محجوبة مستقلة عن الفرص المثبتة");
+    const uniformCsv = buildGrowthOpportunityWithheldCsv({
+      withheld: [{
+        signalId: "withheld-demand-3",
+        kind: "PRODUCT_UNAVAILABLE_DEMAND",
+        reason: "SAMPLE_INSUFFICIENT",
+      }],
+      sourceCoverage: [{
+        key: "UNAVAILABLE_PRODUCT_DEMAND",
+        status: "PARTIAL",
+        signalCount: 2,
+        evidenceCount: 1,
+        warnings: ["TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START"],
+        message: null,
+      }],
+      evaluatedSignals: 3,
+    });
+    expect(uniformCsv.replace("\uFEFF", "").split("\r\n").map(row => row.split(",").length))
+      .toEqual([9, 9, 9]);
     expect(() => buildGrowthOpportunityWithheldCsv({
       withheld: [],
       evaluatedSignals: -1,
