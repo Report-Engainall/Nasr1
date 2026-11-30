@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import { supabase } from "@/lib/supabase";
@@ -82,7 +81,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
     expect(rpc).toHaveBeenNthCalledWith(2, "get_my_customer_payment_receipt_print_options", {
       p_limit: 100, p_offset: 0,
     });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
     await waitFor(() => expect(rpc).toHaveBeenNthCalledWith(5, "get_my_customer_payment_receipt_print_data", {
       p_receipt_id: receiptId,
     }));
@@ -125,7 +124,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     const view = render(<CustomerPaymentReceiptSelfServiceActions source={appOnly} />);
     await screen.findByRole("option", { name: /سند-000123/ });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
     await waitFor(() => expect(rpc).toHaveBeenNthCalledWith(5, "get_my_customer_payment_receipt_print_data", {
       p_receipt_id: receiptId,
     }));
@@ -171,7 +170,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     render(<CustomerPaymentReceiptSelfServiceActions source={appOnly} />);
     await screen.findByRole("option", { name: /سند-000123/ });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("تغير مصدر الحساب قبل تجهيز سند القبض");
     expect(rpc).toHaveBeenCalledTimes(4);
@@ -195,7 +194,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     render(<CustomerPaymentReceiptSelfServiceActions source={appOnly} />);
     await screen.findByRole("option", { name: /سند-000123/ });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("تغير مصدر الحساب أثناء استرجاع السند");
     expect(rpc).toHaveBeenNthCalledWith(5, "get_my_customer_payment_receipt_print_data", {
@@ -226,7 +225,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     render(<CustomerPaymentReceiptSelfServiceActions source={appOnly} />);
     await screen.findByRole("option", { name: /سند-000123/ });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("لم يطابق السند الذي أعاده الخادم");
     expect(closeSpy).toHaveBeenCalled();
@@ -241,9 +240,9 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
     vi.spyOn(window, "setTimeout").mockImplementation((handler: TimerHandler, timeout?: number) => {
       if (timeout === 180 && typeof handler === "function") {
         delayedPrint = handler as () => void | Promise<void>;
-        return 1;
+        return 1 as unknown as ReturnType<typeof globalThis.setTimeout>;
       }
-      return originalSetTimeout(handler, timeout);
+      return originalSetTimeout(handler, timeout) as unknown as ReturnType<typeof globalThis.setTimeout>;
     });
 
     rpc.mockResolvedValueOnce(sourceResponse() as never)
@@ -263,7 +262,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     render(<CustomerPaymentReceiptSelfServiceActions source={appOnly} />);
     await screen.findByRole("option", { name: /سند-000123/ });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("تم تجهيز سند القبض"));
 
     expect(delayedPrint).toBeTypeOf("function");
@@ -283,9 +282,9 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
     vi.spyOn(window, "setTimeout").mockImplementation((handler: TimerHandler, timeout?: number) => {
       if (timeout === 180 && typeof handler === "function") {
         delayedPrint = handler as () => void | Promise<void>;
-        return 1;
+        return 1 as unknown as ReturnType<typeof globalThis.setTimeout>;
       }
-      return originalSetTimeout(handler, timeout);
+      return originalSetTimeout(handler, timeout) as unknown as ReturnType<typeof globalThis.setTimeout>;
     });
 
     rpc.mockResolvedValueOnce(sourceResponse() as never)
@@ -305,7 +304,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     render(<CustomerPaymentReceiptSelfServiceActions source={appOnly} />);
     await screen.findByRole("option", { name: /سند-000123/ });
-    await userEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
+    fireEvent.click(screen.getByRole("button", { name: /طباعة سند القبض/ }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("تم تجهيز سند القبض"));
 
     expect(delayedPrint).toBeTypeOf("function");
