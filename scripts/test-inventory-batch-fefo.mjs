@@ -7,23 +7,42 @@ const conn=env("TEST_DATABASE_URL");validateCashExpenseEndpoints(env("E2E_SUPABA
 const org="a0000000-0000-0000-0000-000000000001",product="a1000000-0000-0000-0000-000000000001",supplier="a2000000-0000-0000-0000-000000000001",warehouse="d0000000-0000-0000-0000-000000000001";
 const db=postgres(conn,{max:1,prepare:false,idle_timeout:5});
 function json(v){return typeof v==="string"?JSON.parse(v):v;}
+let authenticatedRole=false;
+async function resetRole(){
+ await db.unsafe("reset role");
+ authenticatedRole=false;
+}
+// Direct database fixtures execute as the local database owner, never by widening
+// operational table privileges to staff. Restore the authenticated JWT role afterwards.
+async function fixtureQuery(q,a){
+ const restoreAuthenticated=authenticatedRole;
+ if(restoreAuthenticated) await resetRole();
+ try { return await db.unsafe(q,a); }
+ finally {
+  if(restoreAuthenticated){
+   await db.unsafe("set role authenticated");
+   authenticatedRole=true;
+  }
+ }
+}
 async function rpc(q,a){return json((await db.unsafe(q,a))[0].result);}
 // Deliberate ledger-drift fixtures bypass only the aggregate-to-batch sync trigger.
 // These mutations run against the disposable local PostgreSQL database as its owner;
 // the trigger is always restored before any RPC is invoked.
 async function withReservationLedgerDriftFixture(mutator){
- await db.unsafe("reset role");
+ await resetRole();
  await db.unsafe("alter table public.inventory_balances disable trigger inventory_balances_batch_sync_after_update");
  try { await mutator(); }
  finally { await db.unsafe("alter table public.inventory_balances enable trigger inventory_balances_batch_sync_after_update"); }
 }
 async function actor(email){const r=await db.unsafe("select id,auth_user_id,email from public.profiles where organization_id=$1::uuid and lower(email)=lower($2) and is_active limit 1",[org,email.toLowerCase()]);assert.equal(r.length,1);return r[0];}
 async function as(a){
- await db.unsafe("reset role");
+ await resetRole();
  await db.unsafe("insert into auth.sessions(id,user_id,created_at,updated_at,refreshed_at,not_after,user_agent,ip) values($1::uuid,$1::uuid,now(),now(),now(),null,'CI FEFO acceptance','127.0.0.1'::inet) on conflict(id) do update set user_id=excluded.user_id,updated_at=now(),refreshed_at=now(),not_after=null",[a.auth_user_id]);
  await db.unsafe("select set_config('request.jwt.claim.sub',$1,false)",[a.auth_user_id]);
  await db.unsafe("select set_config('request.jwt.claims',$1,false)",[JSON.stringify({sub:a.auth_user_id,email:a.email,role:"authenticated",session_id:a.auth_user_id})]);
  await db.unsafe("set role authenticated");
+ authenticatedRole=true;
 }
 async function receipt(manager,batch,expiry,quantity=1,targetWarehouse=warehouse){
  await as(manager);
@@ -42,7 +61,7 @@ async function receipt(manager,batch,expiry,quantity=1,targetWarehouse=warehouse
  const first=await rpc("select public.receive_purchase_order($1::uuid,$2::jsonb,$3::text,$4::text) result",[po,db.json([input]),"Physical FEFO acceptance",key]);
  const replay=await rpc("select public.receive_purchase_order($1::uuid,$2::jsonb,$3::text,$4::text) result",[po,db.json([input]),"Physical FEFO acceptance",key]);
  assert.ok(first.receipt.id);assert.equal(replay.idempotent_replay,true);
- await db.unsafe("reset role");return {receiptId:first.receipt.id,batch,expiry};
+ await resetRole();return {receiptId:first.receipt.id,batch,expiry};
 }
 // FEFO acceptance exercises the order transition triggers, not table-write authorization.
  // Keep the authenticated manager JWT claims for the trigger's staff/tenant checks,
@@ -51,50 +70,50 @@ async function receipt(manager,batch,expiry,quantity=1,targetWarehouse=warehouse
  // does not grant table privileges or claim browser status-transition acceptance.
  async function status(manager,id,s){
   await as(manager);
-  await db.unsafe("reset role");
+  await resetRole();
   try {
    await db.unsafe("update public.orders set status=$2::text,updated_at=now() where id=$1::uuid",[id,s]);
   } finally {
-   await db.unsafe("reset role");
+   await resetRole();
   }
  }
 async function main(){
  const manager=await actor(env("E2E_MANAGER_EMAIL")),customer=await actor(env("E2E_EMAIL")),admin=await actor(env("E2E_DEVICE_ADMIN_EMAIL"));
- const cust=(await db.unsafe("select id::text from public.customers where organization_id=$1::uuid and status='approved' order by created_at limit 1",[org]))[0];assert.ok(cust);
- const ds=(await db.unsafe("select to_char((now() at time zone 'UTC')::date+10,'YYYY-MM-DD') e,to_char((now() at time zone 'UTC')::date+30,'YYYY-MM-DD') l"))[0];
+ const cust=(await fixtureQuery("select id::text from public.customers where organization_id=$1::uuid and status='approved' order by created_at limit 1",[org]))[0];assert.ok(cust);
+ const ds=(await fixtureQuery("select to_char((now() at time zone 'UTC')::date+10,'YYYY-MM-DD') e,to_char((now() at time zone 'UTC')::date+30,'YYYY-MM-DD') l"))[0];
  const suffix=randomUUID().replaceAll("-","").slice(0,10).toUpperCase();
  const early=await receipt(manager,"FEFO-EARLY-"+suffix,ds.e),late=await receipt(manager,"FEFO-LATE-"+suffix,ds.l);
  const expiredBatchId=randomUUID(),expiredBatch="FEFO-EXPIRED-"+suffix;
- const expiredDate=(await db.unsafe("select to_char((now() at time zone 'UTC')::date-1,'YYYY-MM-DD') d"))[0].d;
- await db.unsafe("insert into public.inventory_batches(id,organization_id,product_id,warehouse_id,batch_number,expiry_date,received_at,quantity_on_hand,quantity_reserved,source_type,source_reference_type) values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6::date,now(),1,0,'unattributed_balance_increase','fefo_acceptance_expired_fixture')",[expiredBatchId,org,product,warehouse,expiredBatch,expiredDate]);
- const expiredBalance=(await db.unsafe("update public.inventory_balances set quantity_on_hand=quantity_on_hand+1,last_movement_at=now(),updated_at=now() where product_id=$1::uuid and warehouse_id=$2::uuid returning quantity_available",[product,warehouse]))[0];
+ const expiredDate=(await fixtureQuery("select to_char((now() at time zone 'UTC')::date-1,'YYYY-MM-DD') d"))[0].d;
+ await fixtureQuery("insert into public.inventory_batches(id,organization_id,product_id,warehouse_id,batch_number,expiry_date,received_at,quantity_on_hand,quantity_reserved,source_type,source_reference_type) values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6::date,now(),1,0,'unattributed_balance_increase','fefo_acceptance_expired_fixture')",[expiredBatchId,org,product,warehouse,expiredBatch,expiredDate]);
+ const expiredBalance=(await fixtureQuery("update public.inventory_balances set quantity_on_hand=quantity_on_hand+1,last_movement_at=now(),updated_at=now() where product_id=$1::uuid and warehouse_id=$2::uuid returning quantity_available",[product,warehouse]))[0];
  assert.ok(expiredBalance);
- await db.unsafe("insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) values($1::uuid,$2::uuid,'inventory_adjustment',1,$3,'inventory_adjustment',$5::uuid,'Temporary expired-lot fixture for PostgreSQL 17 acceptance',$4::uuid,$5::uuid)",[product,warehouse,expiredBalance.quantity_available,manager.id,expiredBatchId]);
- const lotRows=await db.unsafe("select batch_number,expiry_date::text from public.inventory_batches where receipt_id in ($1::uuid,$2::uuid) order by expiry_date,id",[early.receiptId,late.receiptId]);
+ await fixtureQuery("insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) values($1::uuid,$2::uuid,'inventory_adjustment',1,$3,'inventory_adjustment',$5::uuid,'Temporary expired-lot fixture for PostgreSQL 17 acceptance',$4::uuid,$5::uuid)",[product,warehouse,expiredBalance.quantity_available,manager.id,expiredBatchId]);
+ const lotRows=await fixtureQuery("select batch_number,expiry_date::text from public.inventory_batches where receipt_id in ($1::uuid,$2::uuid) order by expiry_date,id",[early.receiptId,late.receiptId]);
  assert.equal(lotRows.length,2);assert.equal(lotRows[0].batch_number,early.batch);assert.equal(lotRows[1].batch_number,late.batch);
  await as(manager);const print=await rpc("select public.get_purchase_receipt_print_data($1::uuid) result",[early.receiptId]);
  assert.equal(print.items[0].batch_number,early.batch);assert.equal(print.items[0].expiry_date,ds.e);
  const order=(await rpc("select public.create_staff_order($1::uuid,$2::jsonb,$3::text,$4::text,$5::text) result",
  [cust.id,db.json([{product_id:product,quantity:1}]),"FEFO sale lot",randomUUID().replaceAll("-",""),"cash_on_delivery"])).id;
  assert.ok(order);await status(manager,order,"confirmed");
- const res=(await db.unsafe("select im.inventory_batch_id::text id,b.batch_number,b.expiry_date::text from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve'",[order]));
+ const res=(await fixtureQuery("select im.inventory_batch_id::text id,b.batch_number,b.expiry_date::text from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve'",[order]));
  assert.equal(res.length,1);assert.equal(res[0].batch_number,early.batch);assert.equal(res[0].expiry_date,ds.e);
  await status(manager,order,"processing");await status(manager,order,"shipped");
- const sale=(await db.unsafe("select im.inventory_batch_id::text id,im.quantity::text q from public.inventory_movements im where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='sale'",[order]));
+ const sale=(await fixtureQuery("select im.inventory_batch_id::text id,im.quantity::text q from public.inventory_movements im where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='sale'",[order]));
  assert.equal(sale.length,1);assert.equal(sale[0].id,res[0].id);assert.equal(Number(sale[0].q),-1);
- const consumed=(await db.unsafe("select quantity_on_hand::text h,quantity_reserved::text r from public.inventory_batches where id=$1::uuid",[res[0].id]))[0];
+ const consumed=(await fixtureQuery("select quantity_on_hand::text h,quantity_reserved::text r from public.inventory_batches where id=$1::uuid",[res[0].id]))[0];
  assert.equal(Number(consumed.h),0);assert.equal(Number(consumed.r),0);
- const parity=(await db.unsafe("select ib.quantity_on_hand::text h,ib.quantity_reserved::text r,coalesce(sum(b.quantity_on_hand),0)::text bh,coalesce(sum(b.quantity_reserved),0)::text br from public.inventory_balances ib left join public.inventory_batches b on b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid group by ib.id",[product,warehouse]))[0];
+ const parity=(await fixtureQuery("select ib.quantity_on_hand::text h,ib.quantity_reserved::text r,coalesce(sum(b.quantity_on_hand),0)::text bh,coalesce(sum(b.quantity_reserved),0)::text br from public.inventory_balances ib left join public.inventory_batches b on b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid group by ib.id",[product,warehouse]))[0];
  assert.equal(Number(parity.h),Number(parity.bh));assert.equal(Number(parity.r),Number(parity.br));
  await as(manager);const order2=(await rpc("select public.create_staff_order($1::uuid,$2::jsonb,$3::text,$4::text,$5::text) result",
  [cust.id,db.json([{product_id:product,quantity:1}]),"FEFO release",randomUUID().replaceAll("-",""),"cash_on_delivery"])).id;
  await status(manager,order2,"confirmed");
- const res2=(await db.unsafe("select inventory_batch_id::text id from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='reserve'",[order2]))[0];
- const batch2=(await db.unsafe("select batch_number from public.inventory_batches where id=$1::uuid",[res2.id]))[0];
+ const res2=(await fixtureQuery("select inventory_batch_id::text id from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='reserve'",[order2]))[0];
+ const batch2=(await fixtureQuery("select batch_number from public.inventory_batches where id=$1::uuid",[res2.id]))[0];
  assert.equal(batch2.batch_number,late.batch);await status(manager,order2,"cancelled");
- const rel=(await db.unsafe("select inventory_batch_id::text id from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='release_reservation'",[order2]));
+ const rel=(await fixtureQuery("select inventory_batch_id::text id from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='release_reservation'",[order2]));
  assert.equal(rel.length,1);assert.equal(rel[0].id,res2.id);
- const restored=(await db.unsafe("select quantity_on_hand::text h,quantity_reserved::text r from public.inventory_batches where id=$1::uuid",[res2.id]))[0];
+ const restored=(await fixtureQuery("select quantity_on_hand::text h,quantity_reserved::text r from public.inventory_batches where id=$1::uuid",[res2.id]))[0];
  assert.equal(Number(restored.h),1);assert.equal(Number(restored.r),0);
 
  // A lot may expire while the customer order is waiting in processing. The
@@ -106,7 +125,7 @@ async function main(){
  assert.ok(order3);
  await status(manager,order3,"confirmed");
  await status(manager,order3,"processing");
- const originalReservation=(await db.unsafe(
+ const originalReservation=(await fixtureQuery(
   "select im.inventory_batch_id::text id,b.batch_number,b.expiry_date::text " +
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id " +
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve'",
@@ -117,7 +136,7 @@ async function main(){
   "the still-valid next FEFO receipt lot must be reserved before it expires");
  // Move the clock condition forward deterministically by making that test-only lot
  // previous-day expired while keeping its reservation and aggregate balance intact.
- await db.unsafe(
+ await fixtureQuery(
   "update public.inventory_batches set expiry_date=$2::date where id=$1::uuid",
   [originalReservation.id,expiredDate],
  );
@@ -127,11 +146,11 @@ async function main(){
   "shipment must be rejected while its active reservation points to an expired batch",
  );
 
- const replacementDate=(await db.unsafe(
+ const replacementDate=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+1,'YYYY-MM-DD') d",
  ))[0].d;
- await db.unsafe("reset role");
- const alternateWarehouse=(await db.unsafe(
+ await resetRole();
+ const alternateWarehouse=(await fixtureQuery(
   "select id::text from public.warehouses where organization_id=$1::uuid and is_active=true " +
   "and id<>$2::uuid and code in ('P2-LOCAL-RLS-A','P2-LOCAL-RLS-B') order by code limit 1",
   [org,warehouse],
@@ -141,7 +160,7 @@ async function main(){
  // The expired source itself is protected before the idempotency lock. A manager
  // whose source assignment is revoked cannot list or reserve the operation, and
  // the denied request must not create an idempotency record.
- const activeSourceScope=(await db.unsafe(
+ const activeSourceScope=(await fixtureQuery(
   "select revision,is_active from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,warehouse],
@@ -177,8 +196,8 @@ async function main(){
   error => String(error?.code)==="42501",
   "source warehouse authorization must fail before idempotency locking",
  );
- await db.unsafe("reset role");
- const sourceDeniedLedger=(await db.unsafe(
+ await resetRole();
+ const sourceDeniedLedger=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_order_reservation_reallocations " +
   "where organization_id=$1::uuid and idempotency_key=$2",
   [org,sourceDeniedKey],
@@ -197,13 +216,13 @@ async function main(){
    [order3,sourceReleaseDeniedKey,"Denied source scope must precede excess idempotency"]),
   error => String(error?.code)==="42501",
   "excess release must reject an unassigned source warehouse before the idempotency lock");
- await db.unsafe("reset role");
- const sourceDeniedRepairRows=await db.unsafe(
+ await resetRole();
+ const sourceDeniedRepairRows=await fixtureQuery(
   "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=ANY($2::text[])",
   [org,[sourceReconcileDeniedKey,sourceReleaseDeniedKey]],
  );
  assert.equal(sourceDeniedRepairRows.length,0,"denied repair calls must not create idempotency rows");
- const inactiveSourceScope=(await db.unsafe(
+ const inactiveSourceScope=(await fixtureQuery(
   "select revision from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,warehouse],
@@ -215,12 +234,12 @@ async function main(){
  );
  assert.equal(sourceScopeRestored.changed,true);
  assert.equal(sourceScopeRestored.is_active,true);
- await db.unsafe("reset role");
+ await resetRole();
 
  // Re-read the current scope revision instead of assuming the fixture has never
  // been assigned. The scope RPC uses optimistic concurrency and requires the
  // exact persisted revision even when the local seed contains an inactive row.
- const priorAlternateScope=await db.unsafe(
+ const priorAlternateScope=await fixtureQuery(
   "select revision from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' " +
   "and warehouse_id=$3::uuid",
@@ -236,9 +255,9 @@ async function main(){
  );
  assert.equal(alternateScope.changed,true,"local admin must persist the additional manager warehouse scope");
  assert.equal(alternateScope.is_active,true,"the destination scope must be active before the manager receives the lot");
- await db.unsafe("reset role");
+ await resetRole();
  const replacement=await receipt(manager,"FEFO-REPLACEMENT-"+suffix,replacementDate,1,alternateWarehouse.id);
- const replacementCandidate=(await db.unsafe(
+ const replacementCandidate=(await fixtureQuery(
   "select id::text batch_id from public.inventory_batches where receipt_id=$1::uuid and product_id=$2::uuid order by received_at desc,id desc limit 1",
   [replacement.receiptId,product],
  ))[0];
@@ -247,7 +266,7 @@ async function main(){
  // Prove the new FEFO command capability is bound to both warehouse endpoints.
  // Revoke only the alternate destination assignment while keeping the expired
  // source warehouse assigned; the manager must not consume the destination lot.
- const activeAlternateScope=(await db.unsafe(
+ const activeAlternateScope=(await fixtureQuery(
   "select revision,is_active from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,alternateWarehouse.id],
@@ -273,8 +292,8 @@ async function main(){
   /permission denied/i,
   "manager must use the scoped inventory RPC rather than read protected batch rows directly",
  );
- await db.unsafe("reset role");
- const scopedReplacementQuantity=(await db.unsafe(
+ await resetRole();
+ const scopedReplacementQuantity=(await fixtureQuery(
   "select coalesce(pg_catalog.sum(b.quantity_on_hand-b.quantity_reserved),0)::text quantity " +
   "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
   "and b.quantity_on_hand>b.quantity_reserved " +
@@ -284,15 +303,15 @@ async function main(){
  ))[0];
  assert.equal(Number(scopedReplacementQuantity.quantity),0,
   "the manager must have no other in-scope FEFO candidate during the unassigned-destination denial proof");
- const deniedReallocationMovementCount=(await db.unsafe(
+ const deniedReallocationMovementCount=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
- const deniedReallocationSource=(await db.unsafe(
+ const deniedReallocationSource=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [originalReservation.id],
  ))[0];
- const deniedReallocationTarget=(await db.unsafe(
+ const deniedReallocationTarget=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [replacementCandidate.batch_id],
  ))[0];
@@ -305,16 +324,16 @@ async function main(){
   error => String(error?.code)==="P0001" && String(error?.message).includes("insufficient non-expired FEFO stock"),
   "reallocation must fail closed when replacement stock exists only in an unassigned warehouse",
  );
- await db.unsafe("reset role");
- const deniedReallocationMovementCountAfter=(await db.unsafe(
+ await resetRole();
+ const deniedReallocationMovementCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
- const deniedReallocationSourceAfter=(await db.unsafe(
+ const deniedReallocationSourceAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [originalReservation.id],
  ))[0];
- const deniedReallocationTargetAfter=(await db.unsafe(
+ const deniedReallocationTargetAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [replacementCandidate.batch_id],
  ))[0];
@@ -327,7 +346,7 @@ async function main(){
 
  // Restore the same audited assignment with its persisted revision. The original
  // FEFO success path below then proves valid, assigned cross-warehouse reallocation.
- const inactiveAlternateScope=(await db.unsafe(
+ const inactiveAlternateScope=(await fixtureQuery(
   "select revision,is_active from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,alternateWarehouse.id],
@@ -339,9 +358,9 @@ async function main(){
  );
  assert.equal(restoredAlternateScope.changed,true);
  assert.equal(restoredAlternateScope.is_active,true);
- await db.unsafe("reset role");
+ await resetRole();
 
- const stillProcessing=(await db.unsafe("select status from public.orders where id=$1::uuid",[order3]))[0];
+ const stillProcessing=(await fixtureQuery("select status from public.orders where id=$1::uuid",[order3]))[0];
  assert.equal(stillProcessing.status,"processing","failed shipment must leave order status unchanged");
 
  await as(manager);
@@ -384,39 +403,39 @@ async function main(){
  // is in the original warehouse, so releasing that reservation cannot create
  // availability in the replacement warehouse. Reallocation must reject before
  // appending any movement or changing either warehouse's reservation counters.
- await db.unsafe("reset role");
- const targetBalanceBefore=(await db.unsafe(
+ await resetRole();
+ const targetBalanceBefore=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved,quantity_available::text available " +
   "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  ))[0];
  assert.ok(targetBalanceBefore,"replacement warehouse must have an aggregate balance row");
  assert.ok(Number(targetBalanceBefore.on_hand)>=1,"replacement warehouse must retain the physical batch unit");
- const candidateStateBefore=(await db.unsafe(
+ const candidateStateBefore=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [replacementCandidate.batch_id],
  ))[0];
  assert.equal(Number(candidateStateBefore.on_hand)-Number(candidateStateBefore.reserved),1,
   "replacement FEFO batch must expose one free unit");
- const sourceStateBefore=(await db.unsafe(
+ const sourceStateBefore=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [originalReservation.id],
  ))[0];
- const sourceBalanceBefore=(await db.unsafe(
+ const sourceBalanceBefore=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
  assert.ok(sourceBalanceBefore,"expired source warehouse aggregate balance must exist");
- const movementCountBefore=(await db.unsafe(
+ const movementCountBefore=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
- await db.unsafe(
+ await fixtureQuery(
   "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
   "where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  );
- const blockedTarget=(await db.unsafe(
+ const blockedTarget=(await fixtureQuery(
   "select quantity_available::text available from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  ))[0];
@@ -430,18 +449,18 @@ async function main(){
   error => String(error?.code)==="40001" && String(error?.message).includes("aggregate available balance"),
   "reallocation must fail closed when the target batch has stock but its warehouse aggregate does not",
  );
- await db.unsafe("reset role");
- const movementCountAfter=(await db.unsafe(
+ await resetRole();
+ const movementCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
  assert.equal(movementCountAfter,movementCountBefore,
   "failed cross-warehouse reallocation must roll back both source release and target reserve movement");
- const sourceStateAfter=(await db.unsafe(
+ const sourceStateAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [originalReservation.id],
  ))[0];
- const candidateStateAfter=(await db.unsafe(
+ const candidateStateAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [replacementCandidate.batch_id],
  ))[0];
@@ -449,11 +468,11 @@ async function main(){
   "failed reallocation must restore the expired source batch reservation");
  assert.equal(Number(candidateStateAfter.reserved),Number(candidateStateBefore.reserved),
   "failed reallocation must not reserve the mismatched target batch");
- const sourceBalanceAfter=(await db.unsafe(
+ const sourceBalanceAfter=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
- const targetBalanceAfterFailure=(await db.unsafe(
+ const targetBalanceAfterFailure=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  ))[0];
@@ -461,12 +480,12 @@ async function main(){
   "failed reallocation must restore the source warehouse aggregate reservation counter");
  assert.equal(Number(targetBalanceAfterFailure.reserved),Number(targetBalanceBefore.reserved),
   "failed reallocation must not increment the replacement warehouse aggregate reservation counter");
- await db.unsafe(
+ await fixtureQuery(
   "update public.inventory_balances set quantity_on_hand=$3::numeric,last_movement_at=now(),updated_at=now() " +
   "where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id,targetBalanceBefore.on_hand],
  );
- const targetBalanceRestored=(await db.unsafe(
+ const targetBalanceRestored=(await fixtureQuery(
   "select quantity_available::text available from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  ))[0];
@@ -484,7 +503,7 @@ async function main(){
  assert.equal(reallocated.idempotent_replay,false);
  assert.equal(reallocated.replacement_allocations.length,1);
  const replacementBatchId=reallocated.replacement_allocations[0].to_batch_id;
- const replacementBatch=(await db.unsafe(
+ const replacementBatch=(await fixtureQuery(
   "select batch_number,expiry_date::text,quantity_reserved::text from public.inventory_batches where id=$1::uuid",
   [replacementBatchId],
  ))[0];
@@ -503,7 +522,7 @@ async function main(){
 
  // The replay is also protected by live endpoint scopes: revoking the destination
  // must deny disclosure of the saved allocation without appending new movements.
- const scopeBeforeReplayRevoke=(await db.unsafe(
+ const scopeBeforeReplayRevoke=(await fixtureQuery(
   "select revision from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,alternateWarehouse.id],
@@ -516,7 +535,7 @@ async function main(){
  assert.equal(replayScopeRevoked.changed,true);
  assert.equal(replayScopeRevoked.is_active,false);
  await as(manager);
- const deniedReplayMovementCount=(await db.unsafe(
+ const deniedReplayMovementCount=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
@@ -528,14 +547,14 @@ async function main(){
   error => String(error?.code)==="42501",
   "idempotent replay must re-check both endpoint warehouse assignments",
  );
- await db.unsafe("reset role");
- const deniedReplayMovementCountAfter=(await db.unsafe(
+ await resetRole();
+ const deniedReplayMovementCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
  assert.equal(deniedReplayMovementCountAfter,deniedReplayMovementCount,
   "a denied idempotent replay must not append movement rows");
- const scopeBeforeReplayRestore=(await db.unsafe(
+ const scopeBeforeReplayRestore=(await fixtureQuery(
   "select revision from public.authorization_profile_scopes " +
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,alternateWarehouse.id],
@@ -573,7 +592,7 @@ async function main(){
   "a reused reallocation key with a changed reason must be rejected",
  );
 
- const reallocationMovements=await db.unsafe(
+ const reallocationMovements=await fixtureQuery(
   "select im.movement_type,b.batch_number,pg_catalog.sum(im.quantity)::text quantity " +
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id " +
   "where im.reference_type='order' and im.reference_id=$1::uuid " +
@@ -586,7 +605,7 @@ async function main(){
  assert.ok(reallocationMovements.some(row=>row.movement_type==="reserve"&&row.batch_number===replacement.batch&&Number(row.quantity)===1));
 
  await status(manager,order3,"shipped");
- const reallocatedSale=(await db.unsafe(
+ const reallocatedSale=(await fixtureQuery(
   "select im.inventory_batch_id::text id,im.quantity::text quantity,b.batch_number " +
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id " +
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='sale'",
@@ -601,10 +620,10 @@ async function main(){
  // A manager may cancel an order after its expired reservation has already
  // been reallocated. Cancellation must release only the replacement lot; it
  // must not try to release the already-released expired source lot again.
- const cancelSourceDate=(await db.unsafe(
+ const cancelSourceDate=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+3,'YYYY-MM-DD') d",
  ))[0].d;
- const cancelReplacementDate=(await db.unsafe(
+ const cancelReplacementDate=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+4,'YYYY-MM-DD') d",
  ))[0].d;
  const cancelSource=await receipt(manager,"FEFO-CANCEL-SOURCE-"+suffix,cancelSourceDate);
@@ -617,7 +636,7 @@ async function main(){
  assert.ok(cancelOrder);
  await status(manager,cancelOrder,"confirmed");
  await status(manager,cancelOrder,"processing");
- const cancelOriginalReservation=(await db.unsafe(
+ const cancelOriginalReservation=(await fixtureQuery(
   "select im.inventory_batch_id::text id,b.batch_number " +
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id " +
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve'",
@@ -625,7 +644,7 @@ async function main(){
  ))[0];
  assert.ok(cancelOriginalReservation);
  assert.equal(cancelOriginalReservation.batch_number,cancelSource.batch);
- await db.unsafe(
+ await fixtureQuery(
   "update public.inventory_batches set expiry_date=$2::date where id=$1::uuid",
   [cancelOriginalReservation.id,expiredDate],
  );
@@ -637,14 +656,14 @@ async function main(){
  assert.equal(cancelReallocation.reallocation_status,"reallocated");
  assert.equal(Number(cancelReallocation.reallocated_quantity),1);
  const cancelReplacementId=cancelReallocation.replacement_allocations[0].to_batch_id;
- const cancelReplacementLot=(await db.unsafe(
+ const cancelReplacementLot=(await fixtureQuery(
   "select batch_number,quantity_reserved::text from public.inventory_batches where id=$1::uuid",
   [cancelReplacementId],
  ))[0];
  assert.equal(cancelReplacementLot.batch_number,cancelReplacement.batch);
  assert.equal(Number(cancelReplacementLot.quantity_reserved),1);
  await status(manager,cancelOrder,"cancelled");
- const cancelReleaseMovements=await db.unsafe(
+ const cancelReleaseMovements=await fixtureQuery(
   "select b.batch_number,pg_catalog.sum(im.quantity)::text released_quantity " +
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id " +
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='release_reservation' " +
@@ -655,7 +674,7 @@ async function main(){
   "reallocation and later cancellation must each release exactly their own batch reservation");
  assert.ok(cancelReleaseMovements.some(row=>row.batch_number===cancelSource.batch&&Number(row.released_quantity)===1));
  assert.ok(cancelReleaseMovements.some(row=>row.batch_number===cancelReplacement.batch&&Number(row.released_quantity)===1));
- const cancelLotBalances=await db.unsafe(
+ const cancelLotBalances=await fixtureQuery(
   "select batch_number,quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
   "from public.inventory_batches where id=ANY($1::uuid[]) order by batch_number",
   [[cancelOriginalReservation.id,cancelReplacementId]],
@@ -665,13 +684,13 @@ async function main(){
   "cancellation after reallocation must leave no residual reservation on either source or replacement lot");
  assert.ok(cancelLotBalances.every(row=>Number(row.on_hand)===1),
   "cancellation must release reservations without consuming either lot's on-hand stock");
- const cancelledStatus=(await db.unsafe("select status from public.orders where id=$1::uuid",[cancelOrder]))[0];
+ const cancelledStatus=(await fixtureQuery("select status from public.orders where id=$1::uuid",[cancelOrder]))[0];
  assert.equal(cancelledStatus.status,"cancelled");
 
  // Shipment must not finalize an order when its net lot reservations are
  // smaller than the commercial order quantities, even if every remaining
  // reserved lot is still in date.
- const shortShipmentExpiry=(await db.unsafe(
+ const shortShipmentExpiry=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+8,'YYYY-MM-DD') d",
  ))[0].d;
  const shortShipmentReceipt=await receipt(
@@ -686,7 +705,7 @@ async function main(){
  assert.ok(shortShipmentOrder);
  await status(manager,shortShipmentOrder,"confirmed");
  await status(manager,shortShipmentOrder,"processing");
- const shortShipmentReserves=await db.unsafe(
+ const shortShipmentReserves=await fixtureQuery(
   "select im.inventory_batch_id::text batch_id,im.product_id::text product_id,im.warehouse_id::text warehouse_id,im.quantity::text quantity " +
   "from public.inventory_movements im " +
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve' " +
@@ -700,14 +719,14 @@ async function main(){
  const partialSource=shortShipmentReserves[0];
  const partialReleaseQuantity=Math.min(1,Number(partialSource.quantity));
  assert.ok(partialReleaseQuantity>0);
- const partialBatchAfter=await db.unsafe(
+ const partialBatchAfter=await fixtureQuery(
   "update public.inventory_batches set quantity_reserved=quantity_reserved-$2::numeric " +
   "where id=$1::uuid and quantity_reserved>=$2::numeric returning quantity_reserved",
   [partialSource.batch_id,partialReleaseQuantity],
  );
  assert.equal(partialBatchAfter.length,1,
   "the controlled local release fixture must change exactly the selected batch");
- const partialBalanceAfter=(await db.unsafe(
+ const partialBalanceAfter=(await fixtureQuery(
   "update public.inventory_balances set quantity_reserved=quantity_reserved-$3::numeric," +
   "last_movement_at=now(),updated_at=now() " +
   "where product_id=$1::uuid and warehouse_id=$2::uuid and quantity_reserved>=$3::numeric " +
@@ -715,7 +734,7 @@ async function main(){
   [partialSource.product_id,partialSource.warehouse_id,partialReleaseQuantity],
  ))[0];
  assert.ok(partialBalanceAfter);
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) " +
   "values($1::uuid,$2::uuid,'release_reservation',$3::numeric,$4,'order',$5::uuid," +
   "'Local acceptance fixture: simulate one released unit before shipment',$6::uuid,$7::uuid)",
@@ -723,7 +742,7 @@ async function main(){
    partialBalanceAfter.quantity_available,shortShipmentOrder,manager.id,partialSource.batch_id],
  );
 
- const orderedAndReservedBeforeShipment=(await db.unsafe(
+ const orderedAndReservedBeforeShipment=(await fixtureQuery(
   "select " +
   "(select pg_catalog.sum(oi.quantity)::numeric(15,3) from public.order_items oi where oi.order_id=$1::uuid)::text ordered_quantity,"+
   "(select pg_catalog.sum(case when im.movement_type='reserve' then im.quantity else -im.quantity end)::numeric(15,3) " +
@@ -734,12 +753,12 @@ async function main(){
  assert.equal(Number(orderedAndReservedBeforeShipment.ordered_quantity),2);
  assert.equal(Number(orderedAndReservedBeforeShipment.net_reserved_quantity),1,
   "the fixture must represent a real one-unit short reservation against a two-unit order");
- const reservedLotBeforeShipment=(await db.unsafe(
+ const reservedLotBeforeShipment=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
   "from public.inventory_batches where id=$1::uuid",
   [partialSource.batch_id],
  ))[0];
- const aggregateBeforeShortShipment=(await db.unsafe(
+ const aggregateBeforeShortShipment=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
   "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [partialSource.product_id,partialSource.warehouse_id],
@@ -750,24 +769,24 @@ async function main(){
     String(error?.message).includes("net reservation quantity does not match ordered quantity"),
   "a partially reserved order must not be marked shipped or create a partial sale movement",
  );
- const shortShipmentStatus=(await db.unsafe(
+ const shortShipmentStatus=(await fixtureQuery(
   "select status from public.orders where id=$1::uuid",
   [shortShipmentOrder],
  ))[0];
  assert.equal(shortShipmentStatus.status,"processing");
- const shortShipmentSales=await db.unsafe(
+ const shortShipmentSales=await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements " +
   "where reference_type='order' and reference_id=$1::uuid and movement_type='sale'",
   [shortShipmentOrder],
  );
  assert.equal(shortShipmentSales[0].count,0,
   "shipment completeness rejection must not create any sale movement");
- const reservedLotAfterShipment=(await db.unsafe(
+ const reservedLotAfterShipment=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
   "from public.inventory_batches where id=$1::uuid",
   [partialSource.batch_id],
  ))[0];
- const aggregateAfterShortShipment=(await db.unsafe(
+ const aggregateAfterShortShipment=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
   "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [partialSource.product_id,partialSource.warehouse_id],
@@ -806,7 +825,7 @@ async function main(){
  assert.equal(Number(reconciled.reconciled_quantity),1);
  assert.ok(reconciled.allocation_lot_count>=1);
  assert.ok(reconciled.allocations.length>=1);
- const reconciliationAudit=await db.unsafe(
+ const reconciliationAudit=await fixtureQuery(
   "select count(*)::integer count from public.audit_logs " +
   "where action='inventory.order_reservation.reconciled' " +
   "and entity_type='order_reservation_reconciliation' and entity_id=$1::uuid",
@@ -836,20 +855,20 @@ async function main(){
  const incompleteAfter=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
  assert.equal(incompleteAfter.orders.some(row=>row.order_id===shortShipmentOrder),false,
   "fully reserved order must leave incomplete worklist");
- const completeNet=(await db.unsafe(
+ const completeNet=(await fixtureQuery(
   "select pg_catalog.sum(case when movement_type='reserve' then quantity else -quantity end)::text quantity " +
   "from public.inventory_movements where reference_type='order' and reference_id=$1::uuid " +
   "and movement_type in ('reserve','release_reservation')",[shortShipmentOrder],
  ))[0];
  assert.equal(Number(completeNet.quantity),2);
- const repairMovements=await db.unsafe(
+ const repairMovements=await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid " +
   "and movement_type='reserve' and reason like 'استكمال الحجز الناقص للطلب حسب FEFO:%'",
   [shortShipmentOrder],
  );
  assert.ok(repairMovements[0].count>=1,"repair must append real reserve source movements");
  await status(manager,shortShipmentOrder,"shipped");
- const completedSales=await db.unsafe(
+ const completedSales=await fixtureQuery(
   "select pg_catalog.sum(quantity)::text quantity,count(*)::integer count from public.inventory_movements " +
   "where reference_type='order' and reference_id=$1::uuid and movement_type='sale'",[shortShipmentOrder],
  );
@@ -857,7 +876,7 @@ async function main(){
   "shipment after repair must settle the complete two-unit commercial order");
  assert.ok(completedSales[0].count>=1);
 
- const finalParity=(await db.unsafe(
+ const finalParity=(await fixtureQuery(
   "select ib.quantity_on_hand::text h,ib.quantity_reserved::text r,"+
   "coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text bh,"+
   "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text br "+
@@ -873,7 +892,7 @@ async function main(){
  // If no valid lot can replace an expired reservation, the release itself must
  // roll back: no partial release movement, no lower aggregate reserve, no audit.
  const failedReplacementReceipt=await receipt(manager,"FEFO-ATOMIC-FAIL-"+suffix,
-  (await db.unsafe("select to_char((pg_catalog.now() at time zone 'UTC')::date+2,'YYYY-MM-DD') d"))[0].d);
+  (await fixtureQuery("select to_char((pg_catalog.now() at time zone 'UTC')::date+2,'YYYY-MM-DD') d"))[0].d);
  assert.ok(failedReplacementReceipt.receiptId,"a real received batch must exist before the insufficient-stock scenario");
  await as(manager);
  const order4=(await rpc(
@@ -883,7 +902,7 @@ async function main(){
  assert.ok(order4);
  await status(manager,order4,"confirmed");
  await status(manager,order4,"processing");
- const failedSource=(await db.unsafe(
+ const failedSource=(await fixtureQuery(
   "select im.inventory_batch_id::text id,b.batch_number " +
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id " +
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve'",
@@ -892,13 +911,13 @@ async function main(){
  assert.ok(failedSource,"the fourth order must hold a real FEFO lot before the rollback case");
  // Expire every physically positive lot in this disposable product so that no
  // alternate batch can satisfy the reservation. Include the reserved lot itself.
- await db.unsafe(
+ await fixtureQuery(
   "update public.inventory_batches " +
   "set batch_number=coalesce(batch_number,'FEFO-FORCED-EXPIRED-'||pg_catalog.left(id::text,8)),expiry_date=$2::date " +
   "where organization_id=$1::uuid and product_id=$3::uuid and quantity_on_hand>0",
   [org,expiredDate,product],
  );
- const noReplacementLots=await db.unsafe(
+ const noReplacementLots=await fixtureQuery(
   "select count(*)::integer count from public.inventory_batches " +
   "where organization_id=$1::uuid and product_id=$2::uuid and quantity_on_hand>quantity_reserved " +
   "and (expiry_date is null or expiry_date>=(pg_catalog.now() at time zone 'UTC')::date)",
@@ -906,7 +925,7 @@ async function main(){
  );
  assert.equal(noReplacementLots[0].count,0);
  const balanceBeforeFailedReallocation=await balance(product);
- const reservedBeforeFailedReallocation=(await db.unsafe(
+ const reservedBeforeFailedReallocation=(await fixtureQuery(
   "select quantity_reserved::text from public.inventory_batches where id=$1::uuid",
   [failedSource.id],
  ))[0];
@@ -919,13 +938,13 @@ async function main(){
   error => String(error?.code)==="P0001" && String(error?.message).includes("no changes were committed"),
   "reallocation must fail atomically when no non-expired replacement lot exists",
  );
- const reservedAfterFailedReallocation=(await db.unsafe(
+ const reservedAfterFailedReallocation=(await fixtureQuery(
   "select quantity_reserved::text from public.inventory_batches where id=$1::uuid",
   [failedSource.id],
  ))[0];
  assert.equal(Number(reservedAfterFailedReallocation.quantity_reserved),Number(reservedBeforeFailedReallocation.quantity_reserved),
   "failed replacement must restore the original expired-lot reservation");
- const releaseAfterFailedReallocation=await db.unsafe(
+ const releaseAfterFailedReallocation=await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='release_reservation'",
   [order4],
  );
@@ -934,7 +953,7 @@ async function main(){
  const balanceAfterFailedReallocation=await balance(product);
  assert.equal(Number(balanceAfterFailedReallocation.quantity_reserved),Number(balanceBeforeFailedReallocation.quantity_reserved),
   "failed transaction must preserve aggregate reserved stock");
- const failureParity=(await db.unsafe(
+ const failureParity=(await fixtureQuery(
   "select ib.quantity_reserved::text r,coalesce(pg_catalog.sum(b.quantity_reserved),0)::text br " +
   "from public.inventory_balances ib left join public.inventory_batches b " +
   "on b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id " +
@@ -949,21 +968,21 @@ async function main(){
  // their combined immutable reserve movements by one unit.
  const ledgerBatchId=randomUUID();
  const ledgerBatchNumber="FEFO-LEDGER-MISMATCH-"+suffix;
- const ledgerFutureDate=(await db.unsafe(
+ const ledgerFutureDate=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+3,'YYYY-MM-DD') d",
  ))[0].d;
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_batches(id,organization_id,product_id,warehouse_id,batch_number,expiry_date,received_at,quantity_on_hand,quantity_reserved,source_type,source_reference_type) " +
   "values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,$6::date,now(),2,0,'unattributed_balance_increase','fefo_acceptance_ledger_fixture')",
   [ledgerBatchId,org,product,warehouse,ledgerBatchNumber,ledgerFutureDate],
  );
- const ledgerBalanceAfterReceipt=(await db.unsafe(
+ const ledgerBalanceAfterReceipt=(await fixtureQuery(
   "update public.inventory_balances set quantity_on_hand=quantity_on_hand+2,last_movement_at=now(),updated_at=now() " +
   "where product_id=$1::uuid and warehouse_id=$2::uuid returning quantity_available",
   [product,warehouse],
  ))[0];
  assert.ok(ledgerBalanceAfterReceipt);
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) " +
   "values($1::uuid,$2::uuid,'inventory_adjustment',2,$3,'inventory_adjustment',$5::uuid,'Temporary shared-lot ledger fixture for PostgreSQL 17 acceptance',$4::uuid,$5::uuid)",
   [product,warehouse,ledgerBalanceAfterReceipt.quantity_available,manager.id,ledgerBatchId],
@@ -982,7 +1001,7 @@ async function main(){
  }
  const ledgerOrderA=await createSharedLotOrder("FEFO shared-lot ledger A");
  const ledgerOrderB=await createSharedLotOrder("FEFO shared-lot ledger B");
- const sharedLotReservations=await db.unsafe(
+ const sharedLotReservations=await fixtureQuery(
   "select reference_id::text order_id,inventory_batch_id::text batch_id,quantity::text " +
   "from public.inventory_movements where reference_type='order' and reference_id=ANY($1::uuid[]) " +
   "and movement_type='reserve' order by reference_id",
@@ -991,7 +1010,7 @@ async function main(){
  assert.equal(sharedLotReservations.length,2);
  assert.ok(sharedLotReservations.every(row=>row.batch_id===ledgerBatchId),
   "both active orders must reserve the same dedicated acceptance lot");
- const ledgerOrderAItem=(await db.unsafe(
+ const ledgerOrderAItem=(await fixtureQuery(
   "select id::text from public.order_items where order_id=$1::uuid and product_id=$2::uuid",
   [ledgerOrderA,product],
  ))[0];
@@ -1001,17 +1020,17 @@ async function main(){
  // combined parity. Counter=1 would falsely match order A (+1) if order B (-1)
  // were filtered out of the active movement ledger.
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe("update public.inventory_batches set expiry_date=$2::date,quantity_reserved=1 where id=$1::uuid",[ledgerBatchId,expiredDate]);
-  await db.unsafe(
+  await fixtureQuery("update public.inventory_batches set expiry_date=$2::date,quantity_reserved=1 where id=$1::uuid",[ledgerBatchId,expiredDate]);
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=1,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",[product,warehouse]
   );
  });
- const negativePeerBalance=(await db.unsafe(
+ const negativePeerBalance=(await fixtureQuery(
   "select quantity_available::text available from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse]
  ))[0];
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) "+
   "values($1::uuid,$2::uuid,'release_reservation',2,$3::numeric,'order',$4::uuid,'Negative reservation-net acceptance fixture',$5::uuid,$6::uuid)",
   [product,warehouse,negativePeerBalance.available,ledgerOrderB,manager.id,ledgerBatchId]
@@ -1029,15 +1048,15 @@ async function main(){
  assert.ok(negativePeerIncomplete,"negative-net order must appear as incomplete reservation");
  assert.equal(negativePeerIncomplete.lines[0].reservation_batch_ledger_matches,false);
  assert.equal(negativePeerIncomplete.lines[0].reservation_balance_ledger_matches,false);
- await db.unsafe("reset role");
- const negativePeerBatchBefore=(await db.unsafe(
+ await resetRole();
+ const negativePeerBatchBefore=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",[ledgerBatchId]
  ))[0];
- const negativePeerBalanceBefore=(await db.unsafe(
+ const negativePeerBalanceBefore=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse]
  ))[0];
- const negativePeerMovesBefore=(await db.unsafe(
+ const negativePeerMovesBefore=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=ANY($1::uuid[]) and movement_type in ('reserve','release_reservation')",
   [[ledgerOrderA,ledgerOrderB]]
  ))[0].count;
@@ -1047,10 +1066,10 @@ async function main(){
   error=>String(error?.code)==="40001" && String(error?.message).includes("negative active order reservation movement ledger"),
   "shipment must refuse a negative peer reservation ledger before posting any sale"
  );
- const statusAfterNegativePeerShip=(await db.unsafe(
+ const statusAfterNegativePeerShip=(await fixtureQuery(
   "select status from public.orders where id=$1::uuid",[ledgerOrderA]
  ))[0];
- const salesAfterNegativePeerShip=(await db.unsafe(
+ const salesAfterNegativePeerShip=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='sale'",
   [ledgerOrderA]
  ))[0].count;
@@ -1065,15 +1084,15 @@ async function main(){
   error=>String(error?.code)==="40001" && String(error?.message).includes("negative active order reservation movement ledger"),
   "FEFO reallocation must reject negative net on any active peer order before releasing source stock"
  );
- await db.unsafe("reset role");
- const negativePeerBatchAfter=(await db.unsafe(
+ await resetRole();
+ const negativePeerBatchAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",[ledgerBatchId]
  ))[0];
- const negativePeerBalanceAfter=(await db.unsafe(
+ const negativePeerBalanceAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse]
  ))[0];
- const negativePeerMovesAfter=(await db.unsafe(
+ const negativePeerMovesAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=ANY($1::uuid[]) and movement_type in ('reserve','release_reservation')",
   [[ledgerOrderA,ledgerOrderB]]
  ))[0].count;
@@ -1081,17 +1100,17 @@ async function main(){
  assert.equal(negativePeerBalanceAfter.reserved,negativePeerBalanceBefore.reserved);
  assert.equal(negativePeerMovesAfter,negativePeerMovesBefore);
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe("update public.inventory_batches set quantity_reserved=2 where id=$1::uuid",[ledgerBatchId]);
-  await db.unsafe(
+  await fixtureQuery("update public.inventory_batches set quantity_reserved=2 where id=$1::uuid",[ledgerBatchId]);
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=2,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",[product,warehouse]
   );
  });
- const restoredNegativePeerBalance=(await db.unsafe(
+ const restoredNegativePeerBalance=(await fixtureQuery(
   "select quantity_available::text available from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse]
  ))[0];
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) "+
   "values($1::uuid,$2::uuid,'reserve',2,$3::numeric,'order',$4::uuid,'Restore negative reservation-net acceptance fixture',$5::uuid,$6::uuid)",
   [product,warehouse,restoredNegativePeerBalance.available,ledgerOrderB,manager.id,ledgerBatchId]
@@ -1101,16 +1120,16 @@ async function main(){
 
  // Keep one real quantity deficit visible so the incomplete-reservation worklist
  // exposes its per-product batch and warehouse parity preflight fields.
- await db.unsafe(
+ await fixtureQuery(
   "update public.order_items set quantity=2 where id=$1::uuid",
   [ledgerOrderAItem.id],
  );
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_batches set expiry_date=$2::date,quantity_reserved=quantity_reserved-1 where id=$1::uuid",
    [ledgerBatchId,expiredDate],
   );
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=quantity_reserved-1,last_movement_at=now(),updated_at=now() " +
    "where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse],
@@ -1137,11 +1156,11 @@ async function main(){
  assert.equal(sharedIncompleteEntry.lines[0].reservation_status,"short");
  assert.equal(sharedIncompleteEntry.lines[0].reservation_batch_ledger_matches,false);
  assert.equal(sharedIncompleteEntry.lines[0].reservation_balance_ledger_matches,false);
- const batchReservedBeforeLedgerGuard=(await db.unsafe(
+ const batchReservedBeforeLedgerGuard=(await fixtureQuery(
   "select quantity_reserved::text from public.inventory_batches where id=$1::uuid",
   [ledgerBatchId],
  ))[0];
- const aggregateReservedBeforeLedgerGuard=(await db.unsafe(
+ const aggregateReservedBeforeLedgerGuard=(await fixtureQuery(
   "select quantity_reserved::text from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
@@ -1153,11 +1172,11 @@ async function main(){
   error => String(error?.code)==="40001" && String(error?.message).includes("active order reservation movement ledger"),
   "reallocation must fail closed when aggregate active-order reserve movements exceed the batch subledger",
  );
- const batchReservedAfterLedgerGuard=(await db.unsafe(
+ const batchReservedAfterLedgerGuard=(await fixtureQuery(
   "select quantity_reserved::text from public.inventory_batches where id=$1::uuid",
   [ledgerBatchId],
  ))[0];
- const aggregateReservedAfterLedgerGuard=(await db.unsafe(
+ const aggregateReservedAfterLedgerGuard=(await fixtureQuery(
   "select quantity_reserved::text from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
@@ -1165,7 +1184,7 @@ async function main(){
   "ledger mismatch rejection must not change the batch reserved counter");
  assert.equal(aggregateReservedAfterLedgerGuard.quantity_reserved,aggregateReservedBeforeLedgerGuard.quantity_reserved,
   "ledger mismatch rejection must not change the aggregate reserved counter");
- const ledgerMismatchReleaseCount=await db.unsafe(
+ const ledgerMismatchReleaseCount=await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='release_reservation'",
   [ledgerOrderA],
  );
@@ -1176,11 +1195,11 @@ async function main(){
  // fail-closed behavior so subsequent independent acceptance scenarios start
  // from reconciled batch and aggregate reserved ledgers.
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_batches set quantity_reserved=quantity_reserved+1 where id=$1::uuid",
    [ledgerBatchId],
   );
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=quantity_reserved+1,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse],
@@ -1189,12 +1208,12 @@ async function main(){
 
  // Isolate aggregate-only drift while the batch subledger remains exact.
  // Both manager queues must identify the warehouse counter as the blocker.
- const batchParityAfterRestore=(await db.unsafe(
+ const batchParityAfterRestore=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [ledgerBatchId],
  ))[0];
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=quantity_reserved-1,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse],
@@ -1217,12 +1236,12 @@ async function main(){
  assert.ok(aggregateOnlyIncomplete);
  assert.equal(aggregateOnlyIncomplete.lines[0].reservation_batch_ledger_matches,true);
  assert.equal(aggregateOnlyIncomplete.lines[0].reservation_balance_ledger_matches,false);
- await db.unsafe("reset role");
- const balanceBeforeAggregateOnlyReject=(await db.unsafe(
+ await resetRole();
+ const balanceBeforeAggregateOnlyReject=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
- const movementsBeforeAggregateOnlyReject=(await db.unsafe(
+ const movementsBeforeAggregateOnlyReject=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [ledgerOrderA],
  ))[0].count;
@@ -1235,12 +1254,12 @@ async function main(){
   error => String(error?.code)==="40001" && String(error?.message).includes("aggregate reserved quantity differs"),
   "reallocation must reject aggregate-only reserved-counter under-reporting before the source lot is released",
  );
- await db.unsafe("reset role");
- const balanceAfterAggregateOnlyReject=(await db.unsafe(
+ await resetRole();
+ const balanceAfterAggregateOnlyReject=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
- const movementsAfterAggregateOnlyReject=(await db.unsafe(
+ const movementsAfterAggregateOnlyReject=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [ledgerOrderA],
  ))[0].count;
@@ -1249,13 +1268,13 @@ async function main(){
  assert.equal(movementsAfterAggregateOnlyReject,movementsBeforeAggregateOnlyReject,
   "aggregate-only mismatch must not append a partial release or reserve movement");
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=quantity_reserved+1,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse],
   );
  });
- await db.unsafe(
+ await fixtureQuery(
   "update public.order_items set quantity=1 where id=$1::uuid",
   [ledgerOrderAItem.id],
  );
@@ -1263,9 +1282,9 @@ async function main(){
   "fixture must retain the expected shared-lot reservations after aggregate recovery");
 
  // Prove that over-reported counters are rejected just like under-reported counters.
- await db.unsafe("update public.order_items set quantity=2 where id=$1::uuid",[ledgerOrderAItem.id]);
+ await fixtureQuery("update public.order_items set quantity=2 where id=$1::uuid",[ledgerOrderAItem.id]);
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe("update public.inventory_batches set quantity_reserved=quantity_reserved+1 where id=$1::uuid",[ledgerBatchId]);
+  await fixtureQuery("update public.inventory_batches set quantity_reserved=quantity_reserved+1 where id=$1::uuid",[ledgerBatchId]);
  });
  await as(manager);
  const batchOverExpired=(await rpc("select public.list_orders_with_expired_fefo_reservations(50,0) result"))
@@ -1278,9 +1297,9 @@ async function main(){
  assert.ok(batchOverIncomplete);
  assert.equal(batchOverIncomplete.lines[0].reservation_batch_ledger_matches,false);
  assert.equal(batchOverIncomplete.lines[0].reservation_balance_ledger_matches,true);
- await db.unsafe("reset role");
- const batchOverBefore=(await db.unsafe("select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",[ledgerBatchId]))[0];
- const batchOverMovementsBefore=(await db.unsafe(
+ await resetRole();
+ const batchOverBefore=(await fixtureQuery("select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",[ledgerBatchId]))[0];
+ const batchOverMovementsBefore=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [ledgerOrderA]
  ))[0].count;
@@ -1291,21 +1310,21 @@ async function main(){
   error=>String(error?.code)==="40001" && String(error?.message).includes("batch reserved quantity differs"),
   "reallocation must reject an over-reported batch counter before releasing an expired reservation"
  );
- await db.unsafe("reset role");
- const batchOverAfter=(await db.unsafe("select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",[ledgerBatchId]))[0];
- const batchOverMovementsAfter=(await db.unsafe(
+ await resetRole();
+ const batchOverAfter=(await fixtureQuery("select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",[ledgerBatchId]))[0];
+ const batchOverMovementsAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [ledgerOrderA]
  ))[0].count;
  assert.equal(batchOverAfter.reserved,batchOverBefore.reserved);
  assert.equal(batchOverMovementsAfter,batchOverMovementsBefore);
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe("update public.inventory_batches set quantity_reserved=quantity_reserved-1 where id=$1::uuid",[ledgerBatchId]);
+  await fixtureQuery("update public.inventory_batches set quantity_reserved=quantity_reserved-1 where id=$1::uuid",[ledgerBatchId]);
  });
 
  // Now test an over-reported warehouse aggregate independently of the batch ledger.
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=quantity_reserved+1,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse]
@@ -1322,12 +1341,12 @@ async function main(){
  assert.ok(balanceOverIncomplete);
  assert.equal(balanceOverIncomplete.lines[0].reservation_batch_ledger_matches,true);
  assert.equal(balanceOverIncomplete.lines[0].reservation_balance_ledger_matches,false);
- await db.unsafe("reset role");
- const balanceOverBefore=(await db.unsafe(
+ await resetRole();
+ const balanceOverBefore=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse]
  ))[0];
- const balanceOverMovementsBefore=(await db.unsafe(
+ const balanceOverMovementsBefore=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [ledgerOrderA]
  ))[0].count;
@@ -1338,29 +1357,29 @@ async function main(){
   error=>String(error?.code)==="40001" && String(error?.message).includes("aggregate reserved quantity differs"),
   "reallocation must reject an over-reported warehouse counter before releasing an expired reservation"
  );
- await db.unsafe("reset role");
- const balanceOverAfter=(await db.unsafe(
+ await resetRole();
+ const balanceOverAfter=(await fixtureQuery(
   "select quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse]
  ))[0];
- const balanceOverMovementsAfter=(await db.unsafe(
+ const balanceOverMovementsAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [ledgerOrderA]
  ))[0].count;
  assert.equal(balanceOverAfter.reserved,balanceOverBefore.reserved);
  assert.equal(balanceOverMovementsAfter,balanceOverMovementsBefore);
  await withReservationLedgerDriftFixture(async()=>{
-  await db.unsafe(
+  await fixtureQuery(
    "update public.inventory_balances set quantity_reserved=quantity_reserved-1,last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse]
   );
  });
- await db.unsafe("update public.order_items set quantity=1 where id=$1::uuid",[ledgerOrderAItem.id]);
+ await fixtureQuery("update public.order_items set quantity=1 where id=$1::uuid",[ledgerOrderAItem.id]);
 
  // Prove atomic rollback in the missing-reservation repair action when a
  // source order has one unit unreserved and no other in-date free lot remains.
- const reconcileFailureDate=(await db.unsafe(
+ const reconcileFailureDate=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+12,'YYYY-MM-DD') d",
  ))[0].d;
  const reconcileFailureReceipt=await receipt(
@@ -1375,7 +1394,7 @@ async function main(){
  assert.ok(reconcileFailureOrder);
  await status(manager,reconcileFailureOrder,"confirmed");
  await status(manager,reconcileFailureOrder,"processing");
- const reconcileFailureSource=(await db.unsafe(
+ const reconcileFailureSource=(await fixtureQuery(
   "select im.inventory_batch_id::text batch_id,im.product_id::text product_id,im.warehouse_id::text warehouse_id,"+
   "im.quantity::text quantity,b.batch_number,b.expiry_date::text expiry_date "+
   "from public.inventory_movements im join public.inventory_batches b on b.id=im.inventory_batch_id "+
@@ -1384,17 +1403,17 @@ async function main(){
  ))[0];
  assert.ok(reconcileFailureSource);
  assert.equal(Number(reconcileFailureSource.quantity),2);
- await db.unsafe(
+ await fixtureQuery(
   "update public.inventory_batches set quantity_reserved=quantity_reserved-1 where id=$1::uuid and quantity_reserved>=1",
   [reconcileFailureSource.batch_id],
  );
- const afterPartialRelease=(await db.unsafe(
+ const afterPartialRelease=(await fixtureQuery(
   "update public.inventory_balances set quantity_reserved=quantity_reserved-1,last_movement_at=now(),updated_at=now() "+
   "where product_id=$1::uuid and warehouse_id=$2::uuid and quantity_reserved>=1 returning quantity_available",
   [product,warehouse],
  ))[0];
  assert.ok(afterPartialRelease);
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) "+
   "values($1::uuid,$2::uuid,'release_reservation',1,$3,'order',$4::uuid,'Local fixture release before failed missing-reservation repair',$5::uuid,$6::uuid)",
   [product,warehouse,afterPartialRelease.quantity_available,reconcileFailureOrder,manager.id,reconcileFailureSource.batch_id],
@@ -1402,19 +1421,19 @@ async function main(){
 
  // Remove the remaining free unit as a physical-loss fixture, keeping batch
  // and aggregate ledgers aligned so the only failure is genuine stock shortage.
- const afterPhysicalLoss=(await db.unsafe(
+ const afterPhysicalLoss=(await fixtureQuery(
   "update public.inventory_batches set quantity_on_hand=quantity_on_hand-1 "+
   "where id=$1::uuid and quantity_on_hand-quantity_reserved>=1 returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
   [reconcileFailureSource.batch_id],
  ))[0];
  assert.ok(afterPhysicalLoss);
- const aggregateAfterPhysicalLoss=(await db.unsafe(
+ const aggregateAfterPhysicalLoss=(await fixtureQuery(
   "update public.inventory_balances set quantity_on_hand=quantity_on_hand-1,last_movement_at=now(),updated_at=now() "+
   "where product_id=$1::uuid and warehouse_id=$2::uuid and quantity_available>=1 returning quantity_available",
   [product,warehouse],
  ))[0];
  assert.ok(aggregateAfterPhysicalLoss);
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) "+
   "values($1::uuid,$2::uuid,'inventory_adjustment',-1,$3,'inventory_adjustment',$4::uuid,'Local fixture physical loss before no-stock reconciliation',$5::uuid,$6::uuid)",
   [product,warehouse,aggregateAfterPhysicalLoss.quantity_available,reconcileFailureOrder,manager.id,reconcileFailureSource.batch_id],
@@ -1423,8 +1442,8 @@ async function main(){
  assert.equal(Number(afterPhysicalLoss.reserved),1);
  assert.equal(Number(aggregateAfterPhysicalLoss.quantity_available),0);
 
- await db.unsafe("reset role");
- const noStockActiveScope=(await db.unsafe(
+ await resetRole();
+ const noStockActiveScope=(await fixtureQuery(
   "select revision,is_active from public.authorization_profile_scopes "+
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,warehouse],
@@ -1447,13 +1466,13 @@ async function main(){
    [reconcileFailureOrder,noStockScopeDeniedKey,"Source warehouse scope is required before repair"]),
   error => String(error?.code)==="42501",
   "shortage repair must fail closed when the order source warehouse is unassigned");
- await db.unsafe("reset role");
- const noStockScopeDeniedRows=await db.unsafe(
+ await resetRole();
+ const noStockScopeDeniedRows=await fixtureQuery(
   "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=$2",
   [org,noStockScopeDeniedKey],
  );
  assert.equal(noStockScopeDeniedRows.length,0);
- const noStockRevokedScope=(await db.unsafe(
+ const noStockRevokedScope=(await fixtureQuery(
   "select revision from public.authorization_profile_scopes "+
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,warehouse],
@@ -1464,22 +1483,22 @@ async function main(){
   [manager.id,warehouse,"P2 restore shortage warehouse scope after denial proof",noStockRevokedScope.revision],
  );
  assert.equal(noStockScopeRestored.changed,true);
- await db.unsafe("reset role");
+ await resetRole();
  await as(manager);
  const noStockWorklist=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
  const noStockEntry=noStockWorklist.orders.find(row=>row.order_id===reconcileFailureOrder);
  assert.ok(noStockEntry);
  assert.equal(Number(noStockEntry.missing_quantity),1);
  assert.equal(Number(noStockEntry.lines[0].replacement_available_quantity),0);
- const noStockBatchBefore=(await db.unsafe(
+ const noStockBatchBefore=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [reconcileFailureSource.batch_id],
  ))[0];
- const noStockBalanceBefore=(await db.unsafe(
+ const noStockBalanceBefore=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
- const noStockReserveCountBefore=(await db.unsafe(
+ const noStockReserveCountBefore=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='reserve'",
   [reconcileFailureOrder],
  ))[0].count;
@@ -1492,11 +1511,11 @@ async function main(){
   error => String(error?.code)==="P0001" && String(error?.message).includes("no changes were committed"),
   "incomplete reservation repair must roll back when no valid FEFO stock can cover the deficit",
  );
- const noStockBatchAfter=(await db.unsafe(
+ const noStockBatchAfter=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [reconcileFailureSource.batch_id],
  ))[0];
- const noStockBalanceAfter=(await db.unsafe(
+ const noStockBalanceAfter=(await fixtureQuery(
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
@@ -1504,13 +1523,13 @@ async function main(){
   "failed missing-reservation repair must preserve source batch counters");
  assert.deepEqual(noStockBalanceAfter,noStockBalanceBefore,
   "failed missing-reservation repair must preserve aggregate stock counters");
- const noStockReserveCountAfter=(await db.unsafe(
+ const noStockReserveCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type='reserve'",
   [reconcileFailureOrder],
  ))[0].count;
  assert.equal(noStockReserveCountAfter,noStockReserveCountBefore,
   "failed missing-reservation repair must not append a reserve movement");
- const noStockIdempotencyRow=await db.unsafe(
+ const noStockIdempotencyRow=await fixtureQuery(
   "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=$2::text",
   [org,noStockKey],
  );
@@ -1520,7 +1539,7 @@ async function main(){
  // Exercise the opposite mismatch: an order has one extra unit reserved in a
  // valid lot. The worklist must identify the excess, and the manager RPC must
  // release only that excess while preserving the one unit actually ordered.
- const excessDates=(await db.unsafe(
+ const excessDates=(await fixtureQuery(
   "select to_char((pg_catalog.now() at time zone 'UTC')::date+13,'YYYY-MM-DD') early_date,"+
   "to_char((pg_catalog.now() at time zone 'UTC')::date+14,'YYYY-MM-DD') late_date",
  ))[0];
@@ -1528,11 +1547,11 @@ async function main(){
  const excessLateReceipt=await receipt(manager,"FEFO-EXCESS-LATE-"+suffix,excessDates.late_date,1);
  assert.ok(excessEarlyReceipt.receiptId);
  assert.ok(excessLateReceipt.receiptId);
- const excessEarlyBatch=(await db.unsafe(
+ const excessEarlyBatch=(await fixtureQuery(
   "select id::text batch_id,batch_number from public.inventory_batches where receipt_id=$1::uuid",
   [excessEarlyReceipt.receiptId],
  ))[0];
- const excessLateBatch=(await db.unsafe(
+ const excessLateBatch=(await fixtureQuery(
   "select id::text batch_id,batch_number from public.inventory_batches where receipt_id=$1::uuid",
   [excessLateReceipt.receiptId],
  ))[0];
@@ -1546,7 +1565,7 @@ async function main(){
  assert.ok(excessOrder);
  await status(manager,excessOrder,"confirmed");
  await status(manager,excessOrder,"processing");
- const originalExcessReserve=(await db.unsafe(
+ const originalExcessReserve=(await fixtureQuery(
   "select im.quantity::text,b.batch_number from public.inventory_movements im "+
   "join public.inventory_batches b on b.id=im.inventory_batch_id "+
   "where im.reference_type='order' and im.reference_id=$1::uuid and im.movement_type='reserve' "+
@@ -1556,26 +1575,26 @@ async function main(){
  assert.equal(Number(originalExcessReserve.quantity),1);
  assert.equal(originalExcessReserve.batch_number,excessEarlyBatch.batch_number,
   "initial one-unit order reservation must select the earlier-expiry FEFO lot");
- const extraReserveBalance=(await db.unsafe(
+ const extraReserveBalance=(await fixtureQuery(
   "update public.inventory_batches set quantity_reserved=quantity_reserved+1 "+
   "where id=$1::uuid and quantity_on_hand>=quantity_reserved+1 returning quantity_reserved::text reserved",
   [excessLateBatch.batch_id],
  ))[0];
  assert.ok(extraReserveBalance);
- const extraReserveAggregate=(await db.unsafe(
+ const extraReserveAggregate=(await fixtureQuery(
   "update public.inventory_balances set quantity_reserved=quantity_reserved+1,last_movement_at=now(),updated_at=now() "+
   "where product_id=$1::uuid and warehouse_id=$2::uuid and quantity_available>=1 returning quantity_available",
   [product,warehouse],
  ))[0];
  assert.ok(extraReserveAggregate);
- await db.unsafe(
+ await fixtureQuery(
   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,reference_type,reference_id,reason,created_by,inventory_batch_id) "+
   "values($1::uuid,$2::uuid,'reserve',1,$3,'order',$4::uuid,'Local acceptance fixture: one excess reservation in the later-expiry batch',$5::uuid,$6::uuid)",
   [product,warehouse,extraReserveAggregate.quantity_available,excessOrder,manager.id,excessLateBatch.batch_id],
  );
 
- await db.unsafe("reset role");
- const excessActiveScope=(await db.unsafe(
+ await resetRole();
+ const excessActiveScope=(await fixtureQuery(
   "select revision,is_active from public.authorization_profile_scopes "+
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,warehouse],
@@ -1598,13 +1617,13 @@ async function main(){
    [excessOrder,excessScopeDeniedKey,"Source warehouse scope is required before excess release"]),
   error => String(error?.code)==="42501",
   "excess release must fail closed when the order source warehouse is unassigned");
- await db.unsafe("reset role");
- const excessScopeDeniedRows=await db.unsafe(
+ await resetRole();
+ const excessScopeDeniedRows=await fixtureQuery(
   "select id from public.inventory_order_reservation_reconciliations where organization_id=$1::uuid and idempotency_key=$2",
   [org,excessScopeDeniedKey],
  );
  assert.equal(excessScopeDeniedRows.length,0);
- const excessRevokedScope=(await db.unsafe(
+ const excessRevokedScope=(await fixtureQuery(
   "select revision from public.authorization_profile_scopes "+
   "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
   [org,manager.id,warehouse],
@@ -1615,7 +1634,7 @@ async function main(){
   [manager.id,warehouse,"P2 restore excess warehouse scope after denial proof",excessRevokedScope.revision],
  );
  assert.equal(excessScopeRestored.changed,true);
- await db.unsafe("reset role");
+ await resetRole();
  await as(manager);
  const excessWorklist=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
  const excessEntry=excessWorklist.orders.find(row=>row.order_id===excessOrder);
@@ -1647,7 +1666,7 @@ async function main(){
   error => String(error?.code)==="22023" && String(error?.message).includes("idempotency payload conflict"),
   "the shared reservation-repair ledger must reject reuse of an excess-release key by the shortage-reconcile action",
  );
- const excessAudit=await db.unsafe(
+ const excessAudit=await fixtureQuery(
   "select count(*)::integer count from public.audit_logs where action='inventory.order_reservation.excess_released' "+
   "and entity_type='order_reservation_reconciliation' and entity_id=$1::uuid",
   [excessReleased.reconciliation_id],
@@ -1671,7 +1690,7 @@ async function main(){
  const excessWorklistAfter=await rpc("select public.list_orders_with_incomplete_inventory_reservations(50,0) result");
  assert.equal(excessWorklistAfter.orders.some(row=>row.order_id===excessOrder),false,
   "order with reconciled reservation quantity must leave the mismatch worklist");
- const excessNet=(await db.unsafe(
+ const excessNet=(await fixtureQuery(
   "select pg_catalog.sum(case when movement_type='reserve' then quantity else -quantity end)::text quantity "+
   "from public.inventory_movements where reference_type='order' and reference_id=$1::uuid "+
   "and movement_type in ('reserve','release_reservation')",
@@ -1679,7 +1698,7 @@ async function main(){
  ))[0];
  assert.equal(Number(excessNet.quantity),1,
   "release action must retain exactly the one unit ordered");
- const excessBatchStates=await db.unsafe(
+ const excessBatchStates=await fixtureQuery(
   "select id::text batch_id,quantity_on_hand::text on_hand,quantity_reserved::text reserved "+
   "from public.inventory_batches where id=ANY($1::uuid[])",
   [[excessEarlyBatch.batch_id,excessLateBatch.batch_id]],
@@ -1694,7 +1713,7 @@ async function main(){
  assert.equal(Number(releasedLate.reserved),0,
   "the later-expiry lot is the one released as excess");
  await status(manager,excessOrder,"shipped");
- const excessSale=(await db.unsafe(
+ const excessSale=(await fixtureQuery(
   "select pg_catalog.sum(im.quantity)::text quantity,pg_catalog.count(*)::integer count,"+
   "pg_catalog.min(im.inventory_batch_id::text) batch_id "+
   "from public.inventory_movements im where im.reference_type='order' "+
@@ -1738,7 +1757,7 @@ async function main(){
   "customer must not release excess order reservations",
  );
 
- const reallocationPrivileges=await db.unsafe(
+ const reallocationPrivileges=await fixtureQuery(
   "select " +
    "has_function_privilege('anon','public.reallocate_expired_order_reservations(uuid,text,text)','EXECUTE') as anon_execute," +
    "has_function_privilege('authenticated','public.reallocate_expired_order_reservations(uuid,text,text)','EXECUTE') as authenticated_execute," +
@@ -1772,7 +1791,7 @@ async function main(){
  assert.equal(reallocationPrivileges[0].reallocation_grant_windows_match,true,
   "the new capability must preserve each source role grant's valid_from and expires_at window");
 
- const reconciliationPrivileges=await db.unsafe(
+ const reconciliationPrivileges=await fixtureQuery(
   "select "+
    "has_function_privilege('anon','public.reconcile_incomplete_order_reservations(uuid,text,text)','EXECUTE') anon_execute,"+
    "has_function_privilege('authenticated','public.reconcile_incomplete_order_reservations(uuid,text,text)','EXECUTE') authenticated_execute,"+
@@ -1788,7 +1807,7 @@ async function main(){
    "from public.authorization_role_capabilities target join public.authorization_role_capabilities source on source.role=target.role "+
    "and source.capability_key='inventory.order_reservation.reallocate' where target.capability_key='inventory.order_reservation.reconcile') reconciliation_grant_windows_match"
  );
- const excessReleasePrivileges=await db.unsafe(
+ const excessReleasePrivileges=await fixtureQuery(
   "select "+
    "has_function_privilege('anon','public.release_excess_order_reservations(uuid,text,text)','EXECUTE') anon_execute,"+
    "has_function_privilege('authenticated','public.release_excess_order_reservations(uuid,text,text)','EXECUTE') authenticated_execute,"+
@@ -1812,13 +1831,13 @@ async function main(){
   "only authenticated callers may reach excess release; the function body enforces manager/admin");
 
  // Compare the previous-day test lot with today, not with its own expiry date.
- const expiredState=(await db.unsafe("select quantity_on_hand::text h,quantity_reserved::text r,expiry_date<(pg_catalog.now() at time zone 'UTC')::date expired from public.inventory_batches where id=$1::uuid",[expiredBatchId]))[0];
+ const expiredState=(await fixtureQuery("select quantity_on_hand::text h,quantity_reserved::text r,expiry_date<(pg_catalog.now() at time zone 'UTC')::date expired from public.inventory_batches where id=$1::uuid",[expiredBatchId]))[0];
  assert.equal(expiredState.expired,true);assert.equal(Number(expiredState.h),1);assert.equal(Number(expiredState.r),0);
  await as(manager);const trace=await rpc("select public.list_inventory_batch_stock($1::uuid,$2::uuid) result",[product,warehouse]);assert.equal(trace.product_id,product);assert.ok(trace.lots.some(x=>x.batch_number===late.batch));assert.ok(trace.lots.some(x=>x.batch_number===expiredBatch&&x.expired===true));
  await as(customer);
  await assert.rejects(()=>db.unsafe("select * from public.inventory_batches limit 1"),/permission denied/i);
  await assert.rejects(()=>rpc("select public.list_inventory_batch_stock($1::uuid,$2::uuid) result",[product,warehouse]),/inventory\.read_balance capability|warehouse assignment/i);
- await db.unsafe("reset role");
+ await resetRole();
  process.stdout.write("PASS FEFO batches: receipt lot creation/replay, receipt print, FEFO reserve/sale, expired-order reallocation, incomplete-reservation recovery and shortage rollback, excess-reservation release, batch/aggregate ledger preflight, full shipment, post-reallocation cancellation, shared-lot ledger guard, access denial and balance parity\n");
 }
 main().catch(e=>{process.stderr.write("FAIL inventory batch FEFO: "+String(e?.stack??e)+"\n");process.exitCode=1;}).finally(async()=>{await db.end({timeout:5}).catch(()=>{});});

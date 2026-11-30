@@ -208,3 +208,11 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - Root cause was the test querying `inventory_batches` directly while using the authenticated manager session. The table ACL is intentionally private; this was a test-context error, not a reason to grant manager table access.
 - Updated the acceptance to assert direct manager reads are denied, reset to the disposable local database owner only for fixture-counter inspection, then restore the manager JWT before the protected FEFO RPC.
 - No SQL table grant was widened. Exact-head P2 + PostgreSQL 17 acceptance must rerun on the resulting commit; the previous failed result remains recorded as a failure on `8554c232`.
+
+
+## 2026-12-01 — Isolate fixture SQL from authenticated role context
+
+- The first repair addressed the initial failure, but source review found additional test reads/writes that could execute while the authenticated manager role remained active.
+- Added a tracked database-role boundary: every ordinary fixture query temporarily resets to the disposable local database owner and restores `authenticated` afterward, preserving the session JWT claims used by trigger/RPC checks.
+- Only the deliberate direct-table denial probe and the `current_actor_has_capability` checks remain on the authenticated role. This explicitly tests that direct manager reads remain denied while evidence is inspected through the owner-only local fixture connection context.
+- No application table grants or production database permissions changed. The earlier #701 failure on `8554c232` remains a failure; full P2/PG17 acceptance must rerun on the new SHA.
