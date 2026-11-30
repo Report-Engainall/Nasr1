@@ -16,5 +16,6 @@
     "supabase/functions/_shared/erp-connectors/readonly-sync.ts",
     "supabase/functions/_shared/erp-connectors/supabase-checkpoint-store.ts",
     "supabase/functions/erp-read-sync/handler.ts",
-    "supabase/functions/erp-read-sync/index.ts"  ]
+    "supabase/functions/erp-read-sync/index.ts"
+  ]
 }

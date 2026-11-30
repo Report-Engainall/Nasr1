@@ -740,12 +740,13 @@ describe("server-side ERP read connector contract", () => {
   });
 
   it("rejects malformed source timestamps and invalid stock balance equations", async () => {
-    const readTimestamp = (timestamp: string) => {
+    const readTimestamp = (timestamp: string, now: () => number = Date.now) => {
       const connector = new OfficialJsonErpReadConnector(connection, productContract, {
         fetcher: vi.fn(async () => jsonResponse({
           data: { items: [sourceProduct("2", timestamp)] },
           meta: { next_cursor: null },
         })),
+        now,
       });
       return connector.readPage({ cursor: null, modifiedSince: null });
     };
@@ -781,13 +782,23 @@ describe("server-side ERP read connector contract", () => {
       "2024-02-29T10:00:00Z",
       "2000-02-29T10:00:00Z",
       "0001-01-01T14:00:00+14:00",
-      "9999-12-31T09:59:59-14:00",
       "2024-02-29T10:00:00+14:00",
       "2024-02-29T10:00:00-14:00",
     ]) {
       const page = await readTimestamp(timestamp);
       expect(page.records[0]?.sourceUpdatedAt).toBe(new Date(timestamp).toISOString());
     }
+
+    const maxYearPage = await readTimestamp(
+      "9999-12-31T09:59:59-14:00",
+      () => Date.UTC(9999, 11, 31, 23, 59, 59, 999),
+    );
+    expect(maxYearPage.records[0]?.sourceUpdatedAt).toBe("9999-12-31T23:59:59.000Z");
+
+    await expect(readTimestamp(
+      "2026-12-01T00:00:00.000001Z",
+      () => Date.parse("2026-12-01T00:00:00.000Z"),
+    )).rejects.toMatchObject({ code: "INVALID_SOURCE_TIMESTAMP" });
 
     const microsecondPage = await readTimestamp("2024-02-29T13:00:00.123456+03:00");
     expect(microsecondPage.records[0]?.sourceUpdatedAt).toBe("2024-02-29T10:00:00.123456Z");

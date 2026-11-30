@@ -351,6 +351,7 @@ describe("SupabaseErpSyncCheckpointStore", () => {
       limit: 10,
       offset: 5,
       checkpointVersion: 3,
+      hasCursor: false,
       pendingWatermark: null,
       completedWatermark: "2026-11-28T00:30:00Z",
     });

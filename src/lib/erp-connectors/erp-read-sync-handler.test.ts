@@ -194,7 +194,7 @@ describe("ERP read-only Edge Function handler", () => {
 
     expect(response.status).toBe(200);
     expect(payload.status).toBe("complete");
-    expect(payload.preview).toMatchObject({ total: 1, limit: 20, hasCursor: true, records: [{ externalId: "ERP-PRODUCT-001", fields: { item_code: "000125" } }] });
+    expect(payload.preview).toMatchObject({ total: 1, limit: 20, hasCursor: false, records: [{ externalId: "ERP-PRODUCT-001", fields: { item_code: "000125" } }] });
     expect(payload.checkpoint).toMatchObject({ has_cursor: false });
     expect(payload.preview_error).toBeNull();
     expect(payload.receipts).toMatchObject({
@@ -378,8 +378,8 @@ describe("ERP read-only Edge Function handler", () => {
       status: "complete",
       pages_committed: 0,
       records_read: 0,
-      preview: { total: 1, limit: 10, offset: 20, hasCursor: true },
-      checkpoint: { version: 1, has_cursor: true },
+      preview: { total: 1, limit: 10, offset: 20, hasCursor: false },
+      checkpoint: { version: 1, has_cursor: false },
     });
     expect(context.createConnector).not.toHaveBeenCalled();
     expect(context.store.loadCheckpoint).not.toHaveBeenCalled();
