@@ -24,6 +24,27 @@ const trendLabels: Record<DemandTrend, string> = {
 const formatQuantity = (value: number, unit: string) =>
   new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 6 }).format(value) + " " + unit;
 
+const stockImpactWithheldReasonLabels: Record<string, string> = {
+  SCENARIO_NOT_VERIFIED: "افتراض الطلب غير موثّق أو لا يطابق حدود المحاكاة اليدوية.",
+  SCENARIO_IDENTITY_INVALID: "تعذر تحديد المنتج أو وحدة القياس أو إصدار معادلة السيناريو بصورة موثوقة.",
+  SCENARIO_HORIZONS_INVALID: "آفاق السيناريو غير مكتملة؛ يلزم توفر 7 و30 و90 يوماً.",
+  INVENTORY_SOURCE_UNAVAILABLE: "مصدر المخزون غير متاح في هذه اللقطة؛ حدّث بيانات المخزون قبل مقارنة التغطية.",
+  PRODUCT_INVENTORY_NOT_UNIQUE: "لم يُعثر على سجل مخزون واحد فقط للمنتج المحدد؛ راجع تكرار مرجع المنتج.",
+  INVENTORY_AND_DEMAND_EVIDENCE_MISMATCH: "أدلة الطلب أو المؤشرات أو إصدارات المعادلات لا تطابق مصدر إعادة التوريد؛ لم تُخلط اللقطات.",
+  INVENTORY_QUANTITY_INVALID: "كمية المتاح أو نقطة إعادة الطلب أو طلب مهلة المورد غير صالحة أو تتجاوز الدقة الآمنة.",
+  SCENARIO_HORIZON_QUANTITY_INVALID: "كميات أحد آفاق السيناريو غير صالحة أو غير مرتبة.",
+  SCENARIO_ASSUMPTION_MISMATCH: "كميات السيناريو لا تطابق نسبة التغير المفترضة؛ أُوقفت المقارنة بدلاً من عرض نتيجة غير دقيقة.",
+  SCENARIO_STOCK_PROJECTION_UNSAFE: "نتيجة تغطية المخزون تجاوزت حدود الدقة الآمنة؛ لم تُعرض قيمة تقريبية.",
+  SCENARIO_LEAD_TIME_QUANTITY_UNSAFE: "طلب مهلة المورد بعد تطبيق الافتراض غير صالح أو غير مرتب.",
+  SCENARIO_LEAD_TIME_PROJECTION_UNSAFE: "تعذر حساب تغطية مهلة المورد ضمن حدود الدقة الآمنة.",
+};
+
+export function describeDemandScenarioStockImpactWithheldReason(reason: string | null): string {
+  if (!reason) return "أدلة المخزون والطلب غير مكتملة؛ لم يُعرض إسقاط للمخزون.";
+  return stockImpactWithheldReasonLabels[reason] ??
+    "تعذر التحقق من مطابقة لقطة المخزون وأدلة الطلب؛ لم يُعرض إسقاط للمخزون.";
+}
+
 function DemandScenarioLab({ result, onSaveScenario, replenishmentRecommendations }: { result: DemandForecastResult; onSaveScenario?: (scenario: DemandScenarioResult, stockImpact: DemandScenarioStockImpact | null) => Promise<boolean>; replenishmentRecommendations?: ReplenishmentRecommendation[] | null }) {
   const firstProduct = result.forecasts[0] ?? null;
   const [selectedProductRef, setSelectedProductRef] = useState(firstProduct?.productRef ?? "");
@@ -213,7 +234,7 @@ function DemandScenarioLab({ result, onSaveScenario, replenishmentRecommendation
               <p className="text-xs text-muted-foreground">الأدلة متطابقة مع توقع المنتج واللقطة المستخدمة في محرك إعادة التوريد. هذه حساسية افتراضية وليست رصيداً مرحلاً أو تأكيد نفاد؛ ولا تنشئ أمر شراء.</p>
             </>
           ) : (
-            <p role="status" className="text-sm text-muted-foreground">حُجب إسقاط المخزون: {stockImpact.reason}. يلزم تطابق المنتج والوحدة وأدلة الطلب ومؤشراته مع لقطة مخزون موثقة.</p>
+            <p role="status" className="text-sm text-muted-foreground">حُجب إسقاط المخزون: {describeDemandScenarioStockImpactWithheldReason(stockImpact.reason)}</p>
           )}
         </section>
       ) : null}
