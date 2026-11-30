@@ -135,7 +135,7 @@ export function buildGrowthOpportunityCsv(opportunities: GrowthOpportunity[]): s
   const headers = [
     "الفرصة", "نوع الفرصة", "الأولوية", "القيمة الحالية المثبتة", "قيمة فترة الأساس",
     "التغير النسبي %", "الوحدة", "العملة", "وحدة الصنف", "المسؤول المقترح",
-    "الفترة من", "الفترة إلى", "حتى تاريخ", "سبب الإشارة", "الأهمية",
+    "الفترة من", "الفترة إلى", "فترة الأساس من", "فترة الأساس إلى", "حتى تاريخ", "سبب الإشارة", "الأهمية",
     "الخطوة التالية", "النتيجة المتوقعة", "مراجع الإثبات", "مفاتيح المؤشرات", "إصدارات المعادلات",
   ];
   const rows = opportunities.map(opportunity => [
@@ -151,6 +151,8 @@ export function buildGrowthOpportunityCsv(opportunities: GrowthOpportunity[]): s
     opportunity.owner,
     opportunity.period.from,
     opportunity.period.to,
+    opportunity.baselinePeriod.from,
+    opportunity.baselinePeriod.to,
     opportunity.asOf,
     opportunity.why,
     opportunity.soWhat,
