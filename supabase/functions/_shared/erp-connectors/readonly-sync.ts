@@ -293,7 +293,9 @@ export interface ErpReadConnector {
 
 export type ErpSyncRunResult = {
   status: "complete" | "continuation_required";
+  /** Newly persisted pages in this invocation; already-committed replay pages are excluded. */
   pagesCommitted: number;
+  /** Provider rows fetched in this invocation, including rows returned by duplicate-page replays. */
   recordsRead: number;
   counts: ErpPersistCounts;
   checkpoint: ErpCheckpoint;
