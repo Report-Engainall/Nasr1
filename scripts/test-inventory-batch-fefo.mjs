@@ -549,7 +549,8 @@ async function main(){
  assert.ok(aggregateGuardError,
   "reallocation must reject when the only eligible replacement lot has no aggregate availability");
  assert.equal(String(aggregateGuardError.code),"40001",
-  "aggregate shortage must be a serialization/integrity rejection");
+  "aggregate shortage must be a serialization/integrity rejection; received "+
+  String(aggregateGuardError.code)+": "+String(aggregateGuardError.message));
  assert.ok(String(aggregateGuardError.message).includes("aggregate available balance"),
   "aggregate mismatch must identify the blocked replacement warehouse balance");
  const movementCountAfter=(await fixtureQuery(
