@@ -5,7 +5,7 @@
 **This is the only live session handoff.** Read this file first; do not start from old reports.
 
 ## 1. Start here — maximum 30 seconds
-1. Read this file only. Fetch the current `main` head once and record the SHA. Latest code-bearing main commit observed: `b270ad56f556d94e0b04843e89b774fe450587f1` (PR #705, merged 2026-12-01). Execution-control PR #706 was merged at `c2a1f4bcde99727308f55603d4128087efad0b72`; P1 alone maintains this handoff. Fetch `main` once at the next launch and refresh this line if code has moved.
+1. Read this file only. Fetch the current `main` head once and record the SHA. Latest main head observed: `9a04c07735b1bd47f8e03fc9a3c37b152fc8a072` (PR #708, execution-control-only; no application code paths changed). Latest code-bearing main commit remains `b270ad56f556d94e0b04843e89b774fe450587f1` (PR #705, merged 2026-12-01). Execution-control PRs #706 (`c2a1f4bcde99727308f55603d4128087efad0b72`) and #708 (`9a04c07735b1bd47f8e03fc9a3c37b152fc8a072`) are merged; P1 alone maintains this handoff. Fetch `main` once at the next launch and refresh this line if code has moved.
 2. Refresh the state/head of the PRs listed below. A PR being open, mergeable, or having an old PASS does not mean it is accepted. Use the current PR head and exact-head checks.
 3. Take the next unblocked implementation item from your owner lane and start editing. Do not repeat repository discovery, full architecture scans, old audits, or reread the master specification. Read only the task's code, direct callers, server contract and focused tests.
 4. Do not redo anything already merged into main. Do not open a second PR for an outcome already covered below.
@@ -30,6 +30,8 @@ These outcomes are already in main and must not be rebuilt: **#705** customer-su
 Also preserve all previously accepted work already named in AGENTS.md: customer returns/amendments/version history, ExecutiveLiquidityCommandCenter, replenishment recommendations and PO draft, AccountPersonalizationSettings, TaskQualityReviewCenter, supplier finance/due-date controls, opening-balance/bank reconciliation, product-image upload recovery, and PWA update recovery. Extend these only for a reproducible missing behavior; never rebuild them.
 
 **Important boundaries:** #683 is a truthful readiness UI, not proof of live Onyx sync. #687 merged code, but any explicitly outstanding exact-head/local-PG17 acceptance item must be completed without rebuilding its implementation. Merged source is not evidence of hosted customer/tenant acceptance.
+
+**Execution-control repair merged:** PR #708 adds the no-memory-only-startup rule to `AGENTS.md` and this handoff. Memory/context refresh is setup only; each unblocked owner must take a concrete implementation or acceptance action in the same launch. This PR changes no application code.
 
 ## 3. Active work queue — execute in parallel
 
