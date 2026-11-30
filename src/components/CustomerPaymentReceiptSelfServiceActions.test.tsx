@@ -73,6 +73,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce(sourceResponse() as never)
       .mockResolvedValueOnce(sourceResponse() as never);
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     Object.assign(popupWindow, { print: vi.fn() });
     vi.spyOn(window, "open").mockReturnValue(popupWindow);
@@ -87,8 +88,8 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       p_receipt_id: receiptId,
     }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("تم تجهيز سند القبض"));
-    expect(popup.window.document.body.textContent).toContain("SND-000123");
-    expect(popup.window.document.body.textContent).toContain("شركة اختبار");
+    expect(popupDocument.body.textContent).toContain("SND-000123");
+    expect(popupDocument.body.textContent).toContain("شركة اختبار");
     popup.window.close();
   });
   it("discards an APP_ONLY receipt page that completes after the source changes", async () => {
@@ -119,6 +120,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce(sourceResponse() as never)
       .mockImplementationOnce(() => new Promise(resolve => { resolvePrint = resolve; }) as never);
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     const closeSpy = vi.spyOn(popupWindow, "close");
     vi.spyOn(window, "open").mockReturnValue(popupWindow);
@@ -136,7 +138,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
     });
 
     expect(closeSpy).toHaveBeenCalled();
-    expect(popup.window.document.body.textContent).not.toContain("SND-000123");
+    expect(popupDocument.body.textContent).not.toContain("SND-000123");
     expect(screen.getByRole("alert")).toHaveTextContent("تغير مصدر الحساب أثناء تجهيز السند");
     expect(screen.queryByText(/تم تجهيز سند القبض/)).not.toBeInTheDocument();
   });
@@ -165,6 +167,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce(sourceResponse() as never)
       .mockResolvedValueOnce(sourceResponse(otherSource) as never);
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     const closeSpy = vi.spyOn(popupWindow, "close");
     vi.spyOn(window, "open").mockReturnValue(popupWindow);
@@ -177,7 +180,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
     expect(rpc).toHaveBeenCalledTimes(4);
     expect(rpc).not.toHaveBeenCalledWith("get_my_customer_payment_receipt_print_data", expect.anything());
     expect(closeSpy).toHaveBeenCalled();
-    expect(popup.window.document.body.textContent).not.toContain("SND-000123");
+    expect(popupDocument.body.textContent).not.toContain("SND-000123");
     popup.window.close();
   });
 
@@ -189,6 +192,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce({ data: printPayload(), error: null } as never)
       .mockResolvedValueOnce(sourceResponse(otherSource) as never);
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     const closeSpy = vi.spyOn(popupWindow, "close");
     vi.spyOn(window, "open").mockReturnValue(popupWindow);
@@ -203,7 +207,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
     });
     expect(rpc).toHaveBeenNthCalledWith(6, "get_my_customer_financial_source");
     expect(closeSpy).toHaveBeenCalled();
-    expect(popup.window.document.body.textContent).not.toContain("SND-000123");
+    expect(popupDocument.body.textContent).not.toContain("SND-000123");
     expect(screen.queryByText(/تم تجهيز سند القبض/)).not.toBeInTheDocument();
     popup.window.close();
   });
@@ -220,6 +224,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce({ data: mismatchedPayload, error: null } as never)
       .mockResolvedValueOnce(sourceResponse() as never);
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     const closeSpy = vi.spyOn(popupWindow, "close");
     vi.spyOn(window, "open").mockReturnValue(popupWindow);
@@ -230,7 +235,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("لم يطابق السند الذي أعاده الخادم");
     expect(closeSpy).toHaveBeenCalled();
-    expect(popup.window.document.body.textContent).not.toContain("SND-000123");
+    expect(popupDocument.body.textContent).not.toContain("SND-000123");
     expect(screen.queryByText(/تم تجهيز سند القبض/)).not.toBeInTheDocument();
   });
 
@@ -255,6 +260,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce(sourceResponse(otherSource) as never);
 
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     const closeSpy = vi.spyOn(popupWindow, "close");
     const printSpy = vi.fn();
@@ -297,6 +303,7 @@ describe("CustomerPaymentReceiptSelfServiceActions", () => {
       .mockResolvedValueOnce({ data: null, error: { message: "offline" } } as never);
 
     const popup = new JSDOM("<!doctype html><html><head></head><body></body></html>");
+    const popupDocument = popup.window.document;
     const popupWindow = popup.window as unknown as Window;
     const closeSpy = vi.spyOn(popupWindow, "close");
     const printSpy = vi.fn();
