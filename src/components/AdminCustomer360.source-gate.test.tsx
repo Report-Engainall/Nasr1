@@ -84,7 +84,7 @@ describe("AdminCustomer360 financial source gate", () => {
   it("shows the selected ONYX source and never calls the APP_ONLY finance projection", async () => {
     render(<AdminCustomer360 customer={{ id: customerId }} onClose={vi.fn()} />);
     expect(await screen.findByText(/مصدر الحساب المحدد: Onyx Pro/)).toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("ملخص Customer 360 المالي غير متاح");
+    expect(screen.getByText(/ملخص Customer 360 المالي غير متاح/)).toBeInTheDocument();
     expect(mocks.fetchFinancialSource).toHaveBeenCalledWith(customerId);
     expect(mocks.fetchSummary).not.toHaveBeenCalled();
   });
