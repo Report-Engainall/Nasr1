@@ -1135,6 +1135,87 @@ describe("incremental ERP sync checkpoint orchestration", () => {
     expect(result.checkpoint.pendingWatermark).toBe("2026-11-27T10:00:00.000Z");
   });
 
+  it("counts a replayed duplicate page against the per-run page budget", async () => {
+    const store = new InMemoryCheckpointStore();
+    store.persistPageAtomically = async (input) => ({
+      checkpoint: {
+        version: input.expectedVersion + 1,
+        cursor: input.nextCursor,
+        pendingWatermark: input.pendingWatermark,
+        completedWatermark: input.completedWatermark,
+      },
+      counts: { created: 0, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 },
+      duplicatePage: true,
+    });
+    let calls = 0;
+    const connector: ErpReadConnector = {
+      readPage: async () => {
+        calls += 1;
+        return {
+          records: [],
+          nextCursor: calls === 1 ? "page-2" : null,
+          httpStatus: 200,
+          externalRequestId: null,
+          responseSha256: String(calls).repeat(64),
+        };
+      },
+    };
+
+    const result = await runIncrementalReadOnlySync({
+      connector,
+      store,
+      scope,
+      maxPages: 1,
+    });
+
+    expect(calls).toBe(1);
+    expect(result.pagesCommitted).toBe(0);
+    expect(result.recordsRead).toBe(0);
+    expect(result.status).toBe("continuation_required");
+    expect(result.checkpoint.cursor).toBe("page-2");
+  });
+
+  it("counts rows from a replayed duplicate page against the per-run record budget", async () => {
+    const store = new InMemoryCheckpointStore();
+    store.persistPageAtomically = async (input) => ({
+      checkpoint: {
+        version: input.expectedVersion + 1,
+        cursor: input.nextCursor,
+        pendingWatermark: input.pendingWatermark,
+        completedWatermark: input.completedWatermark,
+      },
+      counts: { created: 0, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 },
+      duplicatePage: true,
+    });
+    let calls = 0;
+    const connector: ErpReadConnector = {
+      readPage: async () => {
+        calls += 1;
+        return {
+          records: [record("replay-budget-" + calls, "2026-11-27T10:00:00Z")],
+          nextCursor: calls === 1 ? "page-2" : null,
+          httpStatus: 200,
+          externalRequestId: null,
+          responseSha256: String(calls).repeat(64),
+        };
+      },
+    };
+
+    const result = await runIncrementalReadOnlySync({
+      connector,
+      store,
+      scope,
+      maxPages: 5,
+      maxRecords: 1,
+    });
+
+    expect(calls).toBe(1);
+    expect(result.pagesCommitted).toBe(0);
+    expect(result.recordsRead).toBe(1);
+    expect(result.status).toBe("continuation_required");
+    expect(result.checkpoint.cursor).toBe("page-2");
+  });
+
   it("replays a page after a lost persistence response without duplicating its effect", async () => {
     const store = new InMemoryCheckpointStore();
     const input = {

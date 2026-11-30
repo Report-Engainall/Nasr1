@@ -1324,12 +1324,15 @@ export async function runIncrementalReadOnlySync(input: {
 
   let checkpoint = validateCheckpoint(await input.store.loadCheckpoint(scope));
   let pagesCommitted = 0;
+  // Count successful provider-page reads independently from committed pages.
+  // A duplicate replay can advance to a newer durable checkpoint without a new write.
+  let pagesRead = 0;
   let recordsRead = 0;
   let cursorRecoveryUsed = false;
   const seenCursors = new Set<string>();
   const counts: ErpPersistCounts = { created: 0, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 };
 
-  while (pagesCommitted < maxPages && recordsRead < maxRecords) {
+  while (pagesRead < maxPages && recordsRead < maxRecords) {
     let page: ErpPage;
     try {
       page = await input.connector.readPage({
@@ -1339,6 +1342,7 @@ export async function runIncrementalReadOnlySync(input: {
           : subtractOverlap(checkpoint.completedWatermark, overlapMs),
         maxRows: Math.min(maxRecords - recordsRead, MAX_PAGE_ROWS),
       });
+      pagesRead += 1;
     } catch (error) {
       if (
         error instanceof ErpConnectorError &&
@@ -1437,6 +1441,9 @@ export async function runIncrementalReadOnlySync(input: {
       completedWatermark,
       completed,
     }));
+    // Rows returned by the provider consume this run's budget even when the page
+    // was already committed by a concurrent/replayed run.
+    recordsRead += records.length;
     const duplicateMadeNoCheckpointProgress = persisted.duplicatePage &&
       persisted.checkpoint.cursor === checkpoint.cursor &&
       persisted.checkpoint.pendingWatermark === checkpoint.pendingWatermark &&
@@ -1451,7 +1458,6 @@ export async function runIncrementalReadOnlySync(input: {
     }
     if (!persisted.duplicatePage) {
       pagesCommitted += 1;
-      recordsRead += records.length;
       counts.created += persisted.counts.created;
       counts.updated += persisted.counts.updated;
       counts.unchanged += persisted.counts.unchanged;
