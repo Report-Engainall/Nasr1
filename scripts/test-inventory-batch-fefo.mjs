@@ -1632,7 +1632,10 @@ async function main(){
    "has_table_privilege('authenticated','public.inventory_order_reservation_reallocations','SELECT') as authenticated_table_read," +
    "has_table_privilege('service_role','public.inventory_order_reservation_reallocations','SELECT') as service_table_read," +
    "(select scope_kind from public.authorization_capabilities where capability_key='inventory.order_reservation.reallocate') as reallocation_scope_kind," +
-   "(select count(*)::integer from public.authorization_role_capabilities where capability_key='inventory.order_reservation.reallocate' and role in ('admin','manager')) as reallocation_role_grants",
+   "(select count(*)::integer from public.authorization_role_capabilities where capability_key='inventory.order_reservation.reallocate' and role in ('admin','manager')) as reallocation_role_grants," +
+   "(select pg_catalog.bool_and(target.valid_from=source.valid_from and target.expires_at is not distinct from source.expires_at) " +
+   "from public.authorization_role_capabilities target join public.authorization_role_capabilities source on source.role=target.role " +
+   "and source.capability_key='inventory.transfer.execute' where target.capability_key='inventory.order_reservation.reallocate') as reallocation_grant_windows_match",
  );
  assert.equal(reallocationPrivileges[0].anon_execute,false);
  assert.equal(reallocationPrivileges[0].authenticated_execute,true,
@@ -1649,6 +1652,8 @@ async function main(){
   "expired reservation reallocation must be registered as a warehouse-scoped capability");
  assert.equal(reallocationPrivileges[0].reallocation_role_grants,2,
   "only the explicit legacy admin/manager parity roles receive the new reallocation capability");
+ assert.equal(reallocationPrivileges[0].reallocation_grant_windows_match,true,
+  "the new capability must preserve each source role grant's valid_from and expires_at window");
 
  const reconciliationPrivileges=await db.unsafe(
   "select "+
