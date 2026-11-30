@@ -268,3 +268,11 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - The operational FEFO function/migration is unchanged. No production trigger, stock, reservation, order, or movement record was changed.
 - Earlier PG17 standalone acceptance was PASS on the pre-fixture-correction head `8312598949b7d6389fbf04b13f76dff557f08733`; that does not transfer to the new test head. The integrated P2 run `46538144873` failed on the prior fixture logic. Exact-head P2 and P1 acceptance required for this commit.
 - Next action: inspect the new exact-head P2 workflow; if the expected 40001 path now reaches the guard, verify rollback assertions, then continue with the subsequent acceptance assertions only if they execute.
+
+## 2026-12-01 — Define the missing exact warehouse balance fixture reader
+
+- Exact P2 run `46538818381`, job `142271812516`, checked out source SHA `9fdc005a3668079259900cade5eb59c74c108a57`. Local PostgreSQL 17 migration application, earlier finance/inventory acceptance steps, and the FEFO scenario's preceding assertions succeeded. The FEFO script then failed at line 993 with `ReferenceError: balance is not defined`.
+- Root cause: the no-replacement rollback scenario called `balance(product)` before and after the rejected reallocation, but the script had no `balance` helper definition. This prevented the intended assertion that aggregate reserved stock was unchanged after the failed transaction.
+- Commit `0440d37c3fffdf7661698f2f1e5c4b14e650c63b` adds one narrowly scoped `balance(productId,targetWarehouse=warehouse)` test helper after `fixtureQuery`. It reads the exact product+warehouse aggregate row as the disposable local DB owner through the existing role-restoring fixture helper and asserts exactly one row exists. No operational migration, RPC, inventory counter, trigger, or permission was changed.
+- Updated script blob: `88b960c70373785d4c1a724ed7d6f2787f6da536`. The previous exact-head run remains FAIL; the new code must complete PG17/P2 and the FEFO rejection/rollback assertions on its own SHA.
+- Next action: inspect the next exact-head P2 run, continue only from the first concrete failure, and verify failed-reallocation balance and reservation parity checks complete. P1 owns branch synchronization and merge; no merge was performed.
