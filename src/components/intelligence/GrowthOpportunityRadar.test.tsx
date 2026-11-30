@@ -298,6 +298,33 @@ describe("GrowthOpportunityRadar", () => {
     expect(screen.queryByText("1 فرصة مثبتة")).not.toBeInTheDocument();
   });
 
+  it("downloads withheld-signal CSV from the existing radar details action", () => {
+    const createObjectURL = vi.fn(() => "blob:withheld-export");
+    const revokeObjectURL = vi.fn();
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    try {
+      const result: GrowthOpportunityRadarResult = {
+        ...partialRadar,
+        evaluatedSignals: 3,
+        withheld: [{
+          signalId: "withheld-demand-2",
+          kind: "PRODUCT_UNAVAILABLE_DEMAND",
+          reason: "SAMPLE_INSUFFICIENT",
+        }],
+      };
+      render(<GrowthOpportunityRadar result={result} />);
+      fireEvent.click(screen.getByRole("button", { name: "تصدير الإشارات المحجوبة CSV" }));
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
+      expect(anchorClick).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:withheld-export");
+    } finally {
+      vi.unstubAllGlobals();
+      anchorClick.mockRestore();
+    }
+  });
+
   it("renders every source's independent coverage and failure message", () => {
     render(<GrowthOpportunityRadar result={partialRadar} />);
     const coverage = screen.getByRole("region", { name: "تغطية مصادر رادار النمو" });
