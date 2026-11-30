@@ -415,7 +415,7 @@ jobs:
 
   browser-local-tenant-paths:
     name: Playwright local Supabase order persistence and tenant isolation
-    needs: [public-ui-smoke]
+    # Independent local PG17 acceptance must not wait for or be skipped by public UI smoke.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
