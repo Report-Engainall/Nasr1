@@ -34,6 +34,14 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Older open PRs not named in the four owner lanes are **reconciliation-only**, not automatic work. In one pass, compare each against current main and the active PRs; carry forward only a real, unique missing behavior. Close/supersede only after its unique code and tests are preserved. Never revive an old PR merely because it remains open.
 - Do not copy stale head SHAs or CI states from this file or a PR description. Fetch current PR metadata and exact-head workflow status immediately before merge.
 
+### Product visibility and end-to-end completeness — mandatory in every owner lane
+- An implemented service, RPC, route, engine, export or permission is **not complete** while the authorized user cannot reach and use it in the application. Expose existing hidden capabilities in the correct existing customer/admin screen and role-based navigation; wire every visible action to its real handler and server contract. Remove dead buttons, inert placeholders and unmounted components.
+- **P1:** while completing #699/#705, map the existing route/navigation registry to its real screens and user journeys. Surface already-built but unreachable functions in their existing screens; verify customer/admin/staff visibility, RTL/mobile layout, loading/empty/error/success states and functional print/export actions. Do this by targeted route and caller tracing, not a full-repository scan.
+- **P2:** expose existing authorized database workflows through usable screen actions; verify RLS/RPC/tenant/warehouse boundaries and transaction outcomes. Never expose protected financial or stock fields to the wrong role.
+- **P3:** mount existing intelligence engines in the established IntelligenceWorkspace or their existing role-appropriate surfaces, with source coverage, evidence, timestamp, unit/currency and WITHHELD states visible. Never create parallel engines or claim unsupported predictions.
+- **P4:** make connector readiness, last successful read, source, watermark, failures and next permitted action visible in the existing Integration Hub. Keep unverified live transport and all ERP writes disabled.
+- Prioritize core B2B journeys first: catalog/product details and prices, cart/checkout/order lifecycle, customer account/documents, product/inventory/procurement, supplier/finance, ERP import/read/sync and decision/analytics. Add a missing capability only as a complete vertical slice grounded in the canonical specification and actual user workflow; do not turn suggestions into disconnected widgets or documentation tasks.
+
 ## 4. Operating rules — result first, no loops
 - All four owners work **at the same time** on disjoint paths. Every unblocked owner must complete at least one substantial, usable vertical slice per launch; complete multiple related user-visible outcomes in the same launch whenever they can be finished safely without shared-file collisions. Do not stop after writing a plan or report.
 - A vertical slice includes the real UI/consumer, typed contract, service behavior, server authorization/data path where applicable, failure/retry states and focused regression proof. A route, button, test-only PR, placeholder, disconnected component or unmounted API is not delivery.
@@ -64,7 +72,7 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Last completed slice / exact SHA: compact single-file session handoff, corrected AGENTS ownership/start protocol, archived stale 837 KB cursor; PR #706 merge commit `c2a1f4bcde99727308f55603d4128087efad0b72`
 - Focused acceptance actually run: main-vs-branch compare showed 5 commits ahead / 0 behind and exactly 3 intended control files; verified on main that AGENTS points to ACTIVE_HANDOFF and the old cursor displays the archive banner. No application tests run (no source code changed).
 - Blocker (if any): #699/#705 exact-head checks require fresh retrieval; #686/#700 must drop stale shared-control-file changes before merge.
-- Next concrete file/action: refresh the current heads/checks of #699 and #705; finish the real customer-finance and service-desk flows in their existing screens, coordinating the accepted #697/#686 contracts.
+- Next concrete file/action: refresh the current heads/checks of #699 and #705; finish the customer-finance and service-desk flows in their existing screens, then trace the existing route/navigation registry to mount unreachable shipped capabilities in role-appropriate screens (targeted tracing only), coordinating #697/#686.
  
 **P2 — Database/transactions/inventory**
 - State: active
