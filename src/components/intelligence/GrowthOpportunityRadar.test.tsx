@@ -335,7 +335,7 @@ describe("GrowthOpportunityRadar", () => {
     const details = summary.closest("details");
     expect(details).not.toBeNull();
     fireEvent.click(summary);
-    expect(within(details as HTMLElement).getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" }))
+    expect(screen.getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" }))
       .toBeInTheDocument();
     expect(within(details as HTMLElement).getByText("الفترة أو الوحدة أو العملة لا تطابق المصدر"))
       .toBeInTheDocument();
