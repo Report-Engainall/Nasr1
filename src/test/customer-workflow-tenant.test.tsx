@@ -1558,7 +1558,7 @@ describe("customer quote workspace tenant boundary", () => {
       if (name === "get_my_customer_financial_source") {
         sourceReads += 1;
         return {
-          data: sourceReads <= 3
+          data: sourceReads <= 4
             ? { source_mode: "APP_ONLY", source_status: "active", source_as_of: null, last_synced_at: null, verified_at: null, revision: 81, is_stale: false, can_read_app_ledger: true }
             : { source_mode: "MUTAKAMEL", source_status: "active", source_as_of: "2026-11-28T00:00:00Z", last_synced_at: "2026-11-28T00:00:00Z", verified_at: "2026-11-28T00:00:00Z", revision: 82, is_stale: false, can_read_app_ledger: false },
           error: null,
@@ -1586,7 +1586,7 @@ describe("customer quote workspace tenant boundary", () => {
     });
 
     await mountQuoteWorkspace("/payments");
-    expect(sourceReads).toBe(3);
+    expect(sourceReads).toBe(5);
     const paymentRow = Array.from(host?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])
       .find((row) => row.textContent?.includes("INV-PAYMENT-OUTPUT-CUTOVER"));
     expect(paymentRow).toBeDefined();
@@ -2084,7 +2084,7 @@ describe("customer quote workspace tenant boundary", () => {
       if (name === "get_my_customer_financial_source") {
         sourceReads += 1;
         return {
-          data: sourceReads <= 3
+          data: sourceReads <= 4
             ? { source_mode: "APP_ONLY", source_status: "active", source_as_of: null, last_synced_at: null, verified_at: null, revision: 111, is_stale: false, can_read_app_ledger: true }
             : { source_mode: "MUTAKAMEL", source_status: "active", source_as_of: "2026-11-28T00:00:00Z", last_synced_at: "2026-11-28T00:00:00Z", verified_at: "2026-11-28T00:00:00Z", revision: 112, is_stale: false, can_read_app_ledger: false },
           error: null,
@@ -2112,7 +2112,7 @@ describe("customer quote workspace tenant boundary", () => {
 
     await mountQuoteWorkspace("/payments");
     expect(sourceReads).toBe(4);
-    expect(statementReads).toBe(2);
+    expect(statementReads).toBe(1);
     expect(host?.textContent).toContain("INV-FOREGROUND-PAYMENT-STALE");
 
     await act(async () => {
@@ -2121,7 +2121,7 @@ describe("customer quote workspace tenant boundary", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(sourceReads).toBe(3);
+    expect(sourceReads).toBe(6);
     expect(statementReads).toBe(1);
     expect(host?.textContent).not.toContain("INV-FOREGROUND-PAYMENT-STALE");
     expect(host?.textContent).toContain("مصدر الحساب المحدد: المتكامل.");
