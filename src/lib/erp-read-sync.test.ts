@@ -135,7 +135,6 @@ describe("ERP read-sync client contract", () => {
           externalId: "ERP-PRODUCT-001",
           sourceUpdatedAt: "2026-11-28T00:45:00Z",
           lastDisposition: "updated",
-          lastDispositionReason: null,
           fields: { item_code: "000125", name: "منتج" },
         }],
       },
@@ -151,7 +150,9 @@ describe("ERP read-sync client contract", () => {
       max_pages: 2,
       max_records: 500,
     };
-    await expect(runErpReadSync(request)).resolves.toEqual(productResult);
+    const parsed = await runErpReadSync(request);
+    expect(parsed).toEqual(productResult);
+    expect(parsed.preview?.records[0]).not.toHaveProperty("lastDispositionReason");
     expect(mocks.invoke).toHaveBeenCalledWith("erp-read-sync", { body: request });
   });
 
