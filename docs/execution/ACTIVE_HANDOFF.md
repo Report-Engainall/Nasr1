@@ -112,7 +112,7 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - State: ACTIVE — security hardening for FEFO reservation repair is implemented on #701; the positive reallocation path has a verified SQL alias defect fixed on the current branch, but exact-head acceptance after that fix is still pending.
 - Current PRs: #697 (APP_ONLY/ONYX/MUTAKAMEL financial source routing), #701 (expired-batch FEFO reallocation and shortage/excess reservation repair); P2 review support for #585 (safe product details) and #686 (durable ERP checkpoint integration).
 - Last completed slice / exact SHA:
-  - PR #701 branch `p2/expired-order-fefo-reallocation-20261128`, current P2 head `baccf7c48131c9e4a985ccdbfbb2dc554a90245e`; synchronized with `main` `7180720dd7b296919cd0873bd6b211c735cbd445` in this P2 delivery.
+  - PR #701 branch `p2/expired-order-fefo-reallocation-20261128`, current P2 head `09e1566e7cb6ba7513b05a91c8adc5cd246ccd2d`; synchronized with `main` `7180720dd7b296919cd0873bd6b211c735cbd445` in this P2 delivery.
   - Added warehouse-scoped `inventory.order_reservation.reconcile`, filtered incomplete-reservation worklists and replacement availability, locks source/destination assignment rows, rejects unauthorized sources before idempotency with SQLSTATE `42501`, rechecks after the order lock, and reauthorizes replay allocation disclosures.
   - Acceptance fixture fixes keep protected batch reads off authenticated staff sessions, isolate local stock with exact quantity snapshots and trigger-safe aggregate parity, restore snapshots, and preserve `last_movement_at` / `updated_at` during temporary isolation.
   - Corrected positive FEFO reallocation aggregation alias from nonexistent `expired` to the declared `expired_products`.
