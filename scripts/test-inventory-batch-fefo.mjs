@@ -383,15 +383,15 @@ async function main(){
   await withReservationLedgerDriftFixture(async()=>{
    await db.unsafe(
     "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand " +
-    "from pg_catalog.jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
+    "from pg_catalog.unnest($1::uuid[],$2::numeric[]) as snapshot(id,quantity_on_hand) " +
     "where b.id=snapshot.id",
-    [JSON.stringify(inScopeBatchSnapshot)],
+    [inScopeBatchIds,inScopeBatchSnapshot.map(row=>row.quantity_on_hand)],
    );
    await db.unsafe(
     "update public.inventory_balances ib set quantity_on_hand=snapshot.quantity_on_hand " +
-    "from pg_catalog.jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
+    "from pg_catalog.unnest($1::uuid[],$2::numeric[]) as snapshot(id,quantity_on_hand) " +
     "where ib.id=snapshot.id",
-    [JSON.stringify(inScopeBalanceSnapshot)],
+    [inScopeBalanceSnapshot.map(row=>row.id),inScopeBalanceSnapshot.map(row=>row.quantity_on_hand)],
    );
   });
  }

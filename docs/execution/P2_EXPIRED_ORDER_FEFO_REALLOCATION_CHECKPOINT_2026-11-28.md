@@ -243,3 +243,10 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - Corrected the aggregation to reference `expired_products.product_id`. The existing exact-flow acceptance continues through positive cross-warehouse reallocation, cancellation, shortage repair, excess release and shipment settlement.
 - Exact P2 `5e4362cd` failed at the alias defect; P1 and Storefront PostgreSQL 17 workflow were successful on that SHA. The latest branch commit before this correction is `4cca4692`; the next exact-head P1/P2/PG17 results are required before marking the slice accepted.
 - The fixture-only stock isolation preserves original movement timestamps and restores exact on-hand snapshots; no operational ledger movement or production write is introduced.
+
+
+## 2026-12-01 — Use typed SQL arrays for exact fixture restoration
+
+- Exact P2 run `46536866667` on `09e1566e` passed P1 and independent PostgreSQL 17, but its FEFO job failed in the local test fixture with `cannot call jsonb_to_recordset on a non-array`.
+- Removed JSON serialization for batch/balance snapshot restoration. Both updates now use typed `pg_catalog.unnest(uuid[], numeric[])` pairs, matching the already-proven array parameter style in this suite and avoiding JSON shape ambiguity in postgres.js.
+- This remains a local fixture-only change; it writes the same saved on-hand values and does not alter application SQL, movement timestamps, grants, or production state. Rerun exact-head P1/P2/PG17 acceptance is required.
