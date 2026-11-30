@@ -119,7 +119,7 @@ describe("customer service desk report projection", () => {
 
   it("projects only approved ERP review metadata into print and Excel without exporting the customer narrative", () => {
     const document = project({
-      items: [queueCase({ description: "أرجو التحقق من الفاتورة ومطابقتها مع كشف الحساب.\\n\\nالمستند المحدد: INV-2026-014\\nمرجع الحركة: ERP-INV-014\\nالعملة: YER\\nالمصدر الظاهر في الكشف: Onyx Pro\\nتوقيت لقطة الكشف الظاهرة: 2026-11-28T05:30:00.000Z\\nنوع الحركة: فاتورة.\\nمراجعة فقط؛ لا يغيّر هذا الطلب الرصيد ولا ينشئ دفعة أو يرحّل قيدًا محاسبيًا." })],
+      items: [queueCase({ description: "أرجو التحقق من الفاتورة ومطابقتها مع كشف الحساب.\n\nالمستند المحدد: INV-2026-014\nمرجع الحركة: ERP-INV-014\nالعملة: YER\nالمصدر الظاهر في الكشف: Onyx Pro\nتوقيت لقطة الكشف الظاهرة: 2026-11-28T05:30:00.000Z\nنوع الحركة: فاتورة.\nمراجعة فقط؛ لا يغيّر هذا الطلب الرصيد ولا ينشئ دفعة أو يرحّل قيدًا محاسبيًا." })],
     });
     expect(document.cases[0].documentReview).toMatchObject({
       documentNumber: "INV-2026-014",
