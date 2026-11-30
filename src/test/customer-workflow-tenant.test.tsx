@@ -1586,7 +1586,7 @@ describe("customer quote workspace tenant boundary", () => {
     });
 
     await mountQuoteWorkspace("/payments");
-    expect(sourceReads).toBe(5);
+    expect(sourceReads).toBe(4);
     const paymentRow = Array.from(host?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [])
       .find((row) => row.textContent?.includes("INV-PAYMENT-OUTPUT-CUTOVER"));
     expect(paymentRow).toBeDefined();
@@ -1601,7 +1601,7 @@ describe("customer quote workspace tenant boundary", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(sourceReads).toBe(4);
+    expect(sourceReads).toBe(5);
     expect(host?.textContent).toContain("تغير مصدر الحساب؛ أوقفنا تصدير سجل الدفعات القديم.");
     expect(host?.textContent).not.toContain("INV-PAYMENT-OUTPUT-CUTOVER");
     expect(
