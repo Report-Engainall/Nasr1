@@ -85,20 +85,26 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P3 — Intelligence/decision systems**
-- State: active; evidence-integrity parser fix pushed; exact-head verification in progress; additive decision/growth follow-up remains blocked on base synchronization
-- Current PRs: #700 (`p3/intelligence-evidence-integrity-batch-20261128`), #702, #703; reconcile #680/#698
-- Last completed slice / exact SHA:
-  - #700: extracted the PostgreSQL microsecond timestamp parser to `src/lib/intelligence/timestamp-precision.ts`; moved 21 intelligence consumers to that pure utility rather than the mockable product-revenue RPC client; retained the client export for compatibility; added focused precision/offset/invalid-input tests. Current feature head: `5053fd2e9fd14e9461f2d3f9eff24a99867b2e4e`.
-- Focused acceptance actually run:
-  - Prior #700 head `8d6af4ab8f6bce000883256107fa521aa970a223`: P1 strict TypeScript PASS; P4 strict TypeScript PASS; P1 Vitest FAIL because timestamp regex escapes were doubled; P2 public UI smoke PASS; authenticated E2E infrastructure PASS; credential-dependent customer/tenant tests SKIPPED. These results are not acceptance for the newer head.
-  - Current #700 head `5053fd2e9fd14e9461f2d3f9eff24a99867b2e4e`: P1 run `46528969909` and P2 run `46528969853` were IN_PROGRESS at checkpoint time; no PASS is claimed.
-- Blocker (if any):
-  - #700 still targets the older base `202bb107545fd70db454d5cd6f6923cc76e9f0b4`, while this launch observed `main` at `bcad22d43fcee9538f6d7636382068ac6efc6dfb`; P1 must synchronize/rebase and remove its stale shared-control-file edits before merge.
-  - #680's canonical currency identity guard and #698's exact-as-of precision behavior are represented in #700; retire these only after P1 verifies #700's selected implementation and exact-head checks.
-  - #702 and #703 both change `DailyDecisionBoard.tsx`. #702 contributes 10 focused selector/export regression cases; #703 contains the richer state/owner/priority/due filtering, workload counters, full-result pagination/export and complete timeline behavior, but does not currently carry that test file. Preserve/adapt those 10 cases in the selected #703 board implementation before retiring #702. Do not merge or edit overlapping files until the evidence base is accepted.
-- Next concrete file/action:
-  - Inspect P1/P2 exact-head runs `46528969909` and `46528969853` for `5053fd2`; fix only newly failing root causes.
-  - After P1 merges/synchronizes #700, rebase the additive #703 follow-up; port #702's 10 focused tests to the #703 selector API; address the verified malformed literal `\\n` in `src/lib/intelligence/decision-outcome.ts` and any remaining exact-head type/UI failures; then retire only proven duplicate PRs. P1 retains merge ownership.
+- State: active; shared microsecond parser extracted; exact-head regression fixes pushed to #700; independent decision-transition syntax/immutability fix pushed to #703; CI verification still running/failing in separate suites; no acceptance or merge claimed
+- Current PRs: #700 (`p3/intelligence-evidence-integrity-batch-20261128`, head `af666ff09677921b445d1d3f58e2e477fbb40d49)); #703 (`p3/growth-opportunity-decision-actions-20261128`, head `54639c4359f5d79dc1e606c9c1532a7a99772721)); #702 remains open for the distinct daily decision work-queue slice; reconcile #680/#698 only after P1 accepts #700
+- Last completed slices / exact SHAs:
+  - #700 — `af666ff09677921b445d1d3f58e2e477fbb40d49`: shared parser `src/lib/intelligence/timestamp-precision.ts`; moved 21 intelligence consumers away from the mockable product-revenue RPC client; kept compatibility re-export and precision/offset/invalid-input tests. Also fixed read-after-write visibility of server-created Decision Policy Learning candidates, duplicate BusinessHealthMap rendering, decision-reason accessible labels, saved-action test scoping, assignment assertion, CSV empty-output contract, and explicit thrown-RPC transport mapping.
+  - #703 — `54639c4359f5d79dc1e606c9c1532a7a99772721`: repaired the literal `\\n` token that made `src/lib/intelligence/decision-outcome.ts` invalid TypeScript; removed duplicate `proposedBy` object key while retaining deep-copy semantics. Existing `decision-outcome.test.ts` already checks immutable actor and measurement snapshots.
+- Exact-head verification (do not transfer results between SHAs):
+  - #700 / `af666ff`: P1 run `46530327314`; Vitest step FAILED (failure logs currently return GitHub BlobNotFound/404); P1 strict TypeScript PASS; P4 strict TypeScript IN_PROGRESS at last check; production build PENDING. P2 run `46530327264`: authenticated E2E infrastructure PASS; public UI smoke IN_PROGRESS; credential-dependent customer/tenant isolation SKIPPED. Full P1/P2 acceptance is NOT established.
+  - #703 / `54639c4`: P1 run `46530624932` with Vitest IN_PROGRESS; P2 run `46530624896` with public UI smoke IN_PROGRESS and authenticated infrastructure queued. No exact-head PASS is established yet.
+  - Previous #700 head `5053fd2`: 2,256 tests passed / 10 failed; those failures were used to target the #700 fixes now on `af666ff`, but are not the current head result.
+- Blockers / ownership:
+  - #700 still targets stale base `202bb107545fd70db454d5cd6f6923cc76e9f0b4`; current `main` observed at `c3f8bfdfbaf35ee72c5e186d1828b640ca4e8d7d`. P1 must synchronize/rebase and remove stale shared-control-file edits before accepting/merging.
+  - #703 currently targets stale base `12b0db37a97128a19073f907ba12fb700251802b`; P1 must synchronize it after the #700 evidence base is accepted.
+  - #702 and #703 overlap in `DailyDecisionBoard.tsx`. #702 contributes 10 focused selector/export regression cases; #703 provides the broader state/owner/priority/due filters, workload counters, pagination/export and timeline behavior. These 10 cases have NOT yet been ported; preserve/adapt them before retiring #702. Do not edit overlapping UI files until the evidence base is synchronized.
+  - #680's currency identity guard and #698's exact-as-of precision behavior are represented in #700; do not close either until P1 verifies the chosen implementation and exact-head checks.
+  - P1 alone owns all merges into `main`; P3 does not merge.
+- Next concrete actions:
+  1. Recheck #700 runs `46530327314` / `46530327264` on exact head `af666ff`; retrieve Vitest diagnostics once available (the log endpoint returned 404 at checkpoint), repair only remaining root causes, then confirm P4 strict typecheck and production build.
+  2. Recheck #703 runs `46530624932` / `46530624896` on exact head `54639c4`; resolve only exact-head failures.
+  3. After P1 synchronizes/accepts #700, rebase/reconcile #703, port #702's 10 queue selector/export tests into the chosen #703 API, and only then retire duplicate PR scope.
+  4. Keep the next handoff update within this P3 owner block only; never replace global `main` SHA or other owners' sections.
 
 **P4 — ERP connector/synchronization**
 - State: active
