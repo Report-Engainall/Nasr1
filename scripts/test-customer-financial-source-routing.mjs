@@ -33,21 +33,45 @@ const serviceDb = postgres(connectionString, { max: 1, prepare: false, idle_time
 // When PostgreSQL rejects a statement, include the originating connection and
 // normalized SQL text. postgres-js does not always retain a useful caller stack
 // for server-side permission errors; this diagnostic avoids exposing bound values.
+function writeSqlFailure(label, error, query) {
+  process.stderr.write(
+    "[P2_SQL_FAILURE] client=" + label +
+    " sqlstate=" + String(error?.code ?? "unknown") +
+    " relation=" + String(error?.table ?? "") +
+    " query=" + String(query).replace(/\\s+/g, " ").slice(0, 420) + "\\n",
+  );
+}
+
 function instrumentSqlErrors(client, label) {
   const unsafe = client.unsafe.bind(client);
-  client.unsafe = (query, ...args) => unsafe(query, ...args).catch(error => {
-    process.stderr.write(
-      "[P2_SQL_FAILURE] client=" + label +
-      " sqlstate=" + String(error?.code ?? "unknown") +
-      " relation=" + String(error?.table ?? "") +
-      " query=" + String(query).replace(/\\s+/g, " ").slice(0, 420) + "\\n",
+  client.unsafe = (query, ...args) => {
+    const pending = unsafe(query, ...args);
+    // postgres-js returns a lazy PendingQuery here. Keep that object intact:
+    // sql.begin() calls .execute() on its BEGIN query, and .execute() returns
+    // the PendingQuery itself. Replacing it with .catch() would return a plain
+    // Promise and break transaction startup before PostgreSQL is reached.
+    const then = pending.then.bind(pending);
+    pending.then = (onFulfilled, onRejected) => then(
+      onFulfilled,
+      error => {
+        writeSqlFailure(label, error, query);
+        if (typeof onRejected === "function") return onRejected(error);
+        throw error;
+      },
     );
-    throw error;
-  });
+    return pending;
+  };
+
   const begin = client.begin.bind(client);
   client.begin = (callback, ...args) => begin(async tx => {
-    instrumentSqlErrors(tx, label + ":transaction");
-    return callback(tx);
+    // Do not instrument tx.unsafe: postgres-js owns this scoped sql object and
+    // depends on the native PendingQuery.execute() contract inside transactions.
+    try {
+      return await callback(tx);
+    } catch (error) {
+      writeSqlFailure(label + ":transaction", error, "<transaction callback>");
+      throw error;
+    }
   }, ...args);
 }
 for (const [label, client] of [
