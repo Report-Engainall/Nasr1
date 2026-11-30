@@ -356,6 +356,25 @@ describe("GrowthOpportunityRadar", () => {
     }
   });
 
+  it("renders opportunity and radar warnings in Arabic without leaking internal codes", () => {
+    const result: GrowthOpportunityRadarResult = {
+      ...verifiedRadar,
+      opportunities: [{
+        ...verifiedOpportunity,
+        warnings: ["SOURCE_AMOUNT_WITHHELD_NOT_COMPARABLE"],
+      }],
+      warnings: ["SOME_SIGNALS_WITHHELD"],
+    };
+    render(<GrowthOpportunityRadar result={result} />);
+
+    expect(screen.getByText("حُجبت القيمة المالية لعدم تطابق العملة أو وحدة القياس."))
+      .toBeInTheDocument();
+    expect(screen.getByText("حُجبت بعض الإشارات بسبب نقص الأدلة أو عدم تطابقها."))
+      .toBeInTheDocument();
+    expect(screen.queryByText("SOURCE_AMOUNT_WITHHELD_NOT_COMPARABLE")).not.toBeInTheDocument();
+    expect(screen.queryByText("SOME_SIGNALS_WITHHELD")).not.toBeInTheDocument();
+  });
+
   it("renders every source's independent coverage and failure message", () => {
     render(<GrowthOpportunityRadar result={partialRadar} />);
     const coverage = screen.getByRole("region", { name: "تغطية مصادر رادار النمو" });
