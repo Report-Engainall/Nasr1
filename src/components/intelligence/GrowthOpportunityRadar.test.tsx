@@ -230,6 +230,22 @@ describe("GrowthOpportunityRadar", () => {
   });
   afterEach(() => cleanup());
 
+  it("uses evidence IDs and formula versions in the mounted growth-radar search", () => {
+    render(<GrowthOpportunityRadar result={verifiedRadar} />);
+    const search = screen.getByRole("searchbox", { name: "ابحث في فرص النمو" });
+
+    expect(screen.getByText(verifiedOpportunity.title)).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "retention-evidence-2" } });
+    expect(screen.getByText(verifiedOpportunity.title)).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "growth-opportunity-comparison@1.0.0" } });
+    expect(screen.getByText(verifiedOpportunity.title)).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "unmatched-evidence-reference" } });
+    expect(screen.getByText("لا توجد فرص تطابق البحث والتصفية الحالية؛ وسّع نطاق البحث أو امسح عوامل التصفية."))
+      .toBeInTheDocument();
+  });
+
   it("renders every source's independent coverage and failure message", () => {
     render(<GrowthOpportunityRadar result={partialRadar} />);
     const coverage = screen.getByRole("region", { name: "تغطية مصادر رادار النمو" });
