@@ -25,6 +25,16 @@ async function fixtureQuery(q,a){
   }
  }
 }
+async function balance(productId,targetWarehouse=warehouse){
+ const rows=await fixtureQuery(
+  "select quantity_on_hand::text quantity_on_hand,quantity_reserved::text quantity_reserved,"+
+  "quantity_available::text quantity_available from public.inventory_balances "+
+  "where product_id=$1::uuid and warehouse_id=$2::uuid",
+  [productId,targetWarehouse],
+ );
+ assert.equal(rows.length,1,"the FEFO test balance snapshot must resolve one exact product/warehouse row");
+ return rows[0];
+}
 async function rpc(q,a){return json((await db.unsafe(q,a))[0].result);}
 // Deliberate ledger-drift fixtures bypass only the aggregate-to-batch sync trigger.
 // These mutations run against the disposable local PostgreSQL database as its owner;
