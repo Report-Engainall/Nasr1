@@ -109,20 +109,13 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete actions: finish #602's local Supabase/Chromium P2 run and merge only after success; finish #699 P2 on `e695fad`; verify both post-merge main runs on `b270ad56`; coordinate #697 source-routing acceptance and require P4 to fix #686's durable-store migration blocker. No production Supabase writes, deployments or Vercel quota use.
  
 **P2 — Database/transactions/inventory**
-- State: ACTIVE — #697 and #701 remain under exact-head acceptance; no P2 acceptance PASS is claimed. #585 backend reconciliation is complete against main by exact file blobs. P2 has reviewed the durable database checkpoint contract in #686; that migration is still not in main and P4's PR has no exact-head workflow runs.
-- Current PRs: #697 (APP_ONLY/ONYX/MUTAKAMEL customer financial source routing), #701 (expired-lot FEFO reservation repair and shipment settlement); P2 review support for #686. #585 remains reconciliation-only because its P2 backend artifacts are already byte-identical to main.
+- State: active
+- Current PRs: #697, #701; reconcile #585; support #686
 - Last completed slice / exact SHA:
-  - #701 branch `p2/expired-order-fefo-reallocation-20261128`, current code SHA `436459a074bd93ed4ccf80898a878229cac085f4`. Fixed the negative aggregate fixture so it isolates the only authorized in-date replacement lot, verifies the aggregate-availability rejection and zero movement/ reservation side effects, then restores unrelated lot snapshots. Corrected the JSON snapshot alias to `quantity_on_hand` so the restore mapping reads the actual saved value. This is a test-harness correction; the inventory SQL guard was not weakened or broadened.
-  - #697 branch `p2/customer-financial-source-routing-pg17-20261127`, current code SHA `3102cd9c42d73756e6ed83aec999915cfeb6dfc1`. Corrected the remaining authenticated-caller negative test to invoke the exact eight-argument `record_customer_financial_source_reconciliation_evidence(uuid,timestamptz,text,text,text[],jsonb,jsonb,text)` signature, so the assertion reaches the service-role-only ACL boundary instead of failing with an undefined-function error.
-  - #585: product-facts migration blob `e5bc961af0202f5c8fc946216b810103cd0d5ec7`, Authorization V2 details migration blob `02d13d6ec16ff7bc2cc6f8b5ae4da167b63b0f2c`, and PostgreSQL acceptance blob `91c61ff60d76316e75a827199602c2bab1c5091f` are identical between its branch and main; no duplicate P2 implementation is needed.
-  - #686 P2 contract review: branch SHA `231535a6a4f1141304ae955590c1b95f775314ee`; migration blob `203ad0bb026fa4886d2da1b7b7510787b6b04dff`. Reviewed service-role-only checkpoint/page/replay RPCs, tenant+provider+company+branch+warehouse+currency+object scope binding, allowlisted staging, page receipts/outcomes, CAS/idempotency, watermark guards, immutable transaction rollback and restricted receipt preview. The handler derives organization from verified active profile and checks provider tenant/scope configuration. SQL contract is not yet present in main; P4 must synchronize/narrow the PR and run exact-head PostgreSQL 17 acceptance.
 - Focused acceptance actually run:
-  - #701 current SHA `436459a074bd93ed4ccf80898a878229cac085f4`: P1 run `46539559080`, P2 run `46539558942`, and PostgreSQL 17 run `46539559155` were IN_PROGRESS at last fetch. Migration application was still running; no PASS is recorded.
-  - #697 current SHA `3102cd9c42d73756e6ed83aec999915cfeb6dfc1`: P1 run `46539108694` SUCCESS; P2 run `46539108754` IN_PROGRESS. Its infrastructure gate passed, public UI smoke was still running, and hosted customer/order E2E was SKIPPED; local Supabase persistence job in the preceding attempt was cancelled. The earlier P2 failure on SHA `8685f39aaabd9ec1e658eac2627d664435f08824` was the stale seven-argument test call, not proof of a production RPC failure; the exact signature is now used on the current SHA, pending rerun result.
-  - #686 current SHA `231535a6a4f1141304ae955590c1b95f775314ee`: zero exact-head workflow runs returned. The staging migration is absent from main. P4 still needs to remove P1-owned global-control-file changes and sync to current main before review.
-- Blocker: #697 and #701 still require terminal P2/PostgreSQL 17 results on their current exact heads. #686 cannot be accepted until P4 synchronizes and narrows its diff and exact-head migration/acceptance workflows pass. #585 has no outstanding P2 backend work identified.
-- Next concrete file/action: poll #697 run `46539108754` and #701 runs `46539558942` / `46539559155`; inspect only a newly failed step on its exact SHA and fix its root cause on the owning branch. Recheck #686 after P4 sync. P2 does not merge to `main`.
- 
+- Blocker (if any):
+- Next concrete file/action:
+
 **P3 — Intelligence/decision systems**
 - State: active
 - Current PRs: #700, #702, #703; reconcile #680/#698
