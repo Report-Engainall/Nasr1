@@ -86,7 +86,7 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
     const readiness = screen.getByRole("region", { name: "حالة تكامل الأنظمة المحاسبية" });
     expect(readiness).toHaveTextContent("Onyx Pro");
     expect(readiness).toHaveTextContent("المتكامل المحاسبي");
-    expect(readiness).toHaveTextContent("لا يرسلها تلقائيًا إلى خادم Onyx");
+    expect(readiness).toHaveTextContent("لا يعني ظهورها وجود اتصال حي");
     expect(readiness).toHaveTextContent("لا تُرسل الفواتير أو سندات القبض أو القيود");
 
     expect(screen.getByRole("region", { name: "تصدير بيانات الأغبري الحالية إلى Onyx" })).toBeInTheDocument();
