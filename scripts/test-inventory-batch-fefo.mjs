@@ -138,6 +138,61 @@ async function main(){
  ))[0];
  assert.ok(alternateWarehouse,"FEFO cross-warehouse rollback acceptance requires one isolated unassigned tenant warehouse");
 
+ // The expired source itself is protected before the idempotency lock. A manager
+ // whose source assignment is revoked cannot list or reserve the operation, and
+ // the denied request must not create an idempotency record.
+ const activeSourceScope=(await db.unsafe(
+  "select revision,is_active from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,warehouse],
+ ))[0];
+ assert.ok(activeSourceScope?.is_active,"the manager test fixture must start assigned to the expired source warehouse");
+ await as(admin);
+ const sourceScopeRevoked=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,false,$4::integer) result",
+  [manager.id,warehouse,"P2 FEFO prove source warehouse scope is mandatory",activeSourceScope.revision],
+ );
+ assert.equal(sourceScopeRevoked.changed,true);
+ assert.equal(sourceScopeRevoked.is_active,false);
+ await as(manager);
+ const sourceCapabilityDenied=(await db.unsafe(
+  "select public.current_actor_has_capability('inventory.order_reservation.reallocate',$1::uuid) allowed",
+  [warehouse],
+ ))[0];
+ assert.equal(sourceCapabilityDenied.allowed,false);
+ const sourceScopedWorklist=await rpc("select public.list_orders_with_expired_fefo_reservations(50,0) result");
+ assert.equal(sourceScopedWorklist.orders.some(entry=>entry.order_id===order3),false,
+  "worklist must not expose an expired order whose source warehouse is outside the manager scope");
+ const sourceDeniedKey="fefo-source-scope-"+randomUUID().replaceAll("-","");
+ await assert.rejects(
+  () => rpc(
+   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
+   [order3,sourceDeniedKey,"Source warehouse assignment has been revoked"],
+  ),
+  error => String(error?.code)==="42501",
+  "source warehouse authorization must fail before idempotency locking",
+ );
+ await db.unsafe("reset role");
+ const sourceDeniedLedger=(await db.unsafe(
+  "select count(*)::integer count from public.inventory_order_reservation_reallocations " +
+  "where organization_id=$1::uuid and idempotency_key=$2",
+  [org,sourceDeniedKey],
+ ))[0].count;
+ assert.equal(sourceDeniedLedger,0,"a source-scope denial must happen before an idempotency record is created");
+ const inactiveSourceScope=(await db.unsafe(
+  "select revision from public.authorization_profile_scopes " +
+  "where organization_id=$1::uuid and profile_id=$2::uuid and scope_kind='warehouse' and warehouse_id=$3::uuid",
+  [org,manager.id,warehouse],
+ ))[0];
+ await as(admin);
+ const sourceScopeRestored=await rpc(
+  "select public.set_authorization_profile_scope($1::uuid,'warehouse',$2::uuid,$3::text,NULL::timestamptz,true,$4::integer) result",
+  [manager.id,warehouse,"P2 FEFO restore source warehouse after negative authorization proof",inactiveSourceScope.revision],
+ );
+ assert.equal(sourceScopeRestored.changed,true);
+ assert.equal(sourceScopeRestored.is_active,true);
+ await db.unsafe("reset role");
+
  // Re-read the current scope revision instead of assuming the fixture has never
  // been assigned. The scope RPC uses optimistic concurrency and requires the
  // exact persisted revision even when the local seed contains an inactive row.
