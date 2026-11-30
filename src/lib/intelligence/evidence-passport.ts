@@ -1,5 +1,6 @@
 import type {DataCompleteness,EvidencePassport,EvidenceRecord,EvidenceStatus,MetricSnapshot} from "./types";
 import { timestampMicroseconds } from "./timestamp-precision";
+import { isValidMetricValue } from "./metric-value";
 export interface BuildEvidencePassportInput {id:string;generatedAt:string;asOf:string;evidenceRecords:EvidenceRecord[];metrics:MetricSnapshot[]}
 const validTime=(value:unknown):value is string=>timestampMicroseconds(value)!==null;
 const unique=(v:string[])=>[...new Set(v.filter(Boolean))];
@@ -34,6 +35,7 @@ function normalize(metric:MetricSnapshot,records:Map<string,EvidenceRecord>,dupl
  if(rs.some(s=>s.quality!=="ACCEPTABLE"))return downgrade(rs.some(s=>s.quality==="INVALID")?"UNVERIFIED":"NEEDS_REVIEW","SOURCE_QUALITY_NOT_ACCEPTABLE","PARTIAL");
  if(metric.completeness!=="COMPLETE")return downgrade("NEEDS_REVIEW","METRIC_INCOMPLETE","PARTIAL");
  if(metric.quality!=="ACCEPTABLE")return downgrade(metric.quality==="INVALID"?"UNVERIFIED":"NEEDS_REVIEW","METRIC_QUALITY_NOT_ACCEPTABLE","PARTIAL");
+ if(metric.value!==null&&!isValidMetricValue(metric.value))return downgrade("UNVERIFIED","METRIC_VALUE_INVALID","PARTIAL");
  if(metric.value===null||!validTime(metric.asOf)||!metric.lineage.formulaId.trim()||!metric.lineage.formulaVersion.trim())
   return downgrade("NEEDS_REVIEW","METRIC_METADATA_INCOMPLETE","PARTIAL");
  // Domain engines own the comparison against their business snapshot. Keep the
