@@ -605,6 +605,21 @@ async function main(){
  assert.equal(replacementBatch.expiry_date,replacementDate);
  assert.equal(Number(replacementBatch.quantity_reserved),1);
 
+ // Restore every unrelated lot after the deterministic positive path has consumed
+ // the intended replacement lot. The saved reservation and warehouse balance
+ // mutations from the successful operation remain untouched.
+ if(fallbackBatchSnapshots.length){
+  await withReservationLedgerDriftFixture(async()=>{
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand " +
+    "from jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
+    "where b.id=snapshot.id",
+    [JSON.stringify(fallbackBatchSnapshots)],
+   );
+  });
+  await as(manager);
+ }
+
  const reallocationReplay=await rpc(
   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
   [order3,reallocationKey,reallocationReason],
