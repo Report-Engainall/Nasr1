@@ -275,7 +275,7 @@ BEGIN
   page_orders AS MATERIALIZED (
     SELECT *
       FROM eligible_orders
-     ORDER BY created_at,o.id
+     ORDER BY created_at,id
      LIMIT p_limit
      OFFSET p_offset
   )
@@ -2147,7 +2147,7 @@ BEGIN
   page_orders AS MATERIALIZED (
     SELECT *
       FROM eligible_orders
-     ORDER BY created_at,o.id
+     ORDER BY created_at,id
      LIMIT p_limit
      OFFSET p_offset
   )
