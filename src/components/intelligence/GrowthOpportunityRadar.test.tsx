@@ -245,6 +245,13 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     });
     expect(uniformCsv.replace("\uFEFF", "").split("\r\n").map(row => row.split(",").length))
       .toEqual([9, 9, 9]);
+    const coverageOnlyCsv = buildGrowthOpportunityWithheldCsv({
+      withheld: [],
+      sourceCoverage: partialRadar.sourceCoverage,
+      evaluatedSignals: 2,
+    });
+    expect(coverageOnlyCsv).toContain("تغطية مصدر");
+    expect(coverageOnlyCsv).not.toContain("إشارة محجوبة");
     expect(() => buildGrowthOpportunityWithheldCsv({
       withheld: [],
       evaluatedSignals: -1,
@@ -307,6 +314,12 @@ describe("GrowthOpportunityRadar", () => {
       .toBeInTheDocument();
   });
 
+  it("offers source-coverage export when all evaluated signals are withheld or no opportunity qualified", () => {
+    render(<GrowthOpportunityRadar result={partialRadar} />);
+    expect(screen.getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "تصدير الفرص المصفّاة CSV" })).not.toBeInTheDocument();
+  });
+
   it("offers a separate withheld-signal export without representing them as verified opportunities", () => {
     const result: GrowthOpportunityRadarResult = {
       ...partialRadar,
@@ -322,7 +335,7 @@ describe("GrowthOpportunityRadar", () => {
     const details = summary.closest("details");
     expect(details).not.toBeNull();
     fireEvent.click(summary);
-    expect(within(details as HTMLElement).getByRole("button", { name: "تصدير الإشارات المحجوبة CSV" }))
+    expect(within(details as HTMLElement).getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" }))
       .toBeInTheDocument();
     expect(within(details as HTMLElement).getByText("الفترة أو الوحدة أو العملة لا تطابق المصدر"))
       .toBeInTheDocument();
@@ -345,8 +358,7 @@ describe("GrowthOpportunityRadar", () => {
         }],
       };
       render(<GrowthOpportunityRadar result={result} />);
-      fireEvent.click(screen.getByText(/الإشارات المحجوبة بسبب نقص المصدر أو المقارنة/));
-      fireEvent.click(screen.getByRole("button", { name: "تصدير الإشارات المحجوبة CSV" }));
+      fireEvent.click(screen.getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" }));
       expect(createObjectURL).toHaveBeenCalledTimes(1);
       expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
       expect(anchorClick).toHaveBeenCalledTimes(1);
