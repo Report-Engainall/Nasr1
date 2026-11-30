@@ -159,6 +159,18 @@ describe("DemandForecastCard", () => {
       .toBe("تعذر التحقق من مطابقة لقطة المخزون وأدلة الطلب؛ لم يُعرض إسقاط للمخزون.");
   });
 
+  it("explains an unavailable inventory source and gives a refresh action in the existing scenario panel", () => {
+    const onRetry = vi.fn();
+    render(<DemandForecastCard result={forecast} state="ready" onRetry={onRetry} />);
+    const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
+    const impact = within(lab).getByRole("region", { name: "أثر السيناريو على تغطية المخزون" });
+    expect(impact).toHaveTextContent("مصدر المخزون غير متاح في هذه اللقطة");
+    expect(impact).toHaveTextContent("حدّث بيانات المخزون");
+    expect(impact).not.toHaveTextContent("INVENTORY_SOURCE_UNAVAILABLE");
+    fireEvent.click(within(screen.getByRole("region", { name: "توقع الطلب" })).getByRole("button", { name: "تحديث التوقع" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("withholds what-if results whenever the forecast needs review", () => {
     render(<DemandForecastCard result={{ ...forecast, status: "NEEDS_REVIEW" }} state="ready" />);
     const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
