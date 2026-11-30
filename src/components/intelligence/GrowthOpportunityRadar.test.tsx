@@ -169,6 +169,28 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     }).map(item => item.id)).toEqual(["low"]);
   });
 
+  it("searches exact evidence IDs, metric keys and formula versions without changing source proof", () => {
+    const opportunity = {
+      ...verifiedOpportunity,
+      proof: {
+        evidenceIds: ["retention-evidence-1", "retention-evidence-2"],
+        metricKeys: ["customer.orders.current", "customer.orders.baseline"],
+        formulaVersions: ["customer-retention@1", "growth-opportunity-comparison@1.0.0"],
+      },
+    };
+    const all = { priority: "ALL" as const, kind: "ALL" as const };
+
+    expect(filterAndSortGrowthOpportunities([opportunity], {
+      ...all, searchText: "retention-evidence-2",
+    }).map(item => item.id)).toEqual([opportunity.id]);
+    expect(filterAndSortGrowthOpportunities([opportunity], {
+      ...all, searchText: "customer.orders.baseline",
+    }).map(item => item.id)).toEqual([opportunity.id]);
+    expect(filterAndSortGrowthOpportunities([opportunity], {
+      ...all, searchText: "growth-opportunity-comparison@1.0.0",
+    }).map(item => item.id)).toEqual([opportunity.id]);
+  });
+
   it("clamps pagination and returns the final partial page without dropping records", () => {
     const opportunities = Array.from({ length: 12 }, (_, index) => ({
       ...verifiedOpportunity,
