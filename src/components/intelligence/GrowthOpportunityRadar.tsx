@@ -265,7 +265,7 @@ export function downloadGrowthOpportunityWithheldCsv(input: {
   sourceCoverage?: GrowthOpportunityRadarResult["sourceCoverage"];
   evaluatedSignals: number;
 }): void {
-  if (input.withheld.length === 0) return;
+  if (input.withheld.length === 0 && (input.sourceCoverage?.length ?? 0) === 0) return;
   const blob = new Blob([buildGrowthOpportunityWithheldCsv(input)], {
     type: "text/csv;charset=utf-8",
   });
@@ -556,8 +556,21 @@ export function GrowthOpportunityRadar({
           <h2 className="text-lg font-semibold">رادار فرص النمو الموثقة</h2>
           <p className="text-xs text-muted-foreground">محرك حتمي · سياسة {result.opportunities[0]?.policyVersion ?? "1.0.0"} · حتى {result.asOf}</p>
         </div>
-        <div className="text-xs">
-          <EvidenceStatusLabel status={result.status} /> · {result.opportunities.length} فرصة مثبتة · {result.withheld.length} إشارة محجوبة
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span><EvidenceStatusLabel status={result.status} /> · {result.opportunities.length} فرصة مثبتة · {result.withheld.length} إشارة محجوبة</span>
+          {result.withheld.length > 0 || (result.sourceCoverage?.length ?? 0) > 0 ? (
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-2 text-xs"
+              onClick={() => downloadGrowthOpportunityWithheldCsv({
+                withheld: result.withheld,
+                sourceCoverage: result.sourceCoverage,
+                evaluatedSignals: result.evaluatedSignals,
+              })}
+            >
+              تصدير جودة المصادر والحجب CSV
+            </button>
+          ) : null}
         </div>
       </header>
       <p className="text-sm text-muted-foreground">الفرصة تثبت الإشارة التجارية فقط؛ لا تمثل وعداً بالبيع أو توقعاً للربح ولا تنفذ إجراءً نيابة عن المستخدم.</p>
@@ -718,20 +731,6 @@ export function GrowthOpportunityRadar({
       {result.withheld.length > 0 ? (
         <details className="rounded-lg border p-3">
           <summary className="cursor-pointer text-sm font-semibold">الإشارات المحجوبة بسبب نقص المصدر أو المقارنة ({result.withheld.length})</summary>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">تصدير مراجع الإشارات المحجوبة وحدود كل مصدر منفصلة عن الفرص المثبتة.</p>
-            <button
-              type="button"
-              className="rounded-lg border px-3 py-2 text-xs"
-              onClick={() => downloadGrowthOpportunityWithheldCsv({
-                withheld: result.withheld,
-                sourceCoverage: result.sourceCoverage,
-                evaluatedSignals: result.evaluatedSignals,
-              })}
-            >
-              تصدير الإشارات المحجوبة CSV
-            </button>
-          </div>
           <ul className="mt-2 space-y-1 text-xs">
             {result.withheld.map((item, index) => (
               <li key={item.signalId + ":" + index}>{withheldLabels[item.reason]}</li>
