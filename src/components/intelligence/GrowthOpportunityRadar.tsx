@@ -228,6 +228,7 @@ export function buildGrowthOpportunityWithheldCsv(input: {
     null,
     null,
     null,
+    null,
     "إشارة لم تستوف شروط الإثبات؛ ليست فرصة مثبتة ولا تتضمن أثراً مالياً أو إجراءً منفذاً.",
   ]);
   for (const source of input.sourceCoverage ?? []) {
@@ -249,6 +250,7 @@ export function buildGrowthOpportunityWithheldCsv(input: {
     "",
     "",
     input.evaluatedSignals,
+    "",
     "",
     "",
     "إشارات محجوبة مستقلة عن الفرص المثبتة؛ راجع حالة كل مصدر قبل اعتبار الرادار شاملاً.",
