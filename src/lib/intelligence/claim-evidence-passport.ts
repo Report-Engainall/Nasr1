@@ -6,6 +6,7 @@ import type {
   MetricSnapshot,
 } from "./types";
 import { timestampMicroseconds } from "./timestamp-precision";
+import { isValidMetricValue } from "./metric-value";
 
 export type ClaimKind = "OBSERVATION" | "DRIVER" | "CAUSE";
 export type ClaimDomain =
@@ -158,7 +159,7 @@ function metricEvidenceIsValid(
 ): boolean {
   const ids = metric.lineage?.evidenceIds ?? [];
   if (metric.status !== "VERIFIED" || metric.completeness !== "COMPLETE" ||
-      metric.quality !== "ACCEPTABLE" || metric.value === null ||
+      metric.quality !== "ACCEPTABLE" || !isValidMetricValue(metric.value) ||
       !sameInstant(metric.asOf, passport.asOf) || !validTime(metric.asOf) ||
       !validTime(metric.lineage?.calculatedAt ?? "") ||
       timestampMicroseconds(metric.lineage?.calculatedAt)! > timestampMicroseconds(passport.generatedAt)! ||
