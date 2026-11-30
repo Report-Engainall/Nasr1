@@ -643,7 +643,7 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object('evidence_id',v_evidence.id,
     'status',CASE WHEN p_reconciliation_result='matched' THEN 'pending_approval' ELSE 'pending_reconciliation' END,
     'replayed',false);
-END
+END;
 $function$;
 REVOKE ALL ON FUNCTION public.record_customer_financial_source_reconciliation_evidence(uuid,timestamptz,text,text,text[],jsonb,jsonb,text) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.record_customer_financial_source_reconciliation_evidence(uuid,timestamptz,text,text,text[],jsonb,jsonb,text) TO service_role;
