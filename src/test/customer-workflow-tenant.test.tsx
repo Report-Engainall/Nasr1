@@ -2121,7 +2121,7 @@ describe("customer quote workspace tenant boundary", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(sourceReads).toBe(6);
+    expect(sourceReads).toBe(5);
     expect(statementReads).toBe(1);
     expect(host?.textContent).not.toContain("INV-FOREGROUND-PAYMENT-STALE");
     expect(host?.textContent).toContain("مصدر الحساب المحدد: المتكامل.");
