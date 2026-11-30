@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CustomerServicePortal } from "./CustomerServicePortal";
 
@@ -66,12 +65,11 @@ afterEach(() => {
 
 describe("CustomerServicePortal financial service requests", () => {
   it("creates a balance-review case through the customer-scoped service request RPC", async () => {
-    const user = userEvent.setup();
     render(<CustomerServicePortal />);
     await screen.findByRole("button", { name: "طلب مراجعة الرصيد" });
-    await user.click(screen.getByRole("button", { name: "طلب مراجعة الرصيد" }));
+    fireEvent.click(screen.getByRole("button", { name: "طلب مراجعة الرصيد" }));
     expect(screen.getByRole("button", { name: "إرسال الطلب المالي" })).toBeEnabled();
-    await user.click(screen.getByRole("button", { name: "إرسال الطلب المالي" }));
+    fireEvent.click(screen.getByRole("button", { name: "إرسال الطلب المالي" }));
 
     await waitFor(() => expect(mocks.createCase).toHaveBeenCalledTimes(1));
     expect(mocks.createCase).toHaveBeenCalledWith(expect.objectContaining({
@@ -85,24 +83,23 @@ describe("CustomerServicePortal financial service requests", () => {
   });
 
   it("requires a valid inclusive date period before creating a statement request", async () => {
-    const user = userEvent.setup();
     render(<CustomerServicePortal />);
     await screen.findByRole("button", { name: "طلب كشف حساب لفترة" });
-    await user.click(screen.getByRole("button", { name: "طلب كشف حساب لفترة" }));
+    fireEvent.click(screen.getByRole("button", { name: "طلب كشف حساب لفترة" }));
 
     const submit = screen.getByRole("button", { name: "إرسال الطلب المالي" });
     const from = screen.getByLabelText("من تاريخ");
     const through = screen.getByLabelText("إلى تاريخ");
     expect(submit).toBeDisabled();
 
-    await user.fill(from, "2026-11-15");
-    await user.fill(through, "2026-11-01");
+    fireEvent.change(from, { target: { value: "2026-11-15" } });
+    fireEvent.change(through, { target: { value: "2026-11-01" } });
     expect(submit).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("تاريخ البداية قبل تاريخ النهاية");
 
-    await user.fill(through, "2026-11-30");
+    fireEvent.change(through, { target: { value: "2026-11-30" } });
     expect(submit).toBeEnabled();
-    await user.click(submit);
+    fireEvent.click(submit);
 
     await waitFor(() => expect(mocks.createCase).toHaveBeenCalledTimes(1));
     expect(mocks.createCase).toHaveBeenCalledWith(expect.objectContaining({
@@ -128,12 +125,11 @@ describe("CustomerServicePortal financial service requests", () => {
       "",
       "/service-cases?request=document_review&document=INV-001&reference=JV-001&currency=YER&type=invoice&source_mode=ONYX&source_as_of=2026-11-27T20%3A00%3A00Z",
     );
-    const user = userEvent.setup();
     render(<CustomerServicePortal />);
 
     expect(await screen.findByText(/طلب مراجعة المستند المحدد: INV-001/)).toBeInTheDocument();
     expect(screen.getByLabelText("موضوع الحالة")).toHaveValue("طلب مراجعة المستند INV-001");
-    await user.click(screen.getByRole("button", { name: "إرسال الطلب المالي" }));
+    fireEvent.click(screen.getByRole("button", { name: "إرسال الطلب المالي" }));
 
     await waitFor(() => expect(mocks.createCase).toHaveBeenCalledTimes(1));
     expect(mocks.createCase).toHaveBeenCalledWith(expect.objectContaining({
