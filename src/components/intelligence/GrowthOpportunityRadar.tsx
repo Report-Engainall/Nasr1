@@ -37,6 +37,31 @@ const withheldLabels: Record<GrowthOpportunityRadarResult["withheld"][number]["r
   SOURCE_AMOUNT_WITHHELD: "القيمة المصدرية غير قابلة للمقارنة",
 };
 
+const growthSourceWarningLabels: Record<string, string> = {
+  TRACKER_COVERAGE_STARTED_AFTER_PERIOD_START: "بدأ تتبع البحث بعد بداية الفترة؛ لا يغطي المصدر كامل الفترة المطلوبة.",
+  DEMAND_PERIOD_NOT_FULLY_TRACKED: "لم تتم تغطية كامل فترة الطلب بتتبع البحث؛ حُجبت الإشارة.",
+  SEARCH_DEMAND_WINDOW_OR_POPULATION_PARTIAL: "نافذة البحث أو مجتمع الباحثين غير مكتمل؛ لا تمثل النتائج كامل الفترة.",
+  CUSTOMER_RETENTION_POPULATION_INCOMPLETE: "مجتمع العملاء غير مكتمل؛ حُجبت المقارنة الشاملة.",
+  CUSTOMER_RETENTION_SOURCE_NOT_READ: "تعذر قراءة مصدر احتفاظ العملاء؛ لا يمكن إثبات فرص من هذا المصدر.",
+  UNAVAILABLE_PRODUCT_DEMAND_SOURCE_NOT_READ: "تعذر قراءة مصدر الطلب على المنتجات غير المتاحة.",
+  PRODUCT_PERFORMANCE_SOURCE_NOT_READ: "تعذر قراءة مصدر أداء المنتجات.",
+  GROWTH_SOURCE_ID_COLLISION: "تعارض معرّف مصدر بين الإشارات؛ حُجبت الإشارات المتأثرة.",
+  PRODUCT_COHORT_USES_ORDER_CREATED_AT_AND_CURRENT_STATUS_NOT_HISTORICAL_STATUS_AT_PERIOD_END:
+    "تصنيف المنتج يعتمد تاريخ إنشاء الطلب والحالة الحالية، ولا يثبت الحالة التاريخية عند نهاية الفترة.",
+  PRODUCT_PERFORMANCE_POPULATION_TRUNCATED: "تجاوز مجتمع أداء المنتجات حد القراءة؛ قد توجد منتجات خارج النطاق.",
+  PRODUCT_UNIT_VARIANTS_WITHHELD: "حُجبت بعض متغيرات وحدات المنتج لعدم قابلية المقارنة.",
+  PRODUCT_SCOPE_INCLUDES_ONLY_PRODUCT_UNIT_GROUPS_WITH_QUALIFYING_ORDER_LINES_IN_EITHER_COMPARISON_PERIOD:
+    "يقتصر نطاق أداء المنتجات على مجموعات المنتج والوحدة ذات بنود طلب مؤهلة في إحدى فترتي المقارنة على الأقل.",
+  SOURCE_AMOUNT_WITHHELD_NOT_COMPARABLE: "حُجبت القيمة المالية لعدم تطابق العملة أو وحدة القياس.",
+  SOURCE_POPULATION_INCOMPLETE: "مجتمع المصدر غير مكتمل؛ لا تمثل النتائج كامل المجتمع.",
+  SOURCE_POPULATION_COMPLETENESS_NOT_CONFIRMED: "لم يتأكد اكتمال مجتمع المصدر؛ لا تُعامل النتائج كتغطية شاملة.",
+  SOME_SIGNALS_WITHHELD: "حُجبت بعض الإشارات بسبب نقص الأدلة أو عدم تطابقها.",
+};
+
+export function describeGrowthSourceWarning(warning: string): string {
+  return growthSourceWarningLabels[warning] ?? "تنبيه جودة بيانات المصدر؛ يلزم مراجعة تغطيته قبل اعتماد النتيجة.";
+}
+
 export type GrowthOpportunityPriorityFilter = "ALL" | GrowthOpportunity["priority"];
 export type GrowthOpportunityKindFilter = "ALL" | GrowthOpportunity["kind"];
 
@@ -193,7 +218,7 @@ export function buildGrowthOpportunityWithheldCsv(input: {
 
   const headers = [
     "نوع السجل", "معرّف الإشارة", "نوع الفرصة", "السبب أو حالة المصدر",
-    "عدد الإشارات", "عدد الأدلة", "تحذيرات المصدر", "رسالة المصدر أو حدود التغطية",
+    "عدد الإشارات", "عدد الأدلة", "شرح تحذيرات المصدر", "رموز التحذير", "رسالة المصدر أو حدود التغطية",
   ];
   const rows: Array<Array<string | number | null>> = input.withheld.map(item => [
     "إشارة محجوبة",
@@ -213,6 +238,7 @@ export function buildGrowthOpportunityWithheldCsv(input: {
       sourceStatusLabels[source.status],
       source.signalCount,
       source.evidenceCount,
+      source.warnings.map(describeGrowthSourceWarning).join(" | "),
       source.warnings.join(" | "),
       source.message ?? "",
     ]);
@@ -330,7 +356,7 @@ function GrowthOpportunityCard({
         <p>مراجع الإثبات: <EvidenceReferences ids={opportunity.proof.evidenceIds} /></p>
         <p>إصدارات المعادلات: {opportunity.proof.formulaVersions.join("، ") || "غير محددة"}</p>
         <p>النتيجة المتوقعة: {opportunity.expectedOutcome}</p>
-        {opportunity.warnings.map(warning => <p key={warning} className="text-muted-foreground">{warning}</p>)}
+        {opportunity.warnings.map(warning => <p key={warning} className="text-muted-foreground">{describeGrowthSourceWarning(warning)}</p>)}
       </section>
       {onOpenRecord || canCreateDecisionProposal || (canCreateFollowUpTask && opportunity.kind === "PRODUCT_UNAVAILABLE_DEMAND") ? (
         <footer className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3">
@@ -549,7 +575,7 @@ export function GrowthOpportunityRadar({
                   <details className="mt-2">
                     <summary className="cursor-pointer text-muted-foreground">حدود المصدر ({source.warnings.length})</summary>
                     <ul className="mt-1 list-disc space-y-1 ps-4 text-muted-foreground">
-                      {source.warnings.map((warning, index) => <li key={source.key + ":" + index}>{warning}</li>)}
+                      {source.warnings.map((warning, index) => <li key={source.key + ":" + index}>{describeGrowthSourceWarning(warning)}</li>)}
                     </ul>
                   </details>
                 ) : null}
@@ -713,7 +739,7 @@ export function GrowthOpportunityRadar({
       ) : null}
       {result.warnings.length > 0 ? (
         <div className="rounded-lg border p-3 text-xs">
-          {result.warnings.map(warning => <p key={warning}>{warning}</p>)}
+          {result.warnings.map(warning => <p key={warning}>{describeGrowthSourceWarning(warning)}</p>)}
         </div>
       ) : null}
     </section>
