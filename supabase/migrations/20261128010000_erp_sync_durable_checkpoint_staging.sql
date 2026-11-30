@@ -177,7 +177,7 @@ BEGIN
     'pending_watermark',v_checkpoint.pending_watermark,
     'completed_watermark',v_checkpoint.completed_watermark
   );
-END
+END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.persist_erp_sync_page_atomically(
@@ -619,7 +619,7 @@ BEGIN
     ),
     'duplicate_page',false
   );
-END
+END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.reset_erp_sync_expired_cursor(
@@ -664,7 +664,7 @@ BEGIN
     'pending_watermark',v_checkpoint.pending_watermark,
     'completed_watermark',v_checkpoint.completed_watermark
   );
-END
+END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.list_erp_sync_staged_records(
@@ -792,7 +792,7 @@ BEGIN
    'checkpoint_version',v_checkpoint.version,'has_cursor',v_checkpoint.cursor_ciphertext IS NOT NULL,
    'pending_watermark',v_checkpoint.pending_watermark,
    'completed_watermark',v_checkpoint.completed_watermark);
-END
+END;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.list_erp_sync_page_receipts(
@@ -873,7 +873,7 @@ BEGIN
    'records',v_records,'total',v_total,'limit',p_limit,'offset',p_offset,
    'checkpoint_version',v_checkpoint.version,'has_cursor',v_checkpoint.cursor_ciphertext IS NOT NULL
  );
-END
+END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.load_erp_sync_checkpoint(uuid,text,text,text,text,text,text,text) FROM PUBLIC,anon,authenticated;
@@ -907,7 +907,7 @@ BEGIN
       'ON public.erp_sync_checkpoints FOR EACH ROW ' ||
       'EXECUTE FUNCTION public.capture_customer_financial_source_statement_scope_from_checkpoint()';
   END IF;
-END
+END;
 $do$;
 
 COMMIT;
