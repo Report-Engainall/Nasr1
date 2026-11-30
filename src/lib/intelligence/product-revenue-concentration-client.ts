@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { timestampMicroseconds } from "./timestamp-precision";
 import {
   decimalToMinorUnits,
   minorUnitsToNumber,
@@ -55,22 +56,23 @@ function validDay(value: unknown): value is string {
   const millis = Date.parse(value + "T00:00:00.000Z");
   return Number.isFinite(millis) && new Date(millis).toISOString().slice(0,10) === value;
 }
+export { timestampMicroseconds };
 function validTimestamp(value: unknown): value is string {
-  if (typeof value !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value)) {
-    return false;
-  }
-  const day = value.slice(0, 10);
-  const dayMillis = Date.parse(day + "T00:00:00.000Z");
-  return Number.isFinite(Date.parse(value)) &&
-    Number.isFinite(dayMillis) &&
-    new Date(dayMillis).toISOString().slice(0, 10) === day;
+  return timestampMicroseconds(value) !== null;
 }
 function integer(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 function mapFailure(error: unknown): ProductRevenueConcentrationFetchResult {
   const failure = error as { code?: string; message?: string };
+  const code = typeof failure?.code === "string" ? failure.code : "";
+  const message = typeof failure?.message === "string" ? failure.message : "";
+  if (
+    ["FETCH_ERROR", "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "UND_ERR_CONNECT_TIMEOUT"].includes(code) ||
+    /failed to fetch|network unavailable|network error|connection (?:timed out|reset|refused)|timed out/i.test(message)
+  ) {
+    return { ok: false, status: "UNAVAILABLE", message: "تعذر الاتصال بمصدر تركّز الفواتير؛ أعد المحاولة عند عودة الاتصال." };
+  }
   if (failure?.code === "42501" || failure?.code === "28000" || failure?.code === "PGRST301") {
     return { ok: false, status: "DENIED", message: "لا تملك صلاحية قراءة تركّز قيمة الفواتير حسب المنتج." };
   }
@@ -92,16 +94,22 @@ export async function fetchProductRevenueConcentration(input: {
     return { ok: false, status: "ERROR", message: "فترة أو وقت لقطة تركّز الفواتير غير صالح." };
   }
   try {
-    const { data, error } = await supabase.rpc("fetch_business_health_product_revenue_concentration", {
-      p_from: input.from,
-      p_to: input.to,
-      p_as_of: input.asOf,
-    });
+    let rpcResult: Awaited<ReturnType<typeof supabase.rpc>>;
+    try {
+      rpcResult = await supabase.rpc("fetch_business_health_product_revenue_concentration", {
+        p_from: input.from,
+        p_to: input.to,
+        p_as_of: input.asOf,
+      });
+    } catch {
+      return { ok: false, status: "UNAVAILABLE", message: "تعذر الاتصال بمصدر تركّز الفواتير." };
+    }
+    const { data, error } = rpcResult;
     if (error) return mapFailure(error);
 
     const raw = object(data);
     const rawPeriod = object(raw?.period);
-    if (!raw || !validTimestamp(raw.asOf) || Date.parse(raw.asOf) !== Date.parse(input.asOf) ||
+    if (!raw || !validTimestamp(raw.asOf) || timestampMicroseconds(raw.asOf) !== timestampMicroseconds(input.asOf) ||
         !integer(raw.invoiceCount) || !integer(raw.invoiceWithoutLinesCount) ||
         !integer(raw.currencyCount) || !Array.isArray(raw.currencies) ||
         raw.currencies.length > 20 || raw.currencyCount !== raw.currencies.length ||
