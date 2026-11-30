@@ -780,7 +780,7 @@ function Invoices() {
   }, []);
   useCustomerFinancialForegroundRefresh(load, busy);
   const loadOlderInvoices = useCallback(async () => {
-    if (loadOlderInvoicesInFlightRef.current || busy || loadingOlderInvoices || !hasMoreInvoices || rows.length === 0 || !canReadCustomerAppLedger(financialSource)) return;
+    if (!financialSource || loadOlderInvoicesInFlightRef.current || busy || loadingOlderInvoices || !hasMoreInvoices || rows.length === 0 || !canReadCustomerAppLedger(financialSource)) return;
     const requestId = invoiceReadSequenceRef.current;
     const sourceSnapshot = financialSource;
     let confirmingSource = false;
