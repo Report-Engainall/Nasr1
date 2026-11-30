@@ -1630,7 +1630,9 @@ async function main(){
    "has_function_privilege('service_role','public.list_orders_with_expired_fefo_reservations(integer,integer)','EXECUTE') as service_worklist_execute," +
    "has_function_privilege('service_role','public.reallocate_expired_order_reservations(uuid,text,text)','EXECUTE') as service_execute," +
    "has_table_privilege('authenticated','public.inventory_order_reservation_reallocations','SELECT') as authenticated_table_read," +
-   "has_table_privilege('service_role','public.inventory_order_reservation_reallocations','SELECT') as service_table_read",
+   "has_table_privilege('service_role','public.inventory_order_reservation_reallocations','SELECT') as service_table_read," +
+   "(select scope_kind from public.authorization_capabilities where capability_key='inventory.order_reservation.reallocate') as reallocation_scope_kind," +
+   "(select count(*)::integer from public.authorization_role_capabilities where capability_key='inventory.order_reservation.reallocate' and role in ('admin','manager')) as reallocation_role_grants",
  );
  assert.equal(reallocationPrivileges[0].anon_execute,false);
  assert.equal(reallocationPrivileges[0].authenticated_execute,true,
@@ -1643,6 +1645,10 @@ async function main(){
  assert.equal(reallocationPrivileges[0].authenticated_table_read,false);
  assert.equal(reallocationPrivileges[0].service_table_read,false,
   "the server-only idempotency ledger is not directly readable");
+ assert.equal(reallocationPrivileges[0].reallocation_scope_kind,"warehouse",
+  "expired reservation reallocation must be registered as a warehouse-scoped capability");
+ assert.equal(reallocationPrivileges[0].reallocation_role_grants,2,
+  "only the explicit legacy admin/manager parity roles receive the new reallocation capability");
 
  const reconciliationPrivileges=await db.unsafe(
   "select "+
