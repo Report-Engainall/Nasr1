@@ -1,5 +1,27 @@
 BEGIN;
 
+-- Reallocation is a warehouse-scoped inventory command, distinct from transfer
+-- execution and stock-count rights. Preserve legacy admin/manager role parity,
+-- but require active resource assignments at every affected source/destination.
+INSERT INTO public.authorization_capabilities (
+  capability_key,domain,resource,action,sensitivity,scope_kind,
+  approval_mode,separation_of_duties,state_requirements,legacy_operation_id,is_active
+) VALUES (
+  'inventory.order_reservation.reallocate','inventory','order_reservation','reallocate',
+  'inventory','warehouse','none',false,
+  '{"requires_reason":true,"requires_order_state":["confirmed","processing"],"fefo":true}'::jsonb,
+  NULL,true
+)
+ON CONFLICT (capability_key) DO NOTHING;
+
+INSERT INTO public.authorization_role_capabilities(role,capability_key,grant_source)
+SELECT rc.role,'inventory.order_reservation.reallocate',
+       'RBAC-V2:EXPIRED-ORDER-FEFO-REALLOCATION'
+  FROM public.authorization_role_capabilities rc
+ WHERE rc.capability_key='inventory.transfer.execute'
+   AND rc.role IN ('admin','manager')
+ON CONFLICT (role,capability_key) DO NOTHING;
+
 -- A confirmed order can outlive the batch it originally reserved. Do not permit
 -- shipment of expired stock; let a manager atomically move the reservation to
 -- another non-expired FEFO lot while preserving the immutable movement history.
@@ -260,6 +282,8 @@ BEGIN
                AND replacement.product_id=l.product_id
                AND replacement.quantity_on_hand>replacement.quantity_reserved
                AND (replacement.expiry_date IS NULL OR replacement.expiry_date>=v_today)
+               AND public.current_actor_has_capability(
+                 'inventory.order_reservation.reallocate',replacement.warehouse_id)
           )
         )
         ORDER BY l.expiry_date,l.product_id,l.warehouse_id,l.batch_id
@@ -271,6 +295,10 @@ BEGIN
     JOIN public.warehouses w
       ON w.id=l.warehouse_id AND w.organization_id=v_org
     GROUP BY o.id,o.order_number,o.status,o.created_at
+    HAVING pg_catalog.bool_and(
+      public.current_actor_has_capability(
+        'inventory.order_reservation.reallocate',l.warehouse_id)
+    )
   ),
   page_orders AS MATERIALIZED (
     SELECT *
@@ -1477,6 +1505,40 @@ BEGIN
       MESSAGE='order id, a valid idempotency key, and a reason of 1..500 characters are required';
   END IF;
 
+  -- Resolve the order and validate current expired source warehouses before
+  -- taking the idempotency lock. Tenant membership alone does not authorize
+  -- reservation mutations in unassigned warehouse resources.
+  SELECT o.* INTO v_order
+    FROM public.orders o
+   WHERE o.id=p_order_id AND o.organization_id=v_org;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='order was not found in the active organization';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+      FROM (
+        SELECT b.warehouse_id
+          FROM public.inventory_movements im
+          JOIN public.inventory_batches b
+            ON b.id=im.inventory_batch_id AND b.organization_id=v_org
+         WHERE im.reference_type='order' AND im.reference_id=v_order.id
+           AND im.movement_type IN ('reserve','release_reservation')
+         GROUP BY b.id,b.warehouse_id,b.expiry_date
+        HAVING pg_catalog.sum(
+          CASE WHEN im.movement_type='reserve' THEN im.quantity
+               WHEN im.movement_type='release_reservation' THEN -im.quantity
+               ELSE 0 END
+        )>0
+           AND b.expiry_date IS NOT NULL
+           AND b.expiry_date<v_today
+      ) expired_source
+     WHERE NOT public.current_actor_has_capability(
+       'inventory.order_reservation.reallocate',expired_source.warehouse_id)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reallocation authority is required for every expired source warehouse';
+  END IF;
+
   v_payload:=pg_catalog.jsonb_build_object('order_id',p_order_id,'reason',v_reason);
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(v_org::text||':expired-order-reservation-reallocation:'||v_key,0)
@@ -1490,6 +1552,25 @@ BEGIN
     IF v_existing.request_payload IS DISTINCT FROM v_payload THEN
       RAISE EXCEPTION USING ERRCODE='22023',
         MESSAGE='expired reservation reallocation idempotency key payload conflict';
+    END IF;
+    -- Replays must not disclose prior allocation details after either endpoint's
+    -- warehouse assignment has been revoked. Resolve the immutable source batch.
+    IF EXISTS (
+      SELECT 1
+        FROM pg_catalog.jsonb_array_elements(
+          coalesce(v_existing.result->'replacement_allocations','[]'::jsonb)
+        ) allocation
+        LEFT JOIN public.inventory_batches source_batch
+          ON source_batch.id=(allocation->>'from_batch_id')::uuid
+         AND source_batch.organization_id=v_org
+       WHERE source_batch.id IS NULL
+          OR NOT public.current_actor_has_capability(
+            'inventory.order_reservation.reallocate',source_batch.warehouse_id)
+          OR NOT public.current_actor_has_capability(
+            'inventory.order_reservation.reallocate',(allocation->>'warehouse_id')::uuid)
+    ) THEN
+      RAISE EXCEPTION USING ERRCODE='42501',
+        MESSAGE='warehouse-scoped reservation reallocation authority is required to replay this result';
     END IF;
     RETURN v_existing.result||pg_catalog.jsonb_build_object('idempotent_replay',true);
   END IF;
@@ -1539,6 +1620,33 @@ BEGIN
          AND b.expiry_date IS NOT NULL
          AND b.expiry_date<v_today
     ) expired_products;
+
+  -- Recheck source endpoint assignments after locking the order, closing the
+  -- permission-revocation race before acquiring balance/lot locks or writing.
+  IF EXISTS (
+    SELECT 1
+      FROM (
+        SELECT b.warehouse_id
+          FROM public.inventory_movements im
+          JOIN public.inventory_batches b
+            ON b.id=im.inventory_batch_id AND b.organization_id=v_org
+         WHERE im.reference_type='order' AND im.reference_id=v_order.id
+           AND im.movement_type IN ('reserve','release_reservation')
+         GROUP BY b.id,b.warehouse_id,b.expiry_date
+        HAVING pg_catalog.sum(
+          CASE WHEN im.movement_type='reserve' THEN im.quantity
+               WHEN im.movement_type='release_reservation' THEN -im.quantity
+               ELSE 0 END
+        )>0
+           AND b.expiry_date IS NOT NULL
+           AND b.expiry_date<v_today
+      ) expired_source
+     WHERE NOT public.current_actor_has_capability(
+       'inventory.order_reservation.reallocate',expired_source.warehouse_id)
+  ) THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='warehouse-scoped reservation reallocation authority changed before inventory mutation';
+  END IF;
 
   -- Share the same product reservation mutex as reserve_order_inventory().
   -- Then lock every same-tenant balance and lot row in deterministic order.
@@ -1757,6 +1865,8 @@ BEGIN
         AND b.product_id=v_expired.product_id
         AND b.quantity_on_hand>b.quantity_reserved
         AND (b.expiry_date IS NULL OR b.expiry_date>=v_today)
+        AND public.current_actor_has_capability(
+          'inventory.order_reservation.reallocate',b.warehouse_id)
       ORDER BY b.expiry_date ASC NULLS LAST,b.received_at,b.warehouse_id,b.id
       FOR UPDATE OF b,ib
     LOOP
@@ -1857,6 +1967,7 @@ BEGIN
       v_replacements:=v_replacements||pg_catalog.jsonb_build_array(
         pg_catalog.jsonb_build_object(
           'from_batch_id',v_expired.inventory_batch_id,
+          'from_warehouse_id',v_expired.warehouse_id,
           'to_batch_id',v_lot.inventory_batch_id,
           'product_id',v_lot.product_id,
           'warehouse_id',v_lot.warehouse_id,
@@ -2132,6 +2243,8 @@ BEGIN
                AND replacement.product_id=l.product_id
                AND replacement.quantity_on_hand>replacement.quantity_reserved
                AND (replacement.expiry_date IS NULL OR replacement.expiry_date>=v_today)
+               AND public.current_actor_has_capability(
+                 'inventory.order_reservation.reallocate',replacement.warehouse_id)
           )
         )
         ORDER BY l.expiry_date,l.product_id,l.warehouse_id,l.batch_id
@@ -2143,6 +2256,10 @@ BEGIN
     JOIN public.warehouses w
       ON w.id=l.warehouse_id AND w.organization_id=v_org
     GROUP BY o.id,o.order_number,o.status,o.created_at
+    HAVING pg_catalog.bool_and(
+      public.current_actor_has_capability(
+        'inventory.order_reservation.reallocate',l.warehouse_id)
+    )
   ),
   page_orders AS MATERIALIZED (
     SELECT *
