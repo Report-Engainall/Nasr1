@@ -68,7 +68,7 @@ export function CustomerServiceDeskPrintSheet({
               <td>{row.documentReview ? (
                 <>
                   <strong>{row.documentReview.documentNumber}</strong>
-                  <small>مرجع الحركة: {row.documentReview.entryReference}</small>
+                  <small>مرجع الحركة: <bdi dir="ltr">{row.documentReview.entryReference}</bdi></small>
                   <small>{row.documentReview.sourceLabel} · {row.documentReview.currencyCode}</small>
                   <small>{row.documentReview.entryTypeLabel}</small>
                   <small>لقطة الكشف: {dateUtc(row.documentReview.sourceAsOf)}</small>
