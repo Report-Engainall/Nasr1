@@ -494,7 +494,8 @@ async function main(){
   [order3],
  ))[0].count;
  const fallbackBatchSnapshots=await fixtureQuery(
-  "select b.id::text id,b.quantity_on_hand::text quantity_on_hand " +
+  "select b.id::text id,b.warehouse_id::text warehouse_id," +
+  "b.quantity_on_hand::text quantity_on_hand,b.quantity_reserved::text quantity_reserved " +
   "from public.inventory_batches b " +
   "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid and w.is_active=true " +
   "where b.organization_id=$1::uuid and b.product_id=$2::uuid and b.id<>$3::uuid " +
@@ -503,6 +504,20 @@ async function main(){
   "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
   [org,product,replacementCandidate.batch_id],
  );
+ const affectedWarehouseIds=[...new Set([
+  alternateWarehouse.id,
+  ...fallbackBatchSnapshots.map(row=>row.warehouse_id),
+ ])];
+ const fallbackBalanceSnapshots=await fixtureQuery(
+  "select ib.id::text id,ib.warehouse_id::text warehouse_id," +
+  "ib.quantity_on_hand::text quantity_on_hand,ib.quantity_reserved::text quantity_reserved," +
+  "ib.last_movement_at::text last_movement_at,ib.updated_at::text updated_at " +
+  "from public.inventory_balances ib " +
+  "where ib.product_id=$1::uuid and ib.warehouse_id=any($2::uuid[])",
+  [product,affectedWarehouseIds],
+ );
+ assert.equal(fallbackBalanceSnapshots.length,affectedWarehouseIds.length,
+  "every warehouse touched by the FEFO negative fixture must have one aggregate balance snapshot");
  await withReservationLedgerDriftFixture(async()=>{
   if(fallbackBatchSnapshots.length){
    await db.unsafe(
@@ -511,6 +526,18 @@ async function main(){
     [fallbackBatchSnapshots.map(row=>row.id)],
    );
   }
+  if(fallbackBalanceSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_balances ib set quantity_on_hand=coalesce((" +
+    "select pg_catalog.sum(b.quantity_on_hand) from public.inventory_batches b " +
+    "where b.organization_id=$2::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id" +
+    "),0),last_movement_at=now(),updated_at=now() " +
+    "where ib.id=any($1::uuid[])",
+    [fallbackBalanceSnapshots.map(row=>row.id),org],
+   );
+  }
+  // Preserve one intentional target mismatch: the replacement batch still has
+  // one free physical unit while the target aggregate reports zero availability.
   await db.unsafe(
    "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
    "where id=$1::uuid",
@@ -562,11 +589,11 @@ async function main(){
  await resetRole();
  assert.ok(aggregateGuardError,
   "reallocation must reject when the only eligible replacement lot has no aggregate availability");
- assert.equal(String(aggregateGuardError.code),"40001",
-  "aggregate shortage must be a serialization/integrity rejection; received "+
+ assert.equal(String(aggregateGuardError.code),"55000",
+  "the existing batch/aggregate sync trigger must reject the inconsistent target before any stock mutation; received " +
   String(aggregateGuardError.code)+": "+String(aggregateGuardError.message));
- assert.ok(String(aggregateGuardError.message).includes("aggregate available balance"),
-  "aggregate mismatch must identify the blocked replacement warehouse balance");
+ assert.ok(String(aggregateGuardError.message).includes("batch ledger differs from previous aggregate stock balance"),
+  "the existing batch-sync trigger must identify the pre-existing batch/aggregate mismatch");
  const movementCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
@@ -599,17 +626,56 @@ async function main(){
   "failed reallocation must leave source warehouse reservations unchanged");
  assert.equal(targetBalanceAfterFailure.reserved,targetBalanceBefore.reserved,
   "failed reallocation must not increment the replacement warehouse aggregate reservation counter");
- await fixtureQuery(
-  "update public.inventory_balances set quantity_on_hand=$2::numeric,last_movement_at=now(),updated_at=now() " +
-  "where id=$1::uuid",
-  [targetBalanceBefore.id,targetBalanceBefore.on_hand],
+ // Restore every affected batch and aggregate snapshot together while the batch-sync
+ // trigger is disabled. Re-enabling it against a partially restored warehouse would
+ // let the test fixture itself create another stock-ledger discrepancy.
+ await withReservationLedgerDriftFixture(async()=>{
+  if(fallbackBatchSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand," +
+    "quantity_reserved=snapshot.quantity_reserved " +
+    "from jsonb_to_recordset($1::jsonb) as snapshot(" +
+    "id uuid,quantity_on_hand numeric,quantity_reserved numeric) " +
+    "where b.id=snapshot.id",
+    [JSON.stringify(fallbackBatchSnapshots)],
+   );
+  }
+  if(fallbackBalanceSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_balances ib set quantity_on_hand=snapshot.quantity_on_hand," +
+    "quantity_reserved=snapshot.quantity_reserved,last_movement_at=snapshot.last_movement_at," +
+    "updated_at=snapshot.updated_at " +
+    "from jsonb_to_recordset($1::jsonb) as snapshot(" +
+    "id uuid,quantity_on_hand numeric,quantity_reserved numeric," +
+    "last_movement_at timestamptz,updated_at timestamptz) " +
+    "where ib.id=snapshot.id",
+    [JSON.stringify(fallbackBalanceSnapshots)],
+   );
+  }
+ });
+ const restoredParity=await fixtureQuery(
+  "select ib.id::text id,ib.quantity_on_hand::text aggregate_on_hand," +
+  "ib.quantity_reserved::text aggregate_reserved," +
+  "coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text batch_on_hand," +
+  "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text batch_reserved " +
+  "from public.inventory_balances ib left join public.inventory_batches b " +
+  "on b.organization_id=$2::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id " +
+  "where ib.id=any($1::uuid[]) group by ib.id",
+  [fallbackBalanceSnapshots.map(row=>row.id),org],
  );
+ assert.equal(restoredParity.length,fallbackBalanceSnapshots.length);
+ for(const balanceRow of restoredParity){
+  assert.equal(balanceRow.aggregate_on_hand,balanceRow.batch_on_hand,
+   "every affected warehouse on-hand aggregate must match its restored batch ledger");
+  assert.equal(balanceRow.aggregate_reserved,balanceRow.batch_reserved,
+   "every affected warehouse reservation aggregate must match its restored batch ledger");
+ }
  const targetBalanceRestored=(await fixtureQuery(
   "select quantity_available::text available from public.inventory_balances where id=$1::uuid",
   [targetBalanceBefore.id],
  ))[0];
  assert.ok(Number(targetBalanceRestored.available)>=1,
-  "test fixture must restore the alternate-warehouse aggregate before retry");
+  "exact snapshot restore must make the assigned destination available before positive retry");
  await as(manager);
  const reallocated=await rpc(
   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
@@ -629,21 +695,6 @@ async function main(){
  assert.equal(replacementBatch.batch_number,replacement.batch);
  assert.equal(replacementBatch.expiry_date,replacementDate);
  assert.equal(Number(replacementBatch.quantity_reserved),1);
-
- // Restore every unrelated lot after the deterministic positive path has consumed
- // the intended replacement lot. The saved reservation and warehouse balance
- // mutations from the successful operation remain untouched.
- if(fallbackBatchSnapshots.length){
-  await withReservationLedgerDriftFixture(async()=>{
-   await db.unsafe(
-    "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand " +
-    "from jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
-    "where b.id=snapshot.id",
-    [JSON.stringify(fallbackBatchSnapshots)],
-   );
-  });
-  await as(manager);
- }
 
  const reallocationReplay=await rpc(
   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
