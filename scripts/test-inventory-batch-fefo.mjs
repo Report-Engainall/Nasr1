@@ -482,16 +482,30 @@ async function main(){
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
- await fixtureQuery(
-  "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
-  "where product_id=$1::uuid and warehouse_id=$2::uuid",
-  [product,alternateWarehouse.id],
- );
+ // Create aggregate-only drift in this disposable test database. The shared
+ // helper disables only the aggregate-to-batch sync trigger for the fixture
+ // update and restores it in finally before the production RPC is invoked.
+ await withReservationLedgerDriftFixture(async()=>{
+  await fixtureQuery(
+   "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
+   "where product_id=$1::uuid and warehouse_id=$2::uuid",
+   [product,alternateWarehouse.id],
+  );
+ });
  const blockedTarget=(await fixtureQuery(
-  "select quantity_available::text available from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
+  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved,quantity_available::text available " +
+  "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  ))[0];
+ assert.equal(Number(blockedTarget.on_hand),Number(blockedTarget.reserved));
  assert.equal(Number(blockedTarget.available),0);
+ const blockedCandidate=(await fixtureQuery(
+  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
+  "from public.inventory_batches where id=$1::uuid",
+  [replacementCandidate.batch_id],
+ ))[0];
+ assert.equal(Number(blockedCandidate.on_hand)-Number(blockedCandidate.reserved),1,
+  "the replacement batch keeps one free unit while its warehouse aggregate reports none");
  await as(manager);
  await assert.rejects(
   () => rpc(
