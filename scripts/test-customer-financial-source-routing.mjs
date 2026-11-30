@@ -1868,12 +1868,26 @@ async function main() {
     "select id from public.customer_invoices where id=$1::uuid and organization_id=$2::uuid and customer_id=$3::uuid",
     [sourceTestInvoiceId, orgId, customerId],
   );
-  const externalInvoiceItemRows = await customerDb.unsafe(
-    "select id from public.customer_invoice_items where id=$1::uuid and organization_id=$2::uuid and invoice_id=$3::uuid",
-    [sourceTestInvoiceItemId, orgId, sourceTestInvoiceId],
-  );
+  // Customer invoice-line access may be denied by the table ACL (42501) before
+  // RLS can return zero rows. Both outcomes are secure; a visible row is not.
+  let externalInvoiceItemRows = null;
+  let externalInvoiceItemReadDenied = null;
+  try {
+    externalInvoiceItemRows = await customerDb.unsafe(
+      "select id from public.customer_invoice_items where id=$1::uuid and organization_id=$2::uuid and invoice_id=$3::uuid",
+      [sourceTestInvoiceItemId, orgId, sourceTestInvoiceId],
+    );
+  } catch (error) {
+    externalInvoiceItemReadDenied = error;
+  }
   assert.equal(externalInvoiceRows.length, 0, "direct invoice metadata reads are denied for a real APP_ONLY invoice after ONYX cutover");
-  assert.equal(externalInvoiceItemRows.length, 0, "direct invoice line reads are denied for a real APP_ONLY invoice after ONYX cutover");
+  if (externalInvoiceItemReadDenied) {
+    assert.equal(String(externalInvoiceItemReadDenied.code), "42501",
+      "direct customer invoice-line read may be rejected by the protected table ACL");
+  } else {
+    assert.equal(externalInvoiceItemRows.length, 0,
+      "direct customer invoice-line RLS must hide APP_ONLY rows after ONYX cutover");
+  }
 
   const externalStaffInvoiceRows = await managerDb.unsafe(
     "select id from public.customer_invoices where id=$1::uuid and organization_id=$2::uuid and customer_id=$3::uuid",

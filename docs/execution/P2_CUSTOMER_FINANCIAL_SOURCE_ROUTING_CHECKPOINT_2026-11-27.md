@@ -420,3 +420,11 @@ Fetch the exact-head workflow runs for the final PR #697 head after this checkpo
 - Exact-head PG17/P2, P1 typecheck and workflow results for the new test correction are not yet available at checkpoint write time. Earlier SHA test result remains FAIL and does not transfer. State: NEEDS_FIX pending exact-head rerun.
 - No production DB, hosted Supabase project, remote migration, payment, customer balance, invoice, journal or inventory write was performed.
 - Next action: run the P2 local PostgreSQL 17 critical-path workflow on the updated branch head; inspect any new failure once, fix root cause only, then report the exact SHA and terminal run IDs to P1. Do not merge; P1 owns the merge and main synchronization.
+
+
+## 2026-12-01 — Customer invoice-line deny assertion accepts ACL and RLS barriers
+
+- Exact #697 head `9c005c58` completed the APP_ONLY/ONYX/MUTAKAMEL PostgreSQL 17 step with failure `42501 permission denied for table customer_invoice_items` on the direct customer-side invoice-line probe after ONYX cutover.
+- This is a deny outcome, not evidence of a data leak. The source-routing acceptance previously expected only a successful RLS query returning zero rows and incorrectly treated the stronger table-ACL denial as an unhandled exception.
+- Updated the assertion to accept exactly two fail-closed outcomes: SQLSTATE `42501` from the protected invoice-line table ACL, or a successful RLS result with zero visible rows. Any visible APP_ONLY line still fails.
+- No SELECT grant, RPC exposure or application authorization was widened. The full APP_ONLY/ONYX/MUTAKAMEL + Maker/Checker + no-fallback PostgreSQL 17 suite must be rerun on the new commit SHA.
