@@ -1,4 +1,4 @@
-const DAY = /^\\d{4}-\\d{2}-\\d{2}$/;
+const DAY = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 function validUtcDay(value: string): boolean {
   if (!DAY.test(value)) return false;
@@ -13,7 +13,7 @@ function validUtcDay(value: string): boolean {
  */
 export function timestampMicroseconds(value: unknown): bigint | null {
   if (typeof value !== "string") return null;
-  const match = /^(\\d{4}-\\d{2}-\\d{2})T(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.(\\d{1,6}))?(Z|([+-])((?:0\\d|1[0-3]|14)):([0-5]\\d))$/.exec(value);
+  const match = /^([0-9]{4}-[0-9]{2}-[0-9]{2})T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.([0-9]{1,6}))?(Z|([+-])((?:0[0-9]|1[0-3]|14)):([0-5][0-9]))$/.exec(value);
   if (!match || !validUtcDay(match[1])) return null;
 
   if (match[3] !== "Z") {
