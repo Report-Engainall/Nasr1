@@ -250,3 +250,12 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - Exact P2 run `46536866667` on `09e1566e` passed P1 and independent PostgreSQL 17, but its FEFO job failed in the local test fixture with `cannot call jsonb_to_recordset on a non-array`.
 - Removed JSON serialization for batch/balance snapshot restoration. Both updates now use typed `pg_catalog.unnest(uuid[], numeric[])` pairs, matching the already-proven array parameter style in this suite and avoiding JSON shape ambiguity in postgres.js.
 - This remains a local fixture-only change; it writes the same saved on-hand values and does not alter application SQL, movement timestamps, grants, or production state. Rerun exact-head P1/P2/PG17 acceptance is required.
+
+## 2026-12-01 — Correct PostgreSQL set-returning function pairing in FEFO fixture restore
+
+- The exact P2 job `142267027349` in run `46537445718`, on SHA `7e21860fd9393e54bdf6b99f716190fce684aec9`, reached the FEFO acceptance fixture and failed with `function pg_catalog.unnest(uuid[], numeric[]) does not exist`.
+- Root cause: PostgreSQL provides the multi-function row pairing syntax through `ROWS FROM`; `pg_catalog.unnest(uuid[], numeric[])` is not a callable two-array function signature.
+- Commit `98898283286dfbce4308e4ce130f1b30120274b6` updates only the two local fixture stock-restoration statements in `scripts/test-inventory-batch-fefo.mjs` to use `FROM ROWS FROM (pg_catalog.unnest(uuid[]), pg_catalog.unnest(numeric[])) AS snapshot(id, quantity_on_hand)`. It preserves exact saved on-hand values, does not create inventory movements, and does not change operational migration logic or permissions.
+- Latest changed test blob: `0485736263b522e8b3970b37521b7a3c9662a458`. Exact PostgreSQL 17/P2/P1 acceptance on the new branch head is required; the prior typed-array SHA remains FAIL.
+- No hosted/production database, stock balances, reservations, sales, or supplier receipts were modified.
+- Next action: inspect the next exact-head P2 Playwright and standalone PostgreSQL 17 runs. Continue only from their first concrete failure; do not repeat earlier successful assertions on unchanged code.
