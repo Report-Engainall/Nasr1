@@ -234,3 +234,12 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - After proving zero in-scope availability and that the unassigned destination received no reserve/release movement or counter change, the test restores original batch and aggregate on-hand values exactly before positive FEFO acceptance.
 - This keeps legacy batch identity and constraints intact. It produces no inventory movements and changes no role/table permissions or hosted/production data.
 - Exact `e8a061e2` P2 failed at the invalid legacy expiry update. P1 and standalone PostgreSQL 17 acceptance succeeded on that SHA; all are SHA-bound and do not transfer.
+
+
+## 2026-12-01 — Fix positive FEFO reallocation alias defect
+
+- Exact P2 run `46536129461` on `5e4362cd` passed the source-scope denial cases but failed when it entered the positive reallocation path.
+- PostgreSQL diagnostics identified SQLSTATE `42P01`: `missing FROM-clause entry for table "expired"`. The derived-table alias in the same query is `expired_products`, while the aggregation referenced the nonexistent alias `expired`.
+- Corrected the aggregation to reference `expired_products.product_id`. The existing exact-flow acceptance continues through positive cross-warehouse reallocation, cancellation, shortage repair, excess release and shipment settlement.
+- Exact P2 `5e4362cd` failed at the alias defect; P1 and Storefront PostgreSQL 17 workflow were successful on that SHA. The latest branch commit before this correction is `4cca4692`; the next exact-head P1/P2/PG17 results are required before marking the slice accepted.
+- The fixture-only stock isolation preserves original movement timestamps and restores exact on-hand snapshots; no operational ledger movement or production write is introduced.

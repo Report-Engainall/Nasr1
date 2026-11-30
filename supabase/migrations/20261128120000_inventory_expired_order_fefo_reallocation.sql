@@ -1938,7 +1938,7 @@ BEGIN
       MESSAGE='order reservation has no batch lineage and cannot be safely reallocated';
   END IF;
 
-  SELECT coalesce(pg_catalog.array_agg(DISTINCT expired.product_id ORDER BY expired.product_id),ARRAY[]::uuid[])
+  SELECT coalesce(pg_catalog.array_agg(DISTINCT expired_products.product_id ORDER BY expired_products.product_id),ARRAY[]::uuid[])
     INTO v_product_ids
     FROM (
       SELECT b.product_id
