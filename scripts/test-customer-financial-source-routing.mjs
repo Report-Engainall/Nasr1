@@ -36,7 +36,14 @@ function requiredEnv(name) {
   return value.replace(/^"(.*)"$/s, "$1");
 }
 function asJson(value) {
-  return typeof value === "string" ? JSON.parse(value) : value;
+  if (typeof value !== "string") return value;
+  // PostgreSQL scalar UUID/text RPCs are returned as strings too. Parse only
+  // serialized JSON values; preserve ordinary scalar identifiers unchanged.
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
 }
 function hash(label) {
   return createHash("sha256").update(label + ":" + randomUUID()).digest("hex");
