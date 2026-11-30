@@ -314,10 +314,25 @@ describe("GrowthOpportunityRadar", () => {
       .toBeInTheDocument();
   });
 
-  it("offers source-coverage export when all evaluated signals are withheld or no opportunity qualified", () => {
-    render(<GrowthOpportunityRadar result={partialRadar} />);
-    expect(screen.getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "تصدير الفرص المصفّاة CSV" })).not.toBeInTheDocument();
+  it("downloads source coverage even when no signal qualified for a verified opportunity", () => {
+    const createObjectURL = vi.fn(() => "blob:coverage-only-export");
+    const revokeObjectURL = vi.fn();
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    try {
+      render(<GrowthOpportunityRadar result={partialRadar} />);
+      const exportButton = screen.getByRole("button", { name: "تصدير جودة المصادر والحجب CSV" });
+      expect(exportButton).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "تصدير الفرص المصفّاة CSV" })).not.toBeInTheDocument();
+      fireEvent.click(exportButton);
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
+      expect(anchorClick).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:coverage-only-export");
+    } finally {
+      vi.unstubAllGlobals();
+      anchorClick.mockRestore();
+    }
   });
 
   it("offers a separate withheld-signal export without representing them as verified opportunities", () => {
