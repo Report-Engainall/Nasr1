@@ -293,6 +293,7 @@ describe("GrowthOpportunityRadar", () => {
   it("uses evidence IDs and formula versions in the mounted growth-radar search", () => {
     render(<GrowthOpportunityRadar result={verifiedRadar} />);
     const search = screen.getByRole("searchbox", { name: "ابحث في فرص النمو" });
+    expect(search).toHaveAttribute("placeholder", "الفرصة أو الدليل أو المؤشر أو المعادلة أو الفترة...");
 
     expect(screen.getByText(verifiedOpportunity.title)).toBeInTheDocument();
     fireEvent.change(search, { target: { value: "retention-evidence-2" } });
