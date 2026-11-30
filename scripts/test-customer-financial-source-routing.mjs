@@ -1488,8 +1488,10 @@ async function main() {
   await expectFailure(
     "authenticated finance user cannot record provider evidence",
     rpc(accountantDb,
-      "select public.record_customer_financial_source_reconciliation_evidence($1::uuid,now()-interval '1 minute',$2::text,'matched',ARRAY['YER'],'{}'::jsonb,'{"YER":{"current_source_balance":"1.00","target_source_balance":"1.00"}}'::jsonb,'ERP-REF') as result",
-      [requestId, hash("authenticated-evidence")]),
+      "select public.record_customer_financial_source_reconciliation_evidence($1::uuid,now()-interval '1 minute',$2::text,'matched',ARRAY['YER'],'{}'::jsonb,$3::jsonb,'ERP-REF') as result",
+      [requestId, hash("authenticated-evidence"), JSON.stringify({
+        YER: { current_source_balance: "1.00", target_source_balance: "1.00" },
+      })]),
     "42501",
     "service-role",
   );
