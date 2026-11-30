@@ -246,14 +246,14 @@ describe("ErpReadSyncPanel", () => {
     }));
     expect(await screen.findByText("فشلت")).toBeInTheDocument();
     expect(screen.getByText("تحتاج استئنافًا")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByText("اكتملت")).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByText("مكتملة")).toHaveLength(1));
 
     fireEvent.click(screen.getByRole("button", { name: "إعادة محاولة هذا النوع فقط" }));
     await waitFor(() => expect(mocks.runErpReadSync).toHaveBeenCalledTimes(4));
     expect(mocks.runErpReadSync).toHaveBeenNthCalledWith(4, expect.objectContaining({
       object_type: "customers", company_external_id: "COMPANY-01", branch_external_id: "BRANCH-01",
     }));
-    await waitFor(() => expect(screen.getAllByText("اكتملت")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("مكتملة")).toHaveLength(2));
     expect(mocks.runErpReadSync).toHaveBeenCalledTimes(4);
   });
 
@@ -267,10 +267,14 @@ describe("ErpReadSyncPanel", () => {
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "العملاء" }));
+    expect(screen.getByRole("checkbox", { name: "الأصناف" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "العملاء" })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "تنفيذ المزامنة متعددة الأنواع" }));
     fireEvent.click(await screen.findByRole("button", { name: "إيقاف بعد المهمة الحالية" }));
     await act(async () => {
       finishFirst?.(result);
+      await Promise.resolve();
+      await Promise.resolve();
     });
 
     await waitFor(() => expect(screen.getByText("أُوقفت قبل البدء")).toBeInTheDocument());
