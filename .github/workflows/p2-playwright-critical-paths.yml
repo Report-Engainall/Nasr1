@@ -649,10 +649,13 @@ jobs:
 
       - name: Test supplier invoice three-way matching, independent variance review and accounting handoff
         run: node scripts/test-supplier-invoice-three-way-accounting.mjs
+
+      # Keep P2's reservation/lot acceptance ahead of the independent gross-margin
+      # projection test so a failure in that later suite cannot skip FEFO proof.
+      - name: Test FEFO reservation expiry, reallocation, shortage/excess repair and shipment settlement
+        run: node scripts/test-inventory-batch-fefo.mjs
       - name: Test product gross margin from exact receipt-rooted FEFO sale batches on PostgreSQL 17
         run: node scripts/test-product-gross-margin-batch-cogs.mjs
-      - name: Test FEFO receipt lots, shipment consumption and cancellation release
-        run: node scripts/test-inventory-batch-fefo.mjs
       - name: Test Onyx reconciliation restores exact FEFO batch lots after positive and negative adjustments
         run: node scripts/test-onyx-inventory-reconciliation-batch-manifest.mjs
       - name: Test verified business-health supplier payable activity authorization, reconciliation and read-only behavior on PostgreSQL 17
