@@ -75,6 +75,7 @@ describe("customer external ERP statement contract", () => {
 
   it("rejects mixed debit and credit, invalid calendar dates, and noncanonical amounts", () => {
     const mixed = structuredClone(base);
+    mixed.currencies[0].entries[0].debit_amount = "1.00";
     mixed.currencies[0].entries[0].credit_amount = "1.00";
     expect(() => parseCustomerExternalStatement(mixed, "ONYX", sourceAsOf)).toThrow(/مدينًا ودائنًا/);
     const badDate = structuredClone(base);
@@ -151,7 +152,7 @@ describe("customer external ERP statement contract", () => {
   it("rejects complete totals that do not reconcile to entries and closing balance", () => {
     const brokenTotal = structuredClone(base);
     brokenTotal.currencies[0].total_credit = "499.0000";
-    expect(() => parseCustomerExternalStatement(brokenTotal, "ONYX", sourceAsOf)).toThrow(/إجماليات كشف ERP/);
+    expect(() => parseCustomerExternalStatement(brokenTotal, "ONYX", sourceAsOf)).toThrow(/إجمالي المدين والدائن لا يطابق الرصيد الختامي/);
     const brokenClosing = structuredClone(base);
     brokenClosing.currencies[0].closing_balance = "999.0000";
     expect(() => parseCustomerExternalStatement(brokenClosing, "ONYX", sourceAsOf)).toThrow(/الرصيد الجاري لأحدث حركة/);
@@ -169,7 +170,7 @@ describe("customer external ERP statement contract", () => {
         entry_date: "2026-11-26",
         debit_amount: "0",
         credit_amount: "0",
-        running_balance: "1500.0000",
+        running_balance: "0.0000",
       })),
     ];
     partial.currencies[0].total_debit = "9000.0000";
