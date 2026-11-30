@@ -145,3 +145,15 @@ The existing Integration/Onyx workspace can invoke \`erp-read-sync\` with the re
 - Existing per-run replay budget fix remains in the same PR: fetched provider pages and rows count against the run budgets even when the store reports duplicate replay; committed-page count remains distinct.
 - PR remains Draft and requires one-time P1 synchronization with current `main`; P2's PostgreSQL 17 persistence acceptance and P1's Integration Hub action remain outstanding. Provider transport remains disabled until installed edition/licence, official API contract, scope, credentials and sandbox are verified.
 - No production DB, external ERP request, Edge deployment, inventory/finance write or secret update was performed.
+
+
+## P4 follow-up — validate provider field paths before network access (2026-12-01)
+
+- Implementation commit: `46f0374c299bf39879876bb09a4fc99195cf8512`.
+- Added one shared strict object-path validator: every path must be an array of 1–12 nonempty string segments, each at most 100 characters, without leading/trailing whitespace or ASCII control characters.
+- Apply the validator to the items path, external ID path, source timestamp path, every mapped canonical field and next-cursor path. The field mapping container itself must be a plain JSON object. Malformed server configuration now fails during connector construction rather than after contacting the ERP endpoint.
+- Added a regression test covering invalid items path, non-string identity segment, control characters in a mapped field and whitespace in the next-cursor path; it verifies the injected fetcher is never invoked.
+- This supplements the previous P4 correction that rejects collisions between cursor, modified-since and page-size query parameter names, and the prior fix that counts duplicate replay pages/rows against per-run read budgets.
+- Local Vitest execution remains unavailable because the container cannot resolve GitHub; no test result is claimed. Exact-head CI status must be checked on the final synchronized PR head.
+- The PR remains Draft and behind current `main`. P2 still owns the PostgreSQL 17 durable-store migration/RPC acceptance; P1 owns synchronization and Integration Hub UI mounting. Installed ERP edition, license, API contract and sandbox remain unverified; transport stays disabled.
+- No production database, external ERP request, deployment, inventory/finance write or secret change was performed.
