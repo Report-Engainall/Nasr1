@@ -293,29 +293,47 @@ async function main(){
   "manager must use the scoped inventory RPC rather than read protected batch rows directly",
  );
  await resetRole();
- // The shared CI seed may contain sellable units of this product in the manager's
- // own warehouse. Temporarily age only eligible local fixture batches so the denial
- // proof has exactly one possible destination: the revoked warehouse. Restore all
- // saved expiry dates before the positive FEFO reallocation checks continue.
- const inScopeLotExpirySnapshot=await fixtureQuery(
-  "select b.id::text id,b.expiry_date::text expiry_date " +
+ // The shared CI seed may contain sellable units in the manager's own warehouse.
+ // Preserve exact batch and aggregate on-hand counters, then temporarily reduce
+ // only free stock in the authorized source scope. This also supports legacy rows,
+ // which must never receive a fabricated batch number or expiry date.
+ const inScopeBatchSnapshot=await fixtureQuery(
+  "select b.id::text id,b.quantity_on_hand::text quantity_on_hand " +
   "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
   "and b.quantity_on_hand>b.quantity_reserved " +
-  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
   "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
   [org,product],
  );
- if(inScopeLotExpirySnapshot.length){
-  await fixtureQuery(
-   "update public.inventory_batches b set expiry_date=$2::date where b.id=any($1::uuid[])",
-   [inScopeLotExpirySnapshot.map(row=>row.id),expiredDate],
-  );
+ const inScopeBatchIds=inScopeBatchSnapshot.map(row=>row.id);
+ const inScopeBalanceSnapshot=inScopeBatchIds.length
+  ? await fixtureQuery(
+     "select ib.id::text id,ib.quantity_on_hand::text quantity_on_hand " +
+     "from public.inventory_balances ib " +
+     "where ib.product_id=$1::uuid and ib.warehouse_id in (" +
+     "select distinct b.warehouse_id from public.inventory_batches b where b.id=any($2::uuid[]))",
+     [product,inScopeBatchIds],
+    )
+  : [];
+ if(inScopeBatchIds.length){
+  await withReservationLedgerDriftFixture(async()=>{
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=b.quantity_reserved " +
+    "where b.id=any($1::uuid[]) and b.quantity_on_hand>=b.quantity_reserved",
+    [inScopeBatchIds],
+   );
+   await db.unsafe(
+    "update public.inventory_balances ib set quantity_on_hand=coalesce((" +
+    "select pg_catalog.sum(b.quantity_on_hand) from public.inventory_batches b " +
+    "where b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id),0), " +
+    "last_movement_at=now(),updated_at=now() where ib.id=any($1::uuid[])",
+    [inScopeBalanceSnapshot.map(row=>row.id)],
+   );
+  });
  }
  const scopedReplacementQuantity=(await fixtureQuery(
   "select coalesce(pg_catalog.sum(b.quantity_on_hand-b.quantity_reserved),0)::text quantity " +
   "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
   "and b.quantity_on_hand>b.quantity_reserved " +
-  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
   "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
   [org,product],
  ))[0];
@@ -361,13 +379,21 @@ async function main(){
   "an unassigned destination must leave the expired source reservation unchanged");
  assert.equal(deniedReallocationTargetAfter.reserved,deniedReallocationTarget.reserved,
   "an unassigned destination must leave its replacement batch reservation unchanged");
- if(inScopeLotExpirySnapshot.length){
-  await fixtureQuery(
-   "update public.inventory_batches b set expiry_date=snapshot.expiry_date " +
-   "from pg_catalog.jsonb_to_recordset($1::jsonb) as snapshot(id uuid,expiry_date date) " +
-   "where b.id=snapshot.id",
-   [JSON.stringify(inScopeLotExpirySnapshot)],
-  );
+ if(inScopeBatchIds.length){
+  await withReservationLedgerDriftFixture(async()=>{
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand " +
+    "from pg_catalog.jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
+    "where b.id=snapshot.id",
+    [JSON.stringify(inScopeBatchSnapshot)],
+   );
+   await db.unsafe(
+    "update public.inventory_balances ib set quantity_on_hand=snapshot.quantity_on_hand " +
+    "from pg_catalog.jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
+    "where ib.id=snapshot.id",
+    [JSON.stringify(inScopeBalanceSnapshot)],
+   );
+  });
  }
 
  // Restore the same audited assignment with its persisted revision. The original

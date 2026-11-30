@@ -225,3 +225,12 @@ Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible
 - The unassigned alternate-warehouse lot remains untouched; the manager must fail closed without adding release/reserve movements or changing either reservation counter.
 - This change is limited to the disposable local PostgreSQL acceptance fixture; it changes no operational SQL, authorization grant, production inventory, or live ERP state.
 - On exact SHA `4d831125`, P2 was **FAILED** on this fixture assumption; P1 Vitest/strict TypeScript and standalone storefront PostgreSQL 17 acceptance were **SUCCESS**. These results do not carry to the next SHA.
+
+
+## 2026-12-01 — Balanced local stock isolation for denied FEFO destination test
+
+- The exact-head `e8a061e2` P2 run failed because setting an expiry date on a legacy batch with no batch number violates the correct `inventory_batches_check1` constraint.
+- Removed all expiry mutation. The denied-destination fixture now snapshots exact on-hand quantities for every free batch in the manager's authorized scope and the corresponding aggregate balance rows. It temporarily reduces only free units by setting each scoped batch's on-hand quantity to its already-reserved quantity, then updates aggregate on-hand to the resulting batch sum while the local batch-sync trigger is disabled only inside the test fixture helper.
+- After proving zero in-scope availability and that the unassigned destination received no reserve/release movement or counter change, the test restores original batch and aggregate on-hand values exactly before positive FEFO acceptance.
+- This keeps legacy batch identity and constraints intact. It produces no inventory movements and changes no role/table permissions or hosted/production data.
+- Exact `e8a061e2` P2 failed at the invalid legacy expiry update. P1 and standalone PostgreSQL 17 acceptance succeeded on that SHA; all are SHA-bound and do not transfer.
