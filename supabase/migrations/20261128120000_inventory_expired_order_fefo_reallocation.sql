@@ -1761,6 +1761,9 @@ DECLARE
   v_batch_reserved numeric(15,3);
   v_active_batch_reserved numeric(15,3);
   v_balance_reserved numeric(15,3);
+  v_balance_on_hand numeric(15,3);
+  v_balance_available numeric(15,3);
+  v_batch_on_hand numeric(15,3);
   v_active_balance_reserved numeric(15,3);
   v_today date:=(pg_catalog.now() AT TIME ZONE 'UTC')::date;
   v_reallocation_id uuid;
@@ -2278,7 +2281,8 @@ BEGIN
           MESSAGE='replacement batch reserved quantity differs from its active order movement ledger; reallocation refused';
       END IF;
 
-      SELECT ib.quantity_reserved INTO v_balance_reserved
+      SELECT ib.quantity_on_hand,ib.quantity_reserved,ib.quantity_available
+        INTO v_balance_on_hand,v_balance_reserved,v_balance_available
         FROM public.inventory_balances ib
        WHERE ib.id=v_lot.balance_id;
       SELECT coalesce(pg_catalog.sum(active_balance_reservations.reserved_quantity),0)::numeric(15,3)
@@ -2309,6 +2313,25 @@ BEGIN
       IF v_balance_reserved IS NULL OR v_balance_reserved IS DISTINCT FROM v_active_balance_reserved THEN
         RAISE EXCEPTION USING ERRCODE='40001',
           MESSAGE='replacement warehouse reserved quantity differs from its active order movement ledger; reallocation refused';
+      END IF;
+
+      -- Check aggregate availability before changing the lot subledger. The
+      -- balance AFTER trigger rejects any pre-existing batch/aggregate drift;
+      -- allowing it to fire before this guard masks the intended shortage code.
+      IF v_balance_available IS NULL OR v_balance_available<v_take THEN
+        RAISE EXCEPTION USING ERRCODE='40001',
+          MESSAGE='aggregate available balance is below the replacement batch quantity; reservation reallocation refused';
+      END IF;
+
+      SELECT coalesce(pg_catalog.sum(b.quantity_on_hand),0)::numeric(15,3)
+        INTO v_batch_on_hand
+        FROM public.inventory_batches b
+       WHERE b.organization_id=v_org
+         AND b.product_id=v_lot.product_id
+         AND b.warehouse_id=v_lot.warehouse_id;
+      IF v_batch_on_hand IS DISTINCT FROM v_balance_on_hand THEN
+        RAISE EXCEPTION USING ERRCODE='40001',
+          MESSAGE='replacement warehouse physical balance differs from its FEFO batch ledger; reallocation refused';
       END IF;
 
       UPDATE public.inventory_batches
