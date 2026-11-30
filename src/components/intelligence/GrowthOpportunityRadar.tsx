@@ -83,6 +83,10 @@ export function filterAndSortGrowthOpportunities(
         opportunity.subjectRef,
         opportunity.period.from,
         opportunity.period.to,
+        opportunity.asOf,
+        opportunity.proof.evidenceIds.join(" "),
+        opportunity.proof.metricKeys.join(" "),
+        opportunity.proof.formulaVersions.join(" "),
       ].join(" "));
       return searchable.includes(query);
     })
