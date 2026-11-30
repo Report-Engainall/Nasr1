@@ -450,14 +450,15 @@ async function main(){
  const reallocationKey="fefo-reallocate-"+randomUUID().replaceAll("-","");
  const reallocationReason="Replace a reserved lot that expired before shipment";
 
- // The candidate batch has one free unit, but corrupt its alternate-warehouse
- // aggregate on-hand balance to equal reserved. The order's expired source lot
- // is in the original warehouse, so releasing that reservation cannot create
- // availability in the replacement warehouse. Reallocation must reject before
- // appending any movement or changing either warehouse's reservation counters.
+ // Keep this negative-path fixture deterministic across the shared CI seed:
+ // the RPC may allocate from ANY authorized, in-date lot, not only the latest
+ // replacement receipt. Freeze every other eligible lot at its already-reserved
+ // quantity, then leave exactly this replacement lot with one physical free unit.
+ // Its warehouse aggregate is deliberately held at zero available to prove that
+ // batch-level stock cannot bypass the aggregate balance predicate.
  await resetRole();
  const targetBalanceBefore=(await fixtureQuery(
-  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved,quantity_available::text available " +
+  "select id::text id,quantity_on_hand::text on_hand,quantity_reserved::text reserved,quantity_available::text available " +
   "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,alternateWarehouse.id],
  ))[0];
@@ -482,40 +483,65 @@ async function main(){
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
  ))[0].count;
- // Create aggregate-only drift in this disposable test database. The shared
- // helper disables only the aggregate-to-batch sync trigger for the fixture
- // update and restores it in finally before the production RPC is invoked.
+ const fallbackBatchSnapshots=await fixtureQuery(
+  "select b.id::text id,b.quantity_on_hand::text on_hand " +
+  "from public.inventory_batches b " +
+  "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid and w.is_active=true " +
+  "where b.organization_id=$1::uuid and b.product_id=$2::uuid and b.id<>$3::uuid " +
+  "and b.quantity_on_hand>b.quantity_reserved " +
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
+  "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
+  [org,product,replacementCandidate.batch_id],
+ );
  await withReservationLedgerDriftFixture(async()=>{
-  await fixtureQuery(
+  if(fallbackBatchSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=b.quantity_reserved " +
+    "where b.id=any($1::uuid[])",
+    [fallbackBatchSnapshots.map(row=>row.id)],
+   );
+  }
+  await db.unsafe(
    "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
-   "where product_id=$1::uuid and warehouse_id=$2::uuid",
-   [product,alternateWarehouse.id],
+   "where id=$1::uuid",
+   [targetBalanceBefore.id],
   );
  });
+ const remainingEligibleCandidates=await fixtureQuery(
+  "select b.id::text id from public.inventory_batches b " +
+  "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid and w.is_active=true " +
+  "where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
+  "and b.quantity_on_hand>b.quantity_reserved " +
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
+  "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
+  [org,product],
+ );
+ assert.equal(remainingEligibleCandidates.length,1,
+  "negative aggregate test must have exactly one in-scope, in-date replacement lot");
+ assert.equal(remainingEligibleCandidates[0].id,replacementCandidate.batch_id,
+  "the deliberately inconsistent replacement lot must be the only FEFO candidate");
  const blockedTarget=(await fixtureQuery(
-  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved,quantity_available::text available " +
-  "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
-  [product,alternateWarehouse.id],
+  "select quantity_available::text available from public.inventory_balances where id=$1::uuid",
+  [targetBalanceBefore.id],
  ))[0];
- assert.equal(Number(blockedTarget.on_hand),Number(blockedTarget.reserved));
  assert.equal(Number(blockedTarget.available),0);
- const blockedCandidate=(await fixtureQuery(
-  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved " +
-  "from public.inventory_batches where id=$1::uuid",
-  [replacementCandidate.batch_id],
- ))[0];
- assert.equal(Number(blockedCandidate.on_hand)-Number(blockedCandidate.reserved),1,
-  "the replacement batch keeps one free unit while its warehouse aggregate reports none");
  await as(manager);
- await assert.rejects(
-  () => rpc(
+ let aggregateGuardError=null;
+ try{
+  await rpc(
    "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
    [order3,reallocationKey,reallocationReason],
-  ),
-  error => String(error?.code)==="40001" && String(error?.message).includes("aggregate available balance"),
-  "reallocation must fail closed when the target batch has stock but its warehouse aggregate does not",
- );
+  );
+ }catch(error){
+  aggregateGuardError=error;
+ }
  await resetRole();
+ assert.ok(aggregateGuardError,
+  "reallocation must reject when the only eligible replacement lot has no aggregate availability");
+ assert.equal(String(aggregateGuardError.code),"40001",
+  "aggregate shortage must be a serialization/integrity rejection");
+ assert.ok(String(aggregateGuardError.message).includes("aggregate available balance"),
+  "aggregate mismatch must identify the blocked replacement warehouse balance");
  const movementCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
@@ -539,21 +565,23 @@ async function main(){
   [product,warehouse],
  ))[0];
  const targetBalanceAfterFailure=(await fixtureQuery(
-  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
-  [product,alternateWarehouse.id],
+  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where id=$1::uuid",
+  [targetBalanceBefore.id],
  ))[0];
- assert.equal(Number(sourceBalanceAfter.reserved),Number(sourceBalanceBefore.reserved),
-  "failed reallocation must restore the source warehouse aggregate reservation counter");
- assert.equal(Number(targetBalanceAfterFailure.reserved),Number(targetBalanceBefore.reserved),
+ assert.equal(sourceBalanceAfter.on_hand,sourceBalanceBefore.on_hand,
+  "failed reallocation must leave source warehouse on-hand unchanged");
+ assert.equal(sourceBalanceAfter.reserved,sourceBalanceBefore.reserved,
+  "failed reallocation must leave source warehouse reservations unchanged");
+ assert.equal(targetBalanceAfterFailure.reserved,targetBalanceBefore.reserved,
   "failed reallocation must not increment the replacement warehouse aggregate reservation counter");
  await fixtureQuery(
-  "update public.inventory_balances set quantity_on_hand=$3::numeric,last_movement_at=now(),updated_at=now() " +
-  "where product_id=$1::uuid and warehouse_id=$2::uuid",
-  [product,alternateWarehouse.id,targetBalanceBefore.on_hand],
+  "update public.inventory_balances set quantity_on_hand=$2::numeric,last_movement_at=now(),updated_at=now() " +
+  "where id=$1::uuid",
+  [targetBalanceBefore.id,targetBalanceBefore.on_hand],
  );
  const targetBalanceRestored=(await fixtureQuery(
-  "select quantity_available::text available from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
-  [product,alternateWarehouse.id],
+  "select quantity_available::text available from public.inventory_balances where id=$1::uuid",
+  [targetBalanceBefore.id],
  ))[0];
  assert.ok(Number(targetBalanceRestored.available)>=1,
   "test fixture must restore the alternate-warehouse aggregate before retry");
