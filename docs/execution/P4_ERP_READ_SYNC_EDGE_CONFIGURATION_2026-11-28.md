@@ -157,3 +157,16 @@ The existing Integration/Onyx workspace can invoke \`erp-read-sync\` with the re
 - Local Vitest execution remains unavailable because the container cannot resolve GitHub; no test result is claimed. Exact-head CI status must be checked on the final synchronized PR head.
 - The PR remains Draft and behind current `main`. P2 still owns the PostgreSQL 17 durable-store migration/RPC acceptance; P1 owns synchronization and Integration Hub UI mounting. Installed ERP edition, license, API contract and sandbox remain unverified; transport stays disabled.
 - No production database, external ERP request, deployment, inventory/finance write or secret change was performed.
+
+
+## P4 follow-up — exact financial staging reconciliation (2026-12-01)
+
+- Implementation commit: `6dc4180c518bf363632674fc91cf138b64bd0bb1`.
+- Customer financial document staging now parses canonical money into exact 1/10,000 currency atoms using `BigInt`; it rejects paid or outstanding amounts greater than total and rejects rows where supplied `paid_amount + outstanding_amount` differs from `total_amount`. No floating-point arithmetic is used for this invariant.
+- Rejects a due date earlier than the issue date when both dates are supplied.
+- Statement-entry projection now requires exactly one positive side: debit XOR credit. Rows with both sides positive and rows with both sides zero are rejected before persistence.
+- Added three financial regression tests covering inconsistent totals (including either component exceeding total), reversed issue/due chronology and zero/dual-sided statement lines. Existing balanced customer invoice and single-sided statement cases remain in the suite.
+- These protections apply only to read-only staging. No invoice, payment, receipt, customer balance or ledger posting is created by the connector.
+- Exact-head Vitest/TypeScript/PG17 acceptance remains unproven; no local test runtime was available because the container could not resolve GitHub. No PASS is claimed.
+- P2 still owns PostgreSQL 17 durable-store migration/RPC acceptance; P1 owns PR synchronization and Integration Hub controls. Vendor contract/licence/sandbox are still unknown, so live ERP transport remains disabled.
+- No production database write, external ERP call, deployment, financial posting, inventory mutation or secret modification was made.
