@@ -261,6 +261,7 @@ export function CustomerPaymentReceiptSelfServiceActions({ source }: Props) {
       )}
       {loading && <p role="status" style={{ color: "var(--muted-foreground, #66757b)", fontSize: 12 }}>جارٍ تحميل سندات القبض المسموح بها…</p>}
       {error && <p role="alert" style={{ color: "#a32929", background: "#fff1f1", borderRadius: 8, padding: 10, fontSize: 12 }}>{error}</p>}
+      {notice && <p role="status" style={{ color: "var(--muted-foreground, #66757b)", background: "var(--muted, #f3f6f7)", borderRadius: 8, padding: 10, fontSize: 12 }}>{notice}</p>}
       {!loading && !error && options.receipts.length === 0 && <p role="status" style={{ color: "var(--muted-foreground, #66757b)", fontSize: 12 }}>لا توجد سندات قبض محفوظة ضمن حسابك في دفتر الأغبري.</p>}
       <div className="no-print">
         <button type="button" onClick={() => void printReceipt()} disabled={loading || busy || !selected}
