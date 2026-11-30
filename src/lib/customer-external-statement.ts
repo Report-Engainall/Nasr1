@@ -302,7 +302,7 @@ export function formatCustomerExternalStatementAmount(value: string, currency: s
   const negative = parsed.startsWith("-");
   const unsigned = negative ? parsed.slice(1) : parsed;
   const [whole, fraction] = unsigned.split(".");
-  const grouped = new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 0 }).format(BigInt(whole));
+  const grouped = new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 0, numberingSystem: "latn" }).format(BigInt(whole));
   return (negative ? "−" : "") + grouped + (fraction ? "." + fraction : "") + " " + currency;
 }
 
