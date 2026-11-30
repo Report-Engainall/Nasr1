@@ -935,6 +935,39 @@ describe("ERP customer financial projections", () => {
     expect(store.committed[0].records[0].fields.currency_code).toBe("YER");
   });
 
+  it("rejects customer documents whose exact monetary totals do not reconcile", async () => {
+    const inconsistentTotals = [
+      { total_amount: "100.00", paid_amount: "75.00", outstanding_amount: "30.00" },
+      { total_amount: "100.00", paid_amount: "101.00", outstanding_amount: "0" },
+      { total_amount: "100.00", paid_amount: "0", outstanding_amount: "100.01" },
+    ];
+    for (const amounts of inconsistentTotals) {
+      await expect(readFinancialProjection("customer_financial_documents", {
+        external_customer_id: "ONYX-CUSTOMER-001",
+        document_number: "INV-TOTAL-MISMATCH",
+        document_type: "invoice",
+        document_status: "posted",
+        issue_date: "2026-11-27",
+        due_date: "2026-12-10",
+        currency_code: "YER",
+        ...amounts,
+      })).rejects.toMatchObject({ code: "INVALID_ERP_FINANCIAL_TOTALS" });
+    }
+  });
+
+  it("rejects customer document due dates earlier than issue dates", async () => {
+    await expect(readFinancialProjection("customer_financial_documents", {
+      external_customer_id: "ONYX-CUSTOMER-001",
+      document_number: "INV-REVERSED-DATES",
+      document_type: "invoice",
+      document_status: "posted",
+      issue_date: "2026-12-10",
+      due_date: "2026-12-09",
+      currency_code: "YER",
+      total_amount: "100.00",
+    })).rejects.toMatchObject({ code: "INVALID_ERP_FINANCIAL_DATE" });
+  });
+
   it("rejects numeric floating point money before it reaches the checkpoint store", async () => {
     await expect(readFinancialProjection("customer_financial_documents", {
       external_customer_id: "ONYX-CUSTOMER-001",
@@ -1004,16 +1037,21 @@ describe("ERP customer financial projections", () => {
     });
   });
 
-  it("rejects a statement entry that debits and credits the same amount", async () => {
-    await expect(readFinancialProjection("customer_statement_entries", {
-      external_customer_id: "ONYX-CUSTOMER-001",
-      entry_reference: "ENTRY-DUAL",
-      entry_date: "2026-11-28",
-      currency_code: "YER",
-      entry_type: "adjustment",
-      debit_amount: "10.00",
-      credit_amount: "10.00",
-    })).rejects.toMatchObject({ code: "INVALID_ERP_STATEMENT_ENTRY" });
+  it("rejects a statement entry that debits and credits the same amount or neither side", async () => {
+    for (const [reference, debit, credit] of [
+      ["ENTRY-DUAL", "10.00", "10.00"],
+      ["ENTRY-ZERO", "0", "0"],
+    ] as const) {
+      await expect(readFinancialProjection("customer_statement_entries", {
+        external_customer_id: "ONYX-CUSTOMER-001",
+        entry_reference: reference,
+        entry_date: "2026-11-28",
+        currency_code: "YER",
+        entry_type: "adjustment",
+        debit_amount: debit,
+        credit_amount: credit,
+      })).rejects.toMatchObject({ code: "INVALID_ERP_STATEMENT_ENTRY" });
+    }
   });
 });
 

@@ -1147,6 +1147,22 @@ function validateFinancialProjection(
         typeof fields.document_number !== "string" || !fields.document_number.trim()) {
       throw new ErpConnectorError("INVALID_ERP_FINANCIAL_DOCUMENT", "نوع الفاتورة أو حالتها أو رقمها غير معتمد.");
     }
+    const total = canonicalMoneyAtoms(fields.total_amount);
+    const paid = fields.paid_amount == null ? null : canonicalMoneyAtoms(fields.paid_amount);
+    const outstanding = fields.outstanding_amount == null ? null : canonicalMoneyAtoms(fields.outstanding_amount);
+    if (total === null ||
+        (paid !== null && paid > total) ||
+        (outstanding !== null && outstanding > total) ||
+        (paid !== null && outstanding !== null && paid + outstanding !== total)) {
+      throw new ErpConnectorError(
+        "INVALID_ERP_FINANCIAL_TOTALS",
+        "إجمالي المستند والمدفوع والمتبقي غير متطابقة حسابيًا؛ رُفض السجل قبل التخزين المرحلي.",
+      );
+    }
+    if (typeof fields.issue_date === "string" && typeof fields.due_date === "string" &&
+        fields.due_date < fields.issue_date) {
+      throw new ErpConnectorError("INVALID_ERP_FINANCIAL_DATE", "تاريخ استحقاق المستند لا يجوز أن يسبق تاريخ إصداره.");
+    }
   } else if (objectType === "customer_payment_receipts") {
     if (!["confirmed", "pending", "voided", "reversed"].includes(String(fields.payment_status)) ||
         typeof fields.receipt_number !== "string" || !fields.receipt_number.trim()) {
@@ -1159,7 +1175,7 @@ function validateFinancialProjection(
     }
     const debit = canonicalMoneyAtoms(fields.debit_amount);
     const credit = canonicalMoneyAtoms(fields.credit_amount);
-    if (debit === null || credit === null || (debit > 0n && credit > 0n)) {
+    if (debit === null || credit === null || (debit > 0n) === (credit > 0n)) {
       throw new ErpConnectorError("INVALID_ERP_STATEMENT_ENTRY", "يجب أن تحتوي حركة الكشف على مبلغ مدين أو دائن واحد فقط وبقيمة عشرية معيارية.");
     }
   }
