@@ -105,7 +105,7 @@ describe("ErpReadSyncPanel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("جديد");
     expect(screen.getByRole("status")).toHaveTextContent("42");
     expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("صفحة 2");
-    expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("مكتملة");
+    expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("اكتملت");
     expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("HTTP 200");
     expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("جديدة: 1");
   });
@@ -115,7 +115,7 @@ describe("ErpReadSyncPanel", () => {
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" }));
-    await screen.findByText("صفحة 2 · مكتملة");
+    await screen.findByText("صفحة 2 · اكتملت");
 
     mocks.runErpReadSync.mockResolvedValueOnce({
       ...result,
@@ -137,7 +137,7 @@ describe("ErpReadSyncPanel", () => {
 
     const nextButtons = screen.getAllByRole("button", { name: "التالي" });
     fireEvent.click(nextButtons[0]);
-    await screen.findByText("صفحة 11 · مكتملة");
+    await screen.findByText("صفحة 11 · اكتملت");
     expect(mocks.runErpReadSync).toHaveBeenNthCalledWith(2, {
       provider: "onyx_pro",
       object_type: "products",
@@ -246,14 +246,14 @@ describe("ErpReadSyncPanel", () => {
     }));
     expect(await screen.findByText("فشلت")).toBeInTheDocument();
     expect(screen.getByText("تحتاج استئنافًا")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getAllByText("مكتملة")).toHaveLength(1));
+    await waitFor(() => expect(screen.getAllByText("اكتملت")).toHaveLength(1));
 
     fireEvent.click(screen.getByRole("button", { name: "إعادة محاولة هذا النوع فقط" }));
     await waitFor(() => expect(mocks.runErpReadSync).toHaveBeenCalledTimes(4));
     expect(mocks.runErpReadSync).toHaveBeenNthCalledWith(4, expect.objectContaining({
       object_type: "customers", company_external_id: "COMPANY-01", branch_external_id: "BRANCH-01",
     }));
-    await waitFor(() => expect(screen.getAllByText("مكتملة")).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByText("اكتملت")).toHaveLength(2));
     expect(mocks.runErpReadSync).toHaveBeenCalledTimes(4);
   });
 
