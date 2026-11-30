@@ -1243,7 +1243,8 @@ BEGIN
       SELECT 1
         FROM ordered_quantities oq
         FULL JOIN net_reservations nr
-          ON nr.product_id IS NOT DISTINCT FROM oq.product_id
+          -- product_id is NOT NULL on both source tables, so equality preserves the set comparison and is hash/merge joinable on PG17.
+          ON nr.product_id=oq.product_id
        WHERE coalesce(oq.quantity,0) IS DISTINCT FROM coalesce(nr.quantity,0)
     ) THEN
       RAISE EXCEPTION USING ERRCODE='55000',
