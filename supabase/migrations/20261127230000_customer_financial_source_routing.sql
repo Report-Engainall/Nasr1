@@ -1076,6 +1076,11 @@ COMMENT ON FUNCTION public.customer_app_only_invoice_read_allowed(uuid,uuid) IS
 ALTER TABLE public.customer_invoices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.customer_invoice_items ENABLE ROW LEVEL SECURITY;
 
+-- The invoice-line RLS policies below are the authorization boundary. Expose only
+-- SELECT to authenticated callers; no table write privilege is added, and anon
+-- remains unable to read the financial line table.
+GRANT SELECT ON TABLE public.customer_invoice_items TO authenticated;
+
 
 -- Staff direct reads of app-ledger financial rows must follow the selected customer source.
 CREATE OR REPLACE FUNCTION public.staff_customer_app_only_financial_rows_read_allowed(
