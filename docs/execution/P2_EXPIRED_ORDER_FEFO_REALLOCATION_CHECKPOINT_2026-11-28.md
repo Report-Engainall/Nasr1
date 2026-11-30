@@ -200,3 +200,11 @@ The PostgreSQL 17 script now creates a separate two-unit processing order, reduc
 ### Next action
 
 Inspect terminal P1/P2 workflows on the new exact head, repair only reproducible failures, and hand the branch to P1 for synchronization/review. P2 does not merge to `main`.
+
+
+## 2026-12-01 — Negative test now preserves the private inventory table boundary
+
+- Exact-head #701 P2 run `46533516368` reached the FEFO acceptance script and failed with PostgreSQL `permission denied for table inventory_batches`.
+- Root cause was the test querying `inventory_batches` directly while using the authenticated manager session. The table ACL is intentionally private; this was a test-context error, not a reason to grant manager table access.
+- Updated the acceptance to assert direct manager reads are denied, reset to the disposable local database owner only for fixture-counter inspection, then restore the manager JWT before the protected FEFO RPC.
+- No SQL table grant was widened. Exact-head P2 + PostgreSQL 17 acceptance must rerun on the resulting commit; the previous failed result remains recorded as a failure on `8554c232`.

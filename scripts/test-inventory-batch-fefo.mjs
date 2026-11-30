@@ -266,6 +266,14 @@ async function main(){
   [alternateWarehouse.id],
  ))[0];
  assert.equal(destinationDenied.allowed,false,"a manager without destination assignment must be denied FEFO reallocation capability");
+ // Warehouse batch rows remain private: prove direct authenticated access is denied,
+ // then inspect fixture counters as the local DB owner without widening any table grant.
+ await assert.rejects(
+  () => db.unsafe("select id from public.inventory_batches limit 1"),
+  /permission denied/i,
+  "manager must use the scoped inventory RPC rather than read protected batch rows directly",
+ );
+ await db.unsafe("reset role");
  const scopedReplacementQuantity=(await db.unsafe(
   "select coalesce(pg_catalog.sum(b.quantity_on_hand-b.quantity_reserved),0)::text quantity " +
   "from public.inventory_batches b where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
@@ -288,6 +296,7 @@ async function main(){
   "select quantity_reserved::text reserved from public.inventory_batches where id=$1::uuid",
   [replacementCandidate.batch_id],
  ))[0];
+ await as(manager);
  await assert.rejects(
   () => rpc(
    "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
