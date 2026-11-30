@@ -69,6 +69,7 @@ const PurchaseOrdersPage = lazy(async () => ({ default: (await import('@/compone
 const UnifiedImportEngine = lazy(async () => ({ default: (await import('@/components/UnifiedImportEngine')).UnifiedImportEngine }));
 const OnyxSnapshotCenter = lazy(async () => ({ default: (await import('@/components/OnyxSnapshotCenter')).OnyxSnapshotCenter }));
 const OnyxProExchangeWorkspace = lazy(async () => ({ default: (await import('@/components/OnyxProExchangeWorkspace')).OnyxProExchangeWorkspace }));
+const ErpReadSyncPanel = lazy(async () => ({ default: (await import('@/components/ErpReadSyncPanel')).ErpReadSyncPanel }));
 const OnyxInventoryReconciliationWorkspace = lazy(async () => ({ default: (await import('@/components/OnyxInventoryReconciliationWorkspace')).OnyxInventoryReconciliationWorkspace }));
 const UnifiedOnyxAnalysisPanel = lazy(async () => ({ default: (await import('@/components/UnifiedOnyxAnalysisPanel')).UnifiedOnyxAnalysisPanel }));
 const ExecutiveStoreAnalytics = lazy(async () => ({ default: (await import('@/components/ExecutiveStoreAnalytics')).ExecutiveStoreAnalytics }));
@@ -3560,6 +3561,11 @@ function DataCenter({ onNotice, onNavigate, initialImportJobId }: {
           قراءة اللقطات والتحليل منفصلان عن المصالحة؛ المعاينة لا تعدّل الرصيد، وأي تطبيق أو تراجع يخضعان لضوابط الخادم وسجل التدقيق.
         </p>
       </section>
+    {(user?.isStaff || canManageImports) && (
+      <div style={{ marginTop: 16 }}>
+        <ErpReadSyncPanel canManage={canManageImports} />
+      </div>
+    )}
     )}
   </>;
 }
