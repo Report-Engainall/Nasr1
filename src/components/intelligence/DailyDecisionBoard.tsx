@@ -91,12 +91,13 @@ export function filterDailyDecisionRecords(
 
     const terminal = record.state === "REJECTED" || record.state === "MEASURED";
     const due = record.reviewAt ? Date.parse(record.reviewAt) : Number.NaN;
+    const eligibleForReviewDeadline = !terminal && record.state !== "EXECUTED";
     if (filters.due === "OVERDUE" &&
-        (terminal || record.reviewDisposition !== "SCHEDULED" || !Number.isFinite(due) || due > now)) return false;
+        (!eligibleForReviewDeadline || record.reviewDisposition !== "SCHEDULED" || !Number.isFinite(due) || due > now)) return false;
     if (filters.due === "DUE_24H" &&
-        (terminal || record.reviewDisposition !== "SCHEDULED" || !Number.isFinite(due) || due <= now || due > dayAhead)) return false;
+        (!eligibleForReviewDeadline || record.reviewDisposition !== "SCHEDULED" || !Number.isFinite(due) || due <= now || due > dayAhead)) return false;
     if (filters.due === "DUE_7_DAYS" &&
-        (terminal || record.reviewDisposition !== "SCHEDULED" || !Number.isFinite(due) || due <= dayAhead || due > weekAhead)) return false;
+        (!eligibleForReviewDeadline || record.reviewDisposition !== "SCHEDULED" || !Number.isFinite(due) || due <= dayAhead || due > weekAhead)) return false;
     const genuinelyUnscheduled = !record.reviewAt &&
       (record.reviewDisposition === "NOT_SCHEDULED" || record.reviewDisposition === null);
     if (filters.due === "UNSCHEDULED" &&
@@ -106,7 +107,7 @@ export function filterDailyDecisionRecords(
     const candidate = record.candidateSnapshot;
     const searchable = normalizeDailyDecisionSearch([
       record.decisionId, record.candidateRef, record.ruleId, record.ruleVersion,
-      record.state, record.owner, record.proposedResult, record.decisionReason ?? "",
+      record.state, stateLabels[record.state], record.owner, record.proposedResult, record.decisionReason ?? "",
       record.problem ?? "", record.actionTaken ?? "", record.reviewAt ?? "",
       candidate?.what ?? "", candidate?.why ?? "", candidate?.risk ?? "",
       candidate?.whatNext ?? "", candidate?.expectedOutcome ?? "",
@@ -188,7 +189,7 @@ export function summarizeDailyDecisionQueue(
     if (!terminal) summary.open += 1;
     if (terminal) continue;
     const due = record.reviewAt ? Date.parse(record.reviewAt) : Number.NaN;
-    if (record.reviewDisposition === "SCHEDULED" && Number.isFinite(due)) {
+    if (record.state !== "EXECUTED" && record.reviewDisposition === "SCHEDULED" && Number.isFinite(due)) {
       if (due <= now) summary.overdue += 1;
       else if (due <= dayAhead) summary.dueWithin24Hours += 1;
       else if (due <= weekAhead) summary.dueWithinSevenDays += 1;
