@@ -610,7 +610,7 @@ export function GrowthOpportunityRadar({
                 aria-label="ابحث في فرص النمو"
                 value={searchText}
                 onChange={event => { setSearchText(event.target.value); setPage(0); }}
-                placeholder="اسم الفرصة أو الدليل أو المسؤول..."
+                placeholder="الفرصة أو الدليل أو المؤشر أو المعادلة أو الفترة..."
                 className="w-full rounded-lg border bg-background px-3 py-2"
               />
             </label>
