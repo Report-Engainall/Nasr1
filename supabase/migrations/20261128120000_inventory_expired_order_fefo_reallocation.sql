@@ -1514,6 +1514,31 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION USING ERRCODE='P0002',MESSAGE='order was not found in the active organization';
   END IF;
+  -- Hold the exact source assignment rows through this transaction. Scope
+  -- updates use row-level writes, so FOR SHARE closes the authorization TOCTOU.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor
+     AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT b.warehouse_id
+         FROM public.inventory_movements im
+         JOIN public.inventory_batches b
+           ON b.id=im.inventory_batch_id AND b.organization_id=v_org
+        WHERE im.reference_type='order' AND im.reference_id=v_order.id
+          AND im.movement_type IN ('reserve','release_reservation')
+        GROUP BY b.id,b.warehouse_id,b.expiry_date
+       HAVING pg_catalog.sum(
+         CASE WHEN im.movement_type='reserve' THEN im.quantity
+              WHEN im.movement_type='release_reservation' THEN -im.quantity
+              ELSE 0 END
+       )>0
+          AND b.expiry_date IS NOT NULL
+          AND b.expiry_date<v_today
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
+
   IF EXISTS (
     SELECT 1
       FROM (
@@ -1553,6 +1578,29 @@ BEGIN
       RAISE EXCEPTION USING ERRCODE='22023',
         MESSAGE='expired reservation reallocation idempotency key payload conflict';
     END IF;
+    -- Lock all persisted source and destination assignment rows before evaluating
+    -- replay access. A concurrent scope revocation must wait for this transaction.
+    PERFORM s.id
+      FROM public.authorization_profile_scopes s
+     WHERE s.organization_id=v_org AND s.profile_id=v_actor
+       AND s.scope_kind='warehouse'
+       AND s.warehouse_id IN (
+         SELECT source_batch.warehouse_id
+           FROM pg_catalog.jsonb_array_elements(
+             coalesce(v_existing.result->'replacement_allocations','[]'::jsonb)
+           ) allocation
+           JOIN public.inventory_batches source_batch
+             ON source_batch.id=(allocation->>'from_batch_id')::uuid
+            AND source_batch.organization_id=v_org
+         UNION
+         SELECT (allocation->>'warehouse_id')::uuid
+           FROM pg_catalog.jsonb_array_elements(
+             coalesce(v_existing.result->'replacement_allocations','[]'::jsonb)
+           ) allocation
+       )
+     ORDER BY s.warehouse_id
+     FOR SHARE OF s;
+
     -- Replays must not disclose prior allocation details after either endpoint's
     -- warehouse assignment has been revoked. Resolve the immutable source batch.
     IF EXISTS (
@@ -1620,6 +1668,25 @@ BEGIN
          AND b.expiry_date IS NOT NULL
          AND b.expiry_date<v_today
     ) expired_products;
+
+  -- Lock current assignment rows for every potentially affected source or
+  -- replacement warehouse before the final scope check and stock locks. This
+  -- prevents a manager's assignment from being revoked mid-reallocation.
+  PERFORM s.id
+    FROM public.authorization_profile_scopes s
+   WHERE s.organization_id=v_org AND s.profile_id=v_actor
+     AND s.scope_kind='warehouse'
+     AND s.warehouse_id IN (
+       SELECT DISTINCT b.warehouse_id
+         FROM public.inventory_batches b
+         JOIN public.warehouses w
+           ON w.id=b.warehouse_id AND w.organization_id=v_org AND w.is_active=true
+        WHERE b.organization_id=v_org AND b.product_id=ANY(v_product_ids)
+          AND b.quantity_on_hand>b.quantity_reserved
+          AND (b.expiry_date IS NULL OR b.expiry_date>=v_today)
+     )
+   ORDER BY s.warehouse_id
+   FOR SHARE OF s;
 
   -- Recheck source endpoint assignments after locking the order, closing the
   -- permission-revocation race before acquiring balance/lot locks or writing.
