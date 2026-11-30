@@ -733,7 +733,13 @@ export function GrowthOpportunityRadar({
           <summary className="cursor-pointer text-sm font-semibold">الإشارات المحجوبة بسبب نقص المصدر أو المقارنة ({result.withheld.length})</summary>
           <ul className="mt-2 space-y-1 text-xs">
             {result.withheld.map((item, index) => (
-              <li key={item.signalId + ":" + index}>{withheldLabels[item.reason]}</li>
+              <li key={item.signalId + ":" + index} className="rounded-md border p-2">
+                <p className="font-medium">
+                  {item.kind === "UNKNOWN" ? "نوع غير محدد" : growthKindLabels[item.kind]}
+                </p>
+                <p className="mt-1 break-all text-muted-foreground">مرجع الإشارة: {item.signalId}</p>
+                <p className="mt-1">{withheldLabels[item.reason]}</p>
+              </li>
             ))}
           </ul>
         </details>
