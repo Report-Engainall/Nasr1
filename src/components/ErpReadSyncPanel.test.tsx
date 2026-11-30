@@ -199,6 +199,9 @@ describe("ErpReadSyncPanel", () => {
       preview_only: true,
       preview_offset: 20,
       preview_limit: 20,
+      // The page request refreshes the receipt history at the current offset as well.
+      receipts_offset: 0,
+      receipts_limit: 10,
     });
     expect(screen.getByRole("status")).toHaveTextContent("125");
     expect(screen.getByRole("status")).toHaveTextContent("جديدة: 10");
