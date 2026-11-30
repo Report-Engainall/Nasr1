@@ -905,6 +905,13 @@ async function main() {
   assert.equal(appOnlyInvoiceRows.length, 1, "APP_ONLY customer can read a real own invoice row");
   assert.equal(appOnlyInvoiceItemRows.length, 1, "APP_ONLY customer can read a real own invoice line");
 
+  const foreignInvoiceItemRows = await foreignCustomerDb.unsafe(
+    "select id from public.customer_invoice_items where id=$1::uuid and organization_id=$2::uuid and invoice_id=$3::uuid",
+    [sourceTestInvoiceItemId, orgId, sourceTestInvoiceId],
+  );
+  assert.equal(foreignInvoiceItemRows.length, 0,
+    "a customer from another organization cannot read the same invoice line despite authenticated SELECT grant");
+
   // Direct invoice and invoice-line RLS reads must hold the active source binding
   // FOR SHARE until the transaction ends. This serializes them with the exclusive
   // binding lock taken by Maker/Checker source cutover.
@@ -968,7 +975,9 @@ async function main() {
   await rpc(foreignCustomerDb, "select public.get_customer_account_statement() as result");
 
   const directPrivileges = await managerDb.unsafe(
-    "select has_table_privilege('authenticated','public.customer_financial_source_bindings','SELECT') as binding_read," +
+    "select has_table_privilege('authenticated','public.customer_invoice_items','SELECT') as invoice_item_select," +
+      "has_table_privilege('anon','public.customer_invoice_items','SELECT') as anon_invoice_item_select," +
+      "has_table_privilege('authenticated','public.customer_financial_source_bindings','SELECT') as binding_read," +
       "has_table_privilege('authenticated','public.customer_financial_source_change_requests','SELECT') as request_read," +
       "has_table_privilege('authenticated','public.customer_financial_source_sync_evidence','SELECT') as sync_read," +
       "has_table_privilege('service_role','public.customer_financial_source_bindings','UPDATE') as service_binding_update," +
@@ -979,6 +988,10 @@ async function main() {
       "has_function_privilege('authenticated','public.record_customer_financial_source_reconciliation_evidence(uuid,timestamp with time zone,text,text,text[],jsonb,text)','EXECUTE') as evidence_execute," +
       "has_function_privilege('service_role','public.record_customer_financial_source_sync(uuid,uuid,text,text,timestamp with time zone,text,integer,text[],text,text,text)','EXECUTE') as service_sync_execute",
   );
+  assert.equal(directPrivileges[0].invoice_item_select, true,
+    "authenticated invoice-line reads are granted only behind the restrictive RLS policy");
+  assert.equal(directPrivileges[0].anon_invoice_item_select, false,
+    "anonymous callers cannot read invoice lines at the table privilege boundary");
   assert.equal(directPrivileges[0].binding_read, false, "authenticated roles cannot read source bindings directly");
   assert.equal(directPrivileges[0].request_read, false, "authenticated roles cannot read source requests directly");
   assert.equal(directPrivileges[0].sync_read, false, "authenticated roles cannot read provider sync evidence directly");
