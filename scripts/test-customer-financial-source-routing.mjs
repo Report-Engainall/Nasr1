@@ -30,6 +30,36 @@ const managerRetryDb = postgres(connectionString, { max: 1, prepare: false, idle
 const accountantDb = postgres(connectionString, { max: 1, prepare: false, idle_timeout: 5 });
 const serviceDb = postgres(connectionString, { max: 1, prepare: false, idle_timeout: 5 });
 
+// When PostgreSQL rejects a statement, include the originating connection and
+// normalized SQL text. postgres-js does not always retain a useful caller stack
+// for server-side permission errors; this diagnostic avoids exposing bound values.
+function instrumentSqlErrors(client, label) {
+  const unsafe = client.unsafe.bind(client);
+  client.unsafe = (query, ...args) => unsafe(query, ...args).catch(error => {
+    process.stderr.write(
+      "[P2_SQL_FAILURE] client=" + label +
+      " sqlstate=" + String(error?.code ?? "unknown") +
+      " relation=" + String(error?.table ?? "") +
+      " query=" + String(query).replace(/\\s+/g, " ").slice(0, 420) + "\\n",
+    );
+    throw error;
+  });
+  const begin = client.begin.bind(client);
+  client.begin = (callback, ...args) => begin(async tx => {
+    instrumentSqlErrors(tx, label + ":transaction");
+    return callback(tx);
+  }, ...args);
+}
+for (const [label, client] of [
+  ["admin", db],
+  ["customer", customerDb],
+  ["foreign-customer", foreignCustomerDb],
+  ["manager", managerDb],
+  ["manager-retry", managerRetryDb],
+  ["accountant", accountantDb],
+  ["service-role", serviceDb],
+]) instrumentSqlErrors(client, label);
+
 function requiredEnv(name) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(name + " is required for financial-source acceptance.");
