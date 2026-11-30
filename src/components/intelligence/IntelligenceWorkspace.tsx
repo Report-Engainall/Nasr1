@@ -221,7 +221,13 @@ function DecisionOutcomeCard({
       <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
         <p>النطاق: {currency ?? "غير محدد"} · {candidatePeriod.split(":").join(" — ")}</p>
         <p>الأحداث المحفوظة: {outcome.eventCount} · آخر تحديث: {formatDay(outcome.updatedAt.slice(0, 10))}</p>
-        {outcome.measuredOutcome ? <p className="font-semibold">النتيجة المقاسة: {formatMoney(outcome.measuredOutcome.value, outcome.measuredOutcome.currency)} · {outcome.measuredOutcome.asOf}</p> : null}
+        {outcome.measuredOutcome ? (
+          <p className="font-semibold">النتيجة المقاسة: {
+            outcome.measuredOutcome.currency
+              ? formatMoney(outcome.measuredOutcome.value, outcome.measuredOutcome.currency)
+              : new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 6 }).format(outcome.measuredOutcome.value) + " " + outcome.measuredOutcome.unit
+          } · {outcome.measuredOutcome.asOf}</p>
+        ) : null}
         {outcome.reason ? <p>السبب: {outcome.reason}</p> : null}
       </div>
       {outcome.state === "IN_REVIEW" ? (

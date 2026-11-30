@@ -110,8 +110,24 @@ describe("demand scenario stock impact", () => {
     });
     expect(depleted.status).toBe("READY");
     expect(depleted.horizons[0].scenarioPotentialShortfall).toBe(21);
-    const zeroDemand = buildDemandScenarioStockImpact({
+    const inconsistentAssumption = buildDemandScenarioStockImpact({
       scenario: { ...scenario, changePercent: -100 }, recommendations: [recommendation],
+    });
+    expect(inconsistentAssumption).toMatchObject({ status: "WITHHELD", reason: "SCENARIO_ASSUMPTION_MISMATCH" });
+
+    const zeroDemandScenario: DemandScenarioResult = {
+      ...scenario,
+      changePercent: -100,
+      horizons: scenario.horizons.map(horizon => ({
+        ...horizon,
+        scenarioLowQuantity: 0,
+        scenarioExpectedQuantity: 0,
+        scenarioHighQuantity: 0,
+        expectedDeltaQuantity: -horizon.baselineExpectedQuantity,
+      })),
+    };
+    const zeroDemand = buildDemandScenarioStockImpact({
+      scenario: zeroDemandScenario, recommendations: [recommendation],
     });
     expect(zeroDemand.status).toBe("READY");
     expect(zeroDemand.horizons.every(item => item.scenarioDemand.expected === 0)).toBe(true);

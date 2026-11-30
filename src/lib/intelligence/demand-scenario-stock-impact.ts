@@ -151,6 +151,14 @@ export function buildDemandScenarioStockImpact(input: {
         scenarioLow! > scenarioExpected! || scenarioExpected! > scenarioHigh!) {
       return withheld(scenario, "SCENARIO_HORIZON_QUANTITY_INVALID");
     }
+    const expectedScenarioLow = scale(horizon.baselineLowQuantity, changePercent);
+    const expectedScenario = scale(horizon.baselineExpectedQuantity, changePercent);
+    const expectedScenarioHigh = scale(horizon.baselineHighQuantity, changePercent);
+    if (expectedScenarioLow === null || expectedScenario === null || expectedScenarioHigh === null ||
+        scenarioLow !== expectedScenarioLow || scenarioExpected !== expectedScenario ||
+        scenarioHigh !== expectedScenarioHigh) {
+      return withheld(scenario, "SCENARIO_ASSUMPTION_MISMATCH");
+    }
     const baselineRemaining = balance(atp, baselineExpected!);
     const scenarioRemaining = balance(atp, scenarioExpected!);
     const scenarioShortfall = shortfall(atp, scenarioExpected!);

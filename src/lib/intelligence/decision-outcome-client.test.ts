@@ -56,6 +56,14 @@ const historyEvent = (id: string, type: string, version: number, at: string, rea
   owner: null,
   idempotencyKey: id + "-key",
 });
+const inReviewOutcome = {
+  ...outcome,
+  state: "IN_REVIEW",
+  updatedAt: "2026-10-31T10:30:00.000Z",
+  version: 2,
+  eventCount: 2,
+  history: [...outcome.history, historyEvent("submit-event", "SUBMIT_FOR_REVIEW", 2, "2026-10-31T10:30:00.000Z")],
+};
 const measuredOutcome = {
   ...outcome,
   state: "MEASURED",
@@ -411,36 +419,27 @@ describe("persisted decision outcome client", () => {
   it("defers a decision through the manager-only versioned RPC with a mandatory reason", async () => {
     const reason = "المستندات الداعمة لم تكتمل";
     const deferred = {
-      ...outcome,
+      ...inReviewOutcome,
       state: "DEFERRED",
       updatedAt: "2026-10-31T11:00:00.000Z",
-      version: 2,
+      version: 3,
       reason,
-      eventCount: 2,
-      history: [...outcome.history, {
-        id: "defer-event",
-        type: "DEFER",
-        version: 2,
-        actor: { id: "22222222-2222-4222-8222-222222222222", role: "admin" },
-        at: "2026-10-31T11:00:00.000Z",
-        reason,
-        owner: null,
-        idempotencyKey: "defer-key",
-      }],
+      eventCount: 3,
+      history: [...inReviewOutcome.history, historyEvent("defer-event", "DEFER", 3, "2026-10-31T11:00:00.000Z", reason)],
     };
     rpc.mockResolvedValue({ data: { ok: true, duplicate: false, outcome: deferred }, error: null });
     const result = await deferDecisionOutcome({
-      outcomeId: outcome.id,
-      expectedVersion: 1,
+      outcomeId: inReviewOutcome.id,
+      expectedVersion: 2,
       reason,
     });
     expect(rpc).toHaveBeenCalledWith("defer_decision_outcome", expect.objectContaining({
-      p_outcome_id: outcome.id,
-      p_expected_version: 1,
+      p_outcome_id: inReviewOutcome.id,
+      p_expected_version: 2,
       p_reason: reason,
     }));
     expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_organization_id");
-    expect(result).toMatchObject({ ok: true, outcome: { state: "DEFERRED", version: 2, reason } });
+    expect(result).toMatchObject({ ok: true, outcome: { state: "DEFERRED", version: 3, reason } });
   });
 
   it("parses only valid immutable candidate-priority snapshots", async () => {
@@ -494,51 +493,33 @@ describe("persisted decision outcome client", () => {
   it("resubmits a deferred decision with a new reason and expected version", async () => {
     const reason = "تم استكمال المستندات ويمكن إعادة المراجعة";
     const deferred = {
-      ...outcome,
+      ...inReviewOutcome,
       state: "DEFERRED",
       updatedAt: "2026-10-31T11:00:00.000Z",
-      version: 2,
-      eventCount: 2,
-      history: [...outcome.history, {
-        id: "defer-event",
-        type: "DEFER",
-        version: 2,
-        actor: { id: "22222222-2222-4222-8222-222222222222", role: "admin" },
-        at: "2026-10-31T11:00:00.000Z",
-        reason: "بانتظار المستندات",
-        owner: null,
-        idempotencyKey: "defer-key",
-      }],
+      version: 3,
+      eventCount: 3,
+      history: [...inReviewOutcome.history, historyEvent("defer-event", "DEFER", 3, "2026-10-31T11:00:00.000Z", "بانتظار المستندات")],
     };
     const resumed = {
       ...deferred,
       state: "IN_REVIEW",
       updatedAt: "2026-10-31T12:00:00.000Z",
-      version: 3,
+      version: 4,
       reason,
-      eventCount: 3,
-      history: [...deferred.history, {
-        id: "resume-event",
-        type: "RESUBMIT_FOR_REVIEW",
-        version: 3,
-        actor: { id: "22222222-2222-4222-8222-222222222222", role: "admin" },
-        at: "2026-10-31T12:00:00.000Z",
-        reason,
-        owner: null,
-        idempotencyKey: "resume-key",
-      }],
+      eventCount: 4,
+      history: [...deferred.history, historyEvent("resume-event", "RESUBMIT_FOR_REVIEW", 4, "2026-10-31T12:00:00.000Z", reason)],
     };
     rpc.mockResolvedValue({ data: { ok: true, duplicate: false, outcome: resumed }, error: null });
     const result = await resumeDeferredDecisionOutcome({
-      outcomeId: outcome.id,
-      expectedVersion: 2,
+      outcomeId: inReviewOutcome.id,
+      expectedVersion: 3,
       reason,
     });
     expect(rpc).toHaveBeenCalledWith("resume_deferred_decision_outcome", expect.objectContaining({
-      p_outcome_id: outcome.id,
-      p_expected_version: 2,
+      p_outcome_id: inReviewOutcome.id,
+      p_expected_version: 3,
       p_reason: reason,
     }));
-    expect(result).toMatchObject({ ok: true, outcome: { state: "IN_REVIEW", version: 3, reason } });
+    expect(result).toMatchObject({ ok: true, outcome: { state: "IN_REVIEW", version: 4, reason } });
   });
 });

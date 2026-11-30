@@ -672,6 +672,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
           const busy=learningBusy.startsWith(candidate.id+":");
           const pendingCommandEntry=Object.entries(pendingLearningCommands).find(([key])=>key.startsWith(candidate.id+":"));
           const pendingCommand=pendingCommandEntry?.[1];
+          const pendingEventType=pendingCommand?.eventType;
           return <article key={candidate.id} className="space-y-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <strong className="text-sm">Candidate v{candidate.candidateVersion} · {candidate.ruleId}</strong>
@@ -728,13 +729,13 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
               </div>
             </details>
             {candidate.reviewReason?<p className="text-xs">سبب المراجعة: {candidate.reviewReason}</p>:null}
-            {pendingCommand && !(
-              (candidate.state==="DRAFT"&&pendingCommand.eventType==="SUBMIT_FOR_REVIEW")||
-              (candidate.state==="IN_REVIEW"&&(pendingCommand.eventType==="APPROVE"||pendingCommand.eventType==="REJECT"))
+            {pendingEventType && !(
+              (candidate.state==="DRAFT"&&pendingEventType==="SUBMIT_FOR_REVIEW")||
+              (candidate.state==="IN_REVIEW"&&(pendingEventType==="APPROVE"||pendingEventType==="REJECT"))
             )?<button type="button" className="rounded-lg border px-3 py-2 text-xs font-medium"
               disabled={learningBusy!==""}
-              onClick={()=>void transitionLearningCandidate(candidate,pendingCommand.eventType)}>
-              إعادة المحاولة بنفس الأمر ({eventLabels[pendingCommand.eventType]})
+              onClick={()=>void transitionLearningCandidate(candidate,pendingEventType)}>
+              إعادة المحاولة بنفس الأمر ({eventLabels[pendingEventType]})
             </button>:null}
             {candidate.state==="DRAFT"||candidate.state==="IN_REVIEW"?<>
               <label className="block space-y-1 text-xs">

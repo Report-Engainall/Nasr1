@@ -303,13 +303,14 @@ export function CustomerRetentionActionQueuePanel({
     { value: "UNKNOWN", label: "مدة غير موثقة" },
   ];
   function exportFilteredActions(){
-    if (!filteredActions.length) return;
+    const currentQueue = queue;
+    if (!currentQueue || currentQueue.status !== "VERIFIED" || !filteredActions.length) return;
     const csv = buildCustomerRetentionActionsCsv({
       actions: filteredActions,
-      loadedCount: queue.actions.length,
-      totalActionable: queue.totalActionable,
-      omittedCount: queue.omittedCount,
-      withheldCustomerCount: queue.withheldCustomerCount,
+      loadedCount: currentQueue.actions.length,
+      totalActionable: currentQueue.totalActionable,
+      omittedCount: currentQueue.omittedCount,
+      withheldCustomerCount: currentQueue.withheldCustomerCount,
     });
     const url = window.URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const anchor = document.createElement("a");
