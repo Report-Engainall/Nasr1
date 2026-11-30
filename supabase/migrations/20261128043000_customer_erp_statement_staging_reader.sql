@@ -228,20 +228,24 @@ REVOKE ALL ON FUNCTION public.capture_customer_financial_source_statement_scope_
 
 -- If P4 is merged before P2, attach now. If P2 is merged first, P4's own migration
 -- performs the same conditional attachment after creating its checkpoint table.
+-- Keep the regclass cast inside a nested branch: PostgreSQL may reorder AND operands,
+-- so the cast in a compound predicate is not a safe existence guard.
 DO $do$
 BEGIN
-  IF pg_catalog.to_regclass('public.erp_sync_checkpoints') IS NOT NULL
-     AND NOT EXISTS (
-       SELECT 1 FROM pg_catalog.pg_trigger
-        WHERE tgname='customer_financial_source_statement_scope_from_checkpoint'
-          AND tgrelid='public.erp_sync_checkpoints'::regclass
-          AND NOT tgisinternal
-     ) THEN
-    EXECUTE
-      'CREATE TRIGGER customer_financial_source_statement_scope_from_checkpoint ' ||
-      'AFTER UPDATE OF completed_watermark,cursor_ciphertext,pending_watermark ' ||
-      'ON public.erp_sync_checkpoints FOR EACH ROW ' ||
-      'EXECUTE FUNCTION public.capture_customer_financial_source_statement_scope_from_checkpoint()';
+  IF pg_catalog.to_regclass('public.erp_sync_checkpoints') IS NOT NULL THEN
+    IF NOT EXISTS (
+      SELECT 1
+        FROM pg_catalog.pg_trigger
+       WHERE tgname='customer_financial_source_statement_scope_from_checkpoint'
+         AND tgrelid=pg_catalog.to_regclass('public.erp_sync_checkpoints')
+         AND NOT tgisinternal
+    ) THEN
+      EXECUTE
+        'CREATE TRIGGER customer_financial_source_statement_scope_from_checkpoint ' ||
+        'AFTER UPDATE OF completed_watermark,cursor_ciphertext,pending_watermark ' ||
+        'ON public.erp_sync_checkpoints FOR EACH ROW ' ||
+        'EXECUTE FUNCTION public.capture_customer_financial_source_statement_scope_from_checkpoint()';
+    END IF;
   END IF;
 END
 $do$;
