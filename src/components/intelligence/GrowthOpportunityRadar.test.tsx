@@ -210,6 +210,7 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     });
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("\r\n");
     expect(csv).toContain("إشارة محجوبة");
     expect(csv).toContain("الفترة أو الوحدة أو العملة لا تطابق المصدر");
     expect(csv).toContain("تغطية مصدر");
