@@ -5,7 +5,7 @@
 **This is the only live session handoff.** Read this file first; do not start from old reports.
 
 ## 1. Start here — maximum 30 seconds
-1. Read this file only. Fetch the current `main` head once and record the SHA. Last observed main commit: `e736b4aca848fef0eaaa99c5342bfba81522dee0` (2026-11-28 09:27:55 UTC; merge PR #583). If main moved, update this line and reconcile only the changed PRs.
+1. Read this file only. Fetch the current `main` head once and record the SHA. Last verified main merge before this checkpoint: `c2a1f4bcde99727308f55603d4128087efad0b72` (PR #706; execution-control files only). Fetch `main` once at next launch and refresh this line if it has moved.
 2. Refresh the state/head of the PRs listed below. A PR being open, mergeable, or having an old PASS does not mean it is accepted. Use the current PR head and exact-head checks.
 3. Take the next unblocked implementation item from your owner lane and start editing. Do not repeat repository discovery, full architecture scans, old audits, or reread the master specification. Read only the task's code, direct callers, server contract and focused tests.
 4. Do not redo anything already merged into main. Do not open a second PR for an outcome already covered below.
@@ -59,13 +59,13 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 ## 6. Owner checkpoints — update your block, do not append a new report
 
 **P1 — Product/UI/integration**
-- State: active
+- State: PR #706 execution-control repair merged; product work remains active
 - Current PRs: #699, #705
-- Last completed slice / exact SHA:
-- Focused acceptance actually run:
-- Blocker (if any):
-- Next concrete file/action:
-
+- Last completed slice / exact SHA: compact single-file session handoff, corrected AGENTS ownership/start protocol, archived stale 837 KB cursor; PR #706 merge commit `c2a1f4bcde99727308f55603d4128087efad0b72`
+- Focused acceptance actually run: main-vs-branch compare showed 5 commits ahead / 0 behind and exactly 3 intended control files; verified on main that AGENTS points to ACTIVE_HANDOFF and the old cursor displays the archive banner. No application tests run (no source code changed).
+- Blocker (if any): #699/#705 exact-head checks require fresh retrieval; #686/#700 must drop stale shared-control-file changes before merge.
+- Next concrete file/action: refresh the current heads/checks of #699 and #705; finish the real customer-finance and service-desk flows in their existing screens, coordinating the accepted #697/#686 contracts.
+ 
 **P2 — Database/transactions/inventory**
 - State: active
 - Current PRs: #697, #701; reconcile #585; support #686
