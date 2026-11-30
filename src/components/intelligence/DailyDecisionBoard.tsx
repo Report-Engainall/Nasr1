@@ -172,7 +172,7 @@ export function summarizeDailyDecisionQueue(
 ): DailyDecisionQueueSummary {
   const summary: DailyDecisionQueueSummary = {
     open: 0,
-    overdue: 0;
+    overdue: 0,
     dueWithin24Hours: 0,
     dueWithinSevenDays: 0,
     unscheduled: 0,

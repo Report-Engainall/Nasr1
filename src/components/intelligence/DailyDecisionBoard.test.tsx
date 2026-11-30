@@ -313,7 +313,7 @@ describe("daily decision queue search and filters", () => {
     ];
     expect(summarizeDailyDecisionQueue(records, now)).toEqual({
       open: 6,
-      overdue: 1;
+      overdue: 1,
       dueWithin24Hours: 1,
       dueWithinSevenDays: 1,
       unscheduled: 1,
