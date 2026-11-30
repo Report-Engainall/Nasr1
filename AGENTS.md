@@ -45,7 +45,7 @@ Only acceptance matrix: `docs/bolt-source-reconciliation/REMAINING_SCREEN_ACCEPT
 
 ## Four-programmer execution model — mandatory
 
-The user explicitly requires four coordinated programmers. P1/P2/P3/P4 are workstream roles in the user's team, not identities permanently assigned to ChatGPT. **P1 is programmer 1: product/UI/integration lead, cross-workstream coordinator and sole merger to `main`. P2 owns data/transactions/security; P3 owns intelligence; P4 owns ERP connectors/synchronization.** An AI assistant works in the owner lane assigned for that launch and never assumes merge authority unless explicitly acting as P1.
+The user explicitly requires four coordinated programmers. These are four non-overlapping workstream owners, not permission to create competing implementations. **P1 is ChatGPT acting as programmer 1: product/UI/integration lead, cross-workstream coordinator and sole merger to `main`. P2 owns data/transactions/security; P3 owns intelligence; P4 owns ERP connectors/synchronization.** P2/P3/P4 deliver complete, tested slices to P1; none of them merges to `main` or creates competing UI/engines.
 
 ### Ownership boundaries
 
