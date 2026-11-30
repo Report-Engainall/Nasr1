@@ -244,7 +244,7 @@ describe("GrowthOpportunityRadar triage helpers", () => {
       evaluatedSignals: 3,
     });
     expect(uniformCsv.replace("\uFEFF", "").split("\r\n").map(row => row.split(",").length))
-      .toEqual([9, 9, 9]);
+      .toEqual([9, 9, 9, 9]);
     const coverageOnlyCsv = buildGrowthOpportunityWithheldCsv({
       withheld: [],
       sourceCoverage: partialRadar.sourceCoverage,
