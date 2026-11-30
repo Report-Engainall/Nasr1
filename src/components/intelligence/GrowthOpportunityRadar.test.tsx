@@ -189,6 +189,12 @@ describe("GrowthOpportunityRadar triage helpers", () => {
     expect(filterAndSortGrowthOpportunities([opportunity], {
       ...all, searchText: "growth-opportunity-comparison@1.0.0",
     }).map(item => item.id)).toEqual([opportunity.id]);
+    expect(filterAndSortGrowthOpportunities([opportunity], {
+      ...all, searchText: "2026-10-19",
+    }).map(item => item.id)).toEqual([opportunity.id]);
+    expect(filterAndSortGrowthOpportunities([opportunity], {
+      ...all, searchText: "COUNT",
+    }).map(item => item.id)).toEqual([opportunity.id]);
   });
 
   it("clamps pagination and returns the final partial page without dropping records", () => {
