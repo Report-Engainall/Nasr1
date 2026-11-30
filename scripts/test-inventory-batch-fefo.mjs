@@ -535,6 +535,20 @@ async function main(){
   [targetBalanceBefore.id],
  ))[0];
  assert.equal(Number(blockedTarget.available),0);
+ const reallocationPreflight=(await fixtureQuery(
+  "select o.status, " +
+  "exists(select 1 from public.inventory_movements sale where sale.reference_type='order' and sale.reference_id=o.id and sale.movement_type='sale') has_sale, " +
+  "count(*) filter (where im.movement_type='reserve' and im.inventory_batch_id is null)::integer unbatched_reservations " +
+  "from public.orders o left join public.inventory_movements im on im.reference_type='order' and im.reference_id=o.id " +
+  "where o.id=$1::uuid group by o.id",
+  [order3],
+ ))[0];
+ assert.equal(reallocationPreflight.status,"processing",
+  "FEFO reallocation precondition: order must remain processing");
+ assert.equal(reallocationPreflight.has_sale,false,
+  "FEFO reallocation precondition: no sale movement may exist for the order");
+ assert.equal(reallocationPreflight.unbatched_reservations,0,
+  "FEFO reallocation precondition: every active reserve must retain batch lineage");
  await as(manager);
  let aggregateGuardError=null;
  try{
