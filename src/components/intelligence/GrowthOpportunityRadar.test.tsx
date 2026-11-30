@@ -273,6 +273,7 @@ describe("GrowthOpportunityRadar", () => {
     expect(csv).toContain('"retention-evidence-1 | retention-evidence-2"');
     expect(csv).toContain('"customer.orders.current | customer.orders.baseline"');
     expect(csv).toContain('"customer-retention@1 | growth-opportunity-comparison@1.0.0"');
+    expect(csv).toContain('"2026-10-19","2026-10-31"');
     expect(buildGrowthOpportunityCsv([])).toContain("مراجع الإثبات");
   });
 
