@@ -162,6 +162,53 @@ describe("demand scenario stock impact", () => {
     }).reason).toBe("SCENARIO_IDENTITY_INVALID");
   });
 
+  it("retains exact micro-unit demand when scaling horizons and supplier lead time", () => {
+    const microScenario: DemandScenarioResult = {
+      ...scenario,
+      horizons: scenario.horizons.map(horizon => ({
+        ...horizon,
+        baselineLowQuantity: 0.000001,
+        baselineExpectedQuantity: 0.000001,
+        baselineHighQuantity: 0.000001,
+        scenarioLowQuantity: 0.000002,
+        scenarioExpectedQuantity: 0.000002,
+        scenarioHighQuantity: 0.000002,
+        expectedDeltaQuantity: 0.000001,
+      })),
+    };
+    const microRecommendation: ReplenishmentRecommendation = {
+      ...recommendation,
+      availableToPromise: 0.00001,
+      reorderPoint: 0,
+      forecastLeadTimeDemand: {
+        horizonDays: 7,
+        lowQuantity: 0.000001,
+        expectedQuantity: 0.000001,
+        highQuantity: 0.000001,
+      },
+    };
+    const result = buildDemandScenarioStockImpact({
+      scenario: microScenario,
+      recommendations: [microRecommendation],
+    });
+
+    expect(result).toMatchObject({
+      status: "READY",
+      leadTime: {
+        baselineDemand: { expected: 0.000001 },
+        scenarioDemand: { expected: 0.000002 },
+        scenarioRemainingAtp: 0.000008,
+        scenarioPotentialShortfall: 0,
+      },
+    });
+    expect(result.horizons.every(item =>
+      item.baselineDemand.expected === 0.000001 &&
+      item.scenarioDemand.expected === 0.000002 &&
+      item.scenarioRemainingAtp === 0.000008 &&
+      item.scenarioPotentialShortfall === 0
+    )).toBe(true);
+  });
+
   it("treats equality with the reorder point as at the threshold, not above it", () => {
     const result = buildDemandScenarioStockImpact({
       scenario,
