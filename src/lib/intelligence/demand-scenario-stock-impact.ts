@@ -58,9 +58,8 @@ function sameSet(left: string[], right: string[]): boolean {
   const sortedRight = [...right].sort();
   return [...left].sort().every((value, index) => value === sortedRight[index]);
 }
-function scale(value: number, percent: number): bigint | null {
-  const units = decimalToMinorUnits(value, 6);
-  if (units === null || units < 0n) return null;
+function scaleMinorUnits(units: bigint, percent: number): bigint | null {
+  if (units < 0n || !Number.isInteger(percent) || percent < -100 || percent > 300) return null;
   return (units * BigInt(100 + percent) + 50n) / 100n;
 }
 function toNumber(value: bigint): number | null { return minorUnitsToNumber(value, 6); }
@@ -151,9 +150,9 @@ export function buildDemandScenarioStockImpact(input: {
         scenarioLow! > scenarioExpected! || scenarioExpected! > scenarioHigh!) {
       return withheld(scenario, "SCENARIO_HORIZON_QUANTITY_INVALID");
     }
-    const expectedScenarioLow = scale(horizon.baselineLowQuantity, changePercent);
-    const expectedScenario = scale(horizon.baselineExpectedQuantity, changePercent);
-    const expectedScenarioHigh = scale(horizon.baselineHighQuantity, changePercent);
+    const expectedScenarioLow = scaleMinorUnits(baselineLow!, changePercent);
+    const expectedScenario = scaleMinorUnits(baselineExpected!, changePercent);
+    const expectedScenarioHigh = scaleMinorUnits(baselineHigh!, changePercent);
     if (expectedScenarioLow === null || expectedScenario === null || expectedScenarioHigh === null ||
         scenarioLow !== expectedScenarioLow || scenarioExpected !== expectedScenario ||
         scenarioHigh !== expectedScenarioHigh) {
@@ -176,7 +175,7 @@ export function buildDemandScenarioStockImpact(input: {
       belowReorderPoint: atp - scenarioExpected! < reorderPoint,
     });
   }
-  const scenarioLead = [leadLow, leadExpected, leadHigh].map(value => scale(toNumber(value) as number, changePercent));
+  const scenarioLead = [leadLow, leadExpected, leadHigh].map(value => scaleMinorUnits(value, changePercent));
   if (scenarioLead.some(value => value === null) ||
       scenarioLead[0]! > scenarioLead[1]! || scenarioLead[1]! > scenarioLead[2]!) {
     return withheld(scenario, "SCENARIO_LEAD_TIME_QUANTITY_UNSAFE");
