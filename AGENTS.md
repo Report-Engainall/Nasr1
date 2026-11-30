@@ -16,6 +16,17 @@ Only acceptance matrix: `docs/bolt-source-reconciliation/REMAINING_SCREEN_ACCEPT
 
 **Hard limit:** orientation is not a deliverable. No full-repository scan, architecture inventory, repeated audit, or report-only launch. Start implementation after this one-pass entry.
 
+
+### Hard rule: memory/context updates must never stop execution
+
+- The repository's project memory is `docs/execution/ACTIVE_HANDOFF.md`. Do not create or depend on a separate session-memory document, and do not use a memory-update acknowledgement as a substitute for reading the handoff or executing the task.
+- A platform/agent message such as `تم تحديث الذاكرة`, `memory updated`, `تمت قراءة الملفات`, or `سأبدأ التنفيذ` is **not a deliverable, checkpoint, or reason to end the turn**. Treat it as internal setup only.
+- After any memory/context refresh, continue immediately in the same launch: select the next unblocked owner task, confirm its exact source/PR/branch, claim the required paths, and perform the first concrete execution action. Do not wait for another user message or confirmation.
+- Never finish a launch with only a memory acknowledgement, a status message, a plan, or a list of intended actions. The same launch must produce a code change, a completed exact-head acceptance/merge action, or independently useful implementation work on an unblocked dependency.
+- If a real external blocker prevents the primary task, complete the largest safe local portion that does not depend on it, then record the exact blocker, evidence, and immediate next action in the owner's handoff block. A blocker is not permission to stop all other work.
+- Do not repeatedly refresh, rewrite, or summarize memory at startup. Read the canonical handoff once, record only new facts after actual work, and preserve the existing checkpoint when nothing has changed.
+- The first user-visible update must not imply completion. Report the concrete action/results actually performed; never claim work has started merely because context was loaded.
+
 ## Source-control and preservation
 
 - `main` is the source of truth. Archive branch `nasr1-reference-archive-2026-11-08` is read-only recovery/reference material. Never merge it wholesale or develop on it.
