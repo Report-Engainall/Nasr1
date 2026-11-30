@@ -519,7 +519,7 @@ async function main(){
  assert.equal(fallbackBalanceSnapshots.length,affectedWarehouseIds.length,
   "every warehouse touched by the FEFO negative fixture must have one aggregate balance snapshot");
  assert.ok(fallbackBatchSnapshots.some(row=>row.warehouse_id===warehouse),
-  "negative fixture must include a source-warehouse free lot so the existing batch-sync trigger rejects the pre-existing drift before mutation");
+  "negative fixture must include a source-warehouse free lot so the source ledger can be reconciled after freezing alternatives");
  await withReservationLedgerDriftFixture(async()=>{
   if(fallbackBatchSnapshots.length){
    await db.unsafe(
@@ -528,16 +528,38 @@ async function main(){
     [fallbackBatchSnapshots.map(row=>row.id)],
    );
   }
-  // Do not reconcile the deliberately inconsistent source aggregates here.
-  // The production AFTER trigger must remain enabled for the RPC call and reject
-  // the first source-balance update with its existing fail-closed 55000 guard.
-  // The complete snapshot is restored below before the positive retry.
+  // Keep the expired source warehouse physically balanced while freezing all
+  // alternative lots. Only the destination aggregate below is deliberately
+  // held at zero available against its one-unit replacement batch.
+  await db.unsafe(
+   "update public.inventory_balances ib set quantity_on_hand=(" +
+   "select coalesce(pg_catalog.sum(b.quantity_on_hand),0)::numeric(15,3) " +
+   "from public.inventory_batches b where b.organization_id=ib.organization_id " +
+   "and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id), " +
+   "last_movement_at=now(),updated_at=now() where ib.id=$1::uuid",
+   [sourceBalanceBefore.id],
+  );
   await db.unsafe(
    "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
    "where id=$1::uuid",
    [targetBalanceBefore.id],
   );
  });
+ const reconciledSource=(await fixtureQuery(
+  "select ib.quantity_on_hand::text on_hand,ib.quantity_reserved::text reserved,"+
+  "coalesce((select pg_catalog.sum(b.quantity_on_hand) from public.inventory_batches b "+
+  "where b.organization_id=ib.organization_id and b.product_id=ib.product_id "+
+  "and b.warehouse_id=ib.warehouse_id),0)::text batch_on_hand,"+
+  "coalesce((select pg_catalog.sum(b.quantity_reserved) from public.inventory_batches b "+
+  "where b.organization_id=ib.organization_id and b.product_id=ib.product_id "+
+  "and b.warehouse_id=ib.warehouse_id),0)::text batch_reserved "+
+  "from public.inventory_balances ib where ib.id=$1::uuid",
+  [sourceBalanceBefore.id],
+ ))[0];
+ assert.equal(Number(reconciledSource.on_hand),Number(reconciledSource.batch_on_hand),
+  "expired source physical balance must match its batch ledger before reallocation");
+ assert.equal(Number(reconciledSource.reserved),Number(reconciledSource.batch_reserved),
+  "expired source reserved balance must match its batch ledger before reallocation");
  const remainingEligibleCandidates=await fixtureQuery(
   "select b.id::text id from public.inventory_batches b " +
   "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid and w.is_active=true " +
