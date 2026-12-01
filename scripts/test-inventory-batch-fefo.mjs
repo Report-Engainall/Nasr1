@@ -605,11 +605,11 @@ async function main(){
  await resetRole();
  assert.ok(aggregateGuardError,
   "reallocation must reject when the only eligible replacement lot has no aggregate availability");
- assert.equal(String(aggregateGuardError.code),"55000",
-  "the existing batch/aggregate sync trigger must reject the inconsistent target before any stock mutation; received " +
+ assert.equal(String(aggregateGuardError.code),"40001",
+  "the isolated destination aggregate shortage must fail before either reservation counter is mutated; received " +
   String(aggregateGuardError.code)+": "+String(aggregateGuardError.message));
- assert.ok(String(aggregateGuardError.message).includes("batch ledger differs from previous aggregate stock balance"),
-  "the existing batch-sync trigger must identify the pre-existing batch/aggregate mismatch");
+ assert.ok(String(aggregateGuardError.message).includes("aggregate available balance"),
+  "the destination aggregate availability guard must identify the blocked replacement warehouse");
  const movementCountAfter=(await fixtureQuery(
   "select count(*)::integer count from public.inventory_movements where reference_type='order' and reference_id=$1::uuid and movement_type in ('reserve','release_reservation')",
   [order3],
@@ -692,6 +692,64 @@ async function main(){
  ))[0];
  assert.ok(Number(targetBalanceRestored.available)>=1,
   "exact snapshot restore must make the assigned destination available before positive retry");
+
+ // The negative assertion is complete and the exact original fixture is now
+ // restored. Re-isolate only the positive-path candidates while preserving
+ // aggregate/subledger parity, so FEFO deterministically consumes the intended
+ // replacement receipt rather than an unrelated seeded lot.
+ await withReservationLedgerDriftFixture(async()=>{
+  if(fallbackBatchSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=b.quantity_reserved " +
+    "where b.id=any($1::uuid[])",
+    [fallbackBatchSnapshots.map(row=>row.id)],
+   );
+  }
+  if(fallbackBalanceSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_balances ib set quantity_on_hand=(" +
+    "select coalesce(pg_catalog.sum(b.quantity_on_hand),0)::numeric(15,3) " +
+    "from public.inventory_batches b where b.organization_id=$2::uuid " +
+    "and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id) " +
+    "where ib.id=any($1::uuid[])",
+    [fallbackBalanceSnapshots.map(row=>row.id),org],
+   );
+  }
+ });
+ const positiveCandidates=await fixtureQuery(
+  "select b.id::text id from public.inventory_batches b " +
+  "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid and w.is_active=true " +
+  "where b.organization_id=$1::uuid and b.product_id=$2::uuid " +
+  "and b.quantity_on_hand>b.quantity_reserved " +
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) " +
+  "and public.current_actor_has_capability('inventory.order_reservation.reallocate',b.warehouse_id)",
+  [org,product],
+ );
+ assert.equal(positiveCandidates.length,1,
+  "positive FEFO retry must expose exactly one authorized in-date replacement batch");
+ assert.equal(positiveCandidates[0].id,replacementCandidate.batch_id,
+  "positive FEFO retry must consume the intended receipt-rooted replacement batch");
+ const positiveParity=await fixtureQuery(
+  "select ib.id::text id,ib.quantity_available::text available," +
+  "ib.quantity_on_hand::text aggregate_on_hand,ib.quantity_reserved::text aggregate_reserved," +
+  "coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text batch_on_hand," +
+  "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text batch_reserved " +
+  "from public.inventory_balances ib left join public.inventory_batches b " +
+  "on b.organization_id=$2::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id " +
+  "where ib.id=any($1::uuid[]) group by ib.id",
+  [fallbackBalanceSnapshots.map(row=>row.id),org],
+ );
+ assert.equal(positiveParity.length,fallbackBalanceSnapshots.length);
+ for(const balanceRow of positiveParity){
+  assert.equal(balanceRow.aggregate_on_hand,balanceRow.batch_on_hand,
+   "balanced positive fixture must preserve physical batch/aggregate parity");
+  assert.equal(balanceRow.aggregate_reserved,balanceRow.batch_reserved,
+   "balanced positive fixture must preserve reservation batch/aggregate parity");
+ }
+ const positiveTarget=positiveParity.find(row=>row.id===targetBalanceBefore.id);
+ assert.ok(positiveTarget);
+ assert.equal(Number(positiveTarget.available),1,
+  "positive FEFO fixture must expose exactly the replacement receipt's one free unit");
  await as(manager);
  const reallocated=await rpc(
   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
@@ -711,6 +769,48 @@ async function main(){
  assert.equal(replacementBatch.batch_number,replacement.batch);
  assert.equal(replacementBatch.expiry_date,replacementDate);
  assert.equal(Number(replacementBatch.quantity_reserved),1);
+
+ // Restore the unrelated stock quantities after the real reservation commit.
+ // Keep the newly reserved target counter and its movement timestamps intact;
+ // only restore test-isolated on-hand stock and recompute each affected aggregate
+ // from its complete batch ledger.
+ await withReservationLedgerDriftFixture(async()=>{
+  if(fallbackBatchSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand " +
+    "from jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
+    "where b.id=snapshot.id",
+    [JSON.stringify(fallbackBatchSnapshots)],
+   );
+  }
+  if(fallbackBalanceSnapshots.length){
+   await db.unsafe(
+    "update public.inventory_balances ib set quantity_on_hand=(" +
+    "select coalesce(pg_catalog.sum(b.quantity_on_hand),0)::numeric(15,3) " +
+    "from public.inventory_batches b where b.organization_id=$2::uuid " +
+    "and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id) " +
+    "where ib.id=any($1::uuid[])",
+    [fallbackBalanceSnapshots.map(row=>row.id),org],
+   );
+  }
+ });
+ const committedParity=await fixtureQuery(
+  "select ib.id::text id,ib.quantity_on_hand::text aggregate_on_hand," +
+  "ib.quantity_reserved::text aggregate_reserved," +
+  "coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text batch_on_hand," +
+  "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text batch_reserved " +
+  "from public.inventory_balances ib left join public.inventory_batches b " +
+  "on b.organization_id=$2::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id " +
+  "where ib.id=any($1::uuid[]) group by ib.id",
+  [fallbackBalanceSnapshots.map(row=>row.id),org],
+ );
+ assert.equal(committedParity.length,fallbackBalanceSnapshots.length);
+ for(const balanceRow of committedParity){
+  assert.equal(balanceRow.aggregate_on_hand,balanceRow.batch_on_hand,
+   "post-reallocation physical balance must match all restored batch quantities");
+  assert.equal(balanceRow.aggregate_reserved,balanceRow.batch_reserved,
+   "post-reallocation reserved balance must retain exact ledger parity");
+ }
 
  const reallocationReplay=await rpc(
   "select public.reallocate_expired_order_reservations($1::uuid,$2::text,$3::text) result",
