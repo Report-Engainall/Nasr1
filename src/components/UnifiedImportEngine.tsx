@@ -13,8 +13,8 @@ import {
   isOnyxSnapshotReadyForApplication, PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
 } from "@/lib/onyx-snapshot-acceptance";
 import {
-  createOrResumeImportWorkbookQueue, getNextPendingImportWorkbookSheet, summarizeImportWorkbookQueue,
-  updateImportWorkbookQueueSheet, type ImportWorkbookQueue,
+  createOrResumeImportWorkbookQueue, getNextPendingImportWorkbookSheet, isWorkbookDuplicateAmbiguous,
+  summarizeImportWorkbookQueue, updateImportWorkbookQueueSheet, type ImportWorkbookQueue,
 } from "@/lib/import-workbook-queue";
 import { buildOnyxWarehouseItemKey, validateOnyxStockBalanceRow } from "@/lib/onyx-stock-balance-import";
 import { buildOnyxProductUnitKey, validateOnyxProductUnitRow } from "@/lib/onyx-product-unit-import";
@@ -111,6 +111,7 @@ type DuplicatePrompt = {
   columnMapping: string[] | null;
   remainingWorksheets: ImportWorkbookSheet[];
   unsupportedWorksheetNames: string[];
+  worksheetCollisionSafeMode: boolean;
 };
 
 async function readCsvDialect(file: Blob): Promise<ReturnType<typeof detectCsvDialect>> {
@@ -1052,6 +1053,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           sourceSystem, externalSourceReference: sourceSystem === "manual" ? null : externalSourceReference.trim() || null,
           duplicate, applicationKind: worksheet.applicationKind, worksheetName: worksheet.worksheetName,
           columnMapping: null, remainingWorksheets: worksheets.slice(index + 1), unsupportedWorksheetNames,
+          worksheetCollisionSafeMode: isWorkbookDuplicateAmbiguous(worksheets.length),
         });
         setStage(null);
         setStatusMessage("توقف المصنف عند ورقة " + worksheet.worksheetName + " لاكتشاف نسخة سابقة؛ لم تُستكمل الأوراق التالية قبل قرارك.");
@@ -1295,6 +1297,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           columnMapping: [...draft.columnMapping],
           remainingWorksheets: [],
           unsupportedWorksheetNames: [],
+          worksheetCollisionSafeMode: draft.extension === "xlsx" && isWorkbookDuplicateAmbiguous(draft.worksheets.length),
         });
         setMappingDraft(null);
         setStage(null);
@@ -1460,6 +1463,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   async function resolveDuplicate(action: DuplicateAction) {
     if (!duplicatePrompt) return;
     const pending = duplicatePrompt;
+    if (pending.worksheetCollisionSafeMode && !["ignore", "new_version"].includes(action)) {
+      setErrorMessage("فحص التكرار الحالي يعتمد بصمة ملف Excel الكامل ولا يميز الورقة الحالية عن بقية الأوراق. أوقفنا الاستبدال والدمج والاستئناف في هذا المصنف لمنع تعديل لقطة ورقة أخرى؛ اختر إنشاء نسخة جديدة أو تجاهل الورقة.");
+      return;
+    }
     setDuplicatePrompt(null);
     if (action === "ignore") {
       if (workbookQueue?.fileHash === pending.fileHash && pending.worksheetName) {
@@ -1917,15 +1924,20 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         {duplicatePrompt && <section className="panel" role="alert" style={{ gridColumn: "1 / -1", borderColor: "#d8c17a" }}>
           <h2>تم اكتشاف ملف مطابق</h2>
           <p>الاسم: <strong>{duplicatePrompt.file.name}</strong> • SHA-256: <code>{duplicatePrompt.fileHash.slice(0, 20)}…</code> • المصدر: {duplicatePrompt.sourceSystem} • مرجع المصدر: {duplicatePrompt.externalSourceReference ?? "غير محدد"} • دفعات سابقة: {duplicatePrompt.duplicate.jobs.length} • لقطات: {duplicatePrompt.duplicate.snapshots.length}</p>
+          {duplicatePrompt.worksheetCollisionSafeMode && (
+            <div className="privacy-note" role="alert">
+              هذا مصنف متعدد الأوراق. فحص التكرار الخادمي الحالي يعتمد بصمة الملف الكامل ولا يميز الورقة الحالية عن ورقة شقيقة. لذلك أوقفنا الاستبدال والدمج والاستئناف هنا؛ المتاح بأمان هو تجاهل الورقة أو إنشاء نسخة جديدة. لا نغيّر لقطة أي ورقة أخرى.
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button variant="outline" onClick={() => void resolveDuplicate("ignore")}>تجاهل</Button>
-            {duplicatePrompt.duplicate.jobs.some((item) => ["staging", "failed"].includes(item.status) && Boolean(item.upload_session_id)) &&
+            {!duplicatePrompt.worksheetCollisionSafeMode && duplicatePrompt.duplicate.jobs.some((item) => ["staging", "failed"].includes(item.status) && Boolean(item.upload_session_id)) &&
               <Button variant="secondary" onClick={() => void resolveDuplicate("resume")}>استئناف دفعة غير مكتملة</Button>}
-            <Button variant="secondary" onClick={() => void resolveDuplicate("replace")}>استبدال النسخة</Button>
-            <Button variant="secondary" onClick={() => void resolveDuplicate("merge")}>دمج وفق سياسة الملف</Button>
+            {!duplicatePrompt.worksheetCollisionSafeMode && <Button variant="secondary" onClick={() => void resolveDuplicate("replace")}>استبدال النسخة</Button>}
+            {!duplicatePrompt.worksheetCollisionSafeMode && <Button variant="secondary" onClick={() => void resolveDuplicate("merge")}>دمج وفق سياسة الملف</Button>}
             <Button onClick={() => void resolveDuplicate("new_version")}>إنشاء نسخة جديدة</Button>
           </div>
-          <small style={{ display: "block", marginTop: 8 }}>الاستبدال يؤرشف اللقطة السابقة ولا يمحو سجلها. التعارضات التي تتطلب قرارًا بشريًا توقف الدمج.</small>
+          {!duplicatePrompt.worksheetCollisionSafeMode && <small style={{ display: "block", marginTop: 8 }}>الاستبدال يؤرشف اللقطة السابقة ولا يمحو سجلها. التعارضات التي تتطلب قرارًا بشريًا توقف الدمج.</small>}
         </section>}
 
         <section className="panel pipeline-panel">

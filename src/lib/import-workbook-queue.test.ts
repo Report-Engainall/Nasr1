@@ -4,6 +4,7 @@ import {
   getNextPendingImportWorkbookSheet,
   summarizeImportWorkbookQueue,
   updateImportWorkbookQueueSheet,
+  isWorkbookDuplicateAmbiguous,
 } from "./import-workbook-queue";
 
 const sheets = [
@@ -52,5 +53,13 @@ describe("multi-sheet import queue", () => {
     expect(summarizeImportWorkbookQueue(skipped)).toEqual({
       pending: 1, processed: 0, skipped: 1, blocked: 1, pendingSheetNames: ["Customers"],
     });
+  });
+
+
+  it("marks file-level duplicate lookup as ambiguous only for multi-sheet workbooks", () => {
+    expect(isWorkbookDuplicateAmbiguous(0)).toBe(false);
+    expect(isWorkbookDuplicateAmbiguous(1)).toBe(false);
+    expect(isWorkbookDuplicateAmbiguous(2)).toBe(true);
+    expect(isWorkbookDuplicateAmbiguous(12)).toBe(true);
   });
 });

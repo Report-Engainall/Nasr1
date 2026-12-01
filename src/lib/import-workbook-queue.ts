@@ -84,3 +84,9 @@ export function summarizeImportWorkbookQueue(queue: ImportWorkbookQueue) {
     pendingSheetNames: pendingSheets.map((sheet) => sheet.worksheetName),
   };
 }
+
+ 
+/** File-level duplicate lookup cannot safely target a worksheet in a multi-sheet workbook. */
+export function isWorkbookDuplicateAmbiguous(worksheetCount: number): boolean {
+  return Number.isSafeInteger(worksheetCount) && worksheetCount > 1;
+}
