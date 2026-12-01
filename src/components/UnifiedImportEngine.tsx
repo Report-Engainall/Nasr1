@@ -466,8 +466,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     selectedExternalSourceReference: string | null = existingJob
       ? (existingJob.external_source_reference ?? null)
       : selectedSource === "manual" ? null : externalSourceReference.trim() || null,
-    requestedImportKind?: "products" | "customers" | "inventory" | "product_units",
+    requestedImportKind?: MappedImportKind,
     requestedWorksheetName?: string | null,
+    requestedColumnMapping?: string[],
   ): Promise<boolean> {
     if (runningRef.current) return false;
     runningRef.current = true;
@@ -505,6 +506,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     const storedWorksheetName = typeof storedImportSummary?.worksheet_name === "string"
       ? storedImportSummary.worksheet_name
       : null;
+    const storedColumnMapping = Array.isArray(storedImportSummary?.column_mapping) &&
+      storedImportSummary.column_mapping.every((value): value is string => typeof value === "string")
+      ? storedImportSummary.column_mapping
+      : null;
+    const effectiveColumnMapping = requestedColumnMapping ?? storedColumnMapping;
     const isXlsxImport = file.name.toLocaleLowerCase("en").endsWith(".xlsx");
     const defaultWorksheetName = isXlsxImport
       ? selectedImportKind === "inventory" ? "StockBalances" : selectedImportKind === "product_units" ? "ProductUnits" : selectedImportKind === "customers" ? "Customers" : "Products"
@@ -640,6 +646,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         externalSourceReference: selectedExternalSourceReference,
         requiredColumns,
         optionalColumns: profile?.optional_columns ?? [],
+        columnMapping: effectiveColumnMapping,
         ignoredColumns: [...ignoredColumns].sort(),
         matchingKey,
         mergeStrategy: profile?.merge_strategy ?? "manual_review",
@@ -706,6 +713,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const parser = new StreamingCsvParser();
       const decoder = new TextDecoder("utf-8", { fatal: true });
       let headers: string[] | null = null;
+      let sourceHeaders: string[] | null = null;
       let quality: DataQualityAccumulator | null = null;
       let currentChunkNumber = -1;
       let finalizingCsv = false;
@@ -728,13 +736,25 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         if (cancelRef.current) return;
         if (!headers) {
           if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد الأعمدة يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS);
-          headers = values.map((value) => {
-            const canonical = normalizeHeader(value, profileSynonyms);
+          sourceHeaders = [...values];
+          if (effectiveColumnMapping) {
+            const mappingErrors = validateImportColumnMapping(values, effectiveColumnMapping, selectedImportKind);
+            if (mappingErrors.length) throw new Error(mappingErrors.join(" "));
+          }
+          if (effectiveColumnMapping && effectiveColumnMapping.length !== values.length) {
+            throw new Error("تغيّر عدد أعمدة الملف عن تعيين الأعمدة المحفوظ؛ أوقفنا المعالجة لحماية البيانات.");
+          }
+          headers = values.map((value, index) => {
+            const canonical = effectiveColumnMapping
+              ? effectiveColumnMapping[index] ?? ""
+              : normalizeHeader(value, profileSynonyms);
             const stockCanonical = selectedImportKind === "inventory"
               ? normalizeOnyxStockBalanceHeader(canonical)
               : canonical;
             const rawKey = normalizeSynonymSource(value);
-            return ignoredColumns.has(stockCanonical) || ignoredColumns.has(canonical) || ignoredColumns.has(rawKey) ? "" : stockCanonical;
+            return !canonical || ignoredColumns.has(stockCanonical) || ignoredColumns.has(canonical) || ignoredColumns.has(rawKey)
+              ? ""
+              : stockCanonical;
           });
           if (!headers.length || headers.every((value) => !value)) throw new Error("صف العناوين فارغ؛ يلزم تعيين الأعمدة يدويًا.");
           if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) {
@@ -934,6 +954,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           parser: extension === "csv" ? "streaming-csv" : "xlsx-selected-worksheet",
           worksheet_name: xlsxWorksheetName,
           worksheet_names: xlsxWorksheetNames,
+          source_headers: sourceHeaders ?? [],
+          column_mapping: headers ?? [],
           processing_chunk_rows: PROCESSING_CHUNK_ROWS,
           upload_chunk_bytes: UPLOAD_CHUNK_BYTES,
         },
@@ -1001,7 +1023,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           file, fileHash, profileId: selectedProfileForFile, periodKey: periodKey.trim() || null,
           sourceSystem, externalSourceReference: sourceSystem === "manual" ? null : externalSourceReference.trim() || null,
           duplicate, applicationKind: worksheet.applicationKind, worksheetName: worksheet.worksheetName,
-          remainingWorksheets: worksheets.slice(index + 1), unsupportedWorksheetNames,
+          columnMapping: null, remainingWorksheets: worksheets.slice(index + 1), unsupportedWorksheetNames,
         });
         setStage(null);
         setStatusMessage("توقف المصنف عند ورقة " + worksheet.worksheetName + " لاكتشاف نسخة سابقة؛ لم تُستكمل الأوراق التالية قبل قرارك.");
@@ -1169,12 +1191,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         pending.file, pending.fileHash, "new_version", openJob, pending.profileId, pending.periodKey,
         openJob.source_system ?? pending.sourceSystem,
         openJob.external_source_reference ?? pending.externalSourceReference,
-        pending.applicationKind, pending.worksheetName,
+        pending.applicationKind, pending.worksheetName, pending.columnMapping ?? undefined,
       );
     } else {
       processed = await processFile(
         pending.file, pending.fileHash, action, undefined, pending.profileId, pending.periodKey,
         pending.sourceSystem, pending.externalSourceReference, pending.applicationKind, pending.worksheetName,
+        pending.columnMapping ?? undefined,
       );
     }
     if (processed) {
