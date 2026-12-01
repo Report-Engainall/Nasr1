@@ -86,10 +86,10 @@ describe("customer external account statement workspace", () => {
     expect(usdReview.searchParams.get("type")).toBe("opening_balance");
   });
 
-  it("labels every displayed provider watermark as UTC and preserves exact source instants", () => {
+  it("labels source snapshot times as UTC without claiming they are sync-completion times", () => {
     const { container } = render(<CustomerExternalAccountStatement statement={statement} />);
     expect(container).toHaveTextContent("تاريخ لقطة المصدر (UTC):");
-    expect(container).toHaveTextContent("اكتملت المزامنة (UTC):");
+    expect(container).toHaveTextContent("وقت لقطة بيانات العملة (UTC):");
     const displayedTimes = Array.from(container.querySelectorAll("time")).map((element) => element.getAttribute("dateTime"));
     expect(displayedTimes).toEqual([
       statement.source_as_of,
@@ -182,5 +182,34 @@ describe("source-bound ERP customer invoice and payment views", () => {
     expect(screen.queryByText("CN-001")).not.toBeInTheDocument();
     expect(screen.getByText("سند قبض خارجي")).toBeInTheDocument();
     expect(screen.getByText(/لا ينشئ هذا العرض مستندًا بديلًا/)).toBeInTheDocument();
+  });
+
+  it("does not claim invoices are absent when the 500-row detail window is partial", () => {
+    const partialPaymentOnly: CustomerExternalStatement = {
+      ...externalRowsStatement,
+      currencies: [{
+        ...externalRowsStatement.currencies[0],
+        entry_count: 750,
+        details_partial: true,
+        entries: [externalRowsStatement.currencies[0].entries[1]],
+      }],
+    };
+    render(<CustomerExternalFinanceEntries statement={partialPaymentOnly} view="invoices" />);
+    expect(screen.getByRole("status")).toHaveTextContent("لم تظهر فواتير أو إشعارات");
+    expect(screen.getByRole("status")).toHaveTextContent("قد توجد حركات أقدم خارج نطاق التفاصيل الحالية");
+    expect(screen.queryByText(/لا توجد فواتير أو إشعارات من هذا النوع/)).not.toBeInTheDocument();
+  });
+
+  it("reports no matching movements only when the detail window is complete", () => {
+    const completePaymentOnly: CustomerExternalStatement = {
+      ...externalRowsStatement,
+      currencies: [{
+        ...externalRowsStatement.currencies[0],
+        details_partial: false,
+        entries: [externalRowsStatement.currencies[0].entries[1]],
+      }],
+    };
+    render(<CustomerExternalFinanceEntries statement={completePaymentOnly} view="invoices" />);
+    expect(screen.getByRole("status")).toHaveTextContent("لا توجد فواتير أو إشعارات من هذا النوع في لقطة ERP الحالية");
   });
 });
