@@ -114,17 +114,17 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P4 — ERP connector/synchronization**
-- State: #686 remains Draft/open and unmerged. P4 repaired two exact acceptance defects in its own harness/migration; no provider transport or production configuration was changed.
-- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`; last accepted P1 Admin Context run on prior code SHA `4d8faec132d918150564b9e4980e0541c6b39dbd` succeeded. P1 owns further sync/merge decisions.
-- Harness defect 1 (fixed): duplicate top-level `const statementScope` in `scripts/test-erp-sync-checkpoint-store.mjs` at lines 394/977 caused Node SyntaxError before assertions. Renamed the second finance-specific binding and its later uses to `financeStatementScope`; no assertions were removed.
-- Database projection defect 2 (fixed in this slice): P4 run [46555076304](https://github.com/Report-Engainall/Nasr1/actions/runs/46555076304), job [142327984329], started local PostgreSQL 17, applied all repository migrations and seeded the two tenant fixtures successfully. The RPC then failed with SQLSTATE `42703`: `column page.disposition_reason does not exist` in `public.list_erp_sync_staged_records`. The CTE exposed `preview_row.disposition_reason`, but the final derived table `page` projected only external_id/time/fields/disposition. Corrected that projection to include `preview_row.disposition_reason`, preserving JSON `last_disposition_reason`.
-- P4 test harness already asserts both rejected reason `source_timestamp_older` (script lines 643–645) and conflicted reason `same_timestamp_payload_mismatch` (lines 657–660); no weakened or duplicated test was added.
-- Exact source evidence: fixed harness blob `7575e8b9987398af4cb62729489abd6c3f0094d2`; migration prior blob `09993ea45798d99dc717157e0b54e4ede76d0a22`; this commit creates the corrected migration blob. Migration includes checkpoint, staged rows, page receipts/outcomes, service-role RPCs and their scoped projections.
-- Exact previous-head acceptance: P4 focused Vitest and P4 strict TypeScript **SUCCESS** on `4d8faec...`; P1 run [46555076318](https://github.com/Report-Engainall/Nasr1/actions/runs/46555076318) **SUCCESS** on that SHA. P4 PostgreSQL 17 run [46555076304](https://github.com/Report-Engainall/Nasr1/actions/runs/46555076304): local Supabase startup, full migration replay, and ephemeral tenant fixtures **SUCCESS**; ERP step 17 **FAIL** on the projection defect above; proof step skipped. These results are not PASS for the new migration SHA.
-- Timestamp correction: P1 has recorded **APPROVED** for the unchanged strict timestamp validator on exact head `4d8faec...` (source blob `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`, test blob `778794a88190361a3d17eb859e9fad7d3a9fa878`). Approval is limited to that review scope, not PR merge.
-- Remaining blockers: run the repaired migration + harness through the dedicated P4 PG17 workflow on the new exact SHA; P2/P1 remaining exact-head gates and P1 Integration Hub release acceptance. Installed Onyx/Al-Mutakamel edition/module/license/official API/sandbox remains unverified; real provider transport remains disabled.
-- Next action: inspect the new exact-head P4 PostgreSQL 17 run. If a real assertion fails, diagnose the first failure and patch only its owning P4/P2 code; do not transfer older PASS.
-- Safety: disposable local PostgreSQL 17 only; no vendor requests, hosted/production DB, deployment, stock/financial mutation or secret change.
+- State: #686 remains Draft/open and unmerged. The provider-neutral connector code and SQL projection repair are intact; the latest local PostgreSQL run now exposed a test-session privilege-boundary issue in the P4 acceptance harness.
+- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`; previous tested head `d1576c52e707b0eee32bb80236b4b61d70d36d61`. P1 alone owns synchronization to main and final merge.
+- Prior fixes preserved: duplicate ESM binding `statementScope` was separated into `financeStatementScope`; RPC `list_erp_sync_staged_records` now projects `preview_row.disposition_reason` through its final `page` derived table, preserving `last_disposition_reason`.
+- Latest exact-head local PostgreSQL evidence: dedicated P4 run [46555773443](https://github.com/Report-Engainall/Nasr1/actions/runs/46555773443), job `142330326191`, on `d1576c52...`. Supabase PostgreSQL 17 start **SUCCESS**, all repository migrations **SUCCESS**, local tenant/auth fixture seeding **SUCCESS**. Step 17 then failed with SQLSTATE `42501`, `permission denied for table erp_sync_checkpoints`.
+- Root cause: the acceptance script intentionally switches the session to SQL role `service_role`, whose direct table privileges are explicitly revoked; while still under that role, it performed a direct count query against `erp_sync_checkpoints` to confirm a missing-currency checkpoint was not created. The database is enforcing the intended RPC-only boundary. This is a test harness session-state defect, not an application RPC or ACL defect.
+- Repair in this slice: add an explicit negative test that `service_role` cannot directly SELECT `erp_sync_checkpoints`; reset SQL role to the database owner only for the administrative fixture count assertion; restore `service_role` immediately before resuming RPC tests. No table grants or RLS policies are widened.
+- Previous exact-head validation on `d1576c52...`: P1 run [46555773355](https://github.com/Report-Engainall/Nasr1/actions/runs/46555773355) **SUCCESS** (Vitest, P1 strict TypeScript, P4 strict TypeScript, production build); generic Storefront PostgreSQL 17 run [46555773569](https://github.com/Report-Engainall/Nasr1/actions/runs/46555773569) **SUCCESS**. P4 ERP checkpoint acceptance still pending/failing on the test harness as described; these passes do not prove its transaction assertions.
+- Previous SQL projection defect was repaired in migration blob `1948a54d61245fe2c7c4471189993a712bfbe214`; no subsequent result yet proves the rejected/conflicted preview assertions on PostgreSQL.
+- Remaining blockers: execute the fixed dedicated P4 PostgreSQL 17 harness to the explicit `ERP_SYNC_CHECKPOINT_POSTGRES17_PASS` sentinel; P2 local tenant acceptance and P1 scoped review of the latest P4 harness/SQL remain separate. Verified Onyx/Al-Mutakamel edition, licence, official API contract, approved credentials and sandbox remain unknown; live transport stays disabled.
+- Next action: inspect exact-head P4 job after the fixed harness commit; if a PostgreSQL assertion fails, patch the true ACL/test fixture owner only. Do not grant `service_role` direct table access.
+- Safety: disposable local PostgreSQL 17 only; no external ERP request, hosted/production DB, deployment, inventory mutation, financial posting or secret change.
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
 
 هذا هو سجل المراجعات الموحد داخل نقطة الاستئناف الوحيدة. لا تُنشأ سجلات أو ملفات مراجعة موازية. يحدّث كل مالك قسمه فقط؛ P1 يملك بنية السجل والفهرس العام وقرار الدمج.
@@ -213,16 +213,15 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - لا توجد مراجعة جديدة مسجلة من P3 في هذا التحديث.
 
 ### مراجعات P4
-- المجال: قبول checkpoint وstaged preview وpage receipts، بما يشمل إعادة عرض سبب الرفض/التعارض.
-- الملفات: `scripts/test-erp-sync-checkpoint-store.mjs` `7575e8b9987398af4cb62729489abd6c3f0094d2`; `supabase/migrations/20261128010000_erp_sync_durable_checkpoint_staging.sql` السابق `09993ea45798d99dc717157e0b54e4ede76d0a22`، وتحديثه في هذا الالتزام؛ function migration `20261128010100_erp_sync_durable_checkpoint_persist_fn.sql` `fbbd4140bf7a26a5a0d60425201bbe126c202f52`.
-- المالك/الفرع/PR وSHA: P4 / `p4/erp-read-only-incremental-core-20261127` / #686؛ source head قبل الإصلاح `4d8faec132d918150564b9e4980e0541c6b39dbd`.
-- التبعيات: جداول `erp_sync_checkpoints`, `erp_sync_staged_records`, `erp_sync_page_receipts`, `erp_sync_page_record_outcomes`؛ RPC `list_erp_sync_staged_records` وACL/RLS service_role؛ عقد P2 للحدود والتكرار والعزل.
-- نطاق الاختبار: خدمة PostgreSQL 17 المحلية؛ scope/tenant isolation؛ mixed SQL/JWT role denial؛ checkpoint CAS؛ idempotent page replay؛ rollback؛ preview of created/updated/rejected/conflicted; receipt history؛ financial currency/object scope.
-- العيوب والمعالجة: (1) duplicate ESM binding `statementScope` أصلح بإعادة تسمية النطاق المالي إلى `financeStatementScope`; (2) SQLSTATE `42703` في outer projection لـ`list_erp_sync_staged_records`: أضيف `preview_row.disposition_reason` إلى alias `page`، ما يحافظ على حقل JSON `last_disposition_reason`.
-- الاختبارات المرتبطة: على SHA `4d8faec...` نجحت P4 Vitest وStrict TypeScript ونجح migration replay والfixtures؛ فشل step 17 عند RPC preview قبل اختبار الـbusiness assertions التالية. السكربت يتوقع بالفعل `source_timestamp_older` و`same_timestamp_payload_mismatch`. لا PASS للقبول الكامل.
-- النتيجة: **NEEDS_FIX → SOURCE FIXED / ACCEPTANCE PENDING**؛ ينتظر تشغيل P4 PG17 على SHA التصحيح.
-- الإجراء التالي: فحص أول فشل في الوظيفة المستقلة الجديدة؛ إن مرّ الاختبار، حدّث نتيجة exact-head فقط. لا تفعيل النقل الحي.
-
+- المجال: قبول checkpoint/staged preview/receipts والالتزام بفصل صلاحيات SQL بين RPC وdirect table access.
+- الملفات: `scripts/test-erp-sync-checkpoint-store.mjs` prior blob `7575e8b9987398af4cb62729489abd6c3f0094d2`; migration `supabase/migrations/20261128010000_erp_sync_durable_checkpoint_staging.sql` blob `1948a54d61245fe2c7c4471189993a712bfbe214`.
+- المالك/الفرع/PR وSHA: P4 / `p4/erp-read-only-incremental-core-20261127` / #686؛ prior source SHA `d1576c52e707b0eee32bb80236b4b61d70d36d61`.
+- التبعيات: `erp_sync_checkpoints`, `erp_sync_staged_records`, `erp_sync_page_receipts`, `erp_sync_page_record_outcomes`; RPC service_role-only وtable REVOKE من PUBLIC/anon/authenticated/service_role.
+- العيب المثبت: اختبار P4 المحلي بعد replay/seed على PG17 فشل SQLSTATE `42501` لأن سكربت Node ظل في `SET ROLE service_role` ثم نفذ `SELECT` مباشرًا على جدول checkpoint لفحص عدم إنشاء نطاق عملة مفقود. هذا الرفض يطابق ACL المقصود.
+- المعالجة: إضافة اختبار صريح لرفض SELECT المباشر على جدول checkpoint من `service_role`؛ ثم `RESET ROLE` لاختبار fixture الإداري فقط؛ ثم استعادة `setRole("service_role")` قبل استمرار RPC assertions. لا توسيع ACL أو تعطيل RLS.
+- نتائج exact SHA `d1576c52...`: P1 run `46555773355` **SUCCESS**؛ generic PG17 run `46555773569` **SUCCESS**؛ P4 run `46555773443` — migration replay/fixtures **SUCCESS**، ERP script step **FAIL** بالسبب أعلاه. لا P4 PASS.
+- النتيجة: **NEEDS_FIX → HARNESS FIXED / ACCEPTANCE PENDING**؛ يجب أن ينتهي التشغيل المستقل الجديد بالعلامة الصريحة `ERP_SYNC_CHECKPOINT_POSTGRES17_PASS`.
+- الإجراء التالي: إعادة فحص P4 exact-head PG17 للسكربت المعدل، مع الحفاظ على رفض direct table access.
 
 ---
 

@@ -235,6 +235,11 @@ async function main() {
   );
 
   await setRole("service_role");
+  await expectSql(
+    "service_role cannot read ERP checkpoint tables directly",
+    () => db.unsafe("select count(*) from public.erp_sync_checkpoints"),
+    "42501",
+  );
   // SQL EXECUTE ACL is necessary but not sufficient for this SECURITY DEFINER RPC:
   // a service-role database session with a downgraded JWT role must still fail closed.
   await db.unsafe(
@@ -384,12 +389,17 @@ async function main() {
     () => loadCheckpoint(missingStatementCurrencyScope),
     "22023",
   );
+  // Direct table inspection is administrative-only. service_role deliberately has
+  // RPC EXECUTE but no table SELECT grant, so reset to the database owner only for
+  // this test-fixture assertion, then restore the service-role session before RPC use.
+  await db.unsafe("reset role");
   const missingCurrencyCheckpoint = await db.unsafe(
     "select count(*)::integer as count from public.erp_sync_checkpoints where organization_id=$1::uuid and scope_key=$2::text",
     [missingStatementCurrencyScope.organizationId, scopeKey(missingStatementCurrencyScope)],
   );
   assert.equal(missingCurrencyCheckpoint[0].count, 0,
     "a financial checkpoint with no currency scope must not be initialized");
+  await setRole("service_role");
 
   const statementScope = {
     ...baseScope,
