@@ -37,6 +37,20 @@ function actionLabel(action: FefoReservationAction) {
   return 'تحرير الحجز الزائد';
 }
 
+function mutationStatusLabel(status: string) {
+  const labels: Record<string, string> = {
+    reallocated: 'تمت إعادة توزيع الحجز المنتهي',
+    no_expired_reservations: 'لم يعد هناك حجز على دفعات منتهية',
+    reconciled: 'تم استكمال الحجز الناقص',
+    no_shortage_to_fill: 'لم يعد هناك نقص في الحجز',
+    already_complete: 'الحجز مكتمل بالفعل',
+    excess_released: 'تم تحرير الحجز الزائد',
+    no_excess_to_release: 'لم تعد هناك كمية حجز زائدة',
+    already_matched: 'الحجز متطابق بالفعل',
+  };
+  return labels[status] ?? 'أكد الخادم استلام نتيجة المعالجة';
+}
+
 export function InventoryBatchTracePanel({
   warehouseId,
   warehouseName,
@@ -125,6 +139,8 @@ export function InventoryBatchTracePanel({
     }
     setWorklistLoading(true);
     setWorklistError('');
+    setExpiredPage(null);
+    setIncompletePage(null);
     void Promise.all([
       listExpiredFefoReservations(PAGE_SIZE, expiredPageIndex * PAGE_SIZE),
       listIncompleteInventoryReservations(PAGE_SIZE, incompletePageIndex * PAGE_SIZE),
@@ -182,7 +198,8 @@ export function InventoryBatchTracePanel({
       }
       pendingKeys.current.delete(signature);
       setActionNotice(
-        actionLabel(action) + ' — ' + (result.idempotent_replay ? 'استرجاع نتيجة العملية السابقة دون تكرارها' : 'أكد الخادم تنفيذ العملية') +
+        mutationStatusLabel(result.status) + ' — ' +
+        (result.idempotent_replay ? 'استرجاع نتيجة العملية السابقة دون تكرارها' : 'نتيجة جديدة من الخادم') +
         '. الكمية: ' + qty(result.affected_quantity) + '، عدد الدفعات: ' + result.affected_lot_count + '.',
       );
       setReason('');
@@ -324,7 +341,11 @@ export function InventoryBatchTracePanel({
               const blockedByExpired = order.requires_expired_reallocation;
               const hasShortage = order.has_shortage && order.lines.some((line) => line.missing_quantity !== '0' && Number(line.missing_quantity) > 0);
               const hasExcess = order.has_excess && order.lines.some((line) => line.excess_quantity !== '0' && Number(line.excess_quantity) > 0);
-              const canReconcile = hasShortage && !blockedByExpired && integrityOk;
+              const replacementCoversShortage = order.lines.every((line) =>
+                Number(line.missing_quantity) <= 0 ||
+                Number(line.replacement_available_quantity) >= Number(line.missing_quantity),
+              );
+              const canReconcile = hasShortage && !blockedByExpired && integrityOk && replacementCoversShortage;
               const canRelease = hasExcess && !blockedByExpired && integrityOk;
               const reconcileKey = JSON.stringify([order.order_id, 'reconcile', reason.trim()]);
               const releaseKey = JSON.stringify([order.order_id, 'release_excess', reason.trim()]);
@@ -349,6 +370,8 @@ export function InventoryBatchTracePanel({
                   </div>
                   {!integrityOk && <p role="alert" style={{ margin: 0 }}>توقف الإجراء: يوجد اختلاف في سجل الدفعات أو الحركات؛ لا تنفذ التسوية تلقائيًا.</p>}
                   {blockedByExpired && <p className="text-muted" style={{ margin: 0 }}>ابدأ بإعادة توزيع الدفعات المنتهية، ثم حدّث هذه القائمة قبل إصلاح النقص أو تحرير الزيادة.</p>}
+                  {!blockedByExpired && hasShortage && integrityOk && !replacementCoversShortage &&
+                    <p className="text-muted" style={{ margin: 0 }}>الكمية المتاحة من الدفعات الصالحة أقل من النقص المطلوب؛ لن نرسل أمر إصلاح غير قابل للتغطية.</p>}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {hasShortage && <button type="button" className="btn primary" onClick={() => void performAction(order.order_id, order.order_number, 'reconcile')} disabled={actionBusy !== null || !reason.trim() || !canReconcile}>
                       {actionBusy === reconcileKey ? 'جار استكمال الحجز…' : 'استكمال الحجز الناقص'}
