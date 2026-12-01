@@ -197,23 +197,23 @@ describe("demand scenario decision candidate", () => {
 
     expect(buildDemandScenarioDecisionCandidate({
       ...scenario,
-      period: { ...scenario.period, to: "2026-11-25" },
+      period: { ...scenario.period!, to: "2026-11-25" },
     })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({
       ...scenario,
-      period: { ...scenario.period, from: "2026-10-29" },
+      period: { ...scenario.period!, from: "2026-10-29" },
     })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({
       ...scenario,
-      period: { ...scenario.period, from: "2026-11-31" },
+      period: { ...scenario.period!, from: "2026-11-31" },
     })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({
       ...scenario,
-      baselinePeriod: { ...scenario.baselinePeriod, to: "2026-10-26" },
+      baselinePeriod: { ...scenario.baselinePeriod!, to: "2026-10-26" },
     })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({
       ...scenario,
-      baselinePeriod: { ...scenario.baselinePeriod, from: "2026-09-27" },
+      baselinePeriod: { ...scenario.baselinePeriod!, from: "2026-09-27" },
     })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate(scenario)).not.toBeNull();
   });
