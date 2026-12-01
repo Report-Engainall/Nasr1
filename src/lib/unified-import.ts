@@ -937,14 +937,163 @@ export function validateCsvRow(
   return { row_number: rowNumber, data, status: errors.length ? 'rejected' : 'valid', errors };
 }
 
-/** Stateful RFC4180-style CSV parser. It handles CRLF and escaped quotes across read boundaries. */
+export type CsvTextEncoding = "utf-8" | "utf-16le" | "utf-16be" | "windows-1256" | "windows-1252";
+export type CsvDialect = {
+  encoding: CsvTextEncoding;
+  delimiter: string;
+  bomBytes: number;
+};
+
+const CSV_DELIMITERS = [",", ";", "\t", "|"] as const;
+
+function detectCsvDelimiter(sample: string): string {
+  const directive = /^\uFEFF?sep=(,|;|\t|\|)\s*(?:\r\n|\r|\n|$)/i.exec(sample);
+  if (directive) return directive[1];
+  const rows: number[][] = [];
+  let counts = [0, 0, 0, 0];
+  let quoted = false;
+  for (let index = 0; index < sample.length && rows.length < 16; index += 1) {
+    const char = sample[index];
+    const next = sample[index + 1];
+    if (char === "\"" && quoted && next === "\"") {
+      index += 1;
+      continue;
+    }
+    if (char === "\"") {
+      quoted = !quoted;
+      continue;
+    }
+    if (!quoted) {
+      const delimiterIndex = CSV_DELIMITERS.indexOf(char as typeof CSV_DELIMITERS[number]);
+      if (delimiterIndex >= 0) counts[delimiterIndex] += 1;
+      if (char === "\r" || char === "\n") {
+        if (char === "\r" && next === "\n") index += 1;
+        if (counts.some((count) => count > 0)) rows.push(counts);
+        counts = [0, 0, 0, 0];
+      }
+    }
+  }
+  if (counts.some((count) => count > 0) && rows.length < 16) rows.push(counts);
+  let bestDelimiter = ",";
+  let bestScore = 0;
+  for (let candidate = 0; candidate < CSV_DELIMITERS.length; candidate += 1) {
+    const frequencies = new Map<number, number>();
+    for (const row of rows) {
+      const count = row[candidate];
+      if (count > 0) frequencies.set(count, (frequencies.get(count) ?? 0) + 1);
+    }
+    let modeCount = 0;
+    let modeFrequency = 0;
+    for (const [count, frequency] of frequencies) {
+      if (frequency > modeFrequency || (frequency === modeFrequency && count > modeCount)) {
+        modeCount = count;
+        modeFrequency = frequency;
+      }
+    }
+    const score = modeFrequency * 100 + modeCount;
+    if (modeCount > 0 && score > bestScore) {
+      bestScore = score;
+      bestDelimiter = CSV_DELIMITERS[candidate];
+    }
+  }
+  return bestDelimiter;
+}
+
+/**
+ * Detects common ERP CSV encodings and delimiters from a bounded file prefix.
+ * UTF-8 is preferred; legacy Arabic exports fall back to Windows-1256 only when strict UTF-8 fails.
+ */
+export function detectCsvDialect(bytes: Uint8Array): CsvDialect {
+  if (bytes.length === 0) throw new Error("ملف CSV فارغ.");
+  let encoding: CsvTextEncoding = "utf-8";
+  let bomBytes = 0;
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    bomBytes = 3;
+  } else if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    encoding = "utf-16le";
+    bomBytes = 2;
+  } else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    encoding = "utf-16be";
+    bomBytes = 2;
+  } else {
+    let evenNuls = 0;
+    let oddNuls = 0;
+    for (let index = 0; index < bytes.length; index += 1) {
+      if (bytes[index] !== 0) continue;
+      if (index % 2 === 0) evenNuls += 1;
+      else oddNuls += 1;
+    }
+    const minimumNuls = Math.max(2, Math.floor(bytes.length / 16));
+    if (oddNuls >= minimumNuls && oddNuls > evenNuls * 2) {
+      encoding = "utf-16le";
+    } else if (evenNuls >= minimumNuls && evenNuls > oddNuls * 2) {
+      encoding = "utf-16be";
+    } else {
+      let validUtf8 = false;
+      for (let trim = 0; trim <= Math.min(3, bytes.length); trim += 1) {
+        try {
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, bytes.length - trim));
+          validUtf8 = true;
+          break;
+        } catch {
+          // Ignore only a possible incomplete sequence at the end of this bounded sample.
+        }
+      }
+      if (!validUtf8) {
+        const legacyText = new TextDecoder("windows-1256").decode(bytes);
+        const arabicLetters = (legacyText.match(/[\u0621-\u064a\u0660-\u0669]/g) ?? []).length;
+        encoding = arabicLetters >= 2 ? "windows-1256" : "windows-1252";
+      }
+    }
+  }
+
+  let sampleBytes = bytes.subarray(bomBytes);
+  if ((encoding === "utf-16le" || encoding === "utf-16be") && sampleBytes.length % 2 !== 0) {
+    sampleBytes = sampleBytes.subarray(0, sampleBytes.length - 1);
+  }
+  let decoded: string;
+  try {
+    decoded = new TextDecoder(encoding, { fatal: encoding === "utf-8" || encoding.startsWith("utf-16") }).decode(sampleBytes);
+  } catch {
+    throw new Error("تعذر فك ترميز عينة CSV بأمان؛ احفظ الملف بترميز UTF-8 أو CSV عربي Windows-1256.");
+  }
+  return { encoding, delimiter: detectCsvDelimiter(decoded), bomBytes };
+}
+
+/** Stateful CSV parser with bounded cells, RFC4180 quoting, CRLF, and configurable ERP delimiters. */
 export class StreamingCsvParser {
-  private pending = '';
+  private pending = "";
   private currentRow: string[] = [];
-  private currentCell = '';
+  private currentCell = "";
   private quoted = false;
   private currentCellExceeded = false;
   private rowCount = 0;
+  private delimiter: string;
+  private firstNonEmptyRow = true;
+
+  constructor(delimiter = ",") {
+    if (!CSV_DELIMITERS.includes(delimiter as typeof CSV_DELIMITERS[number])) {
+      throw new Error("فاصل CSV غير مدعوم.");
+    }
+    this.delimiter = delimiter;
+  }
+
+  private async emitRow(values: string[], onRow: (values: string[]) => void | Promise<void>): Promise<void> {
+    if (!values.some((part) => part.trim() !== "")) return;
+    if (this.firstNonEmptyRow) {
+      this.firstNonEmptyRow = false;
+      const directive = values.length === 1 ? /^sep=(,|;|\t|\|)$/i.exec(values[0].trim()) : null;
+      if (directive) {
+        this.delimiter = directive[1];
+        return;
+      }
+    }
+    this.rowCount += 1;
+    if (this.rowCount > MAX_IMPORT_ROWS + 1) {
+      throw new Error("الملف يتجاوز حد " + MAX_IMPORT_ROWS + " صفاً");
+    }
+    await onRow(values);
+  }
 
   async push(chunk: string, onRow: (values: string[]) => void | Promise<void>, final = false): Promise<void> {
     this.pending += chunk;
@@ -952,70 +1101,59 @@ export class StreamingCsvParser {
     for (; cursor < this.pending.length; cursor += 1) {
       const char = this.pending[cursor];
       const next = this.pending[cursor + 1];
-      // A CR at the end of a non-final chunk may be the first half of CRLF.
-      // Keep it pending until the next chunk so the pair is consumed as one row delimiter.
-      if (char === '\r' && next === undefined && !final && !this.quoted) break;
-      if (char === '"' && cursor + 1 === this.pending.length && !final) break;
-      if (char === '"' && this.quoted && next === '"') {
+      if (char === "\r" && next === undefined && !final && !this.quoted) break;
+      if (char === "\"" && cursor + 1 === this.pending.length && !final) break;
+      if (char === "\"" && this.quoted && next === "\"") {
         if (!this.currentCellExceeded) {
-          this.currentCell += '"';
+          this.currentCell += "\"";
           if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
-            this.currentCell = '';
+            this.currentCell = "";
             this.currentCellExceeded = true;
           }
         }
         cursor += 1;
         continue;
       }
-      if (char === '"') {
+      if (char === "\"") {
         this.quoted = !this.quoted;
         continue;
       }
-      if (char === ',' && !this.quoted) {
-        this.currentRow.push(this.currentCellExceeded ? 'x'.repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = '';
+      if (char === this.delimiter && !this.quoted) {
+        this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
+        this.currentCell = "";
         this.currentCellExceeded = false;
         continue;
       }
-      if ((char === '\n' || char === '\r') && !this.quoted) {
-        if (char === '\r' && next === '\n') cursor += 1;
-        this.currentRow.push(this.currentCellExceeded ? 'x'.repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = '';
+      if ((char === "\n" || char === "\r") && !this.quoted) {
+        if (char === "\r" && next === "\n") cursor += 1;
+        this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
+        this.currentCell = "";
         this.currentCellExceeded = false;
         const values = this.currentRow;
         this.currentRow = [];
-        if (values.some((part) => part.trim() !== '')) {
-          this.rowCount += 1;
-          if (this.rowCount > MAX_IMPORT_ROWS + 1) throw new Error(`الملف يتجاوز حد ${MAX_IMPORT_ROWS} صفاً`);
-          await onRow(values);
-        }
+        await this.emitRow(values, onRow);
         continue;
       }
       if (!this.currentCellExceeded) {
         this.currentCell += char;
         if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
-          // Bound memory, mark the row invalid, and continue parsing without silently truncating accepted data.
-          this.currentCell = '';
+          this.currentCell = "";
           this.currentCellExceeded = true;
         }
       }
     }
     this.pending = this.pending.slice(cursor);
     if (final) {
-      if (this.quoted) throw new Error('ملف CSV يحتوي على علامة اقتباس غير مغلقة');
+      if (this.quoted) throw new Error("ملف CSV يحتوي على علامة اقتباس غير مغلقة");
       if (this.currentCell.length || this.currentCellExceeded || this.currentRow.length || this.pending.length) {
         this.currentCell += this.pending;
-        this.pending = '';
-        this.currentRow.push(this.currentCellExceeded ? 'x'.repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = '';
+        this.pending = "";
+        this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
+        this.currentCell = "";
         this.currentCellExceeded = false;
         const values = this.currentRow;
         this.currentRow = [];
-        if (values.some((part) => part.trim() !== '')) {
-          this.rowCount += 1;
-          if (this.rowCount > MAX_IMPORT_ROWS + 1) throw new Error(`الملف يتجاوز حد ${MAX_IMPORT_ROWS} صفاً`);
-          await onRow(values);
-        }
+        await this.emitRow(values, onRow);
       }
     }
   }
