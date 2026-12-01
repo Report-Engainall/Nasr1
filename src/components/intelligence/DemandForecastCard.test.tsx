@@ -103,9 +103,9 @@ describe("DemandForecastCard", () => {
     render(<DemandForecastCard result={forecast} state="ready" />);
     const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
     const slider = within(lab).getByRole("slider", { name: "نسبة تغير الطلب المفترضة" });
-    expect(within(lab).getByText(/0\\s*%/, { selector: "output" })).toHaveTextContent("0%");
+    expect(within(lab).getByText(/0\s*%/, { selector: "output" })).toHaveTextContent("0%");
     fireEvent.change(slider, { target: { value: "20" } });
-    expect(within(lab).getByText("+20%")).toBeInTheDocument();
+    expect(within(lab).getByText("+20%", { selector: "output" })).toBeInTheDocument();
     expect(within(lab).getByTestId("demand-scenario-expected-7")).toHaveAttribute("data-value", "33.6");
     expect(within(lab).getByTestId("demand-scenario-expected-30")).toHaveAttribute("data-value", "144");
     expect(within(lab).getByTestId("demand-scenario-expected-90")).toHaveAttribute("data-value", "432");
