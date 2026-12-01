@@ -9,11 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation/code head: `903b62ee926af2b1ae2e5739abd7f90e7a450390` (adds rejection of literal XML 1.0-forbidden characters in worksheet attributes and cell text, with two focused regressions); latest-main synchronization commit: `8545680b9f7f7cfd96a8c8a111f89121546eb02b`.
+- Latest P5 implementation/code head: `4d1daddfd32c460e807dfcb7f383f2ce737df8b2` (adds per-member size caps for workbook metadata, relationships, styles and shared strings, with pre-materialization ZIP regressions; includes literal XML 1.0 character validation from `903b62e`); latest-main synchronization commit: `8545680b9f7f7cfd96a8c8a111f89121546eb02b`.
 - Latest main: `9f64b4579624e4b8c436fcfe1f94bf4abe6301a3`.
 - Latest normal synchronization commit: `8545680b9f7f7cfd96a8c8a111f89121546eb02b`, with parents P5 `7799255054109ba25539507c3c307ec90c738393` and main `9f64b4579624e4b8c436fcfe1f94bf4abe6301a3`. This sync imports current main-side checkpoint/control updates; P5 added no changes to P1-owned `ACTIVE_HANDOFF.md`.
 - P5 comparison: **0 behind**; merge base equals current main `9f64b457...`. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact PR-head CI after the XML-control fix: no P1/P2 PR-triggered runs were returned for code SHA `903b62e...` at the last poll. Previous runs `46557843259` / `46557843276` (SHA `a72c3f...`) and `46557933258` / `46557933212` (SHA `7799255...`) are non-transferable; no exact-current-head PASS is claimed.
+- Exact-head CI after commit `4d1dadd...`: no check runs were returned for this code SHA at the last poll. Prior runs `46558739807` / `46558739818` target docs head `20e224f...` and are non-transferable; older runs on `a72c3f...` and `7799255...` are also stale. No exact-current-head PASS is claimed.
 - Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
@@ -181,6 +181,14 @@ Remaining blockers:
 - `src/lib/unified-import-xlsx-stream.test.ts`: added regressions for U+0001 embedded in a visible worksheet-name attribute and a worksheet cell text value.
 - Code + test commit: `903b62ee926af2b1ae2e5739abd7f90e7a450390`.
 - The regressions are committed but do not yet have a terminal CI result. Do not claim PASS until P1/Vitest/typecheck workflows run on the latest PR head.
+
+### 7.8 Per-member XLSX metadata memory ceilings — 2026-12-01
+
+- Root cause: workbook XML, workbook relationship XML and styles XML were materialized as full strings and relied only on the aggregate archive expansion ceiling. This allowed one metadata member to consume a disproportionate share of the import memory budget.
+- `src/lib/unified-import.ts`: added declared uncompressed-size gates before reading those members: `xl/workbook.xml` 1 MiB, `xl/_rels/workbook.xml.rels` 2 MiB, `xl/styles.xml` 4 MiB. The existing `xl/sharedStrings.xml` 16 MiB ceiling is enforced through the same pre-read gate. Actual decompressed byte counts and CRC validation remain enforced by the existing streaming reader.
+- `src/lib/unified-import-xlsx-stream.test.ts`: extended the synthetic ZIP helper to control declared uncompressed sizes independently of tiny fixture payloads; added regressions proving all three new metadata limits reject before XML materialization. Existing shared-string 16 MiB boundary regression remains.
+- Code + test commit: `4d1daddfd32c460e807dfcb7f383f2ce737df8b2`.
+- CI for this code SHA has not returned a terminal result. Prior queued checks are stale; rerun/validate exact-head CI after the checkpoint commit.
 
 ## 8. P5 execution policy — authoritative operating rules
 
