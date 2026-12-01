@@ -94,6 +94,15 @@ export type ErpConnection = {
   maxResponseBytes?: number;
 };
 
+export type ErpScopeDimension = "company" | "branch" | "warehouse" | "currency";
+
+export type ErpScopeBindings = {
+  /** Vendor-documented query parameters; values are always injected from server-resolved scope. */
+  parameters?: Partial<Record<ErpScopeDimension, string>>;
+  /** Optional source response identity paths; every configured path is checked on every row. */
+  responsePaths?: Partial<Record<ErpScopeDimension, readonly string[]>>;
+};
+
 export type ErpReadContract = {
   provider: ErpProviderId;
   apiVersion: string;
@@ -112,6 +121,8 @@ export type ErpReadContract = {
   singlePageComplete?: boolean;
   externalIdPath: readonly string[];
   sourceUpdatedAtPath: readonly string[];
+  /** Vendor contract mappings that constrain source reads to the exact server-owned scope. */
+  scopeBindings: ErpScopeBindings;
   /** Target fields must be explicitly allowlisted for the selected object type. */
   fieldPaths: Partial<Record<ErpCanonicalField, readonly string[]>>;
   /** Provider-specific cursor-expiry HTTP statuses; 410 is the conservative default. */
@@ -283,6 +294,8 @@ export interface ErpSyncCheckpointStore {
 export type ErpReadPageInput = {
   cursor: string | null;
   modifiedSince: string | null;
+  /** Authenticated scope supplied by the server, never accepted from provider records. */
+  scope: Pick<ErpSyncScope, "companyExternalId" | "branchExternalId" | "warehouseExternalId" | "currencyCode">;
   /** Maximum number of rows the current run can safely accept from this page. */
   maxRows?: number;
 };
@@ -732,6 +745,39 @@ function validateContract(connection: ErpConnection, contract: ErpReadContract):
       "يجب أن تكون أسماء معاملات cursor وmodified-since وحجم الصفحة فريدة حتى لا يستبدل أحدها الآخر.",
     );
   }
+  const scopeBindings = isRecord(contract.scopeBindings) ? contract.scopeBindings : null;
+  const scopeParameters = scopeBindings && isRecord(scopeBindings.parameters) ? scopeBindings.parameters : {};
+  const scopeResponsePaths = scopeBindings && isRecord(scopeBindings.responsePaths)
+    ? scopeBindings.responsePaths
+    : {};
+  if (!scopeBindings) {
+    throw new ErpConnectorError("ERP_SCOPE_BINDING_REQUIRED", "يجب أن يحدد عقد ERP قيود الشركة والفرع والمستودع والعملة.");
+  }
+  const requiredScopeDimensions: ErpScopeDimension[] = ["company", "branch"];
+  if (contract.objectType === "stock_balances") requiredScopeDimensions.push("warehouse");
+  if (["product_prices", "customer_financial_documents", "customer_payment_receipts", "customer_statement_entries"]
+      .includes(contract.objectType)) requiredScopeDimensions.push("currency");
+  const allQueryNames = [...queryParameterNames];
+  for (const dimension of ["company", "branch", "warehouse", "currency"] as const) {
+    const parameter = scopeParameters[dimension];
+    const responsePath = scopeResponsePaths[dimension];
+    const hasParameter = parameter !== undefined;
+    const hasResponsePath = responsePath !== undefined;
+    if (hasParameter && (typeof parameter !== "string" || !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(parameter))) {
+      throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "معامل نطاق ERP غير صالح: " + dimension);
+    }
+    if (hasResponsePath) assertValidObjectPath(responsePath, "scopeBindings.responsePaths." + dimension);
+    if (requiredScopeDimensions.includes(dimension) && !hasParameter && !hasResponsePath) {
+      throw new ErpConnectorError(
+        "ERP_SCOPE_BINDING_REQUIRED",
+        "عقد ERP لا يقيد نطاق " + dimension + " بمعامل موثق أو معرّف مصدر قابل للتحقق.",
+      );
+    }
+    if (hasParameter) allQueryNames.push(parameter as string);
+  }
+  if (new Set(allQueryNames).size !== allQueryNames.length) {
+    throw new ErpConnectorError("INVALID_PROVIDER_CONTRACT", "معاملات نطاق ERP تتداخل مع معاملات التصفح أو بعضها.");
+  }
   const cursorExpiredStatuses = contract.cursorExpiredHttpStatuses;
   const reservedHttpStatuses = new Set([401, 403, 408, 425, 429]);
   if (
@@ -871,7 +917,37 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
     if (!Number.isInteger(maxRows) || maxRows < 1 || maxRows > MAX_PAGE_ROWS) {
       throw new ErpConnectorError("INVALID_ERP_PAGE_LIMIT", "حد سجلات صفحة ERP خارج النطاق الآمن.");
     }
+    const scopeValues: Record<ErpScopeDimension, string | null> = {
+      company: cleanIdentity(input.scope.companyExternalId, "company_external_id"),
+      branch: cleanIdentity(input.scope.branchExternalId, "branch_external_id"),
+      warehouse: input.scope.warehouseExternalId == null ? null : cleanIdentity(input.scope.warehouseExternalId, "warehouse_external_id"),
+      currency: input.scope.currencyCode == null ? null : cleanIdentity(input.scope.currencyCode, "currency_code", 3).toUpperCase(),
+    };
+    const requiredDimensions: ErpScopeDimension[] = ["company", "branch"];
+    if (this.contract.objectType === "stock_balances") requiredDimensions.push("warehouse");
+    if (["product_prices", "customer_financial_documents", "customer_payment_receipts", "customer_statement_entries"]
+        .includes(this.contract.objectType)) requiredDimensions.push("currency");
+    for (const dimension of requiredDimensions) {
+      if (scopeValues[dimension] === null) {
+        throw new ErpConnectorError("ERP_SCOPE_BINDING_VALUE_REQUIRED", "تتطلب قراءة " + this.contract.objectType + " قيمة نطاق " + dimension + " صريحة.");
+      }
+    }
+    for (const dimension of ["company", "branch", "warehouse", "currency"] as const) {
+      if (scopeValues[dimension] !== null &&
+          !this.contract.scopeBindings.parameters?.[dimension] &&
+          !this.contract.scopeBindings.responsePaths?.[dimension]) {
+        throw new ErpConnectorError("ERP_SCOPE_BINDING_REQUIRED", "لا توجد وسيلة موثقة لتقييد قراءة ERP حسب " + dimension + ".");
+      }
+    }
+    if (scopeValues.currency !== null && !/^[A-Z]{3}$/.test(scopeValues.currency)) {
+      throw new ErpConnectorError("INVALID_ERP_SCOPE_CURRENCY", "رمز عملة نطاق ERP يجب أن يكون ISO ثلاثي الأحرف.");
+    }
     const url = new URL(this.contract.path.replace(/^\/+/, ""), this.baseUrl.toString().replace(/\/?$/, "/"));
+    for (const dimension of ["company", "branch", "warehouse", "currency"] as const) {
+      const parameter = this.contract.scopeBindings.parameters?.[dimension];
+      const value = scopeValues[dimension];
+      if (parameter && value !== null) url.searchParams.set(parameter, value);
+    }
     if (input.cursor) {
       if (!this.contract.cursorParameter) {
         throw new ErpConnectorError("INCREMENTAL_SYNC_UNSUPPORTED", "هذا المصدر لا يدعم cursor موثقًا.");
@@ -949,7 +1025,7 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
       throw new ErpConnectorError("INVALID_ERP_CURSOR", "أعاد ERP مؤشر صفحة غير صالح.", { httpStatus: response.status });
     }
 
-    const records = await Promise.all(rows.map((row) => this.projectRecord(row)));
+    const records = await Promise.all(rows.map((row) => this.projectRecord(row, input.scope)));
     const seenExternalIds = new Set<string>();
     for (const record of records) {
       if (seenExternalIds.has(record.externalId)) {
@@ -968,7 +1044,10 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
     };
   }
 
-  private async projectRecord(source: unknown): Promise<ErpCanonicalRecord> {
+  private async projectRecord(
+    source: unknown,
+    scope: ErpReadPageInput["scope"],
+  ): Promise<ErpCanonicalRecord> {
     if (!isRecord(source)) {
       throw new ErpConnectorError("INVALID_ERP_RECORD", "صف ERP ليس كائنًا صالحًا.");
     }
@@ -1011,6 +1090,32 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
           (discount != null && (typeof discount !== "number" || discount < 0 || discount > 100))) {
         throw new ErpConnectorError("INVALID_ERP_PRICE", "سعر ERP أو الحد الأدنى أو نسبة الخصم غير صالحة.");
       }
+      if (typeof fields.currency_code !== "string" || !/^[A-Z]{3}$/.test(fields.currency_code)) {
+        throw new ErpConnectorError("INVALID_ERP_PRICE_CURRENCY", "عملة سعر ERP يجب أن تكون رمز ISO صالحًا من ثلاثة أحرف كبيرة.");
+      }
+      if (fields.currency_code !== scope.currencyCode) {
+        throw new ErpConnectorError("ERP_PRICE_CURRENCY_SCOPE_MISMATCH", "عملة سعر ERP لا تطابق عملة نطاق المزامنة.");
+      }
+    }
+    const scopeValues: Record<ErpScopeDimension, string | null> = {
+      company: cleanIdentity(scope.companyExternalId, "company_external_id"),
+      branch: cleanIdentity(scope.branchExternalId, "branch_external_id"),
+      warehouse: scope.warehouseExternalId == null ? null : cleanIdentity(scope.warehouseExternalId, "warehouse_external_id"),
+      currency: scope.currencyCode == null ? null : cleanIdentity(scope.currencyCode, "currency_code", 3).toUpperCase(),
+    };
+    for (const dimension of ["company", "branch", "warehouse", "currency"] as const) {
+      const path = this.contract.scopeBindings.responsePaths?.[dimension];
+      if (!path) continue;
+      const expected = scopeValues[dimension];
+      if (expected === null) {
+        throw new ErpConnectorError("ERP_SCOPE_BINDING_VALUE_REQUIRED", "قيمة نطاق ERP غائبة عن بعد " + dimension + ".");
+      }
+      const actual = cleanIdentity(getPath(source, path, "scopeBindings.responsePaths." + dimension),
+        dimension + "_external_id", dimension === "currency" ? 3 : 256);
+      const normalizedActual = dimension === "currency" ? actual.toUpperCase() : actual;
+      if (normalizedActual !== expected) {
+        throw new ErpConnectorError("ERP_SCOPE_RESPONSE_MISMATCH", "هوية سجل ERP المصدر لا تطابق نطاق " + dimension + ".");
+      }
     }
     const scopeKey = [
       this.contract.provider,
@@ -1021,10 +1126,10 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
     return {
       provider: this.contract.provider,
       objectType: this.contract.objectType,
-      companyExternalId: "",
-      branchExternalId: "",
-      warehouseExternalId: null,
-      currencyCode: null,
+      companyExternalId: scopeValues.company as string,
+      branchExternalId: scopeValues.branch as string,
+      warehouseExternalId: scopeValues.warehouse,
+      currencyCode: scopeValues.currency,
       externalId,
       sourceUpdatedAt,
       idempotencyKey,
@@ -1212,8 +1317,15 @@ function validateFinancialProjection(
 
 function validateCanonicalCandidate(record: ErpCanonicalRecord, scope: ErpSyncScope): ErpCanonicalRecord {
   if (record.provider !== scope.provider || record.objectType !== scope.objectType ||
+      record.companyExternalId !== scope.companyExternalId ||
+      record.branchExternalId !== scope.branchExternalId ||
+      record.warehouseExternalId !== (scope.warehouseExternalId ?? null) ||
+      record.currencyCode !== (scope.currencyCode ?? null) ||
       !isRecord(record.fields)) {
-    throw new ErpConnectorError("ERP_RECORD_SCOPE_MISMATCH", "نوع سجل المصدر أو بنيته لا يطابق نطاق مزامنة المؤسسة.");
+    throw new ErpConnectorError(
+      "ERP_RECORD_SCOPE_MISMATCH",
+      "نوع سجل المصدر أو هوية الشركة/الفرع/المستودع/العملة لا تطابق نطاق مزامنة المؤسسة.",
+    );
   }
   const allowed = new Set(SAFE_FIELDS[scope.objectType]);
   const fields: Partial<Record<ErpCanonicalField, ErpScalar>> = {};
@@ -1255,6 +1367,12 @@ function validateCanonicalCandidate(record: ErpCanonicalRecord, scope: ErpSyncSc
         (minimum != null && (typeof minimum !== "number" || minimum < 0)) ||
         (discount != null && (typeof discount !== "number" || discount < 0 || discount > 100))) {
       throw new ErpConnectorError("INVALID_ERP_PRICE", "سعر ERP أو الحد الأدنى أو نسبة الخصم غير صالحة.");
+    }
+    if (typeof fields.currency_code !== "string" || !/^[A-Z]{3}$/.test(fields.currency_code)) {
+      throw new ErpConnectorError("INVALID_ERP_PRICE_CURRENCY", "عملة سعر ERP يجب أن تكون رمز ISO صالحًا من ثلاثة أحرف كبيرة.");
+    }
+    if (fields.currency_code !== scope.currencyCode) {
+      throw new ErpConnectorError("ERP_PRICE_CURRENCY_SCOPE_MISMATCH", "عملة سعر ERP لا تطابق عملة نطاق المزامنة.");
     }
   }
   return {
@@ -1391,6 +1509,18 @@ export async function runIncrementalReadOnlySync(input: {
       "يتطلب كائن البيانات المالية نطاق مزامنة بعملة واحدة ورمز ISO ثلاثي الأحرف.",
     );
   }
+  if (scope.objectType === "product_prices" && !/^[A-Z]{3}$/.test(scope.currencyCode ?? "")) {
+    throw new ErpConnectorError(
+      "ERP_PRICE_CURRENCY_SCOPE_REQUIRED",
+      "يتطلب استيراد أسعار المنتجات عملة نطاق ISO ثلاثية ومحددة.",
+    );
+  }
+  if (scope.objectType === "stock_balances" && !scope.warehouseExternalId) {
+    throw new ErpConnectorError(
+      "ERP_STOCK_WAREHOUSE_SCOPE_REQUIRED",
+      "يتطلب استيراد أرصدة المخزون تحديد مستودع المصدر صراحةً.",
+    );
+  }
 
   let checkpoint = validateCheckpoint(await input.store.loadCheckpoint(scope));
   let pagesCommitted = 0;
@@ -1411,6 +1541,12 @@ export async function runIncrementalReadOnlySync(input: {
           ? null
           : subtractOverlap(checkpoint.completedWatermark, overlapMs),
         maxRows: Math.min(maxRecords - recordsRead, MAX_PAGE_ROWS),
+        scope: {
+          companyExternalId: scope.companyExternalId,
+          branchExternalId: scope.branchExternalId,
+          warehouseExternalId: scope.warehouseExternalId ?? null,
+          currencyCode: scope.currencyCode ?? null,
+        },
       });
       pagesRead += 1;
     } catch (error) {
@@ -1454,26 +1590,19 @@ export async function runIncrementalReadOnlySync(input: {
 
     const records = await Promise.all(page.records.map(async (sourceRecord) => {
       const record = validateCanonicalCandidate(sourceRecord, scope);
-      const scopedRecord = {
-        ...record,
-        companyExternalId: scope.companyExternalId,
-        branchExternalId: scope.branchExternalId,
-        warehouseExternalId: scope.warehouseExternalId ?? null,
-        currencyCode: scope.currencyCode ?? null,
-      };
       const idempotencyKey = await sha256Hex(stableJson({
-        provider: scopedRecord.provider,
+        provider: record.provider,
         organizationId: scope.organizationId,
-        companyExternalId: scopedRecord.companyExternalId,
-        branchExternalId: scopedRecord.branchExternalId,
-        warehouseExternalId: scopedRecord.warehouseExternalId,
-        currencyCode: scopedRecord.currencyCode,
-        objectType: scopedRecord.objectType,
-        externalId: scopedRecord.externalId,
-        sourceUpdatedAt: scopedRecord.sourceUpdatedAt,
-        fields: scopedRecord.fields,
+        companyExternalId: record.companyExternalId,
+        branchExternalId: record.branchExternalId,
+        warehouseExternalId: record.warehouseExternalId,
+        currencyCode: record.currencyCode,
+        objectType: record.objectType,
+        externalId: record.externalId,
+        sourceUpdatedAt: record.sourceUpdatedAt,
+        fields: record.fields,
       }));
-      return { ...scopedRecord, idempotencyKey };
+      return { ...record, idempotencyKey };
     }));
     const pageWatermark = records.reduce(
       (latest, record) => maxTimestamp(latest, record.sourceUpdatedAt),
