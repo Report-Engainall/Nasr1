@@ -2204,4 +2204,17 @@ async function main(){
  await resetRole();
  process.stdout.write("PASS FEFO batches: receipt lot creation/replay, receipt print, FEFO reserve/sale, expired-order reallocation, incomplete-reservation recovery and shortage rollback, excess-reservation release, batch/aggregate ledger preflight, full shipment, post-reallocation cancellation, shared-lot ledger guard, access denial and balance parity\n");
 }
-main().catch(e=>{process.stderr.write("FAIL inventory batch FEFO: "+String(e?.stack??e)+"\n");process.exitCode=1;}).finally(async()=>{await db.end({timeout:5}).catch(()=>{});});
+main().catch(e=>{
+ process.stderr.write("FAIL inventory batch FEFO: "+String(e?.stack??e)+"\\n");
+ process.stderr.write("FEFO_DATABASE_ERROR "+JSON.stringify({
+  code:e?.code??null,
+  table:e?.table??e?.table_name??null,
+  constraint:e?.constraint??e?.constraint_name??null,
+  detail:e?.detail??null,
+  hint:e?.hint??null,
+  where:e?.where??null,
+  query:e?.query??null,
+  routine:e?.routine??null,
+ })+"\\n");
+ process.exitCode=1;
+}).finally(async()=>{await db.end({timeout:5}).catch(()=>{});});
