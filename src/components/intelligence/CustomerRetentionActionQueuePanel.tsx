@@ -327,6 +327,7 @@ export function CustomerRetentionActionQueuePanel({
         <div>
           <h3 className="font-semibold">إجراءات متابعة العملاء</h3>
           <p className="text-xs text-muted-foreground">توصيات مبنية على حداثة الطلبات وسجل الفترتين، وليست قياساً لقيمة العميل.</p>
+          <p className="text-xs text-muted-foreground">وقت لقطة المصدر: {queue.asOf || "غير متاح"}</p>
         </div>
         <span className="rounded-full border px-3 py-1 text-xs">تغطية موثقة</span>
       </header>
