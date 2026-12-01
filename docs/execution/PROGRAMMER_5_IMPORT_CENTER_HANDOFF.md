@@ -9,9 +9,9 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation SHA (code + authored tests): `50f2c5f8b68b953a8de54d4a27cd7c686ef8621e`. The execution-policy/checkpoint update was committed separately as `6269ef1561bbab36a83d6b0edd825f7c5af92978`; always fetch the live branch ref rather than treating either historical SHA as the next branch HEAD.
-- Current main observed in the same session: `d6607c5c2fb2d94158c5e67e98f15cd4839e93d4`. PR #710 still has the original base `1955180fd4b48c528a01a03f16474a96440af2b1`; branch comparison reports 25 commits ahead / 2 behind. A normal, non-destructive sync with current main is required before final acceptance; do not force-push.
-- PR status: open, draft, unmerged. Runs P1 `46547434909` and P2 Playwright `46547434924` were QUEUED for implementation SHA `50f2c5f...`; after the policy-only commit, P2 run `46547634312` was QUEUED for `6269ef1...`. No terminal PASS is recorded for these latest runs. Re-fetch live state before execution.
+- Latest P5 branch HEAD after formula/row-provenance slice: `42f900d783891343f00c2269dcd1dea22688f42c`.
+- Current main observed 2026-12-01: `1252e38943a43fdc6a437b675fddfa14f41cf150`. PR #710 retains original base `1955180fd4b48c528a01a03f16474a96440af2b1`; comparison: 37 commits ahead / 6 behind. Main's six post-merge-base changes are currently only `docs/execution/ACTIVE_HANDOFF.md` (P1-owned; do not edit). PR reports `mergeable=true`; perform a normal, non-destructive branch sync before final acceptance; no rebase/force-push.
+- PR status: open, draft, unmerged; head `42f900d...`, base `main`. Exact-head runs: P1 `46548713113` (job `142306162744`) and P2 Playwright `46548712776` (jobs `142306161672`, `142306161884`) were QUEUED on inspection; no terminal result or PASS is recorded. Re-fetch live state before claiming validation.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -22,7 +22,7 @@ Goal: reliable import path from CSV/XLSX file selection → automatic type/heade
 
 ## 3. Work already implemented in P5 PR #710
 
-Changed files (4 implementation files plus this checkpoint file):
+Changed files remain the existing importer implementation, UI component and focused tests plus this checkpoint. The latest P5 source/test changes are listed in section 7; do not rebuild the importer.
 
 1. src/components/UnifiedImportEngine.tsx
    - Added CSV/XLSX file-first parsing and a 12-row actual sample preview.
@@ -87,36 +87,35 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 - Never treat a missing price or field as numeric zero.
 - Additional P2 blocker: inspected apply_admin_import_snapshot casts invalid/missing base and tier price values to numeric zero before save_admin_catalog_product; this must be changed to preserve unknown/null and require price review instead of silently writing zero.
 
-## 6. Next action — execution is gated by the owner
+## 6. Next action — active P5 execution cursor
 
-**Current mode: STANDBY / POLICY SETUP.** Do not edit source code, create commits, rebase, launch tests, open PRs, run deployments, or contact P2–P4 merely because a new session started. The bootstrap message below only loads this policy and synchronizes the live cursor. Wait until the owner sends a separate, explicit instruction such as `ابدأ التنفيذ` or names a concrete task.
+**Current mode: EXECUTION AUTHORIZED by the owner's permanent P5 operating order dated 2026-12-01.** Do not return to standby or ask for a second start command. At each new P5 execution session, refresh only the live branch/PR/head CI state, then select and implement the highest-priority independent P5 gap. The bootstrap below is an execution instruction, not a hold gate.
 
-After that explicit instruction only:
-1. Refresh the current P5 branch head, PR #710, current `main`, and exact-head CI once. Compare the branch with current `main`; preserve existing commits and sync normally without force-push.
-2. Read only the files directly involved in the requested outcome and their callers/tests. Do not restart the importer, rebuild mapping, or scan the whole repository.
-3. Continue the existing P5 PR/branch; change only P5-owned paths. Run the smallest relevant tests first, repair root causes, then run required exact-head CI.
-4. Keep update-existing products blocked until P2 provides an approved tenant-scoped, idempotent, audited upsert RPC. Keep unsupported suppliers, standalone price lists, orders and ledger/movement imports blocked until their own approved apply contracts exist.
-5. The real 436-row XLSX is a required acceptance fixture once the owner attaches the actual binary file and an authorized non-production test path exists. Never say it was tested based on copied screen text.
-6. Update this checkpoint with the verified result and stop. P1 alone decides/executes merge to `main`.
+Current next actions:
+1. Inspect exact-head P1 and P2 runs `46548713113` and `46548712776`; the latest observed states were QUEUED, not PASS. Fix any P5-owned failure and rerun only when authorized by available repository actions.
+2. Run the focused `unified-import-xlsx-stream` and `unified-import` tests through a real checkout/CI. They have been authored but were not executed locally in this session; no result is claimed.
+3. Verify whether normal branch synchronization can be performed safely; current main's post-base changes are limited to P1-owned `docs/execution/ACTIVE_HANDOFF.md`. Do not edit that file, rebase, force-push or merge PR #710.
+4. Continue other P5-local parser/mapping/review work only after validating the current exact-head CI and keeping this patch intact.
+5. Keep update-existing products blocked until P2 provides an approved tenant-scoped, idempotent, audited upsert RPC. Keep unsupported suppliers, standalone price lists, orders and ledger/movement imports blocked until their own approved apply contracts exist.
+6. The real 436-row XLSX remains a required acceptance fixture once the actual binary file and an authorized non-production test path are available. Never claim that copied screen text is equivalent to testing that workbook.
+7. Update this checkpoint only with verified code commits, test commands/results, run IDs/conclusions and the next executable P5 action. P1 alone decides/executes merge to `main`.
 
-## 7. Current code changes awaiting validation — do not call complete
+## 7. Recent code changes and validation status — do not call complete
 
-After the earlier mapping wizard implementation, these additional P5 changes were committed before the owner clarified the desired session gate:
-- `7f8052f`: CSV encoding and delimiter detector (UTF-8/BOM, UTF-16 BOM, Arabic Windows-1256 fallback, and consistent `;`, tab, pipe, or comma delimiter detection); configurable streaming CSV parser and Excel `sep=` support.
-- `81e6045`: focused CSV tests for delimiter detection, BOMs, Windows-1256, `sep=`, quoted delimiters/newlines and split chunk boundaries.
-- `0b7086d`: wired detected CSV encoding/delimiter into file header preview, sample preview, full-file processing and persisted processing fingerprint; raw file hash remains byte-for-byte.
-- `7ff2943`: changed XLSX worksheet reading to consume decompressed XML chunks and emit rows from a bounded row buffer instead of joining the full worksheet XML string.
-- `a6c5f03`: handles a UTF-8 multibyte character split exactly at the bounded dialect-sniff prefix without misclassifying the file.
-- `50f2c5f`: added a synthetic stored-ZIP XLSX regression fixture with a large inter-row XML segment.
+Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML streaming and the synthetic ZIP boundary fixture) remain in branch history. This execution added:
+- `280959c`: formula-cell safety and source row provenance in `src/lib/unified-import.ts`; cached formula values are not staged, formula cells become explicit row errors (including unmapped columns), XLSX cell references and physical row numbers are checked, and invalid shared-string indexes fail closed.
+- `b9488e0`: corrected the XLSX cell/formula XML regular expressions and re-fetched the committed source to verify the regex literals.
+- `106cfa0`: passed physical XLSX `sourceRowNumber` through `UnifiedImportEngine` into persisted row numbering; CSV retains sequential numbering.
+- `42f900d`: added synthetic XLSX tests for a gap to physical row 7, ignored-column formula rejection, cached formula value non-disclosure, and formula-driven header rejection; the existing streaming test now asserts row numbers.
 
-**Validation status:** these changes are source edits and authored tests only. No local test run is recorded. Exact-head P1 `46547434909` and P2 Playwright `46547434924` were QUEUED on SHA `50f2c5f...`; no terminal CI result is available in this checkpoint. Review/execute tests before calling any of this PASS. The XLSX test is synthetic and does not substitute for the original Onyx 436-row workbook.
+**Validation status:** tests are authored but were not executed in a local checkout. Current exact-head CI runs P1 `46548713113` and P2 `46548712776` were QUEUED; no PASS is claimed. P2's public UI smoke is not authenticated import/apply proof; a skipped authenticated environment gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
 
 ## 8. P5 execution policy — authoritative operating rules
 
 ### 8.1 Session discipline and control
-- This checkpoint is P5's persistent source of truth. The user's bootstrap message means **load, synchronize, and wait** — it is not permission to implement.
-- Never begin code changes until the user explicitly asks for execution in the current session. Do not infer approval from a pasted bootstrap, memory refresh, a status request, or a question about architecture.
-- Once execution is authorized, start from the latest real branch/PR/CI state and the exact requested gap. Preserve all accepted code. No duplicate importer, second mapping wizard, parallel PR, unrelated cleanup, or full rebuild.
+- This checkpoint is P5's persistent source of truth. The user's permanent P5 operating order is authorization to continue implementation; do not require a second start phrase in each session.
+- Start each session from the latest real branch/PR/CI state and the highest-priority independent P5 gap. Preserve accepted code; no duplicate importer, second mapping wizard, parallel PR, unrelated cleanup, or full rebuild.
+- Honor a later explicit status-only/standby request if the owner gives one; otherwise continue implementing P5-owned work without waiting for another start message.
 - Work in short, coherent vertical slices. The product behavior is the deliverable; tests prove it. Do not substitute plans, status reports, or documentation for implementation when implementation has been requested.
 - If a task is blocked by P2/P1/P3/P4 or an unavailable artifact, finish only the safe P5-local portion that the requested task permits, record the exact dependency, and do not counterfeit a backend behavior.
 
@@ -173,9 +172,9 @@ After the earlier mapping wizard implementation, these additional P5 changes wer
 
 اقرأ سياسة P5 ونقطة التوقف من هذا الملف أولًا، ثم حدّث مرة واحدة فقط الحالة الحية لرأس فرع P5 والطلب #710 والاختبارات المرتبطة به، وسجّل أي تغير جديد. لا تفحص المستودع كاملًا، ولا تعيد ما أُنجز، ولا تنشئ محركًا أو شاشة أو PR موازيًا.
 
-هذه الرسالة للتجهيز والمزامنة فقط وليست إذنًا بالتنفيذ. لا تعدّل كودًا، ولا تنشئ commit، ولا تعِد تأسيس الفرع، ولا تشغّل أعمالًا واسعة، ولا تبدأ أي مهمة حتى أرسل لك في رسالة مستقلة أمرًا صريحًا مثل: «ابدأ التنفيذ» أو أحدد المهمة المطلوبة.
+هذه الرسالة مع أمر التشغيل الدائم من المالك تفويض مستمر لتنفيذ مهام P5، وليست مجرد مزامنة أو وضع استعداد. ابدأ من رأس الفرع الحقيقي، وافحص حالة CI والجزء المعني فقط، ثم نفّذ أعلى مهمة مستقلة ضمن ملكية P5 مباشرة؛ لا تطلب أمر بدء مكررًا.
 
-عند صدور أمر التنفيذ: تابع من رأس الفرع الحقيقي والملفات والاختبارات المتعلقة بالمهمة فقط، وحافظ على جميع الأعمال المقبولة، ونفّذ تحسينًا فعليًا ضمن ملكية P5 فقط. لا تتدخل في P1/P2/P3/P4. لا تكتب إلى Supabase الإنتاجي، ولا تشغّل migrations أو RPC اعتماد إنتاجي، ولا تنشر، ولا تدمج إلى main؛ الدمج من اختصاص P1. لا تستخدم Bolt أو Lovable أو Vercel كبيئة تطوير أو اختبار، ولا تستخدم خدمات أو ذكاء اصطناعي مدفوع.
+حافظ على جميع الأعمال المقبولة، ولا تنشئ محركًا أو واجهة أو PR موازيًا. لا تتدخل في P1/P2/P3/P4. لا تتدخل في P1/P2/P3/P4. لا تكتب إلى Supabase الإنتاجي، ولا تشغّل migrations أو RPC اعتماد إنتاجي، ولا تنشر، ولا تدمج إلى main؛ الدمج من اختصاص P1. لا تستخدم Bolt أو Lovable أو Vercel كبيئة تطوير أو اختبار، ولا تستخدم خدمات أو ذكاء اصطناعي مدفوع.
 
 التزم بسياسة التقنية في checkpoint: قراءة ملفات محدودة الذاكرة، CSV بترميز وفاصل مكتشفين مع الحفاظ على بصمة البايتات، XLSX بتدفق ZIP/XML إلى صفوف محدودة الذاكرة، كشف نوع كل ورقة وتعيين كل عمود دون تخمين، إبقاء الأسعار الثلاثة منفصلة، عدم تحويل المفقود إلى صفر، وحجر كميات المخزون حتى تسوية P2. لا تضف مكتبة أو تستبدل المحرك إلا بدليل توافق/ترخيص/أداء واختبار فعلي.
 
