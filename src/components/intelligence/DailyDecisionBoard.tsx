@@ -154,7 +154,7 @@ function compareOrder(left: DecisionMemoryRecord, right: DecisionMemoryRecord, n
   const byCreation = Date.parse(left.createdAt) - Date.parse(right.createdAt);
   if (byCreation !== 0) return byCreation;
   // Use the immutable decision ID as a deterministic final tie-breaker.
-  return left.decisionId < right.decisionId ? -1 : left.decisionId > right.decisionId ? 1 : 0;
+  return left.decisionId.localeCompare(right.decisionId, "en", { numeric: true, sensitivity: "base" });
 }
 
 export interface DailyDecisionQueueSummary {
