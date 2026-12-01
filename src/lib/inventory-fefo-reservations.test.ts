@@ -95,7 +95,8 @@ describe('FEFO reservation RPC client contracts', () => {
             missing_quantity: '2.000',
             excess_quantity: '0.000',
             reservation_status: 'short',
-            reservation_batch_ledger_matches: false,
+            reservation_batch_ledger_matches: true,
+            reservation_balance_ledger_matches: false,
             replacement_available_quantity: '5.000',
           }],
         }],
@@ -109,7 +110,8 @@ describe('FEFO reservation RPC client contracts', () => {
     });
     const result = await listIncompleteInventoryReservations();
     expect(result.orders[0].has_shortage).toBe(true);
-    expect(result.orders[0].lines[0].reservation_batch_ledger_matches).toBe(false);
+    expect(result.orders[0].lines[0].reservation_batch_ledger_matches).toBe(true);
+    expect(result.orders[0].lines[0].reservation_balance_ledger_matches).toBe(false);
   });
 
   it('sends a UUID, stable idempotency key and mandatory reason to each mutation contract', async () => {
