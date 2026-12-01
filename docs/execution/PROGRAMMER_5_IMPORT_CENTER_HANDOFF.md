@@ -9,11 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation/code head: `73e99babf6d21ce7b65e80084f5aa1472d18828c` (includes worksheet relationship validation, duplicate ZIP-member coverage, and bounded shared strings); latest-main sync remains `543e514961560794e8488fd34df359c081815f9b`.
+- Latest P5 implementation/code head: `a72c3f483705544feb4587419c052a39f1f5aa65` (includes duplicate ZIP-member coverage, corrected worksheet relation matching, and bounded shared strings); latest-main sync remains `543e514961560794e8488fd34df359c081815f9b`.
 - Latest main: `cf292c3ff91652212388f163223fa9757db43997`.
 - Latest normal synchronization commit: `543e514961560794e8488fd34df359c081815f9b`, parents P5 `a1f57bfe09b47dd932348535f48a91defebe3bf3` and main `cf292c3ff91652212388f163223fa9757db43997`. This sync carries only the latest main-side acceptance test fixes in `src/lib/intelligence/task-quality-insights.test.ts` and `src/test/storefront-price-visibility-harness.tsx`; P5 did not change their contents.
 - P5 comparison: **ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact code-head checks on `73e99ba...`: P1 run `46557625851` and P2 run `46557625497` were **QUEUED** at the latest check. No current-head PASS is claimed.
+- Exact code-head checks on `a72c3f...`: P1 run `46557843259` and P2 run `46557843276` were **QUEUED** at the latest check. No current-head PASS is claimed.
 - Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
@@ -166,7 +166,14 @@ Remaining blockers:
 - Parsed shared-string tables are capped at 250,000 values and 4,000,000 accumulated UTF-16 code units; overflow is rejected before a row snapshot is emitted.
 - Tests cover normal Arabic shared strings and leading-zero item codes, plus count-budget and character-budget rejection.
 - Commits: `d16dc11bbafccc58b68fb889a6d8ecf9ed02b588` (memory limits), `2aae885d06641d0dc6cf7ddd949a628d7db57887` (shared-string regex correction), `73e99babf6d21ce7b65e80084f5aa1472d18828c` (regressions).
-- Exact code-head CI: P1 `46557625851` and P2 `46557625497` on `73e99ba...` were queued at the latest poll; no PASS claimed.
+- Exact code-head CI: P1 `46557843259` and P2 `46557843276` on `a72c3f...` were queued at the latest poll; no PASS claimed.
+
+### 7.6 Declared shared-string inflated-size regression — 2026-12-01
+
+- Extended the synthetic ZIP helper to declare an inflated size independently of the physical fixture payload in both local and central ZIP headers.
+- Added a compact test proving that a declared `xl/sharedStrings.xml` size of 16 MiB + 1 is rejected with the dedicated size-limit error before decompression; no 16 MiB fixture payload is allocated.
+- Commit: `a72c3f483705544feb4587419c052a39f1f5aa65`.
+- Exact code-head CI on `a72c3f...`: P1 `46557843259` and P2 `46557843276` queued at last poll; no PASS claimed.
 ## 8. P5 execution policy — authoritative operating rules
 
 ### 8.1 Session discipline and control
