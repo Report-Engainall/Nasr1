@@ -82,6 +82,30 @@ function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: strin
 }
 
 describe("XLSX worksheet streaming", () => {
+  it("reads valid single-quoted XML attributes and rejects duplicate attribute names", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>رقم الصنف</t></is></c><c r='B1' t='inlineStr'><is><t>اسم الصنف</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c><c r='B2' t='inlineStr'><is><t>دقيق فاخر</t></is></c></row></sheetData></worksheet>";
+    const entries: Array<[string, string]> = [
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ];
+    const rows: string[][] = [];
+    const result = await parseXlsxFirstWorksheet(createStoredZip(entries), (values) => rows.push(values));
+    expect(result.worksheetName).toBe("Products");
+    expect(rows).toEqual([["رقم الصنف", "اسم الصنف"], ["000125", "دقيق فاخر"]]);
+
+    const duplicateAttributeWorkbook = workbook.replace("name='Products'", "name='Products' name='Customers'");
+    const malformed = createStoredZip([
+      ["xl/workbook.xml", duplicateAttributeWorkbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    await expect(parseXlsxFirstWorksheet(malformed, () => undefined))
+      .rejects.toThrow("خاصية XML مكررة: name");
+  });
+
   it("emits worksheet rows across stream boundaries without materializing the full worksheet XML", async () => {
     const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
     const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
