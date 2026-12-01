@@ -131,7 +131,9 @@ async function previewPageReceipts(scope, limit = 10, offset = 0, client = db) {
 
 async function persistPage(input, client = db) {
   const nextCursor = input.nextCursor ?? null;
-  const rows = await client.unsafe(
+  const diagnosticLabel = input.testLabel ?? input.externalRequestId ?? input.pageFingerprint;
+  try {
+    const rows = await client.unsafe(
     "select public.persist_erp_sync_page_atomically(" +
       "$1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text," +
       "$9::bigint,$10::text,$11::integer,$12::text,$13::text,$14::jsonb,$15::text," +
@@ -157,8 +159,14 @@ async function persistPage(input, client = db) {
       input.completed,
     ],
   );
-  assert.equal(rows.length, 1);
-  return asJson(rows[0].result);
+    assert.equal(rows.length, 1);
+    return asJson(rows[0].result);
+  } catch (error) {
+    if (error instanceof Error) {
+      error.message = `ERP checkpoint acceptance page "${String(diagnosticLabel)}" failed: ${error.message}`;
+    }
+    throw error;
+  }
 }
 
 function stagedRecord(name, sourceUpdatedAt, overrides = {}, externalId = "ONYX-ITEM-000001") {
@@ -173,6 +181,7 @@ function stagedRecord(name, sourceUpdatedAt, overrides = {}, externalId = "ONYX-
 
 function page(input) {
   return {
+    testLabel: input.label,
     scope: baseScope,
     expectedVersion: input.expectedVersion,
     pageFingerprint: sha256("page:" + input.label),
