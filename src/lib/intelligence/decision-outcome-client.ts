@@ -46,7 +46,7 @@ export interface DecisionOutcomeMeasuredView {
   value: number;
   unit: MetricUnit;
   currency: string | null;
-  period: { from: string; to: string };
+  period: { from: string; to: string } | null;
   asOf: string;
   measuredAt: string;
   formulaId: string;
@@ -171,7 +171,13 @@ function isNullableIso(value: unknown): value is string | null {
 function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | null | undefined {
   if (value === null) return null;
   const measured = record(value);
-  const period = record(measured?.period);
+  const period = measured?.period === null ? null : record(measured?.period);
+  const periodValid = period === null || (
+    period !== null &&
+    isoDay(period.from) &&
+    isoDay(period.to) &&
+    period.from <= period.to
+  );
   const unit = measured?.unit;
   const monetary = unit === "CURRENCY" || unit === "CURRENCY_PER_UNIT";
   const currency = measured?.currency === undefined || measured.currency === null ? null : measured.currency;
@@ -193,10 +199,8 @@ function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | nul
     measured.status !== "VERIFIED" ||
     measured.completeness !== "COMPLETE" ||
     measured.quality !== "ACCEPTABLE" ||
-    !period ||
-    !isoDay(period.from) ||
-    !isoDay(period.to) ||
-    period.from > period.to ||
+    !periodValid ||
+    (monetary && period === null) ||
     asOfTime === null ||
     measuredAtTime === null ||
     asOfTime > measuredAtTime ||
@@ -213,7 +217,7 @@ function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | nul
     value: measured.value,
     unit: unit as MetricUnit,
     currency: currency as string | null,
-    period: { from: period.from, to: period.to },
+    period: period === null ? null : { from: period.from as string, to: period.to as string },
     asOf: measured.asOf as string,
     measuredAt: measured.measuredAt as string,
     formulaId: measured.formulaId,
