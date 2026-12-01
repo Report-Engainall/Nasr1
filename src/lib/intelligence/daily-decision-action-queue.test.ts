@@ -3,6 +3,7 @@ import { rankDailyDecisionActions } from "./daily-decisions";
 import { buildDailyDecisionActionQueueCsv, filterAndPaginateDailyDecisionActions, normalizeDailyDecisionActionSearch } from "./daily-decision-action-queue";
 import type { DailyDecisionActionEnvelope } from "./daily-decisions";
 import type { DecisionCandidate, DecisionPriority } from "./types";
+import type { DecisionOutcomeView } from "./decision-outcome-client";
 
 function action(id: string, priority: DecisionPriority = "P2", ruleId = "inventory.dead-stock.remediation", what = id): DailyDecisionActionEnvelope<{ candidateId: string }> {
   const score = priority === "P0" ? 400 : priority === "P1" ? 300 : priority === "P2" ? 200 : 100;
@@ -101,9 +102,16 @@ describe("daily decision action queue", () => {
   it("exports filtered decisions with Arabic metadata, source omissions and spreadsheet-safe text", () => {
     const injected = action("export-injection", "P1", "customer.retention", "=HYPERLINK(\"https://example.invalid\")");
     const ordinary = action("export-ordinary", "P2", "inventory.replenishment", "مراجعة إعادة التوريد");
+    const saved = {
+      state: "APPROVED",
+      version: 3,
+      updatedAt: "2026-11-28T13:00:00.000Z",
+      ownerLabel: "مسؤول المشتريات",
+      reason: "اعتماد بعد مراجعة الإثبات",
+    } as unknown as DecisionOutcomeView;
     const csv = buildDailyDecisionActionQueueCsv(
       [injected, ordinary],
-      new Map(),
+      new Map([["export-ordinary", saved]]),
       7,
       { searchText: "عميل", priority: "ALL", domain: "ALL", lifecycle: "ALL" },
     );
@@ -116,6 +124,9 @@ describe("daily decision action queue", () => {
     expect(csv).toContain('"ALL"');
     expect(csv).toContain("'=HYPERLINK(");
     expect(csv).toContain("مراجعة إعادة التوريد");
+    expect(csv).toContain("معتمد");
+    expect(csv).toContain("مسؤول المشتريات");
+    expect(csv).toContain("اعتماد بعد مراجعة الإثبات");
     expect(csv).toContain("حدود التنفيذ");
     expect(csv).toContain("وقت لقطة الدليل");
   });
