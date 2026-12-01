@@ -8,6 +8,7 @@ import {
 } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { projectOnyxSnapshotPreviewRow } from "@/lib/onyx-snapshot-preview";
+import { getImportFileBatchNextAction, validateImportFileBatch } from "@/lib/import-file-batch";
 import {
   getOnyxSnapshotApplicationBlockedMessage, isOnyxSnapshotApplicationEnabled,
   isOnyxSnapshotReadyForApplication, PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
@@ -1394,21 +1395,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     const files = Array.from(event.target.files ?? []);
     event.target.value = "";
     if (files.length === 0 || runningRef.current || mappingBusy) return;
-    if (files.length > 20) {
-      setErrorMessage("الحد الأعلى لقائمة الاستيراد الواحدة هو 20 ملفًا. قسّم الملفات إلى دفعات أصغر.");
-      return;
-    }
     if (sourceSystem !== "manual" && !externalSourceReference.trim()) {
       setErrorMessage("مرجع المصدر الخارجي/رقم الدفعة مطلوب عند الاستيراد من Onyx Pro أو ERP أو ملف مورد؛ لم يتم إنشاء دفعة.");
       return;
     }
-    const invalidFiles = files.filter((file) => {
-      const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
-      return file.size === 0 || file.size > MAX_IMPORT_FILE_BYTES || (extension !== "csv" && extension !== "xlsx");
-    });
-    if (invalidFiles.length) {
-      setErrorMessage("لم تبدأ قائمة الملفات لأن الملفات التالية فارغة أو تتجاوز 100MB أو ليست CSV/XLSX: " +
-        invalidFiles.map((file) => file.name).join("، ") + ". صحح القائمة كاملة ثم أعد الاختيار؛ لم يتم إسقاط أي ملف بصمت.");
+    const batchErrors = validateImportFileBatch(files);
+    if (batchErrors.length) {
+      setErrorMessage(batchErrors.join(" "));
       return;
     }
     setSelectedImportFiles(files);
@@ -1419,14 +1412,23 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   async function loadNextSelectedImportFile() {
     if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt || errorMessage ||
         (stage !== null && stage !== "complete")) return;
-    if (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) {
-      if (!activeImportFile) {
-        setErrorMessage("تعذر استعادة الملف الحالي من الذاكرة. أعد اختيار المصنف نفسه لمتابعة أوراقه المعلقة.");
-        return;
-      }
-      await prepareImportFile(activeImportFile);
+    const nextAction = getImportFileBatchNextAction({
+      fileCount: selectedImportFiles.length,
+      currentIndex: selectedImportFileIndex,
+      hasReviewableWorksheets: Boolean(
+        workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+      ),
+      activeFileAvailable: Boolean(activeImportFile),
+    });
+    if (nextAction === "reselect-workbook") {
+      setErrorMessage("تعذر استعادة الملف الحالي من الذاكرة. أعد اختيار المصنف نفسه لمتابعة أوراقه المعلقة.");
       return;
     }
+    if (nextAction === "next-worksheet") {
+      await prepareImportFile(activeImportFile!);
+      return;
+    }
+    if (nextAction !== "next-file") return;
     const nextIndex = selectedImportFileIndex + 1;
     const nextFile = selectedImportFiles[nextIndex];
     if (!nextFile) return;
@@ -1876,6 +1878,15 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     }
   }
 
+  const selectedImportBatchAction = getImportFileBatchNextAction({
+    fileCount: selectedImportFiles.length,
+    currentIndex: selectedImportFileIndex,
+    hasReviewableWorksheets: Boolean(
+      workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+    ),
+    activeFileAvailable: Boolean(activeImportFile),
+  });
+
   return (
     <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وExcel XLSX، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
       <div className="import-layout">
@@ -1942,19 +1953,16 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           </label>
           {(selectedImportFiles.length > 1 ||
             Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)) && <div className="privacy-note" role="status">
-            {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && !activeImportFile
-              ? <span>توجد أوراق معلقة في المصنف {workbookQueue.fileName}. أعد اختيار الملف نفسه من الحقل أعلاه لاستئنافها؛ لا يلزم رفع بيانات الملف إلى تخزين دائم.</span>
-              : <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات لا تُرفع دفعة واحدة ولا تُعتمد تلقائيًا؛ يجب إنهاء أو تجاوز أوراق المصنف الحالي قبل فتح الملف التالي. القائمة في ذاكرة الصفحة فقط؛ بعد إعادة التحميل أعد اختيار الملفات غير المكتملة.</span>}
-            {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && !activeImportFile
+            {selectedImportBatchAction === "reselect-workbook"
+              ? <span>توجد أوراق معلقة في المصنف {workbookQueue?.fileName}. أعد اختيار الملف نفسه من الحقل أعلاه لاستئنافها؛ لا يلزم حفظ محتوى الملف في تخزين دائم.</span>
+              : <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات تُقرأ واحدًا تلو الآخر، ولكل ملف بصمته ومعاينته وقراره المستقل. لا تنتقل القائمة قبل حسم أوراق المصنف الحالي. قائمة الملفات المؤجلة في ذاكرة الصفحة فقط.</span>}
+            {selectedImportBatchAction === "reselect-workbook"
               ? <strong>إعادة اختيار المصنف مطلوبة للمتابعة.</strong>
-              : (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) ||
-                  selectedImportFileIndex + 1 < selectedImportFiles.length
+              : selectedImportBatchAction === "next-worksheet" || selectedImportBatchAction === "next-file"
                 ? <Button variant="outline" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
                     Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current}
                     onClick={() => void loadNextSelectedImportFile()}>
-                    {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0
-                      ? "قراءة الورقة التالية"
-                      : "قراءة الملف التالي"}
+                    {selectedImportBatchAction === "next-worksheet" ? "قراءة الورقة التالية" : "قراءة الملف التالي"}
                   </Button>
                 : <strong>اكتملت قراءة جميع الملفات المحددة.</strong>}
             <Button variant="ghost" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
