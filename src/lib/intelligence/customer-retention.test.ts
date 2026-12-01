@@ -314,7 +314,7 @@ describe("customer retention follow-up queue", () => {
 
 describe("customer retention report clock integrity", () => {
   it.each([
-    "2026-11-26T00:00:00", "2026-02-31T00:00:00.000Z", "2026-11-26T25:00:00.000Z",
+    "2026-11-26T00:00:00", "2026-02-31T00:00:00.000Z", "2026-11-26T25:00:00.000Z", "2026-11-26T00:00:00.0000001Z",
     "2026-11-26T00:00:00.000+14:01", "2026-11-26T00:00:00.000+23:59",
   ])("rejects an invalid report asOf timestamp: %s", invalidAsOf => {
     expect(() => buildCustomerRetentionReport({
@@ -341,6 +341,46 @@ describe("customer retention report clock integrity", () => {
     expect(result.population.total).toBeNull();
     expect(result.warnings).toContain("FULL_CUSTOMER_AGGREGATE_NOT_VERIFIED");
   });
+  it("withholds a last-order timestamp even one microsecond after the report snapshot", () => {
+    const future = customer("future-submillisecond", 1, 0, "2026-11-26T00:00:00.000001Z");
+    const result = build([future], []);
+
+    expect(result.status).toBe("NEEDS_REVIEW");
+    expect(result.customers[0]).toMatchObject({
+      lastOrderAt: "2026-11-26T00:00:00.000001Z",
+      daysSinceLastOrder: null,
+      activity: "UNKNOWN",
+      status: "NEEDS_REVIEW",
+    });
+    expect(result.population.total).toBeNull();
+  });
+
+  it("rejects coverage evidence later than the report snapshot within the same millisecond", () => {
+    const { customers, sales } = baseline();
+    const metrics = [
+      ...customers.flatMap(item => [item.ordersCurrentPeriod, item.ordersPreviousPeriod]),
+      ...sales.map(item => item.sales),
+    ];
+    const lateCoverage: EvidenceRecord = {
+      id: "coverage:customers",
+      source: { kind: "RPC", name: "test.customer_retention.coverage", version: "1.0.0" },
+      sourceTimestamp: "2026-11-26T00:00:00.000001Z",
+      asOf,
+      period: currentPeriod,
+      status: "VERIFIED",
+      completeness: "COMPLETE",
+      quality: "ACCEPTABLE",
+      warnings: [],
+    };
+    const result = build(customers, sales, {
+      evidenceRecords: [lateCoverage, ...metrics.map(evidence)],
+    });
+
+    expect(result.status).toBe("NEEDS_REVIEW");
+    expect(result.population.total).toBeNull();
+    expect(result.warnings).toContain("FULL_CUSTOMER_AGGREGATE_NOT_VERIFIED");
+  });
+
   it("requires coverage evidence to describe the exact requested period", () => {
     const { customers, sales } = baseline();
     const metrics = [...customers.flatMap(item => [item.ordersCurrentPeriod, item.ordersPreviousPeriod]), ...sales.map(item => item.sales)];
