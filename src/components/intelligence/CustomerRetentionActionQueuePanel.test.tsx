@@ -237,6 +237,17 @@ describe("CustomerRetentionActionQueuePanel", () => {
     expect(await screen.findByText(/حُفظ قرار متابعة العميل بالخادم/)).toBeInTheDocument();
   });
 
+  it("keeps raw evidence and metric identifiers out of the general retention queue", () => {
+    render(<CustomerRetentionActionQueuePanel queue={verifiedQueue} loading={false} />);
+
+    expect(screen.getByText("أدلة مرتبطة: 2")).toBeInTheDocument();
+    expect(screen.queryByText("orders-current")).not.toBeInTheDocument();
+    expect(screen.queryByText("orders-previous")).not.toBeInTheDocument();
+    expect(screen.queryByText("customer.orders.current")).not.toBeInTheDocument();
+    expect(screen.queryByText("customer.orders.previous")).not.toBeInTheDocument();
+    expect(screen.queryByText("customer-1234567890")).not.toBeInTheDocument();
+  });
+
   it("does not render a dead decision button without a workspace persistence handler", () => {
     render(<CustomerRetentionActionQueuePanel queue={verifiedQueue} loading={false} canCreateDecision />);
 
