@@ -1503,6 +1503,12 @@ async function main() {
 
   const mismatchTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
   await expectFailure(
+    "reconciliation source reference rejects whitespace-only metadata",
+    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("blank-source-reference"), "   ", matchingCurrencyBalances),
+    "22023",
+    "valid provider reconciliation evidence metadata",
+  );
+  await expectFailure(
     "matched evidence cannot omit per-currency balance totals",
     recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("missing-balances"), "ONYX-REF-001", null),
     "22023",
@@ -1949,6 +1955,14 @@ async function main() {
   const syncHash = hash("sync-onyx");
   const syncArgs = [orgId, customerId, "ONYX", "ONYX-CUST-0001", syncTime[0].as_of, syncHash, 3, ["YER", "USD"], "ONYX-COMPANY-01", "ONYX-BRANCH-01", "ONYX-SNAPSHOT-0001"];
   const syncSql = "select public.record_customer_financial_source_sync($1::uuid,$2::uuid,$3::text,$4::text,$5::timestamptz,$6::text,$7::integer,$8::text[],$9::text,$10::text,$11::text) as result";
+  const blankSyncReferenceArgs = [...syncArgs];
+  blankSyncReferenceArgs[10] = "   ";
+  await expectFailure(
+    "provider sync source reference rejects whitespace-only metadata",
+    rpc(serviceDb, syncSql, blankSyncReferenceArgs),
+    "22023",
+    "valid ERP source sync evidence metadata",
+  );
   const syncResult = await rpc(serviceDb, syncSql, syncArgs);
   assert.equal(syncResult.replayed, false);
   const syncReplay = await rpc(serviceDb, syncSql, syncArgs);
