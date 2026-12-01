@@ -1336,8 +1336,11 @@ async function main(){
  await withReservationLedgerDriftFixture(async()=>{
   await fixtureQuery("update public.inventory_batches set expiry_date=$2::date,quantity_reserved=1 where id=$1::uuid",[ledgerBatchId,expiredDate]);
   await fixtureQuery(
-   "update public.inventory_balances set quantity_reserved=1,last_movement_at=now(),updated_at=now() "+
-   "where product_id=$1::uuid and warehouse_id=$2::uuid",[product,warehouse]
+   "update public.inventory_balances ib set quantity_reserved=("+
+   "select coalesce(pg_catalog.sum(b.quantity_reserved),0) from public.inventory_batches b "+
+   "where b.organization_id=$3::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id),"+
+   "last_movement_at=now(),updated_at=now() "+
+   "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid",[product,warehouse,org]
   );
  });
  const negativePeerBalance=(await fixtureQuery(
@@ -1416,8 +1419,11 @@ async function main(){
  await withReservationLedgerDriftFixture(async()=>{
   await fixtureQuery("update public.inventory_batches set quantity_reserved=2 where id=$1::uuid",[ledgerBatchId]);
   await fixtureQuery(
-   "update public.inventory_balances set quantity_reserved=2,last_movement_at=now(),updated_at=now() "+
-   "where product_id=$1::uuid and warehouse_id=$2::uuid",[product,warehouse]
+   "update public.inventory_balances ib set quantity_reserved=("+
+   "select coalesce(pg_catalog.sum(b.quantity_reserved),0) from public.inventory_batches b "+
+   "where b.organization_id=$3::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id),"+
+   "last_movement_at=now(),updated_at=now() "+
+   "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid",[product,warehouse,org]
   );
  });
  const restoredNegativePeerBalance=(await fixtureQuery(
