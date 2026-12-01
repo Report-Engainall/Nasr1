@@ -98,17 +98,30 @@ beforeEach(() => {
     quantity_reserved: 1,
     quantity_available: 4,
     as_of: asOf,
-    lots: [{
-      id: 'a1000000-0000-0000-0000-000000000010',
-      batch_number: 'LOT-01',
-      expiry_date: '2026-12-01',
-      received_at: '2026-10-01T00:00:00Z',
-      quantity_on_hand: 2,
-      quantity_reserved: 1,
-      quantity_available: 1,
-      source_type: 'purchase_receipt',
-      expired: false,
-    }],
+    lots: [
+      {
+        id: 'a1000000-0000-0000-0000-000000000010',
+        batch_number: 'LOT-01',
+        expiry_date: '2026-12-01',
+        received_at: '2026-10-01T00:00:00Z',
+        quantity_on_hand: 2,
+        quantity_reserved: 1,
+        quantity_available: 1,
+        source_type: 'purchase_receipt',
+        expired: false,
+      },
+      {
+        id: 'a1000000-0000-0000-0000-000000000011',
+        batch_number: null,
+        expiry_date: null,
+        received_at: '2026-09-01T00:00:00Z',
+        quantity_on_hand: 3,
+        quantity_reserved: 0,
+        quantity_available: 3,
+        source_type: 'legacy_unattributed',
+        expired: false,
+      },
+    ],
   });
   mocks.listExpired.mockReset().mockResolvedValue(page([]));
   mocks.listIncomplete.mockReset().mockResolvedValue(page([]));
@@ -138,9 +151,25 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
   it('keeps the operational worklists hidden from non-manager staff', async () => {
     render(<InventoryBatchTracePanel warehouseId={warehouse} warehouseName="الرئيسي" />);
     expect(await screen.findByText('LOT-01')).toBeTruthy();
+    expect(screen.getByText('غير منسوب')).toBeTruthy();
+    expect(screen.getByText('رصيد قديم غير منسوب')).toBeTruthy();
+    expect(screen.getByText('2026-12-01')).toBeTruthy();
+    expect(mocks.stock).toHaveBeenCalledWith(product, warehouse);
     expect(screen.queryByRole('region', { name: 'معالجة حجوزات الطلبات' })).toBeNull();
     expect(mocks.listExpired).not.toHaveBeenCalled();
     expect(mocks.listIncomplete).not.toHaveBeenCalled();
+  });
+
+
+  it('retains the existing authorization failure and retry behavior for batch reads', async () => {
+    mocks.products
+      .mockRejectedValueOnce(new Error('inventory.read_balance capability required'))
+      .mockResolvedValueOnce([]);
+    render(<InventoryBatchTracePanel warehouseId={warehouse} warehouseName="الرئيسي" />);
+    expect(await screen.findByText('inventory.read_balance capability required')).toBeTruthy();
+    const retry = screen.getByRole('button', { name: 'إعادة محاولة تحميل الدفعات' });
+    fireEvent.click(retry);
+    await waitFor(() => expect(mocks.products).toHaveBeenCalledTimes(2));
   });
 
   it('reallocates an expired reservation only after a reason and server confirmation', async () => {
