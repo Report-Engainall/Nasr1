@@ -77,12 +77,13 @@ export function getNextReviewableImportWorkbookSheet(queue: ImportWorkbookQueue)
 
 export function summarizeImportWorkbookQueue(queue: ImportWorkbookQueue) {
   const pendingSheets = queue.sheets.filter((sheet) => sheet.status === "pending");
+  const reviewableSheets = queue.sheets.filter((sheet) => sheet.status === "pending" || sheet.status === "blocked");
   return {
     pending: pendingSheets.length,
     processed: queue.sheets.filter((sheet) => sheet.status === "processed").length,
     skipped: queue.sheets.filter((sheet) => sheet.status === "skipped").length,
     blocked: queue.sheets.filter((sheet) => sheet.status === "blocked").length,
-    pendingSheetNames: pendingSheets.map((sheet) => sheet.worksheetName),
+    reviewableSheetNames: reviewableSheets.map((sheet) => sheet.worksheetName),
   };
 }
 

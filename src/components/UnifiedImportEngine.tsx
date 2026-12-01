@@ -1160,8 +1160,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setMappingDraft(null);
     setMappingError("");
     const summary = summarizeImportWorkbookQueue(nextQueue);
-    setStatusMessage("تجاوزت الورقة " + draft.worksheetName + " بقرارك دون معالجتها. الأوراق المعلقة: " +
-      (summary.pendingSheetNames.join("، ") || "لا توجد") +
+    setStatusMessage("تجاوزت الورقة " + draft.worksheetName + " بقرارك دون معالجتها. الأوراق التي ما زالت بانتظار المعاينة أو القرار: " +
+      (summary.reviewableSheetNames.join("، ") || "لا توجد") +
       ". أعد اختيار المصنف نفسه لمتابعة الورقة التالية؛ لن تُعتمد أي ورقة تلقائيًا.");
   }
 
@@ -1325,8 +1325,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           const summary = summarizeImportWorkbookQueue(nextQueue);
           setStatusMessage("تم تجهيز ورقة " + draft.worksheetName + ". الأوراق المنجزة " +
             summary.processed + "، المعلقة " + summary.pending + "، المتجاوزة " + summary.skipped +
-            "، والمحظورة " + summary.blocked + ". المعلقة: " +
-            (summary.pendingSheetNames.join("، ") || "لا توجد") +
+            "، والمحظورة " + summary.blocked + ". للمعاينة أو القرار: " +
+            (summary.reviewableSheetNames.join("، ") || "لا توجد") +
             ". أعد اختيار المصنف نفسه لمتابعة ورقة أخرى؛ لا يحدث استيراد متعدد الأوراق تلقائيًا.");
         }
       } else if (!staged) {
@@ -1471,8 +1471,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, pending.worksheetName, { status: "skipped" });
         setWorkbookQueue(nextQueue);
         const summary = summarizeImportWorkbookQueue(nextQueue);
-        setStatusMessage("تم تجاوز الورقة " + pending.worksheetName + " دون تعديل النسخة السابقة. الأوراق المعلقة: " +
-          (summary.pendingSheetNames.join("، ") || "لا توجد") + ". أعد اختيار المصنف نفسه لمتابعة القائمة.");
+        setStatusMessage("تم تجاوز الورقة " + pending.worksheetName + " دون تعديل النسخة السابقة. الأوراق التي ما زالت بانتظار المعاينة أو القرار: " +
+          (summary.reviewableSheetNames.join("، ") || "لا توجد") + ". أعد اختيار المصنف نفسه لمتابعة القائمة.");
       } else {
         setStatusMessage("تم تجاوز ورقة " + (pending.worksheetName ?? "CSV") + " دون تعديل النسخة السابقة.");
         await processWorkbookSheets(pending.file, pending.fileHash, pending.remainingWorksheets, pending.unsupportedWorksheetNames);
@@ -1506,8 +1506,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, pending.worksheetName, { status: "processed" });
         setWorkbookQueue(nextQueue);
         const summary = summarizeImportWorkbookQueue(nextQueue);
-        setStatusMessage("تم تجهيز الورقة " + pending.worksheetName + ". الأوراق المعلقة: " +
-          (summary.pendingSheetNames.join("، ") || "لا توجد") + ". أعد اختيار المصنف نفسه لمواصلة المعالجة؛ كل ورقة مستقلة.");
+        setStatusMessage("تم تجهيز الورقة " + pending.worksheetName + ". الأوراق التي ما زالت بانتظار المعاينة أو القرار: " +
+          (summary.reviewableSheetNames.join("، ") || "لا توجد") + ". أعد اختيار المصنف نفسه لمواصلة المعالجة؛ كل ورقة مستقلة.");
       } else {
         await processWorkbookSheets(pending.file, pending.fileHash, pending.remainingWorksheets, pending.unsupportedWorksheetNames);
       }
