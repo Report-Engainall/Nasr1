@@ -296,6 +296,23 @@ describe("customer retention follow-up queue", () => {
     expect(queue.warnings).toContain("CUSTOMER_RETENTION_POPULATION_NOT_VERIFIED");
   });
 
+  it("loads up to 200 customer actions while reporting the remaining verified source population", () => {
+    const customers = Array.from({ length: 205 }, (_, index) =>
+      customer("large-cohort-" + String(index + 1).padStart(3, "0"), 0, 1, "2026-07-01T12:00:00.000Z")
+    );
+    const report = build(customers, []);
+    const queue = buildCustomerRetentionActionQueue(report, 200);
+
+    expect(report.status).toBe("VERIFIED");
+    expect(queue.status).toBe("VERIFIED");
+    expect(queue.actions).toHaveLength(200);
+    expect(queue.totalActionable).toBe(205);
+    expect(queue.omittedCount).toBe(5);
+    expect(queue.withheldCustomerCount).toBe(0);
+    expect(queue.actions[0].customerRef).toBe("large-cohort-001");
+    expect(queue.actions.at(-1)?.customerRef).toBe("large-cohort-200");
+  });
+
   it("reports truncated queue counts and rejects limits outside the supported range", () => {
     const customers = [
       customer("a", 0, 1, "2026-07-01T12:00:00.000Z"),
