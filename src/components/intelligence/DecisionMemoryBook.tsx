@@ -989,7 +989,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
         </div>:null}
       </div>
       {pageRecords.map(record=><DecisionMemoryCard key={record.decisionId} record={record} onRetry={onRetry} highlight={focusedDecisionId===record.decisionId}/>)}
-    </>:result.records.length?<p className="text-sm text-muted-foreground">لا توجد قرارات تطابق البحث أو الحالة المحددة.</p>:<p className="text-sm">لا توجد قرارات محفوظة بعد.</p>
+    </>:result.records.length?<p className="text-sm text-muted-foreground">لا توجد قرارات تطابق البحث أو الحالة المحددة.</p>:<p className="text-sm">لا توجد قرارات محفوظة بعد.</p>}
     {result.warnings.length?<section className="rounded-lg border p-3"><h3 className="text-sm font-semibold">حدود البيانات الحالية</h3>{result.warnings.map(warning=><p key={warning} className="text-xs">{warning}</p>)}</section>:null}
   </section>;
 }
