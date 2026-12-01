@@ -114,14 +114,15 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P4 — ERP connector/synchronization**
-- State: #686 remains Draft/open and unmerged. Current source/test head reviewed: `f330a71cb979268b32557d83574107c0151b384f`.
-- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`. Live comparison: 271 commits ahead / 2 behind; merge base `0c8509e5b98c46765a9483c5f701534b7ba7a036`; current `main` is `206e98d0b2cdda6b82ff3051abec66f2621c3989`. The two main-only commits change package metadata/lockfile and unrelated UI/runtime paths; P4 source paths are unchanged. P1 owns any final synchronization/merge decision.
-- Completed P4 review slice: the existing `CHANGES_REQUESTED` timestamp-integrity review is now satisfied in current source. `validateTimestamp` checks Gregorian month/day and leap years, 00–23 hours, 00–59 minutes/seconds and the strict `±14:00` offset ceiling before JavaScript Date normalization; microsecond precision remains bounded to six digits.
+- State: #686 remains Draft/open and unmerged. Latest source/test SHA reviewed: `f330a71cb979268b32557d83574107c0151b384f`; latest P4-owned checkpoint commit: `7401f355c386a5cc7482e1a819d096bc3e4866f3` (handoff-only).
+- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`. Current `main`: `206e98d0b2cdda6b82ff3051abec66f2621c3989`; branch has 272 commits not in main and is 2 commits behind; merge base `0c8509e5b98c46765a9483c5f701534b7ba7a036`. Main-only deltas affect package metadata/lock and unrelated UI/runtime files; P4-owned source files are unchanged. P1 owns synchronization and merge.
+- Completed P4 review slice: the existing `CHANGES_REQUESTED` timestamp-integrity review is satisfied in current source. `validateTimestamp` verifies Gregorian month/day and leap years, 00–23 hours, 00–59 minute/second fields and the strict `±14:00` offset ceiling before JavaScript Date normalization; PostgreSQL microsecond precision remains bounded to six digits.
 - Exact file blobs: `supabase/functions/_shared/erp-connectors/readonly-sync.ts` `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`; `src/lib/erp-connectors/readonly-sync.test.ts` `778794a88190361a3d17eb859e9fad7d3a9fa878`.
-- Exact-head acceptance on source SHA `f330a71...`: P1 run [46552196455](https://github.com/Report-Engainall/Nasr1/actions/runs/46552196455) **SUCCESS** — Vitest, P1 strict TypeScript, P4 strict TypeScript and production build. General migration/review PG17 run [46552196119](https://github.com/Report-Engainall/Nasr1/actions/runs/46552196119) **SUCCESS**, but it does not execute the dedicated ERP checkpoint-store script.
-- P4 durable-store acceptance remains **IN_PROGRESS/BLOCKED**: P2 run [46552196140](https://github.com/Report-Engainall/Nasr1/actions/runs/46552196140) is still in progress on public UI smoke job [142318742764]; authenticated infrastructure job [142318744691] and local tenant/ERP checkpoint job [142318745198] were **CANCELLED before steps**. The only-job rerun was rejected with HTTP 403 because the parent workflow is still running. Do not record a PG17 PASS for `scripts/test-erp-sync-checkpoint-store.mjs`.
-- Remaining blockers: P2 must execute the ERP checkpoint-store/tenant-isolation script on exact source; P1 must re-review timestamp correction and complete protected Integration Hub action binding. Onyx/Al-Mutakamel edition, licensed module, official API contract, approved credentials and sandbox are still unverified; live provider transport stays disabled.
-- Next concrete action: once run [46552196140] becomes terminal, rerun only cancelled job [142318745198] (or let P2 run its equivalent exact-head local PG17 acceptance); then inspect only that job's failing steps. P1 reviews the timestamp change and existing Integration Hub binding before any merge.
+- Exact source-head acceptance on `f330a71...`: P1 run [46552196455](https://github.com/Report-Engainall/Nasr1/actions/runs/46552196455) **SUCCESS** — Vitest, P1 strict TypeScript, P4 strict TypeScript and production build. General migration/review PG17 run [46552196119](https://github.com/Report-Engainall/Nasr1/actions/runs/46552196119) **SUCCESS**, but does not run the P4 ERP checkpoint-store script.
+- ERP durable-store gate: P2 run [46552196140](https://github.com/Report-Engainall/Nasr1/actions/runs/46552196140) was terminal after its public smoke passed; local authenticated/tenant job [142318745198] and follow-up job [142321028447] had been **CANCELLED before steps**. The individual rerun request for job [142321028447] was accepted (**SUCCESS** from GitHub API); parent P2 run is now **QUEUED**. This is not a test pass. Await the new local tenant job and verify it actually reaches `scripts/test-erp-sync-checkpoint-store.mjs`.
+- PR review coordination: P4 posted comment [7297462276](https://github.com/Report-Engainall/Nasr1/pull/686#issuecomment-7297462276) asking P1 to re-review the timestamp fix and clarifying that overall acceptance is not claimed.
+- Remaining blockers: exact-head ERP checkpoint-store/tenant-isolation PG17 execution; P1 review and protected Integration Hub action binding; verified Onyx/Al-Mutakamel edition, licensed module, official API contract, approved credentials and sandbox. Live provider transport remains disabled.
+- Next action: inspect the queued P2 run [46552196140] after it starts; identify the new attempt/job for the isolated local Supabase tenant path; confirm the ERP checkpoint-store script runs and inspect only its failing step if any. P1 completes review/integration. No live transport.
 - Safety: no external ERP request, hosted/production DB operation, migration deployment, inventory mutation, financial posting, deployment or secret change was performed.
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
 
@@ -187,23 +188,40 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - SHA: `729b982ea666345413458edd0f8758e8045331c1`.
 - التبعيات: RPCs `request_customer_financial_source_change`, `record_customer_financial_source_reconciliation_evidence`, `record_customer_financial_source_sync`, `review_customer_financial_source_change`; جداول source bindings/evidence؛ reader/staging P2/P4؛ دفتر APP_ONLY وحواجز الفواتير/الدفعات.
 - نطاق المراجعة والمعالجة: أضيف اتصال PostgreSQL مستقل لفحوص NOWAIT الثلاثة للحفاظ على الاختبار متعدد الجلسات دون تعليق `max:1` pool. طُبّع `source_reference` قبل التحقق والحفظ ومقارنة إعادة التشغيل في دليلي التسوية والمزامنة؛ أضيفت اختبارات replay بقيم محاطة بمسافات وتأكيد القيمة المخزنة المعيارية.
-- النتيجة: **IN_PROGRESS**؛ P2 run `4655169518### مراجعات P4
-- المجال: سلامة طابع التحديث الزمني لمصدر ERP ومنع تحريك watermarks بقيم ISO-8601 مستحيلة.
-- الملفات وبصمات Git blob: `supabase/functions/_shared/erp-connectors/readonly-sync.ts` `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`; `src/lib/erp-connectors/readonly-sync.test.ts` `778794a88190361a3d17eb859e9fad7d3a9fa878`.
-- المالك/الفرع/PR وSHA: P4 / `p4/erp-read-only-incremental-core-20261127` / #686؛ source SHA `f330a71cb979268b32557d83574107c0151b384f`.
-- التبعيات: `ISO_TIMESTAMP_PATTERN`, `validateTimestamp`, sourceUpdatedAt projection، `timestampToEpochMicros)، وتخزين watermark/checkpoint P2. لا تغييرات مخطط أو صلاحيات في هذا النطاق.
-- نطاق التحقق: التقويم الغريغوري بما فيه السنة الكبيسة؛ اليوم الصحيح لكل شهر؛ حدود الساعة/الدقيقة/الثانية؛ منع offsets أكبر من `±14:00` أو دقائق غير صفرية عند الساعة 14؛ دقة الميكروثانية؛ وإرجاع UTC فقط بعد التحقق السابق للتطبيع.
-- السبب الجذري والمعالجة: كان JavaScript Date يستطيع تطبيع بعض التواريخ المستحيلة، كما كان فحص offset يسمح بحدود غير صالحة. المصدر الحالي يتحقق صراحةً من التقويم والإزاحة قبل `new Date`، مع إبقاء دقة PostgreSQL حتى 6 خانات.
-- اختبارات exact-head: `readonly-sync.test.ts` داخل Vitest؛ P1 run `46552196455` **SUCCESS** (Vitest + P1 strict TS + P4 strict TS + production build). حالات الانحدار تشمل `2026-02-30`, `2025-02-29`, `24:00`, `+14:01`, `-14:01`, `+14:59`، ويوم كبيس صالح وحدي `±14:00`.
-- نتيجة المراجعة: **VALID لهذا النطاق فقط**؛ مراجعة PR السابقة `CHANGES_REQUESTED` بتاريخ 2026-11-27 عولج سببها في المصدر الحالي. هذا لا يعني قبول الموصل كاملًا أو اكتمال PG17 لمخزن ERP.
-- بوابة منفصلة معلقة: job `142318745198` الملغي قبل التنفيذ هو الذي يحتوي `scripts/test-erp-sync-checkpoint-store.mjs`؛ لا توجد نتيجة PASS لهذا الاختبار. PG17 run `46552196119` ناجح لكنه لا ينفذ هذا السكربت. إعادة تشغيل الوظيفة فشلت مؤقتًا بـ403 لأن parent run `46552196140` لا يزال IN_PROGRESS.
-- الإجراء التالي: P1 يعيد مراجعة نطاق timestamp؛ بعد انتهاء parent workflow يعاد تشغيل job المحلي الملغى وحده أو ينفذ P2 نفس قبول PG17 على الرأس exact. لا يُفعّل النقل الحي.
-ث P3 هذا القسم فقط عند مراجعة محركات القرار والتحليلات والأدلة؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
+- النتيجة: **IN_PROGRESS**؛ P2 run `46551695183` **PENDING** وP1 `46551695262` **QUEUED** على SHA أعلاه؛ لا PG17 PASS حتى نهاية الوظيفة.
+- الإجراء التالي: تحليل سجل خطوة PostgreSQL 17 عند بدء الوظيفة، وإصلاح السبب الجذري على commit جديد ثم إعادة القبول على SHA الجديد.
+
+- المجال: عقد تفاصيل حقائق المنتج الآمن وعزل المؤسسات.
+- الملفات: `supabase/migrations/20261120070000_storefront_product_facts_and_relations.sql`, `supabase/migrations/20261120153000_staff_product_freshness_projection.sql`, `supabase/migrations/20261126120000_catalog_product_details_authorization_v2.sql`, `supabase/tests/storefront_product_facts_and_relations_acceptance.sql`, `src/lib/admin-catalog-commands.ts`.
+- المالك/الفرع/PR: P2 reconciliation لـ#585؛ فرع P2 الأصلي `p2/storefront-product-contract-20261120`.
+- بصمات main/PR المطابقة: الترحيلات `e5bc961af0202f5c8fc946216b810103cd0d5ec7`, `abfb7ee4cd800a4c7ef8005952fc13cb032a6604`, `02d13d6ec16ff7bc2cc6f8b5ae4da167b63b0f2c`؛ اختبار PG17 `91c61ff60d76316e75a827199602c2bab1c5091f`؛ admin command `f2e7267b6fb194a0b31ac68f4c38b357de5ad85b`.
+- النطاق: إثبات مطابقة ملفات قاعدة البيانات/الصلاحيات/اختبار PostgreSQL 17 في PR مع main؛ فحص أن helper على main أحدث ويطبّع أخطاء RPC بدل كشف raw DB error؛ التأكد من تركيب consumer في Storefront وAdminProducts.
+- النتيجة: **VALID** لهذا النطاق المحدد فقط؛ لا يوجد نقص P2 في هذه الملفات. تعليق P2 الموثق على #585 id `6123408541`. بقية PR يتضمن واجهات/مسارات مملوكة لـP1 ولم يُغلق.
+- الإجراء التالي: P1 يقرر دمج/تقاعد بقية #585 بعد حفظ كل عمل UI فريد؛ لا تنقل كود helper القديم فوق main.
+
+- المجال: عقد ERP durable staging/checkpoint الذي يستهلكه قارئ كشف حساب العميل.
+- الملفات: P4 migration `20261128010000_erp_sync_durable_checkpoint_staging.sql` blob `09993ea45798d99dc717157e0b54e4ede76d0a22`; P2 reader `20261128043000_customer_erp_statement_staging_reader.sql` على فرع #697.
+- المالك/الفرع/PR: P2 contract review لدعم P4 #686؛ لا تعديل على ملفات P4.
+- SHA المراجع: P4 `b0248878b7290b4f03e379ad4626915059a68af8`، ثم متابعة head `835a7cd71b4250567ffe8b21a492b56c1baa9e46`.
+- التبعيات/النطاق: مطابقة `erp_sync_checkpoints` و`erp_sync_page_receipts` و`erp_sync_page_record_outcomes`، دعم `customer_statement_entries` بنطاق العملة، watermark/version وreceipt locks، trigger attach في كلا اتجاهي ترتيب migrations. P2/P4 trigger logic متبادل.
+- النتيجة: **VALID** لمطابقة المخطط/التكامل فقط؛ P2 run `46551704785` وPG17 run `46551704986` ما زالا **QUEUED**، فلا قبول تشغيل قاعدة البيانات. عيب expired-cursor test المثبت في P4 #686 يبقى ضمن ملكية P4.
+- الإجراء التالي: إعادة قراءة نتيجة PG17 وP2 عند اكتمالهما على head متزامن؛ لا تعديل لنقل P4 أو transport من P2.
+
+### مراجعات P3
+- يحدّث P3 هذا القسم فقط عند مراجعة محركات القرار والتحليلات والأدلة؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
 - لا توجد مراجعة جديدة مسجلة من P3 في هذا التحديث.
 
 ### مراجعات P4
-- يحدّث P4 هذا القسم فقط عند مراجعة موصلات ERP والنقل والمزامنة؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
-- لا توجد مراجعة جديدة مسجلة من P4 في هذا التحديث.
+- المجال: سلامة طابع التحديث الزمني لمصدر ERP ومنع تحريك watermarks بقيم ISO-8601 مستحيلة.
+- الملفات وبصمات Git blob: `supabase/functions/_shared/erp-connectors/readonly-sync.ts` `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`; `src/lib/erp-connectors/readonly-sync.test.ts` `778794a88190361a3d17eb859e9fad7d3a9fa878`.
+- المالك/الفرع/PR وSHA: P4 / `p4/erp-read-only-incremental-core-20261127` / #686؛ مصدر الاختبار `f330a71cb979268b32557d83574107c0151b384f`.
+- التبعيات: `ISO_TIMESTAMP_PATTERN`, `validateTimestamp`, sourceUpdatedAt projection، `timestampToEpochMicros)، وتخزين watermark/checkpoint P2؛ لا تغييرات مخطط أو صلاحيات في هذا النطاق.
+- نطاق التحقق: التقويم الغريغوري بما فيه السنة الكبيسة؛ اليوم الصحيح لكل شهر؛ حدود الساعة والدقيقة والثانية؛ إزاحة لا تتجاوز `±14:00`؛ دقة PostgreSQL بالميكروثانية؛ وإرجاع UTC بعد التحقق السابق للتطبيع.
+- السبب الجذري والمعالجة: كان JavaScript Date يستطيع تطبيع بعض التواريخ المستحيلة، كما سمح فحص offset بإزاحات غير صالحة. المصدر الحالي يتحقق صراحةً من التقويم والإزاحة قبل `new Date`.
+- اختبارات exact-head: P1 run `46552196455` **SUCCESS** (Vitest + P1 strict TS + P4 strict TS + production build). الاختبارات تشمل `2026-02-30`, `2025-02-29`, `24:00`, `+14:01`, `-14:01`, `+14:59`، ويومًا كبيسًا صالحًا وحدي `±14:00`.
+- النتيجة: **VALID لهذا النطاق فقط**؛ سبب مراجعة `CHANGES_REQUESTED` السابقة عولج في المصدر الحالي. لا يعني ذلك قبول الموصل كاملًا أو قبول مخزن ERP.
+- بوابة مستقلة: `scripts/test-erp-sync-checkpoint-store.mjs` موجود في وظيفة P2 المحلية؛ التشغيل السابق أُلغي قبل الخطوات. إعادة تشغيل job `142321028447` قُبلت عبر GitHub API، وparent run `46552196140` عاد إلى **QUEUED**. لا توجد نتيجة PASS حتى تنفيذ السكربت فعليًا.
+- الإجراء التالي: متابعة محاولة P2 المعادة حتى تبدأ؛ التحقق من تنفيذ اختبار ERP الدائم على PostgreSQL 17. P1 يعيد مراجعة timestamp؛ لا تشغيل ERP حي.
 
 ---
 
