@@ -57,6 +57,8 @@ const forecast: DemandForecastResult = {
 
 const replenishment: ReplenishmentRecommendation = {
   productRef: "product-a",
+  asOf: "2026-11-28T02:00:00.000Z",
+  period: { from: "2026-10-28", to: "2026-11-26" },
   status: "VERIFIED",
   action: "RECOMMEND",
   quantityUnit: "EA",
@@ -375,6 +377,9 @@ describe("intelligence spreadsheet exports", () => {
     expect(csv).toContain("عدد التوصيات المحملة");
     expect(csv).toContain("8");
     expect(csv).toContain("product-a");
+    expect(csv).toContain("2026-11-28T02:00:00.000Z");
+    expect(csv).toContain("2026-10-28");
+    expect(csv).toContain("2026-11-26");
     expect(csv).toContain("أرز بسمتي");
     expect(csv).toContain("inventory-evidence");
     expect(csv).toContain("WITHHELD");
