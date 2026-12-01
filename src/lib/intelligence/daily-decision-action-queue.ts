@@ -153,7 +153,7 @@ export function buildDailyDecisionActionQueueCsv<T>(
       decision.proof.metricKeys.join(" | "), decision.proof.formulaVersions.join(" | "),
       outcome?.reason ?? "", outcome?.eventCount ?? null,
       outcome?.history.map(event => [
-        event.type, event.at, event.actor.role, event.reason ?? "", event.owner ?? "",
+        event.type, event.at, event.actorRole, event.reason ?? "",
       ].join(" / ")).join(" | ") ?? "",
       outcome?.measuredOutcome?.metricKey ?? "",
       outcome?.measuredOutcome?.value ?? null,
