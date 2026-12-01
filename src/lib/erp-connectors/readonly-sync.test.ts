@@ -880,6 +880,73 @@ describe("server-side ERP read connector contract", () => {
     });
     await expect(stock.readPage({ cursor: null, modifiedSince: null }))
       .rejects.toMatchObject({ code: "INVALID_ERP_STOCK_BALANCE" });
+
+    const readStockBalance = (onHand: number, reserved: number, available: number) => {
+      const connector = new OfficialJsonErpReadConnector(connection, stockContract, {
+        fetcher: vi.fn(async () => jsonResponse({
+          data: {
+            items: [{
+              id: "stock-boundary",
+              updated_at: "2026-11-27T10:00:00Z",
+              item_code: "000125",
+              warehouse_code: "WH-A",
+              on_hand: onHand,
+              reserved,
+              available,
+            }],
+          },
+          meta: { next_cursor: null },
+        })),
+      });
+      return connector.readPage({ cursor: null, modifiedSince: null });
+    };
+
+    await expect(readStockBalance(1, 0.4, 0.6))
+      .resolves.toMatchObject({ records: [{ fields: {
+        quantity_on_hand: 1,
+        quantity_reserved: 0.4,
+        quantity_available: 0.6,
+      } }] });
+    await expect(readStockBalance(1, 0.5, 0.501))
+      .rejects.toMatchObject({ code: "INVALID_ERP_STOCK_BALANCE" });
+    await expect(readStockBalance(1, 0.5, 0.5001))
+      .rejects.toMatchObject({ code: "INVALID_ERP_STOCK_BALANCE" });
+
+    const invalidCanonicalStore = new InMemoryCheckpointStore();
+    const invalidCanonicalConnector: ErpReadConnector = {
+      readPage: vi.fn(async () => ({
+        records: [{
+          provider: "onyx_pro",
+          objectType: "stock_balances",
+          companyExternalId: "",
+          branchExternalId: "",
+          warehouseExternalId: null,
+          currencyCode: null,
+          externalId: "stock-canonical-boundary",
+          sourceUpdatedAt: "2026-11-27T10:00:00Z",
+          idempotencyKey: "untrusted-source-key",
+          fields: {
+            item_code: "000125",
+            warehouse_code: "WH-A",
+            quantity_on_hand: 1,
+            quantity_reserved: 0.5,
+            quantity_available: 0.501,
+          },
+        }],
+        nextCursor: null,
+        httpStatus: 200,
+        externalRequestId: null,
+        responseSha256: "a".repeat(64),
+      })),
+    };
+    await expect(runIncrementalReadOnlySync({
+      connector: invalidCanonicalConnector,
+      store: invalidCanonicalStore,
+      scope: { ...scope, objectType: "stock_balances" },
+      maxPages: 1,
+      maxRecords: 1,
+    })).rejects.toMatchObject({ code: "INVALID_ERP_STOCK_BALANCE" });
+    expect(invalidCanonicalStore.committed).toHaveLength(0);
   });
 });
 
