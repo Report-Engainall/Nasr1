@@ -46,6 +46,34 @@ function collectErrors(value: unknown): string[] {
   }).slice(0, 5);
 }
 
+
+const SAFE_PREVIEW_FACT_LABELS: Record<OnyxSnapshotPreviewKind, Readonly<Record<string, string>>> = {
+  products: {
+    item_code: "رقم الصنف", product_name: "اسم الصنف", unit: "الوحدة", barcode: "الباركود",
+    category_name: "التصنيف", description: "الوصف",
+    price_wholesale_of_wholesale: "سعر جملة الجملة", price_wholesale: "سعر الجملة", price_retail: "سعر التجزئة",
+    warehouse_name: "اسم المخزن", warehouse_code: "كود المخزن", quantity: "رصيد المصدر — غير مرحّل",
+    available_quantity: "الكمية المتاحة — مصدر", reserved_quantity: "الكمية المحجوزة — مصدر",
+    as_of_date: "تاريخ الرصيد", batch_number: "رقم التشغيلة", expiry_date: "تاريخ الانتهاء",
+  },
+  customers: {
+    customer_code: "رقم العميل", business_name: "اسم المؤسسة", customer_name: "اسم العميل",
+    contact_name: "اسم المسؤول", phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", tax_number: "الرقم الضريبي",
+  },
+  product_units: {
+    item_code: "رقم الصنف", unit_code: "كود الوحدة", unit_name: "اسم الوحدة",
+    conversion_factor: "معامل التحويل", is_base_unit: "وحدة أساسية",
+  },
+};
+
+function collectSafeFacts(data: Record<string, unknown>, kind: OnyxSnapshotPreviewKind): OnyxSnapshotPreviewFact[] {
+  const labels = SAFE_PREVIEW_FACT_LABELS[kind];
+  return Object.entries(labels).flatMap(([field, label]) => {
+    const value = displayValue(data[field]);
+    return value === null ? [] : [{ label, value }];
+  });
+}
+
 /**
  * Projects only review-safe, dataset-specific fields from a snapshot row.
  * Customer source tier/credit and product cost/internal fields are deliberately omitted.
@@ -69,38 +97,7 @@ export function projectOnyxSnapshotPreviewRow(
       ? firstValue(data, "unit_code")
       : firstValue(data, "contact_name", "phone");
 
-  const fields: Array<[string, string | null]> = kind === "products"
-    ? [
-        ["الوحدة", firstValue(data, "unit")],
-        ["الباركود", firstValue(data, "barcode")],
-        ["الوصف", firstValue(data, "description")],
-        ["التصنيف", firstValue(data, "category_name", "category")],
-        ["جملة الجملة", firstValue(data, "price_wholesale_of_wholesale")],
-        ["الجملة", firstValue(data, "price_wholesale")],
-        ["التجزئة", firstValue(data, "price_retail")],
-        ["اسم المخزن", firstValue(data, "warehouse_name")],
-        ["كود المخزن", firstValue(data, "warehouse_code")],
-        ["رصيد المصدر — غير معتمد", firstValue(data, "quantity")],
-        ["الكمية المتاحة — مصدر", firstValue(data, "available_quantity")],
-        ["الكمية المحجوزة — مصدر", firstValue(data, "reserved_quantity")],
-        ["تاريخ الرصيد", firstValue(data, "as_of_date")],
-        ["رقم التشغيلة", firstValue(data, "batch_number")],
-        ["تاريخ الانتهاء", firstValue(data, "expiry_date")],
-      ]
-    : kind === "product_units"
-      ? [
-          ["كود الصنف", firstValue(data, "item_code")],
-          ["كود الوحدة", firstValue(data, "unit_code")],
-          ["معامل التحويل", firstValue(data, "conversion_factor")],
-          ["وحدة أساسية", firstValue(data, "is_base_unit")],
-        ]
-      : [
-          ["المسؤول", firstValue(data, "contact_name")],
-          ["الهاتف", firstValue(data, "phone")],
-          ["البريد الإلكتروني", firstValue(data, "email")],
-          ["العنوان", firstValue(data, "address")],
-        ["الرقم الضريبي", firstValue(data, "tax_number")],
-        ];
+  const facts = collectSafeFacts(data, kind);
 
   const status: OnyxSnapshotPreviewStatus =
     row.status === "valid" || row.status === "warning" || row.status === "rejected"
@@ -113,7 +110,7 @@ export function projectOnyxSnapshotPreviewRow(
     title,
     subtitle: subtitle ?? "",
     status,
-    facts: fields.flatMap(([label, value]) => value === null ? [] : [{ label, value }]),
+    facts,
     errors: collectErrors(row.errors),
   };
 }
