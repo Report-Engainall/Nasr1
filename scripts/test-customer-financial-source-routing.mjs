@@ -1919,7 +1919,7 @@ async function main() {
   assert.equal(approved.revision, 2);
   const approvalReplay = await reviewSource(accountantDb, requestId, "approve", "verified opening ledger and currency totals match");
   assert.equal(approvalReplay.replayed, true);
-  const reconciliationIdentity = await serviceDb.unsafe("select company_external_ref,branch_external_ref from public.customer_financial_source_reconciliation_evidence where request_id=$1::uuid and reconciliation_result='matched'", [requestId]);
+  const reconciliationIdentity = await db.unsafe("select company_external_ref,branch_external_ref from public.customer_financial_source_reconciliation_evidence where request_id=$1::uuid and reconciliation_result='matched'", [requestId]);
   assert.ok(reconciliationIdentity.length > 0);
   assert.equal(reconciliationIdentity[0].company_external_ref, "ONYX-COMPANY-01");
   assert.equal(reconciliationIdentity[0].branch_external_ref, "ONYX-BRANCH-01");
@@ -2056,7 +2056,7 @@ async function main() {
   const syncReplayWithPaddedReference = await rpc(serviceDb, syncSql, syncPaddedReferenceArgs);
   assert.equal(syncReplayWithPaddedReference.replayed, true,
     "provider sync replay canonicalizes harmless surrounding source-reference whitespace");
-  const syncIdentity = await serviceDb.unsafe("select company_external_ref,branch_external_ref,source_reference from public.customer_financial_source_sync_evidence where organization_id=$1::uuid and customer_id=$2::uuid and evidence_sha256=$3::text", [orgId, customerId, syncHash]);
+  const syncIdentity = await db.unsafe("select company_external_ref,branch_external_ref,source_reference from public.customer_financial_source_sync_evidence where organization_id=$1::uuid and customer_id=$2::uuid and evidence_sha256=$3::text", [orgId, customerId, syncHash]);
   assert.equal(syncIdentity.length, 1);
   assert.equal(syncIdentity[0].company_external_ref, "ONYX-COMPANY-01");
   assert.equal(syncIdentity[0].branch_external_ref, "ONYX-BRANCH-01");
@@ -2614,12 +2614,12 @@ async function main() {
     await db.unsafe("drop table public.erp_sync_checkpoints");
   }
 
-  const syncStateBeforeFuture = await serviceDb.unsafe(
+  const syncStateBeforeFuture = await db.unsafe(
     "select source_as_of,last_synced_at,source_evidence_sha256 " +
     "from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid",
     [orgId, customerId],
   );
-  const syncCountBeforeFuture = await serviceDb.unsafe(
+  const syncCountBeforeFuture = await db.unsafe(
     "select count(*)::integer as count from public.customer_financial_source_sync_evidence " +
     "where organization_id=$1::uuid and customer_id=$2::uuid",
     [orgId, customerId],
@@ -2635,12 +2635,12 @@ async function main() {
     "valid ERP source sync evidence metadata",
   );
   const [syncStateAfterFuture,syncCountAfterFuture] = await Promise.all([
-    serviceDb.unsafe(
+    db.unsafe(
       "select source_as_of,last_synced_at,source_evidence_sha256 " +
       "from public.customer_financial_source_bindings where organization_id=$1::uuid and customer_id=$2::uuid",
       [orgId, customerId],
     ),
-    serviceDb.unsafe(
+    db.unsafe(
       "select count(*)::integer as count from public.customer_financial_source_sync_evidence " +
       "where organization_id=$1::uuid and customer_id=$2::uuid",
       [orgId, customerId],
@@ -2932,7 +2932,16 @@ async function main() {
     "source identity",
   );
 
-  await serviceDb.unsafe(
+  await expectFailure(
+    "service_role cannot directly suspend a customer financial-source binding",
+    serviceDb.unsafe(
+      "update public.customer_financial_source_bindings set source_status='suspended' where organization_id=$1::uuid and customer_id=$2::uuid",
+      [orgId, customerId],
+    ),
+    "42501",
+    "customer_financial_source_bindings",
+  );
+  await db.unsafe(
     "update public.customer_financial_source_bindings set source_status='suspended' where organization_id=$1::uuid and customer_id=$2::uuid",
     [orgId, customerId],
   );
@@ -2950,7 +2959,7 @@ async function main() {
       "APP_ONLY customer receipt print",
     );
   } finally {
-    await serviceDb.unsafe(
+    await db.unsafe(
       "update public.customer_financial_source_bindings set source_status='active' where organization_id=$1::uuid and customer_id=$2::uuid",
       [orgId, customerId],
     );
