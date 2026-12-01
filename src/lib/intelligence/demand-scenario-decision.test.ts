@@ -204,4 +204,45 @@ describe("demand scenario decision candidate", () => {
     }
     expect(buildDemandScenarioDecisionCandidate(scenario)).not.toBeNull();
   });
+
+  it("matches exact micro-unit balances without floating-point subtraction drift", () => {
+    const tinyScenario: DemandScenarioResult = {
+      ...scenario,
+      horizons: scenario.horizons.map(item => ({
+        ...item,
+        baselineLowQuantity: 0.1,
+        baselineExpectedQuantity: 0.1,
+        baselineHighQuantity: 0.1,
+        scenarioLowQuantity: 0.2,
+        scenarioExpectedQuantity: 0.2,
+        scenarioHighQuantity: 0.2,
+        expectedDeltaQuantity: 0.1,
+      })),
+    };
+    const tinyImpact: DemandScenarioStockImpact = {
+      ...stockImpact,
+      availableToPromise: 0.3,
+      reorderPoint: 0.05,
+      leadTime: {
+        sourceHorizonDays: 7,
+        baselineDemand: { low: 0.1, expected: 0.1, high: 0.1 },
+        scenarioDemand: { low: 0.2, expected: 0.2, high: 0.2 },
+        baselineRemainingAtp: 0.2,
+        scenarioRemainingAtp: 0.1,
+        scenarioPotentialShortfall: 0,
+        belowReorderPoint: false,
+      },
+      horizons: stockImpact.horizons.map(item => ({
+        ...item,
+        baselineDemand: { low: 0.1, expected: 0.1, high: 0.1 },
+        scenarioDemand: { low: 0.2, expected: 0.2, high: 0.2 },
+        baselineRemainingAtp: 0.2,
+        scenarioRemainingAtp: 0.1,
+        scenarioPotentialShortfall: 0,
+        belowReorderPoint: false,
+      })),
+    };
+
+    expect(buildDemandScenarioDecisionCandidate(tinyScenario, tinyImpact)).not.toBeNull();
+  });
 });

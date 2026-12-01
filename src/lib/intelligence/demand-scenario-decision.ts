@@ -80,11 +80,23 @@ function validStockHorizon(value: unknown, days: 7 | 30 | 90): value is DemandSc
     typeof horizon.belowReorderPoint === "boolean";
 }
 
-function matchesQuantity(actual: number, expected: number): boolean {
+function matchesBalance(actual: number, available: number, demand: number): boolean {
   const actualMinorUnits = decimalToMinorUnits(actual, 6, true);
-  const expectedMinorUnits = decimalToMinorUnits(expected, 6, true);
-  return actualMinorUnits !== null && expectedMinorUnits !== null &&
-    actualMinorUnits === expectedMinorUnits;
+  const availableMinorUnits = decimalToMinorUnits(available, 6);
+  const demandMinorUnits = decimalToMinorUnits(demand, 6);
+  return actualMinorUnits !== null && availableMinorUnits !== null && demandMinorUnits !== null &&
+    actualMinorUnits === availableMinorUnits - demandMinorUnits;
+}
+
+function matchesShortfall(actual: number, demand: number, available: number): boolean {
+  const actualMinorUnits = decimalToMinorUnits(actual, 6);
+  const demandMinorUnits = decimalToMinorUnits(demand, 6);
+  const availableMinorUnits = decimalToMinorUnits(available, 6);
+  if (actualMinorUnits === null || demandMinorUnits === null || availableMinorUnits === null) return false;
+  const expectedMinorUnits = demandMinorUnits > availableMinorUnits
+    ? demandMinorUnits - availableMinorUnits
+    : 0n;
+  return actualMinorUnits === expectedMinorUnits;
 }
 
 function validStockImpactForScenario(
@@ -124,19 +136,15 @@ function validStockImpactForScenario(
       impactHorizon.scenarioDemand.expected === scenarioHorizon.scenarioExpectedQuantity);
   });
   const horizonBalancesAreCoherent = impact.horizons.every(item =>
-    matchesQuantity(item.baselineRemainingAtp, impact.availableToPromise! - item.baselineDemand.expected) &&
-    matchesQuantity(item.scenarioRemainingAtp, impact.availableToPromise! - item.scenarioDemand.expected) &&
-    matchesQuantity(item.scenarioPotentialShortfall,
-      Math.max(0, item.scenarioDemand.expected - impact.availableToPromise!)) &&
+    matchesBalance(item.baselineRemainingAtp, impact.availableToPromise!, item.baselineDemand.expected) &&
+    matchesBalance(item.scenarioRemainingAtp, impact.availableToPromise!, item.scenarioDemand.expected) &&
+    matchesShortfall(item.scenarioPotentialShortfall, item.scenarioDemand.expected, impact.availableToPromise!) &&
     item.belowReorderPoint === (item.scenarioRemainingAtp < impact.reorderPoint!)
   );
   const leadTimeBalancesAreCoherent =
-    matchesQuantity(impact.leadTime.baselineRemainingAtp,
-      impact.availableToPromise - impact.leadTime.baselineDemand.expected) &&
-    matchesQuantity(impact.leadTime.scenarioRemainingAtp,
-      impact.availableToPromise - impact.leadTime.scenarioDemand.expected) &&
-    matchesQuantity(impact.leadTime.scenarioPotentialShortfall,
-      Math.max(0, impact.leadTime.scenarioDemand.expected - impact.availableToPromise)) &&
+    matchesBalance(impact.leadTime.baselineRemainingAtp, impact.availableToPromise, impact.leadTime.baselineDemand.expected) &&
+    matchesBalance(impact.leadTime.scenarioRemainingAtp, impact.availableToPromise, impact.leadTime.scenarioDemand.expected) &&
+    matchesShortfall(impact.leadTime.scenarioPotentialShortfall, impact.leadTime.scenarioDemand.expected, impact.availableToPromise) &&
     impact.leadTime.belowReorderPoint === (impact.leadTime.scenarioRemainingAtp < impact.reorderPoint);
   return horizonsMatchScenario && horizonBalancesAreCoherent && leadTimeBalancesAreCoherent;
 }
