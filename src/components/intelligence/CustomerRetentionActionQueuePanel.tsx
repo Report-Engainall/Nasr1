@@ -159,6 +159,7 @@ function customerRetentionCsvCell(value: string | number | null | undefined): st
 /** Exports the supplied filtered queue with ordinal labels, never source customer references. */
 export function buildCustomerRetentionActionsCsv(input: {
   actions: CustomerRetentionAction[];
+  asOf: string;
   loadedCount: number;
   totalActionable: number;
   omittedCount: number;
@@ -180,7 +181,7 @@ export function buildCustomerRetentionActionsCsv(input: {
     "customer_reference_label", "priority", "action", "activity", "reason",
     "last_order_at", "days_since_last_order", "order_count_current",
     "order_count_previous", "evidence_count", "evidence_ids", "metric_ids",
-    "metric_keys", "formula_versions", "coverage_notice",
+    "metric_keys", "formula_versions", "source_as_of", "coverage_notice",
   ];
   const rows = input.actions.map((action, index) => [
     customerReferenceLabel(index + 1),
@@ -197,6 +198,7 @@ export function buildCustomerRetentionActionsCsv(input: {
     action.metricIds.join(";"),
     action.metricKeys.join(";"),
     action.formulaVersions.join(";"),
+    input.asOf || "غير متاح",
     coverageNotice,
   ].map(customerRetentionCsvCell).join(","));
   return "\uFEFF" + [headers.map(customerRetentionCsvCell).join(","), ...rows].join("\r\n");
@@ -307,6 +309,7 @@ export function CustomerRetentionActionQueuePanel({
     if (!currentQueue || currentQueue.status !== "VERIFIED" || !filteredActions.length) return;
     const csv = buildCustomerRetentionActionsCsv({
       actions: filteredActions,
+      asOf: currentQueue.asOf,
       loadedCount: currentQueue.actions.length,
       totalActionable: currentQueue.totalActionable,
       omittedCount: currentQueue.omittedCount,
