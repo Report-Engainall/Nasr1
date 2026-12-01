@@ -371,6 +371,39 @@ describe("persisted decision outcome client", () => {
     });
   });
 
+  it("rejects a missing period while retaining an explicitly null period for non-currency measures", async () => {
+    const missingPeriod = {
+      ...fullMeasurement,
+      metricKey: "orders.completed",
+      value: 18,
+      unit: "COUNT",
+      currency: undefined,
+    } as Record<string, unknown>;
+    delete missingPeriod.period;
+    rpc.mockResolvedValueOnce({
+      data: { items: [{ ...measuredOutcome, measuredOutcome: missingPeriod }], total: 1 },
+      error: null,
+    });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+
+    const explicitNullPeriod = {
+      ...fullMeasurement,
+      metricKey: "orders.completed",
+      value: 18,
+      unit: "COUNT",
+      currency: undefined,
+      period: null,
+    };
+    rpc.mockResolvedValueOnce({
+      data: { items: [{ ...measuredOutcome, measuredOutcome: explicitNullPeriod }], total: 1 },
+      error: null,
+    });
+    expect(await fetchDecisionOutcomes()).toMatchObject({
+      ok: true,
+      items: [{ measuredOutcome: { metricKey: "orders.completed", period: null } }],
+    });
+  });
+
   it("rejects a non-currency measurement carrying a misleading currency", async () => {
     const malformedMeasurement = {
       ...fullMeasurement,
