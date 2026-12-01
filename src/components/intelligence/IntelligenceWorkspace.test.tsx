@@ -831,7 +831,7 @@ describe("production intelligence workspace inventory screens", () => {
           focusByCurrency: [], customers: [], warnings: [],
         },
         actionQueue: {
-          status: "VERIFIED",
+          status: "VERIFIED", asOf,
           actions: [{
             customerRef: "customer-retention-1", priority: "HIGH", action: "REACTIVATE", activity: "INACTIVE",
             daysSinceLastOrder: 100, lastOrderAt: "2026-07-23T09:00:00.000Z",
@@ -877,7 +877,7 @@ describe("production intelligence workspace inventory screens", () => {
     const claims = screen.getByRole("region", { name: "جوازات أدلة الادعاءات" });
     expect(await within(claims).findByText(/إعادة تنشيط العميل/)).toBeInTheDocument();
 
-    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "حفظ الإجراء في دورة القرارات" }));
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "حفظ كقرار إداري للمتابعة" }));
     await waitFor(() => expect(mocks.createProposal).toHaveBeenCalledWith(expect.objectContaining({
       candidateId: expect.stringMatching(/^customer\.retention:[0-9a-f]{16}:2026-10-31$/),
       ruleId: "customers.retention.follow-up", ruleVersion: "1.0.0",
