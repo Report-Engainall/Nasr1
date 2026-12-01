@@ -546,6 +546,41 @@ describe("server-side ERP read connector contract", () => {
     expect(page.responseSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  it("drops overlong optional ERP request IDs instead of failing receipt persistence", async () => {
+    const fetcher = vi.fn(async () => jsonResponse(
+      { data: { items: [sourceProduct("126")] }, meta: { next_cursor: null } },
+      200,
+      { "x-request-id": "R".repeat(129) },
+    ));
+    const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
+    const page = await connector.readPage({ cursor: null, modifiedSince: null });
+
+    expect(page.records).toHaveLength(1);
+    expect(page.externalRequestId).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects whitespace-padded opaque cursors before checkpoint persistence", async () => {
+    const connector = new OfficialJsonErpReadConnector(connection, productContract, {
+      fetcher: vi.fn(async () => jsonResponse({
+        data: { items: [sourceProduct("127")] },
+        meta: { next_cursor: " next-2 " },
+      })),
+    });
+    const store = new InMemoryCheckpointStore();
+
+    await expect(runIncrementalReadOnlySync({
+      connector,
+      store,
+      scope,
+      maxPages: 1,
+      maxRecords: 1,
+    })).rejects.toMatchObject({ code: "INVALID_ERP_CURSOR" });
+    expect(store.committed).toHaveLength(0);
+    expect(store.state.cursor).toBeNull();
+    expect(store.state.version).toBe(0);
+  });
+
   it("honors the remaining per-run row budget and refuses a provider that ignores it", async () => {
     let requestedUrl = "";
     const bounded = new OfficialJsonErpReadConnector(connection, productContract, {
