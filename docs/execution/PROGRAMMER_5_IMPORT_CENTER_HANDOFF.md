@@ -9,10 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 code + test SHA: `42f900d783891343f00c2269dcd1dea22688f42c`; checkpoint/policy update is recorded in documentation commit `345b45b82b9baef773aa4665fb8ec33133d64404`.
-- Current main observed 2026-12-01: `1252e38943a43fdc6a437b675fddfa14f41cf150`. PR #710 retains original base `1955180fd4b48c528a01a03f16474a96440af2b1`; latest branch comparison: 39 commits ahead / 6 behind. Main's six post-merge-base changes are confined to P1-owned `docs/execution/ACTIVE_HANDOFF.md` (do not edit). PR reports `mergeable=true`; normal branch synchronization is still required before final acceptance; no rebase/force-push.
-- Normal sync was not performed in this session: the connected GitHub actions did not expose a safe branch-merge operation or commit tree SHA needed to construct a standard two-parent merge. Do not substitute a forced ref update or a guessed tree.
-- PR status last refreshed: open, draft, unmerged; observed head `cf39abecbab21eaa86265210ca1b8fa770204dd3`, base `main`. Exact code/test-head runs: P1 `46548713113` (job `142306162744`) and P2 Playwright `46548712776` (jobs `142306161672`, `142306161884`) remained QUEUED; no terminal result or PASS is recorded. Re-fetch live state before claiming validation.
+- Latest P5 implementation/test SHA: `42f900d783891343f00c2269dcd1dea22688f42c`.
+- Normal synchronization completed on the existing P5 branch with merge commit `b7bea17f928972eae58e9983defdfbad7641a183`, parents P5 `fb30f91ad15b7958846784ee7e03cc56a59f2528` and current main `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. The main-side `docs/execution/ACTIVE_HANDOFF.md` blob was copied exactly from main (`9d863c0dd04a34e24685ca8b9f9b7479fe2162cd`), not edited or reconstructed. This was a standard two-parent merge commit with a non-force, expected-SHA branch update.
+- Current main: `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. P5 branch comparison after sync: 41 commits ahead / 0 behind; merge base is current main. PR #710 reports `mergeable=true`.
+- PR #710 remains open, Draft, and unmerged. Observed head immediately after sync: `b7bea17f928972eae58e9983defdfbad7641a183`. Exact post-sync runs on that head: P1 `46549640984` and P2 Playwright `46549640975` were QUEUED when inspected; re-fetch before any ready-for-review transition.
+- Pre-sync code-head P1 run `46548713113` completed SUCCESS on `42f900d...`: Vitest regression suite, P1 strict TypeScript, P4 observability strict TypeScript, and production application build all succeeded. This is valid evidence for the unchanged code tree, but does not replace the exact post-sync head checks. P2 run `46548712776` remained QUEUED at last inspection.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -93,13 +94,11 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 **Current mode: EXECUTION AUTHORIZED by the owner's permanent P5 operating order dated 2026-12-01.** Do not return to standby or ask for a second start command. At each new P5 execution session, refresh only the live branch/PR/head CI state, then select and implement the highest-priority independent P5 gap. The bootstrap below is an execution instruction, not a hold gate.
 
 Current next actions:
-1. Inspect exact-head P1 and P2 runs `46548713113` and `46548712776`; the latest observed states were QUEUED, not PASS. Fix any P5-owned failure and rerun only when authorized by available repository actions.
-2. Run the focused `unified-import-xlsx-stream` and `unified-import` tests through a real checkout/CI. They have been authored but were not executed locally in this session; no result is claimed.
-3. Verify whether normal branch synchronization can be performed safely; current main's post-base changes are limited to P1-owned `docs/execution/ACTIVE_HANDOFF.md`. Do not edit that file, rebase, force-push or merge PR #710.
-4. Continue other P5-local parser/mapping/review work only after validating the current exact-head CI and keeping this patch intact.
-5. Keep update-existing products blocked until P2 provides an approved tenant-scoped, idempotent, audited upsert RPC. Keep unsupported suppliers, standalone price lists, orders and ledger/movement imports blocked until their own approved apply contracts exist.
-6. The real 436-row XLSX remains a required acceptance fixture once the actual binary file and an authorized non-production test path are available. Never claim that copied screen text is equivalent to testing that workbook.
-7. Update this checkpoint only with verified code commits, test commands/results, run IDs/conclusions and the next executable P5 action. P1 alone decides/executes merge to `main`.
+1. Inspect exact post-sync P1 run `46549640984` and P2 run `46549640975` on merge head `b7bea17...`; both were QUEUED at last inspection. Fix any P5-owned failure and rerun only failed jobs where available.
+2. After exact-head P1/P2 checks terminate successfully, update PR #710 from Draft to ready for P1 review and post the P5 handoff summary. Do not merge the PR.
+3. Keep update-existing products blocked until P2 provides an approved tenant-scoped, idempotent, audited upsert RPC. Keep unsupported suppliers, standalone price lists, orders and ledger/movement imports blocked until their own approved apply contracts exist.
+4. The actual 436-row XLSX remains a required acceptance fixture once the original binary and an authorized non-production test path are available. Never claim that copied screen text is equivalent to testing that workbook.
+5. P1 alone decides/executes merge to `main`; P5 prepares the branch and evidence only.
 
 ## 7. Recent code changes and validation status — do not call complete
 
@@ -109,7 +108,7 @@ Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML 
 - `106cfa0`: passed physical XLSX `sourceRowNumber` through `UnifiedImportEngine` into persisted row numbering; CSV retains sequential numbering.
 - `42f900d`: added synthetic XLSX tests for a gap to physical row 7, ignored-column formula rejection, cached formula value non-disclosure, and formula-driven header rejection; the existing streaming test now asserts row numbers.
 
-**Validation status:** tests are authored but were not executed in a local checkout. Current exact-head CI runs P1 `46548713113` and P2 `46548712776` were QUEUED; no PASS is claimed. P2's public UI smoke is not authenticated import/apply proof; a skipped authenticated environment gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
+**Validation status:** P1 exact-code-head run `46548713113` completed SUCCESS on SHA `42f900d...`: full Vitest regression suite, P1 strict TypeScript, P4 observability strict TypeScript, and production build all succeeded. After branch synchronization, new exact-head P1 `46549640984` and P2 `46549640975` were QUEUED; their terminal conclusions are still required before ready-for-review. No local checkout/test run is claimed. A public Playwright storefront smoke is not authenticated admin import/apply proof; a skipped authenticated environment gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
 
 ## 8. P5 execution policy — authoritative operating rules
 
