@@ -870,11 +870,10 @@ describe("production intelligence workspace inventory screens", () => {
     expect(card).toHaveTextContent("customer.orders.current");
     const actionSummary = await screen.findByText((_, element) =>
       element?.tagName === "P" && element.getAttribute("role") === "status" &&
-      Boolean(element.textContent?.includes("يعرض المركز ")),
+      Boolean(element.textContent?.includes("عدّادات محسوبة من 1 إجراء محمّل")),
     );
-    expect(actionSummary.textContent).toContain("يعرض المركز ");
-    expect(actionSummary.textContent).toContain("إجراءً مرتباً حسب الأولوية");
-    expect(actionSummary).toHaveTextContent("تم إرجاء 2 إجراءً خارج القائمة المختصرة");
+    expect(actionSummary).toHaveTextContent("عدّادات محسوبة من 1 إجراء محمّل من أصل 3 إجراء مؤهل");
+    expect(actionSummary).toHaveTextContent("ما زال 2 إجراء خارج الجزء المحمّل");
     const claims = screen.getByRole("region", { name: "جوازات أدلة الادعاءات" });
     expect(await within(claims).findByText(/إعادة تنشيط العميل/)).toBeInTheDocument();
 
