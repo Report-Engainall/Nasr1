@@ -1644,11 +1644,14 @@ describe("incremental ERP sync checkpoint orchestration", () => {
       connector, store, scope, maxPages: 4, maxRecords: 10,
     });
 
+    // The first committed record consumes one row of this run's budget.
+    // The expired-cursor request consumes no additional rows, so the reset
+    // request keeps the remaining budget at nine instead of restoring ten.
     expect(inputs).toEqual([
       { cursor: "cursor-1", modifiedSince: null, maxRows: 10 },
-      { cursor: "cursor-2", modifiedSince: null, maxRows: 10 },
-      { cursor: null, modifiedSince: "2026-11-27T09:58:00.000Z", maxRows: 10 },
       { cursor: "cursor-2", modifiedSince: null, maxRows: 9 },
+      { cursor: null, modifiedSince: "2026-11-27T09:58:00.000Z", maxRows: 9 },
+      { cursor: "cursor-2", modifiedSince: null, maxRows: 8 },
     ]);
     expect(result.status).toBe("complete");
     expect(result.pagesCommitted).toBe(3);
