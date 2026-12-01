@@ -974,7 +974,7 @@ async function main() {
   });
   assert.equal(receiptSaved.counts.created, 1);
 
-  const statementScope = { ...baseScope, organizationId: financeOrganization, objectType: "customer_statement_entries" };
+  const financeStatementScope = { ...baseScope, organizationId: financeOrganization, objectType: "customer_statement_entries" };
   const statementEntry = financialRecord("ONYX-ENTRY-1001", timestamp3, {
     external_customer_id: "ONYX-CUSTOMER-001",
     entry_reference: "ENTRY-1001",
@@ -995,10 +995,10 @@ async function main() {
       completedWatermark: timestamp3,
       completed: true,
     }),
-    scope: statementScope,
+    scope: financeStatementScope,
   });
   assert.equal(statementSaved.counts.created, 1);
-  const statementReceiptHistory = await previewPageReceipts(statementScope);
+  const statementReceiptHistory = await previewPageReceipts(financeStatementScope);
   assert.equal(statementReceiptHistory.total, 1);
   assert.equal(statementReceiptHistory.records.length, 1);
   assert.equal(statementReceiptHistory.records[0].http_status, 200);
@@ -1054,12 +1054,12 @@ async function main() {
 
   await expectSql(
     "ERP receipt history rejects changed scope metadata",
-    () => previewPageReceipts({ ...statementScope, companyExternalId: "other-company" }),
+    () => previewPageReceipts({ ...financeStatementScope, companyExternalId: "other-company" }),
     "23505",
   );
   await expectSql(
     "ERP receipt history rejects unbounded page limits",
-    () => previewPageReceipts(statementScope, 51, 0),
+    () => previewPageReceipts(financeStatementScope, 51, 0),
     "22023",
   );
   await expectSql(
@@ -1078,7 +1078,7 @@ async function main() {
         completedWatermark: timestamp3,
         completed: true,
       }),
-      scope: statementScope,
+      scope: financeStatementScope,
     }),
     "22023",
   );
@@ -1101,11 +1101,11 @@ async function main() {
         completedWatermark: timestamp3,
         completed: true,
       }),
-      scope: statementScope,
+      scope: financeStatementScope,
     }),
     "22023",
   );
-  assert.equal((await loadCheckpoint(statementScope)).version, 1,
+  assert.equal((await loadCheckpoint(financeStatementScope)).version, 1,
     "invalid dual-sided statement entry must not advance its checkpoint");
 
   const unchangedPage = page({
@@ -1188,10 +1188,10 @@ async function main() {
       "select public.list_erp_sync_page_receipts(" +
         "$1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text,$9::integer,$10::integer)",
       [
-        statementScope.organizationId, scopeKey(statementScope), statementScope.provider,
-        statementScope.companyExternalId, statementScope.branchExternalId,
-        statementScope.warehouseExternalId, statementScope.currencyCode,
-        statementScope.objectType, 10, 0,
+        financeStatementScope.organizationId, scopeKey(financeStatementScope), financeStatementScope.provider,
+        financeStatementScope.companyExternalId, financeStatementScope.branchExternalId,
+        financeStatementScope.warehouseExternalId, financeStatementScope.currencyCode,
+        financeStatementScope.objectType, 10, 0,
       ],
     ),
     "42501",
