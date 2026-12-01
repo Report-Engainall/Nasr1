@@ -189,7 +189,7 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
       'fefo-12345678123441238123123456789abc',
       'استبدال دفعة منتهية بعد مراجعة المخزون',
     );
-    expect(await screen.findByText(/أكد الخادم تنفيذ العملية/)).toBeTruthy();
+    expect(await screen.findByText(/تمت إعادة توزيع الحجز المنتهي/)).toBeTruthy();
     expect(mocks.listExpired).toHaveBeenCalledTimes(2);
     expect(mocks.stock).toHaveBeenCalledTimes(2);
   });
@@ -221,7 +221,7 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
       'fefo-12345678123441238123123456789abc',
       'استكمال الكمية بعد مراجعة الحجز',
     ));
-    expect(await screen.findByText(/استكمال الحجز الناقص — أكد الخادم تنفيذ العملية/)).toBeTruthy();
+    expect(await screen.findByText(/تم استكمال الحجز الناقص/)).toBeTruthy();
     expect(mocks.listIncomplete).toHaveBeenCalledTimes(2);
   });
 
