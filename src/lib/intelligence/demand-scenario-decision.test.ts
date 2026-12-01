@@ -11,7 +11,7 @@ const scenario: DemandScenarioResult = {
   productLabel: "أرز بسمتي",
   unitOfMeasure: "EA",
   changePercent: 20,
-  asOf: "2026-11-28T01:00:00.000Z",
+  asOf: "2026-11-26T01:00:00.000Z",
   period: { from: "2026-10-28", to: "2026-11-26" },
   baselinePeriod: { from: "2026-09-28", to: "2026-10-27" },
   horizons: [
@@ -130,6 +130,42 @@ describe("demand scenario decision candidate", () => {
     expect(buildDemandScenarioDecisionCandidate(scenario, {
       ...stockImpact,
       leadTime: { ...stockImpact.leadTime!, scenarioRemainingAtp: 999 },
+    })).toBeNull();
+  });
+
+  it("rejects invalid snapshot clocks and non-comparable source windows", () => {
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      asOf: "2026-11-26T01:00:00.000",
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      asOf: "2026-02-30T01:00:00.000Z",
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      asOf: "2026-11-26T01:00:00+14:01",
+    })).toBeNull();
+
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      period: { ...scenario.period, to: "2026-11-25" },
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      period: { ...scenario.period, from: "2026-10-29" },
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      period: { ...scenario.period, from: "2026-11-31" },
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      baselinePeriod: { ...scenario.baselinePeriod, to: "2026-10-26" },
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      baselinePeriod: { ...scenario.baselinePeriod, from: "2026-09-27" },
     })).toBeNull();
   });
 
