@@ -1596,9 +1596,40 @@ async function main(){
   "fixture must retain the expected shared-lot reservations after aggregate recovery");
 
  // Prove that over-reported counters are rejected just like under-reported counters.
+ // The immutable batch invariant still requires reserved <= physical on-hand.
+ // Add one real test-only physical unit to both the lot and aggregate first, so
+ // the deliberately over-reported reservation remains within that invariant.
+ await withReservationLedgerDriftFixture(async()=>{
+  const extraPhysicalBatch=await fixtureQuery(
+   "update public.inventory_batches set quantity_on_hand=quantity_on_hand+1 "+
+   "where id=$1::uuid and quantity_on_hand>=quantity_reserved "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   [ledgerBatchId],
+  );
+  assert.equal(extraPhysicalBatch.length,1,
+   "over-reported reservation fixture must add physical stock before increasing the reserved counter");
+  const extraPhysicalAggregate=await fixtureQuery(
+   "update public.inventory_balances set quantity_on_hand=quantity_on_hand+1,last_movement_at=now(),updated_at=now() "+
+   "where product_id=$1::uuid and warehouse_id=$2::uuid "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   [product,warehouse],
+  );
+  assert.equal(extraPhysicalAggregate.length,1);
+  assert.equal(extraPhysicalAggregate[0].on_hand,extraPhysicalBatch[0].on_hand,
+   "the over-report fixture must keep batch and aggregate physical stock balanced");
+  assert.equal(extraPhysicalAggregate[0].reserved,extraPhysicalBatch[0].reserved,
+   "the over-report fixture must keep batch and aggregate reservations balanced before corruption");
+ });
  await fixtureQuery("update public.order_items set quantity=2 where id=$1::uuid",[ledgerOrderAItem.id]);
  await withReservationLedgerDriftFixture(async()=>{
-  await fixtureQuery("update public.inventory_batches set quantity_reserved=quantity_reserved+1 where id=$1::uuid",[ledgerBatchId]);
+  const overBatch=await fixtureQuery(
+   "update public.inventory_batches set quantity_reserved=quantity_reserved+1 "+
+   "where id=$1::uuid and quantity_on_hand>=quantity_reserved+1 "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   [ledgerBatchId],
+  );
+  assert.equal(overBatch.length,1,
+   "the over-reported batch counter must remain within the physical quantity CHECK");
  });
  await as(manager);
  const batchOverExpired=(await rpc("select public.list_orders_with_expired_fefo_reservations(50,0) result"))
@@ -1633,7 +1664,26 @@ async function main(){
  assert.equal(batchOverAfter.reserved,batchOverBefore.reserved);
  assert.equal(batchOverMovementsAfter,batchOverMovementsBefore);
  await withReservationLedgerDriftFixture(async()=>{
-  await fixtureQuery("update public.inventory_batches set quantity_reserved=quantity_reserved-1 where id=$1::uuid",[ledgerBatchId]);
+  const restoredBatch=await fixtureQuery(
+   "update public.inventory_batches set quantity_reserved=quantity_reserved-1,quantity_on_hand=quantity_on_hand-1 "+
+   "where id=$1::uuid and quantity_reserved>=1 and quantity_on_hand>=quantity_reserved "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   [ledgerBatchId],
+  );
+  assert.equal(restoredBatch.length,1,
+   "restore the extra physical unit and over-reported batch reservation together");
+  const restoredAggregate=await fixtureQuery(
+   "update public.inventory_balances set quantity_reserved=quantity_reserved-1,quantity_on_hand=quantity_on_hand-1,"+
+   "last_movement_at=now(),updated_at=now() "+
+   "where product_id=$1::uuid and warehouse_id=$2::uuid "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   [product,warehouse],
+  );
+  assert.equal(restoredAggregate.length,1);
+  assert.equal(restoredAggregate[0].on_hand,restoredBatch[0].on_hand,
+   "the over-reported fixture restore must recover physical batch/aggregate parity");
+  assert.equal(restoredAggregate[0].reserved,restoredBatch[0].reserved,
+   "the over-reported fixture restore must recover reserved batch/aggregate parity");
  });
 
  // Now test an over-reported warehouse aggregate independently of the batch ledger.
