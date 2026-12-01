@@ -63,8 +63,14 @@ type ImportWizardDraft = {
   detectedKind: ImportDatasetDetectionKind;
   applicationKind: MappedImportKind;
   columnMapping: string[];
+  kindConfirmed: boolean;
   step: "mapping" | "review";
 };
+const IMPORT_DETECTION_LABELS: Record<ImportDatasetDetectionKind, string> = {
+  products: "أصناف", customers: "عملاء", suppliers: "موردون", inventory: "أرصدة مخزون",
+  product_units: "وحدات أصناف", orders: "طلبات", pricing: "قائمة أسعار مستقلة", ambiguous: "ملف مختلط", unknown: "غير معروف",
+};
+const UNSUPPORTED_IMPORT_DETECTIONS = new Set<ImportDatasetDetectionKind>(["suppliers", "orders", "pricing"]);
 const IMPORT_KIND_LABELS: Record<MappedImportKind, string> = {
   products: "الأصناف والمنتجات", customers: "العملاء", inventory: "أرصدة المخزون (بانتظار التسوية)", product_units: "وحدات الأصناف",
 };
@@ -1071,6 +1077,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         detectedKind: detection.kind,
         applicationKind: nextKind,
         columnMapping: suggestImportColumnMapping(preview.headers, nextKind, synonymMap),
+        kindConfirmed: supported,
         step: "mapping",
       });
     } catch (cause) {
@@ -1085,6 +1092,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       ...current,
       applicationKind: kind,
       columnMapping: suggestImportColumnMapping(current.headers, kind, synonymMap),
+      kindConfirmed: true,
       step: "mapping",
     } : current);
     setMappingError("");
@@ -1102,6 +1110,14 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
 
   function advanceMappedImportToReview() {
     if (!mappingDraft) return;
+    if (UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind)) {
+      setMappingError("تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، لكن لا يوجد حتى الآن مسار اعتماد خادمي آمن لهذا النوع. أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
+      return;
+    }
+    if (!mappingDraft.kindConfirmed) {
+      setMappingError("لم يُحسم نوع الملف تلقائيًا. اختر نوع السجلات يدويًا من القائمة أولًا ثم راجع التعيين.");
+      return;
+    }
     const issues = validateImportColumnMapping(mappingDraft.headers, mappingDraft.columnMapping, mappingDraft.applicationKind);
     if (issues.length) {
       setMappingError(issues.join(" "));
@@ -1118,6 +1134,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   async function startMappedImport() {
     const draft = mappingDraft;
     if (!draft || mappingBusy) return;
+    if (UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind) || !draft.kindConfirmed) {
+      setMappingError(UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind)
+        ? "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
+        : "يجب اختيار نوع السجلات يدويًا قبل تشغيل الاستيراد.");
+      setMappingDraft({ ...draft, step: "mapping" });
+      return;
+    }
     const issues = validateImportColumnMapping(draft.headers, draft.columnMapping, draft.applicationKind);
     if (issues.length) {
       setMappingError(issues.join(" "));
@@ -1246,6 +1269,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         detectedKind,
         applicationKind: selectedKind,
         columnMapping: suggestImportColumnMapping(preview.headers, selectedKind, synonymMap),
+        kindConfirmed: supported,
         step: "mapping",
       });
       setStage(null);
@@ -1605,7 +1629,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <h2 id="import-mapping-title">{mappingDraft.step === "mapping" ? "المرحلة 1 — تعيين أعمدة الملف" : "المرحلة 2 — مراجعة التعيين قبل الاستيراد"}</h2>
               <p><strong>{mappingDraft.file.name}</strong> • {formatNumber(mappingDraft.headers.length)} عمود • {formatNumber(mappingDraft.sampleRows.length)} صفوف عينة • SHA-256 {mappingDraft.fileHash.slice(0, 14)}…</p>
             </div>
-            <span className="badge success">{mappingDraft.detectedKind === "unknown" ? "نوع غير محسوم — اختر يدويًا" : "اكتشاف: " + mappingDraft.detectedKind}</span>
+            <span className="badge success">اكتشاف: {IMPORT_DETECTION_LABELS[mappingDraft.detectedKind]}</span>
           </div>
           <div className="form-grid">
             <label className="form-field"><span>نوع السجلات المراد استيرادها</span>
@@ -1621,6 +1645,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <small>اختر الورقة المطلوبة. يتم قراءة رأسها وعينة بياناتها من الملف نفسه قبل إنشاء الدفعة.</small>
             </label>}
           </div>
+          {UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="form-error" role="alert">تعرف النظام على الملف كـ{IMPORT_DETECTION_LABELS[mappingDraft.detectedKind]}، لكن لا توجد معاملة اعتماد آمنة لهذا النوع حتى الآن. لن يتم توجيه البيانات إلى مسار الأصناف أو العملاء.</div>}
+          {!mappingDraft.kindConfirmed && !UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="privacy-note" role="status">النوع غير محسوم آليًا؛ اختر نوع السجلات من القائمة يدويًا قبل الانتقال.</div>}
           <div className="privacy-note"><ShieldCheck size={17} /><span>التعيين الآلي يعتمد المرادفات العربية والإنجليزية المعروفة. أي عمود غير مؤكد يبقى «تجاهل» حتى تعيّنه بنفسك. العمود العام «السعر» لا يُنسب تلقائيًا إلى جملة الجملة أو الجملة أو التجزئة. أرصدة المصدر لا تغيّر المخزون الفعلي عند رفع الملف.</span></div>
           {mappingDraft.step === "mapping" ? <>
             <p><strong>اربط كل عنوان مصدر بالحقل الصحيح في نصر 1.</strong> يمكنك تعديل أي قائمة يدويًا؛ قيم العينة أسفل كل الأعمدة مأخوذة من الملف نفسه.</p>
