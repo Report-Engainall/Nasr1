@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DemandForecastResult, DemandScenarioResult } from "@/lib/intelligence/demand-forecast";
 import type { ReplenishmentRecommendation } from "@/lib/intelligence/replenishment";
