@@ -10,10 +10,11 @@
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
 - Latest P5 implementation/test SHA: `42f900d783891343f00c2269dcd1dea22688f42c`.
-- Normal synchronization completed on the existing P5 branch with merge commit `b7bea17f928972eae58e9983defdfbad7641a183`, parents P5 `fb30f91ad15b7958846784ee7e03cc56a59f2528` and current main `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. The main-side `docs/execution/ACTIVE_HANDOFF.md` blob was copied exactly from main (`9d863c0dd04a34e24685ca8b9f9b7479fe2162cd`), not edited or reconstructed. This was a standard two-parent merge commit with a non-force, expected-SHA branch update.
-- Current main: `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. P5 branch comparison after sync: 41 commits ahead / 0 behind; merge base is current main. PR #710 reports `mergeable=true`.
-- PR #710 remains open, Draft, and unmerged. Observed head immediately after sync: `b7bea17f928972eae58e9983defdfbad7641a183`. Exact post-sync runs on that head: P1 `46549640984` and P2 Playwright `46549640975` were QUEUED when inspected; re-fetch before any ready-for-review transition.
-- Pre-sync code-head P1 run `46548713113` completed SUCCESS on `42f900d...`: Vitest regression suite, P1 strict TypeScript, P4 observability strict TypeScript, and production application build all succeeded. This is valid evidence for the unchanged code tree, but does not replace the exact post-sync head checks. P2 run `46548712776` remained QUEUED at last inspection.
+- Normal synchronization completed on the existing P5 branch with merge commit `b7bea17f928972eae58e9983defdfbad7641a183`, parents P5 `fb30f91ad15b7958846784ee7e03cc56a59f2528` and current main `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. P1's `docs/execution/ACTIVE_HANDOFF.md` blob was copied byte-for-byte from main (`9d863c0dd04a34e24685ca8b9f9b7479fe2162cd`), not edited. This was a standard two-parent merge commit with a non-force, expected-SHA branch update.
+- Current main: `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. P5 branch comparison: 41 commits ahead / 0 behind; merge base is current main. PR #710 reports `mergeable=true`.
+- Latest branch tip after checkpoint update: `6e4c46d1601a906d71e597b68441adc9b5d69c9f`; its only difference from the two-parent sync commit is this P5 checkpoint document. PR #710 is open, **Ready for review**, and unmerged.
+- Exact-head workflow runs on `6e4c46d...`: P1 `46549753439` (job `142309727938`) and P2 Playwright `46549753413` (jobs `142309728429`, `142309728688`) were QUEUED at last inspection; check final conclusions before calling acceptance complete.
+- Pre-sync code-head P1 run `46548713113` completed SUCCESS on `42f900d...`: full Vitest regression suite, P1 strict TypeScript, P4 observability strict TypeScript, and production application build. Post-sync P1 `46549640984` was IN_PROGRESS and P2 `46549640975` QUEUED on the merge commit at the prior read. Pre-sync success supports the unchanged source tree but does not replace exact-head CI.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -94,8 +95,8 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 **Current mode: EXECUTION AUTHORIZED by the owner's permanent P5 operating order dated 2026-12-01.** Do not return to standby or ask for a second start command. At each new P5 execution session, refresh only the live branch/PR/head CI state, then select and implement the highest-priority independent P5 gap. The bootstrap below is an execution instruction, not a hold gate.
 
 Current next actions:
-1. Inspect exact post-sync P1 run `46549640984` and P2 run `46549640975` on merge head `b7bea17...`; both were QUEUED at last inspection. Fix any P5-owned failure and rerun only failed jobs where available.
-2. After exact-head P1/P2 checks terminate successfully, update PR #710 from Draft to ready for P1 review and post the P5 handoff summary. Do not merge the PR.
+1. Inspect exact current-head P1 run `46549753439` and P2 run `46549753413`; both were QUEUED at last inspection. Fix any P5-owned failure and rerun only failed jobs where available.
+2. The PR is already Ready for review; keep its description/comment current and hand any P5-local findings to P1. Do not merge the PR.
 3. Keep update-existing products blocked until P2 provides an approved tenant-scoped, idempotent, audited upsert RPC. Keep unsupported suppliers, standalone price lists, orders and ledger/movement imports blocked until their own approved apply contracts exist.
 4. The actual 436-row XLSX remains a required acceptance fixture once the original binary and an authorized non-production test path are available. Never claim that copied screen text is equivalent to testing that workbook.
 5. P1 alone decides/executes merge to `main`; P5 prepares the branch and evidence only.
@@ -108,7 +109,7 @@ Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML 
 - `106cfa0`: passed physical XLSX `sourceRowNumber` through `UnifiedImportEngine` into persisted row numbering; CSV retains sequential numbering.
 - `42f900d`: added synthetic XLSX tests for a gap to physical row 7, ignored-column formula rejection, cached formula value non-disclosure, and formula-driven header rejection; the existing streaming test now asserts row numbers.
 
-**Validation status:** P1 exact-code-head run `46548713113` completed SUCCESS on SHA `42f900d...`: full Vitest regression suite, P1 strict TypeScript, P4 observability strict TypeScript, and production build all succeeded. After branch synchronization, new exact-head P1 `46549640984` and P2 `46549640975` were QUEUED; their terminal conclusions are still required before ready-for-review. No local checkout/test run is claimed. A public Playwright storefront smoke is not authenticated admin import/apply proof; a skipped authenticated environment gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
+**Validation status:** P1 pre-sync source/test head `42f900d...` passed Vitest, P1 strict TypeScript, P4 observability strict TypeScript and production build in run `46548713113`. Exact latest branch-head runs: P1 `46549753439` and P2 `46549753413` are queued; no latest-head PASS is claimed until their conclusions are terminal. The PR is Ready for review, not merge-approved. No local checkout/test run is claimed. A public Playwright storefront smoke is not authenticated admin import/apply proof; a skipped authenticated infrastructure gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
 
 ## 8. P5 execution policy — authoritative operating rules
 
