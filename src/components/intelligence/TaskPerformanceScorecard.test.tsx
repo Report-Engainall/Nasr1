@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+afterEach(() => cleanup());
 import { TaskPerformanceScorecard } from "./TaskPerformanceScorecard";
 import { parseTaskPerformanceScorecard } from "@/lib/intelligence/task-performance-scorecard";
 import { parseTaskQualityMetrics } from "@/lib/intelligence/task-quality-reviews";
