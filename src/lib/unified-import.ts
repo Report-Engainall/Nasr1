@@ -1540,49 +1540,47 @@ export async function parseXlsxFirstWorksheet(
   let expandedBytes = 0;
   const expandedLimit = Math.min(MAX_XLSX_EXPANDED_BYTES, Math.max(file.size * MAX_ARCHIVE_EXPANSION_FACTOR, 5 * 1024 * 1024));
 
-  const readEntry = async (name: string, required: boolean): Promise<string | null> => {
+  const readEntry = async (
+    name: string,
+    required: boolean,
+    onTextChunk?: (chunk: string) => void | Promise<void>,
+  ): Promise<string | null> => {
     const entry = entries.get(name);
     if (!entry) {
-      if (required) throw new Error('ملف XLSX يفتقد المكون المطلوب: ' + name);
+      if (required) throw new Error("ملف XLSX يفتقد المكون المطلوب: " + name);
       return null;
     }
     if (entry.uncompressedSize > expandedLimit || expandedBytes + entry.uncompressedSize > expandedLimit) {
-      throw new Error('محتوى XLSX بعد فك الضغط يتجاوز الحد الآمن؛ تم إيقاف القراءة قبل اعتماد أي لقطة.');
+      throw new Error("محتوى XLSX بعد فك الضغط يتجاوز الحد الآمن؛ تم إيقاف القراءة قبل اعتماد أي لقطة.");
     }
     const localBytes = new Uint8Array(await readXlsxBlobArrayBuffer(file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30)));
-    if (localBytes.length !== 30) throw new Error('ترويسة مكون XLSX ناقصة.');
+    if (localBytes.length !== 30) throw new Error("ترويسة مكون XLSX ناقصة.");
     const local = new DataView(localBytes.buffer, localBytes.byteOffset, localBytes.byteLength);
     if (local.getUint32(0, true) !== 0x04034b50 || local.getUint16(8, true) !== entry.compressionMethod) {
-      throw new Error('ترويسة مكون XLSX لا تطابق فهرس ZIP.');
+      throw new Error("ترويسة مكون XLSX لا تطابق فهرس ZIP.");
     }
     const dataStart = entry.localHeaderOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
     const dataEnd = dataStart + entry.compressedSize;
-    if (dataStart < entry.localHeaderOffset + 30 || dataEnd > file.size) throw new Error('حدود بيانات مكون XLSX غير صالحة.');
+    if (dataStart < entry.localHeaderOffset + 30 || dataEnd > file.size) throw new Error("حدود بيانات مكون XLSX غير صالحة.");
     const member = file.slice(dataStart, dataEnd);
-    if (entry.compressionMethod === 0) {
-      const plainBytes = new Uint8Array(await readXlsxBlobArrayBuffer(member));
-      if (plainBytes.byteLength !== entry.uncompressedSize ||
-          expandedBytes + plainBytes.byteLength > expandedLimit) {
-        throw new Error('حجم مكون XLSX المخزن لا يطابق الفهرس أو يتجاوز الحد الآمن.');
-      }
-      expandedBytes += plainBytes.byteLength;
-      try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(plainBytes);
-      } catch {
-        throw new Error('محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.');
-      }
-    }
     let stream: ReadableStream<Uint8Array>;
-    {
-      if (typeof DecompressionStream === 'undefined') throw new Error('المتصفح لا يدعم فك ضغط XLSX؛ استخدم CSV أو اطلب تحويل الملف.');
+    if (entry.compressionMethod === 0) {
+      stream = xlsxBlobStream(member);
+    } else {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("المتصفح لا يدعم فك ضغط XLSX؛ استخدم CSV أو اطلب تحويل الملف.");
+      }
       try {
-        stream = xlsxBlobStream(member).pipeThrough(new DecompressionStream('deflate-raw' as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>) as ReadableStream<Uint8Array>;
+        stream = xlsxBlobStream(member).pipeThrough(
+          new DecompressionStream("deflate-raw" as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>,
+        ) as ReadableStream<Uint8Array>;
       } catch {
-        throw new Error('تعذر تهيئة فك ضغط XLSX في هذا المتصفح.');
+        throw new Error("تعذر تهيئة فك ضغط XLSX في هذا المتصفح.");
       }
     }
+
     const reader = stream.getReader();
-    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     const parts: string[] = [];
     let actualBytes = 0;
     try {
@@ -1591,28 +1589,44 @@ export async function parseXlsxFirstWorksheet(
         if (result.done) break;
         actualBytes += result.value.byteLength;
         if (actualBytes > entry.uncompressedSize || expandedBytes + actualBytes > expandedLimit) {
-          await reader.cancel();
-          throw new Error('محتوى XLSX بعد فك الضغط تجاوز الحجم المعلن أو الحد الآمن.');
+          throw new Error("محتوى XLSX بعد فك الضغط تجاوز الحجم المعلن أو الحد الآمن.");
         }
+        let decoded: string;
         try {
-          parts.push(decoder.decode(result.value, { stream: true }));
+          decoded = decoder.decode(result.value, { stream: true });
         } catch {
-          await reader.cancel();
-          throw new Error('محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.');
+          throw new Error("محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.");
+        }
+        if (decoded) {
+          if (onTextChunk) await onTextChunk(decoded);
+          else parts.push(decoded);
         }
       }
+      let finalText: string;
       try {
-        parts.push(decoder.decode());
+        finalText = decoder.decode();
       } catch {
-        await reader.cancel();
-        throw new Error('نهاية مكون XLSX تحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.');
+        throw new Error("نهاية مكون XLSX تحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.");
       }
+      if (finalText) {
+        if (onTextChunk) await onTextChunk(finalText);
+        else parts.push(finalText);
+      }
+    } catch (cause) {
+      try {
+        await reader.cancel(cause);
+      } catch {
+        // Preserve the parser/decompression error; cancellation is best-effort.
+      }
+      throw cause;
     } finally {
       reader.releaseLock();
     }
-    if (actualBytes !== entry.uncompressedSize) throw new Error('حجم مكون XLSX بعد فك الضغط لا يطابق الفهرس.');
+    if (actualBytes !== entry.uncompressedSize) {
+      throw new Error("حجم مكون XLSX بعد فك الضغط لا يطابق الفهرس.");
+    }
     expandedBytes += actualBytes;
-    return parts.join('');
+    return onTextChunk ? null : parts.join("");
   };
 
   const workbookXml = await readEntry('xl/workbook.xml', true) as string;
@@ -1654,35 +1668,78 @@ export async function parseXlsxFirstWorksheet(
     break;
   }
   if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX الأولى.');
-  const worksheetXml = await readEntry(resolveXlsxSheetPath(target), true) as string;
   let rowCount = 0;
-  const rowPattern = /<row\b([^>]*)>([\s\S]*?)<\/row\s*>/g;
-  while ((match = rowPattern.exec(worksheetXml))) {
+  let pendingXml = "";
+  let insideRow = false;
+  const maxRowXmlChars = MAX_IMPORT_COLUMNS * MAX_IMPORT_CELL_CHARS + 256 * 1024;
+
+  const emitWorksheetRow = async (rowXml: string): Promise<void> => {
     rowCount += 1;
-    if (rowCount > MAX_IMPORT_ROWS + 1) throw new Error('ورقة XLSX تتجاوز حد 100,000 صف بيانات.');
+    if (rowCount > MAX_IMPORT_ROWS + 1) throw new Error("ورقة XLSX تتجاوز حد 100,000 صف بيانات.");
     const values: string[] = [];
     const seenColumns = new Set<number>();
     const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c\s*>)/g;
     let cell: RegExpExecArray | null;
-    while ((cell = cellPattern.exec(match[2]))) {
+    while ((cell = cellPattern.exec(rowXml))) {
       const attributes = cell[1];
-      const column = xlsxColumnIndex(xlsxAttribute(attributes, 'r') ?? '');
-      if (column < 0 || column >= MAX_IMPORT_COLUMNS) throw new Error('ورقة XLSX تتجاوز حد ' + MAX_IMPORT_COLUMNS + ' عمودًا.');
-      if (seenColumns.has(column)) throw new Error('خلية XLSX مكررة داخل الصف ' + rowCount + '.');
+      const column = xlsxColumnIndex(xlsxAttribute(attributes, "r") ?? "");
+      if (column < 0 || column >= MAX_IMPORT_COLUMNS) {
+        throw new Error("ورقة XLSX تتجاوز حد " + MAX_IMPORT_COLUMNS + " عمودًا.");
+      }
+      if (seenColumns.has(column)) throw new Error("خلية XLSX مكررة داخل الصف " + rowCount + ".");
       seenColumns.add(column);
-      const kind = xlsxAttribute(attributes, 't') ?? 'n';
-      const styleIndex = Number(xlsxAttribute(attributes, 's') ?? 0);
+      const kind = xlsxAttribute(attributes, "t") ?? "n";
+      const styleIndex = Number(xlsxAttribute(attributes, "s") ?? 0);
       values[column] = parseXlsxCellValue(
         kind,
-        cell[2] ?? '',
+        cell[2] ?? "",
         styleIndex,
         sharedStrings,
         styles,
         date1904,
       );
     }
-    await onRow(Array.from({ length: values.length }, (_value, index) => values[index] ?? ''));
-  }
-  if (rowCount === 0) throw new Error('ورقة XLSX المحددة فارغة أو لا تحتوي على صفوف جدولية.');
+    await onRow(Array.from({ length: values.length }, (_value, index) => values[index] ?? ""));
+    if (rowCount % 128 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  };
+
+  const consumeWorksheetXmlChunk = async (chunk: string): Promise<void> => {
+    pendingXml += chunk;
+    while (true) {
+      if (!insideRow) {
+        const rowStart = pendingXml.search(/<row\b/i);
+        if (rowStart < 0) {
+          // Retain a short suffix in case the XML token is split across decompressor chunks.
+          pendingXml = pendingXml.slice(-4);
+          return;
+        }
+        if (rowStart > 0) pendingXml = pendingXml.slice(rowStart);
+        const opening = /<row\b[^>]*>/i.exec(pendingXml);
+        if (!opening) {
+          if (pendingXml.length > 512) throw new Error("ترويسة صف XLSX أطول من الحد البنيوي المسموح.");
+          return;
+        }
+        pendingXml = pendingXml.slice(opening[0].length);
+        if (/\/\s*>$/.test(opening[0])) continue;
+        insideRow = true;
+      }
+
+      const closing = /<\/row\s*>/i.exec(pendingXml);
+      if (!closing) {
+        if (pendingXml.length > maxRowXmlChars) {
+          throw new Error("صف XLSX تجاوز الحد الآمن لحجم XML؛ أوقفنا القراءة قبل إنشاء لقطة.");
+        }
+        return;
+      }
+      const rowXml = pendingXml.slice(0, closing.index);
+      pendingXml = pendingXml.slice(closing.index + closing[0].length);
+      insideRow = false;
+      await emitWorksheetRow(rowXml);
+    }
+  };
+
+  await readEntry(resolveXlsxSheetPath(target), true, consumeWorksheetXmlChunk);
+  if (insideRow) throw new Error("ورقة XLSX انتهت داخل صف غير مكتمل؛ تم رفض الملف.");
+  if (rowCount === 0) throw new Error("ورقة XLSX المحددة فارغة أو لا تحتوي على صفوف جدولية.");
   return { rowCount, worksheetName: sheet.name, worksheetNames };
 }
