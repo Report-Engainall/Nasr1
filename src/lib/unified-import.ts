@@ -1354,6 +1354,9 @@ function updateXlsxCrc32(crc: number, bytes: Uint8Array): number {
 
 const MAX_XLSX_ENTRY_COUNT = 10_000;
 const MAX_XLSX_EXPANDED_BYTES = MAX_IMPORT_FILE_BYTES;
+const MAX_XLSX_WORKBOOK_XML_BYTES = 1 * 1024 * 1024;
+const MAX_XLSX_RELATIONSHIPS_XML_BYTES = 2 * 1024 * 1024;
+const MAX_XLSX_STYLES_XML_BYTES = 4 * 1024 * 1024;
 const MAX_XLSX_SHARED_STRINGS_XML_BYTES = 16 * 1024 * 1024;
 const MAX_XLSX_SHARED_STRING_COUNT = 250_000;
 const MAX_XLSX_SHARED_STRING_CHARS = 4_000_000;
@@ -1811,12 +1814,34 @@ export async function parseXlsxFirstWorksheet(
     return onTextChunk ? null : parts.join("");
   };
 
+  const assertDeclaredEntrySize = (name: string, maximumBytes: number, errorMessage: string): void => {
+    const entry = entries.get(name);
+    if (entry && entry.uncompressedSize > maximumBytes) throw new Error(errorMessage);
+  };
+  // These metadata members are materialized as strings, so they need tighter
+  // per-member limits instead of relying only on the workbook-wide expansion cap.
+  assertDeclaredEntrySize(
+    'xl/workbook.xml',
+    MAX_XLSX_WORKBOOK_XML_BYTES,
+    "بيانات تعريف المصنف في XLSX تتجاوز حد الحجم الآمن البالغ 1MB.",
+  );
+  assertDeclaredEntrySize(
+    'xl/_rels/workbook.xml.rels',
+    MAX_XLSX_RELATIONSHIPS_XML_BYTES,
+    "ملف علاقات XLSX يتجاوز حد الحجم الآمن البالغ 2MB.",
+  );
+  assertDeclaredEntrySize(
+    'xl/styles.xml',
+    MAX_XLSX_STYLES_XML_BYTES,
+    "ملف أنماط XLSX يتجاوز حد الحجم الآمن البالغ 4MB.",
+  );
+  assertDeclaredEntrySize(
+    'xl/sharedStrings.xml',
+    MAX_XLSX_SHARED_STRINGS_XML_BYTES,
+    "ملف النصوص المشتركة في XLSX يتجاوز حد الحجم الآمن البالغ 16MB.",
+  );
   const workbookXml = await readEntry('xl/workbook.xml', true) as string;
   const relsXml = await readEntry('xl/_rels/workbook.xml.rels', true) as string;
-  const sharedStringsEntry = entries.get('xl/sharedStrings.xml');
-  if (sharedStringsEntry && sharedStringsEntry.uncompressedSize > MAX_XLSX_SHARED_STRINGS_XML_BYTES) {
-    throw new Error("ملف النصوص المشتركة في XLSX يتجاوز حد الحجم الآمن البالغ 16MB.");
-  }
   const sharedStringsXml = await readEntry('xl/sharedStrings.xml', false);
   const stylesXml = await readEntry('xl/styles.xml', false) ?? '';
   const sharedStrings = sharedStringsXml ? parseXlsxSharedStrings(sharedStringsXml) : [];

@@ -23,7 +23,12 @@ function crc32(bytes: Uint8Array): number {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: string, oversizedUncompressedSizeFor?: string): Blob {
+function createStoredZip(
+  entries: Array<[string, string]>,
+  corruptCrcFor?: string,
+  oversizedUncompressedSizeFor?: string,
+  oversizedUncompressedSize = 16 * 1024 * 1024 + 1,
+): Blob {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -40,7 +45,7 @@ function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: strin
     localView.setUint16(8, 0, true);
     localView.setUint16(10, 0, true);
     const declaredCrc32 = name === corruptCrcFor ? (crc32(dataBytes) ^ 0xffffffff) >>> 0 : crc32(dataBytes);
-    const declaredUncompressedSize = name === oversizedUncompressedSizeFor ? 16 * 1024 * 1024 + 1 : dataBytes.length;
+    const declaredUncompressedSize = name === oversizedUncompressedSizeFor ? oversizedUncompressedSize : dataBytes.length;
     localView.setUint32(14, declaredCrc32, true);
     localView.setUint32(18, dataBytes.length, true);
     localView.setUint32(22, declaredUncompressedSize, true);
@@ -422,6 +427,37 @@ describe("XLSX worksheet streaming", () => {
     expect(rows).toEqual([["رقم الصنف", "اسم الصنف"], ["000125", "دقيق فاخر"]]);
   });
 
+
+  it("rejects oversized workbook, relationship, and style metadata before materializing XML", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c></row></sheetData></worksheet>";
+
+    const oversizedWorkbook = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ], undefined, "xl/workbook.xml", 1024 * 1024 + 1);
+    await expect(parseXlsxFirstWorksheet(oversizedWorkbook, () => undefined))
+      .rejects.toThrow("بيانات تعريف المصنف في XLSX تتجاوز حد الحجم الآمن البالغ 1MB");
+
+    const oversizedRelationships = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ], undefined, "xl/_rels/workbook.xml.rels", 2 * 1024 * 1024 + 1);
+    await expect(parseXlsxFirstWorksheet(oversizedRelationships, () => undefined))
+      .rejects.toThrow("ملف علاقات XLSX يتجاوز حد الحجم الآمن البالغ 2MB");
+
+    const oversizedStyles = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/styles.xml", "<styleSheet/>"],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ], undefined, "xl/styles.xml", 4 * 1024 * 1024 + 1);
+    await expect(parseXlsxFirstWorksheet(oversizedStyles, () => undefined))
+      .rejects.toThrow("ملف أنماط XLSX يتجاوز حد الحجم الآمن البالغ 4MB");
+  });
 
   it("rejects a shared-string member whose declared inflated size exceeds the 16 MiB cap", async () => {
     const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
