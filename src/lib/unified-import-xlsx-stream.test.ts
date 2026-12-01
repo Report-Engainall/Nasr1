@@ -516,4 +516,17 @@ describe("XLSX worksheet streaming", () => {
     }
   });
 
+
+  it("rejects relationship targets that escape the XLSX package root", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="../../../../outside.xml"/></Relationships>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["outside.xml", "<worksheet/>"],
+    ]);
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow();
+  });
+
 });
