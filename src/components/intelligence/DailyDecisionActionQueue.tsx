@@ -88,13 +88,7 @@ export function DailyDecisionActionQueue({
     const outcome = savedOutcomes?.get(action.payload.candidateId);
     if (!outcome) return [action.decision.id, ""] as const;
     const history = outcome.history.flatMap(event => [
-      event.type, event.at, event.reason ?? "", event.owner ?? "",
-      ...(event.measuredOutcome ? [
-        event.measuredOutcome.metricKey, event.measuredOutcome.value,
-        event.measuredOutcome.unit, event.measuredOutcome.currency ?? "",
-        event.measuredOutcome.asOf, event.measuredOutcome.measuredAt,
-        ...event.measuredOutcome.evidenceIds,
-      ] : []),
+      event.type, event.at, event.actorRole, event.reason ?? "",
     ]);
     const measured = outcome.measuredOutcome ? [
       outcome.measuredOutcome.metricKey, outcome.measuredOutcome.value,
