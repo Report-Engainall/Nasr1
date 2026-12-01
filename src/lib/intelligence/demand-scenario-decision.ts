@@ -68,11 +68,15 @@ function validDemandBand(value: unknown): boolean {
     (band.expected as number) <= (band.high as number);
 }
 
-function scaledDemandMinorUnits(value: number, changePercent: number): bigint | null {
-  const units = decimalToMinorUnits(value, 6);
-  if (units === null || units < 0n || !Number.isInteger(changePercent) ||
+function scaleDemandUnits(units: bigint, changePercent: number): bigint | null {
+  if (units < 0n || !Number.isInteger(changePercent) ||
       changePercent < -100 || changePercent > 300) return null;
   return (units * BigInt(100 + changePercent) + 50n) / 100n;
+}
+
+function scaledDemandMinorUnits(value: number, changePercent: number): bigint | null {
+  const units = decimalToMinorUnits(value, 6);
+  return units === null ? null : scaleDemandUnits(units, changePercent);
 }
 
 /** Revalidate the exact source scenario instead of trusting a UI-shaped payload. */
@@ -102,10 +106,9 @@ function validScenarioDemandHorizon(value: unknown, changePercent: number): bool
       projected.some(item => item === null || item < 0n) || delta === null ||
       baseline[0]! > baseline[1]! || baseline[1]! > baseline[2]! ||
       projected[0]! > projected[1]! || projected[1]! > projected[2]!) return false;
-  const expectedProjection = baseline.map(item => scaledDemandMinorUnits(
-    Number(item) / 1_000_000,
-    changePercent,
-  ));
+  const expectedProjection = baseline.map(item =>
+    item === null ? null : scaleDemandUnits(item, changePercent)
+  );
   return expectedProjection.every((item, index) => item !== null && item === projected[index]) &&
     delta === projected[1]! - baseline[1]!;
 }
