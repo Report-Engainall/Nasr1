@@ -44,15 +44,14 @@ import { Route as StoreRouteImport } from './routes/store'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AccountPasswordRouteImport } from './routes/account.password'
 import { Route as AdminAiRouteImport } from './routes/admin_.ai'
-import { Route as AdminAuditRouteImport } from './routes/admin_.audit'
 import { Route as AdminArchitectureRouteImport } from './routes/admin_.architecture'
-import { Route as AdminEngineStatusRouteImport } from './routes/admin_.engine-status'
-import { Route as AdminErrorLogRouteImport } from './routes/admin_.error-log'
-import { Route as AdminSystemHealthRouteImport } from './routes/admin_.system-health'
-import { Route as AdminCustomersRouteImport } from './routes/admin_.customers'
+import { Route as AdminAuditRouteImport } from './routes/admin_.audit'
 import { Route as AdminCategoriesRouteImport } from './routes/admin_.categories'
+import { Route as AdminCustomersRouteImport } from './routes/admin_.customers'
 import { Route as AdminDataRouteImport } from './routes/admin_.data'
 import { Route as AdminDevicesRouteImport } from './routes/admin_.devices'
+import { Route as AdminEngineStatusRouteImport } from './routes/admin_.engine-status'
+import { Route as AdminErrorLogRouteImport } from './routes/admin_.error-log'
 import { Route as AdminExportsRouteImport } from './routes/admin_.exports'
 import { Route as AdminFinanceRouteImport } from './routes/admin_.finance'
 import { Route as AdminIntelligenceRouteImport } from './routes/admin_.intelligence'
@@ -70,6 +69,7 @@ import { Route as AdminServiceDeskRouteImport } from './routes/admin_.service-de
 import { Route as AdminSettingsRouteImport } from './routes/admin_.settings'
 import { Route as AdminStockCountRouteImport } from './routes/admin_.stock-count'
 import { Route as AdminSuppliersRouteImport } from './routes/admin_.suppliers'
+import { Route as AdminSystemHealthRouteImport } from './routes/admin_.system-health'
 import { Route as AdminTasksRouteImport } from './routes/admin_.tasks'
 import { Route as ApiStatementPdfRouteImport } from './routes/api.statement-pdf'
 import { Route as CategorySlugRouteImport } from './routes/category.$slug'
@@ -260,39 +260,24 @@ const AdminAiRoute = AdminAiRouteImport.update({
   path: '/admin/ai',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminAuditRoute = AdminAuditRouteImport.update({
-  id: '/admin_/audit',
-  path: '/admin/audit',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AdminArchitectureRoute = AdminArchitectureRouteImport.update({
   id: '/admin_/architecture',
   path: '/admin/architecture',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AdminEngineStatusRoute = AdminEngineStatusRouteImport.update({
-  id: '/admin_/engine-status',
-  path: '/admin/engine-status',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminErrorLogRoute = AdminErrorLogRouteImport.update({
-  id: '/admin_/error-log',
-  path: '/admin/error-log',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminSystemHealthRoute = AdminSystemHealthRouteImport.update({
-  id: '/admin_/system-health',
-  path: '/admin/system-health',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminCustomersRoute = AdminCustomersRouteImport.update({
-  id: '/admin_/customers',
-  path: '/admin/customers',
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: '/admin_/audit',
+  path: '/admin/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminCategoriesRoute = AdminCategoriesRouteImport.update({
   id: '/admin_/categories',
   path: '/admin/categories',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminCustomersRoute = AdminCustomersRouteImport.update({
+  id: '/admin_/customers',
+  path: '/admin/customers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminDataRoute = AdminDataRouteImport.update({
@@ -303,6 +288,16 @@ const AdminDataRoute = AdminDataRouteImport.update({
 const AdminDevicesRoute = AdminDevicesRouteImport.update({
   id: '/admin_/devices',
   path: '/admin/devices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminEngineStatusRoute = AdminEngineStatusRouteImport.update({
+  id: '/admin_/engine-status',
+  path: '/admin/engine-status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminErrorLogRoute = AdminErrorLogRouteImport.update({
+  id: '/admin_/error-log',
+  path: '/admin/error-log',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminExportsRoute = AdminExportsRouteImport.update({
@@ -388,6 +383,11 @@ const AdminStockCountRoute = AdminStockCountRouteImport.update({
 const AdminSuppliersRoute = AdminSuppliersRouteImport.update({
   id: '/admin_/suppliers',
   path: '/admin/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminSystemHealthRoute = AdminSystemHealthRouteImport.update({
+  id: '/admin_/system-health',
+  path: '/admin/system-health',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminTasksRoute = AdminTasksRouteImport.update({
@@ -498,15 +498,14 @@ export interface FileRoutesByFullPath {
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin/ai': typeof AdminAiRoute
-  '/admin/audit': typeof AdminAuditRoute
   '/admin/architecture': typeof AdminArchitectureRoute
-  '/admin/engine-status': typeof AdminEngineStatusRoute
-  '/admin/error-log': typeof AdminErrorLogRoute
-  '/admin/system-health': typeof AdminSystemHealthRoute
-  '/admin/customers': typeof AdminCustomersRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/customers': typeof AdminCustomersRoute
   '/admin/data': typeof AdminDataRoute
   '/admin/devices': typeof AdminDevicesRoute
+  '/admin/engine-status': typeof AdminEngineStatusRoute
+  '/admin/error-log': typeof AdminErrorLogRoute
   '/admin/exports': typeof AdminExportsRoute
   '/admin/finance': typeof AdminFinanceRoute
   '/admin/intelligence': typeof AdminIntelligenceRoute
@@ -524,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stock-count': typeof AdminStockCountRoute
   '/admin/suppliers': typeof AdminSuppliersRoute
+  '/admin/system-health': typeof AdminSystemHealthRoute
   '/admin/tasks': typeof AdminTasksRoute
   '/api/statement-pdf': typeof ApiStatementPdfRoute
   '/category/$slug': typeof CategorySlugRouteWithChildren
@@ -574,15 +574,14 @@ export interface FileRoutesByTo {
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin/ai': typeof AdminAiRoute
-  '/admin/audit': typeof AdminAuditRoute
   '/admin/architecture': typeof AdminArchitectureRoute
-  '/admin/engine-status': typeof AdminEngineStatusRoute
-  '/admin/error-log': typeof AdminErrorLogRoute
-  '/admin/system-health': typeof AdminSystemHealthRoute
-  '/admin/customers': typeof AdminCustomersRoute
+  '/admin/audit': typeof AdminAuditRoute
   '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/customers': typeof AdminCustomersRoute
   '/admin/data': typeof AdminDataRoute
   '/admin/devices': typeof AdminDevicesRoute
+  '/admin/engine-status': typeof AdminEngineStatusRoute
+  '/admin/error-log': typeof AdminErrorLogRoute
   '/admin/exports': typeof AdminExportsRoute
   '/admin/finance': typeof AdminFinanceRoute
   '/admin/intelligence': typeof AdminIntelligenceRoute
@@ -600,6 +599,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/stock-count': typeof AdminStockCountRoute
   '/admin/suppliers': typeof AdminSuppliersRoute
+  '/admin/system-health': typeof AdminSystemHealthRoute
   '/admin/tasks': typeof AdminTasksRoute
   '/api/statement-pdf': typeof ApiStatementPdfRoute
   '/category/$slug': typeof CategorySlugRouteWithChildren
@@ -652,15 +652,14 @@ export interface FileRoutesById {
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin_/ai': typeof AdminAiRoute
-  '/admin_/audit': typeof AdminAuditRoute
   '/admin_/architecture': typeof AdminArchitectureRoute
-  '/admin_/engine-status': typeof AdminEngineStatusRoute
-  '/admin_/error-log': typeof AdminErrorLogRoute
-  '/admin_/system-health': typeof AdminSystemHealthRoute
-  '/admin_/customers': typeof AdminCustomersRoute
+  '/admin_/audit': typeof AdminAuditRoute
   '/admin_/categories': typeof AdminCategoriesRoute
+  '/admin_/customers': typeof AdminCustomersRoute
   '/admin_/data': typeof AdminDataRoute
   '/admin_/devices': typeof AdminDevicesRoute
+  '/admin_/engine-status': typeof AdminEngineStatusRoute
+  '/admin_/error-log': typeof AdminErrorLogRoute
   '/admin_/exports': typeof AdminExportsRoute
   '/admin_/finance': typeof AdminFinanceRoute
   '/admin_/intelligence': typeof AdminIntelligenceRoute
@@ -678,6 +677,7 @@ export interface FileRoutesById {
   '/admin_/settings': typeof AdminSettingsRoute
   '/admin_/stock-count': typeof AdminStockCountRoute
   '/admin_/suppliers': typeof AdminSuppliersRoute
+  '/admin_/system-health': typeof AdminSystemHealthRoute
   '/admin_/tasks': typeof AdminTasksRoute
   '/api/statement-pdf': typeof ApiStatementPdfRoute
   '/category/$slug': typeof CategorySlugRouteWithChildren
@@ -731,15 +731,14 @@ export interface FileRouteTypes {
     | '/wishlist'
     | '/account/password'
     | '/admin/ai'
-    | '/admin/audit'
     | '/admin/architecture'
-    | '/admin/engine-status'
-    | '/admin/error-log'
-    | '/admin/system-health'
-    | '/admin/customers'
+    | '/admin/audit'
     | '/admin/categories'
+    | '/admin/customers'
     | '/admin/data'
     | '/admin/devices'
+    | '/admin/engine-status'
+    | '/admin/error-log'
     | '/admin/exports'
     | '/admin/finance'
     | '/admin/intelligence'
@@ -757,6 +756,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/stock-count'
     | '/admin/suppliers'
+    | '/admin/system-health'
     | '/admin/tasks'
     | '/api/statement-pdf'
     | '/category/$slug'
@@ -807,15 +807,14 @@ export interface FileRouteTypes {
     | '/wishlist'
     | '/account/password'
     | '/admin/ai'
-    | '/admin/audit'
     | '/admin/architecture'
-    | '/admin/engine-status'
-    | '/admin/error-log'
-    | '/admin/system-health'
-    | '/admin/customers'
+    | '/admin/audit'
     | '/admin/categories'
+    | '/admin/customers'
     | '/admin/data'
     | '/admin/devices'
+    | '/admin/engine-status'
+    | '/admin/error-log'
     | '/admin/exports'
     | '/admin/finance'
     | '/admin/intelligence'
@@ -833,6 +832,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/stock-count'
     | '/admin/suppliers'
+    | '/admin/system-health'
     | '/admin/tasks'
     | '/api/statement-pdf'
     | '/category/$slug'
@@ -884,11 +884,14 @@ export interface FileRouteTypes {
     | '/wishlist'
     | '/account/password'
     | '/admin_/ai'
+    | '/admin_/architecture'
     | '/admin_/audit'
-    | '/admin_/customers'
     | '/admin_/categories'
+    | '/admin_/customers'
     | '/admin_/data'
     | '/admin_/devices'
+    | '/admin_/engine-status'
+    | '/admin_/error-log'
     | '/admin_/exports'
     | '/admin_/finance'
     | '/admin_/intelligence'
@@ -906,6 +909,7 @@ export interface FileRouteTypes {
     | '/admin_/settings'
     | '/admin_/stock-count'
     | '/admin_/suppliers'
+    | '/admin_/system-health'
     | '/admin_/tasks'
     | '/api/statement-pdf'
     | '/category/$slug'
@@ -958,11 +962,14 @@ export interface RootRouteChildren {
   WishlistRoute: typeof WishlistRoute
   AccountPasswordRoute: typeof AccountPasswordRoute
   AdminAiRoute: typeof AdminAiRoute
+  AdminArchitectureRoute: typeof AdminArchitectureRoute
   AdminAuditRoute: typeof AdminAuditRoute
-  AdminCustomersRoute: typeof AdminCustomersRoute
   AdminCategoriesRoute: typeof AdminCategoriesRoute
+  AdminCustomersRoute: typeof AdminCustomersRoute
   AdminDataRoute: typeof AdminDataRoute
   AdminDevicesRoute: typeof AdminDevicesRoute
+  AdminEngineStatusRoute: typeof AdminEngineStatusRoute
+  AdminErrorLogRoute: typeof AdminErrorLogRoute
   AdminExportsRoute: typeof AdminExportsRoute
   AdminFinanceRoute: typeof AdminFinanceRoute
   AdminIntelligenceRoute: typeof AdminIntelligenceRoute
@@ -980,6 +987,7 @@ export interface RootRouteChildren {
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStockCountRoute: typeof AdminStockCountRoute
   AdminSuppliersRoute: typeof AdminSuppliersRoute
+  AdminSystemHealthRoute: typeof AdminSystemHealthRoute
   AdminTasksRoute: typeof AdminTasksRoute
   ApiStatementPdfRoute: typeof ApiStatementPdfRoute
   CategorySlugRoute: typeof CategorySlugRouteWithChildren
@@ -1239,6 +1247,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAiRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin_/architecture': {
+      id: '/admin_/architecture'
+      path: '/admin/architecture'
+      fullPath: '/admin/architecture'
+      preLoaderRoute: typeof AdminArchitectureRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin_/audit': {
       id: '/admin_/audit'
       path: '/admin/audit'
@@ -1246,18 +1261,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAuditRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/admin_/customers': {
-      id: '/admin_/customers'
-      path: '/admin/customers'
-      fullPath: '/admin/customers'
-      preLoaderRoute: typeof AdminCustomersRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/admin_/categories': {
       id: '/admin_/categories'
       path: '/admin/categories'
       fullPath: '/admin/categories'
       preLoaderRoute: typeof AdminCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/customers': {
+      id: '/admin_/customers'
+      path: '/admin/customers'
+      fullPath: '/admin/customers'
+      preLoaderRoute: typeof AdminCustomersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/data': {
@@ -1272,6 +1287,20 @@ declare module '@tanstack/react-router' {
       path: '/admin/devices'
       fullPath: '/admin/devices'
       preLoaderRoute: typeof AdminDevicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/engine-status': {
+      id: '/admin_/engine-status'
+      path: '/admin/engine-status'
+      fullPath: '/admin/engine-status'
+      preLoaderRoute: typeof AdminEngineStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/error-log': {
+      id: '/admin_/error-log'
+      path: '/admin/error-log'
+      fullPath: '/admin/error-log'
+      preLoaderRoute: typeof AdminErrorLogRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/exports': {
@@ -1391,6 +1420,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/suppliers'
       fullPath: '/admin/suppliers'
       preLoaderRoute: typeof AdminSuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/system-health': {
+      id: '/admin_/system-health'
+      path: '/admin/system-health'
+      fullPath: '/admin/system-health'
+      preLoaderRoute: typeof AdminSystemHealthRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/tasks': {
@@ -1567,15 +1603,14 @@ const rootRouteChildren: RootRouteChildren = {
   WishlistRoute: WishlistRoute,
   AccountPasswordRoute: AccountPasswordRoute,
   AdminAiRoute: AdminAiRoute,
-  AdminAuditRoute: AdminAuditRoute,
   AdminArchitectureRoute: AdminArchitectureRoute,
-  AdminEngineStatusRoute: AdminEngineStatusRoute,
-  AdminErrorLogRoute: AdminErrorLogRoute,
-  AdminSystemHealthRoute: AdminSystemHealthRoute,
-  AdminCustomersRoute: AdminCustomersRoute,
+  AdminAuditRoute: AdminAuditRoute,
   AdminCategoriesRoute: AdminCategoriesRoute,
+  AdminCustomersRoute: AdminCustomersRoute,
   AdminDataRoute: AdminDataRoute,
   AdminDevicesRoute: AdminDevicesRoute,
+  AdminEngineStatusRoute: AdminEngineStatusRoute,
+  AdminErrorLogRoute: AdminErrorLogRoute,
   AdminExportsRoute: AdminExportsRoute,
   AdminFinanceRoute: AdminFinanceRoute,
   AdminIntelligenceRoute: AdminIntelligenceRoute,
@@ -1593,6 +1628,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStockCountRoute: AdminStockCountRoute,
   AdminSuppliersRoute: AdminSuppliersRoute,
+  AdminSystemHealthRoute: AdminSystemHealthRoute,
   AdminTasksRoute: AdminTasksRoute,
   ApiStatementPdfRoute: ApiStatementPdfRoute,
   CategorySlugRoute: CategorySlugRouteWithChildren,
