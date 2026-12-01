@@ -235,6 +235,19 @@ async function main() {
   );
 
   await setRole("service_role");
+  // SQL EXECUTE ACL is necessary but not sufficient for this SECURITY DEFINER RPC:
+  // a service-role database session with a downgraded JWT role must still fail closed.
+  await db.unsafe(
+    "select set_config('request.jwt.claim.role','authenticated',false), " +
+      "set_config('request.jwt.claims',$1,false)",
+    [JSON.stringify({ role: "authenticated", sub: randomUUID() })],
+  );
+  await expectSql(
+    "service-role SQL session with authenticated JWT cannot invoke ERP persistence",
+    () => persistPage(page({ label: "service-role-jwt-guard-denial", expectedVersion: 0 })),
+    "42501",
+  );
+  await setRole("service_role");
   const receiptHistoryIndex = await db.unsafe(
     "select indexdef from pg_catalog.pg_indexes " +
       "where schemaname='public' and indexname='erp_sync_page_receipts_recent_idx'",
