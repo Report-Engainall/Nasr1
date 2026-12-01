@@ -441,6 +441,9 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
 
   // Supplier identity columns.
   "المورد": "supplier_code",
+  "اسم المورد": "supplier_name",
+  "اسم المورد التجاري": "supplier_name",
+  "supplier_name": "supplier_name",
   "كود المورد": "supplier_code",
   "رقم المورد": "supplier_code",
   "supplier": "supplier_code",
@@ -473,7 +476,7 @@ export function normalizeHeader(value: string, synonyms: Record<string, string> 
 
 
 
-export type ImportDatasetDetectionKind = "products" | "customers" | "inventory" | "product_units" | "orders" | "pricing" | "ambiguous" | "unknown";
+export type ImportDatasetDetectionKind = "products" | "customers" | "suppliers" | "inventory" | "product_units" | "orders" | "pricing" | "ambiguous" | "unknown";
 export type ImportDatasetDetection = {
   kind: ImportDatasetDetectionKind;
   matchedFields: string[];
@@ -546,14 +549,18 @@ export function validateImportColumnMapping(
 
 
 /** Routes complete exchange files before staging so unsupported entities cannot be misapplied. */
-export function detectImportDatasetKind(headers: readonly string[]): ImportDatasetDetection {
+export function detectImportDatasetKind(
+  headers: readonly string[],
+  synonyms: Record<string, string> = DEFAULT_SYNONYMS,
+): ImportDatasetDetection {
   const fields = [...new Set(headers
     .filter((header): header is string => typeof header === "string")
-    .map((header) => normalizeHeader(header.replace(/^\uFEFF/, "")))
+    .map((header) => normalizeHeader(header.replace(/^\uFEFF/, ""), synonyms))
     .filter(Boolean))].sort();
   const set = new Set(fields);
   const hasItemCode = set.has("item_code");
   const hasCustomerCode = set.has("customer_code");
+  const hasSupplierIdentity = set.has("supplier_code") || set.has("supplier_name");
   const hasWarehouse = set.has("warehouse_code") || set.has("warehouse_name");
   const hasQuantity = set.has("quantity") || set.has("available_quantity");
   const productDetails = [
@@ -581,6 +588,11 @@ export function detectImportDatasetKind(headers: readonly string[]): ImportDatas
   if (hasOrderNumber && (hasCustomerCode || hasItemCode || set.has("order_date"))) {
     return { kind: "orders", matchedFields: fields.filter((field) =>
       ["order_number", "external_order_number", "order_id", "customer_code", "item_code"].includes(field),
+    ) };
+  }
+  if (hasSupplierIdentity && !hasItemCode && !hasCustomerCode) {
+    return { kind: "suppliers", matchedFields: fields.filter((field) =>
+      ["supplier_code", "supplier_name", "phone", "email", "address", "tax_number"].includes(field),
     ) };
   }
   if (hasItemCode && hasCustomerCode) {
