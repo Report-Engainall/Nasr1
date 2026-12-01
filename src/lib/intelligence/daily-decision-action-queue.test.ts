@@ -82,6 +82,21 @@ describe("daily decision action queue", () => {
     expect(shrunk.items).toHaveLength(2);
   });
 
+  it("searches saved decision audit metadata without mutating the original candidate", () => {
+    const candidate = action("saved-search", "P1", "customer.retention", "متابعة العميل");
+    const result = filterAndPaginateDailyDecisionActions([candidate], {
+      searchText: "اعتماد المراجعة",
+      priority: "ALL",
+      domain: "ALL",
+      requestedPage: 0,
+      searchableMetadata: new Map([[candidate.decision.id, "مسؤول المشتريات اعتماد المراجعة بعد تحديث السجل"]]),
+    });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].decision).toBe(candidate.decision);
+    expect(result.items[0].decision.what).toBe("متابعة العميل");
+  });
+
   it("retains all filtered rows for export even when the visible page contains only a subset", () => {
     const actions = Array.from({ length: 23 }, (_, index) =>
       action("export-" + index, "P1", "customer.retention", "متابعة عميل " + index)
