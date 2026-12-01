@@ -180,7 +180,7 @@ export function InventoryBatchTracePanel({
     }
     const confirmed = window.confirm(
       'تأكيد ' + actionLabel(action) + ' للطلب ' + orderNumber +
-      '؟\\nسيعيد الخادم التحقق من صلاحية المستخدم ونطاق المستودعات وسلامة سجل الحركات قبل أي تعديل.',
+      '؟\nسيعيد الخادم التحقق من صلاحية المستخدم ونطاق المستودعات وسلامة سجل الحركات قبل أي تعديل.',
     );
     if (!confirmed) return;
 
@@ -305,7 +305,7 @@ export function InventoryBatchTracePanel({
             <h4 style={{ margin: 0 }}>حجوزات دفعات منتهية {expiredPage ? '(' + expiredPage.total + ')' : ''}</h4>
             {!worklistLoading && expiredPage?.orders.map((order) => {
               const integrityOk = order.expired_lots.every((lot) => lot.reservation_matches_batch && lot.reservation_matches_balance);
-              const replacementAvailable = order.expired_lots.every((lot) => Number(lot.replacement_available_quantity) > 0);
+              const replacementAvailable = order.expired_lots.every((lot) => Number(lot.replacement_available_quantity) >= Number(lot.reserved_quantity));
               const busy = actionBusy === JSON.stringify([order.order_id, 'reallocate', reason.trim()]);
               return (
                 <article key={order.order_id} className="panel" style={{ display: 'grid', gap: 8, padding: 12 }}>
