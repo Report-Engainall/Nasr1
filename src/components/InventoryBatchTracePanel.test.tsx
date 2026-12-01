@@ -194,6 +194,21 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
     expect(mocks.stock).toHaveBeenCalledTimes(2);
   });
 
+  it('withholds expired-reservation reallocation when replacement stock cannot cover the entire reservation', async () => {
+    mocks.listExpired.mockResolvedValue(page([{
+      ...expiredOrder,
+      expired_lots: [{
+        ...expiredOrder.expired_lots[0],
+        reserved_quantity: '2.000',
+        replacement_available_quantity: '1.000',
+      }],
+    }]));
+    render(<InventoryBatchTracePanel warehouseId={warehouse} warehouseName="الرئيسي" canManage />);
+    expect(await screen.findByText(/لا يظهر بديل صالح/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'إعادة توزيع الحجز على دفعات صالحة' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.reallocate).not.toHaveBeenCalled();
+  });
+
   it('does not expose a repair action when the movement ledger does not match batch balances', async () => {
     mocks.listExpired.mockResolvedValue(page([{
       ...expiredOrder,
