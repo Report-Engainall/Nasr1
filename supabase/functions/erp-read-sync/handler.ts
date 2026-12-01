@@ -506,11 +506,12 @@ export function createErpReadSyncHandler(
         ? error.code
         : "ERP_SYNC_FAILED";
       const retryable = error instanceof ErpConnectorError && error.retryable;
+      const retryAfterMs = error instanceof ErpConnectorError ? error.retryAfterMs : null;
       dependencies.logError("ERP read-only synchronization failed", { code, retryable });
       const status = code.includes("SCOPE_NOT_ALLOWED") ? 403 :
         code.includes("NOT_CONFIGURED") || code.includes("NOT_ENABLED") ||
         code.includes("TENANT_SCOPE") ? 503 : retryable ? 503 : 502;
-      return json({ error: code, retryable }, status, origin);
+      return json({ error: code, retryable, retry_after_ms: retryAfterMs }, status, origin);
     }
   };
 }
