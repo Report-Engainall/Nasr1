@@ -501,4 +501,19 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("يتجاوز حد الذاكرة الآمن");
   });
 
+
+  it("resolves package-root and normalized relative worksheet targets", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>1001</t></is></c></row></sheetData></worksheet>';
+    for (const target of ["/xl/worksheets/sheet1.xml", "./worksheets/sheet1.xml", "../xl/worksheets/sheet1.xml"]) {
+      const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="' + target + '"/></Relationships>';
+      const file = createStoredZip([
+        ["xl/workbook.xml", workbook],
+        ["xl/_rels/workbook.xml.rels", relationships],
+        ["xl/worksheets/sheet1.xml", worksheet],
+      ]);
+      await expect(parseXlsxFirstWorksheet(file, () => undefined)).resolves.toBeDefined();
+    }
+  });
+
 });
