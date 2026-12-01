@@ -64,6 +64,25 @@ export const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 export const PROCESSING_CHUNK_ROWS = 1_000;
 export const MAX_ARCHIVE_EXPANSION_FACTOR = 10;
 
+// Formula cached results are not trusted as fixed source values during import.
+// The visible marker carries the source cell address until row validation rejects the row.
+const XLSX_FORMULA_CELL_VALUE_PREFIX = "⟦صيغة Excel غير معتمدة: ";
+const XLSX_FORMULA_CELL_VALUE_SUFFIX = "⟧";
+
+function xlsxFormulaCellMarker(cellReference: string): string {
+  return XLSX_FORMULA_CELL_VALUE_PREFIX + cellReference.toUpperCase() + XLSX_FORMULA_CELL_VALUE_SUFFIX;
+}
+
+function xlsxFormulaCellAddress(value: string): string | null {
+  if (!value.startsWith(XLSX_FORMULA_CELL_VALUE_PREFIX) || !value.endsWith(XLSX_FORMULA_CELL_VALUE_SUFFIX)) return null;
+  const address = value.slice(XLSX_FORMULA_CELL_VALUE_PREFIX.length, -XLSX_FORMULA_CELL_VALUE_SUFFIX.length);
+  return /^[A-Z]{1,3}[1-9][0-9]*$/i.test(address) ? address.toUpperCase() : null;
+}
+
+export function isXlsxFormulaCellMarker(value: string): boolean {
+  return xlsxFormulaCellAddress(value) !== null;
+}
+
 function sortJsonObjectKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortJsonObjectKeys);
   if (value && typeof value === 'object') {
@@ -902,8 +921,14 @@ export function validateCsvRow(
   if (values.length > headers.length) errors.push('عدد خلايا الصف أكبر من عدد أعمدة العناوين');
   for (let index = 0; index < Math.min(headers.length, values.length); index += 1) {
     const header = headers[index];
-    if (!header) continue;
     const value = values[index] ?? '';
+    const formulaAddress = xlsxFormulaCellAddress(value);
+    if (formulaAddress !== null) {
+      const fieldLabel = header?.trim() || `رقم العمود ${index + 1}`;
+      errors.push(`خلية Excel ${formulaAddress} في الحقل "${fieldLabel}" تحتوي على صيغة؛ لم نستخدم نتيجتها المحفوظة. استبدل الصيغة بقيمة ثابتة ثم أعد الاستيراد.`);
+      continue;
+    }
+    if (!header) continue;
     if (value.length > MAX_IMPORT_CELL_CHARS) {
       errors.push(`الخلية ${headers[index]} تتجاوز ${MAX_IMPORT_CELL_CHARS} حرف`);
       continue;
@@ -1323,12 +1348,16 @@ function xlsxTextRuns(xml: string): string {
   return parts.join('');
 }
 
-function xlsxColumnIndex(cellReference: string): number {
-  const match = /^([A-Z]+)/i.exec(cellReference);
+function parseXlsxCellReference(cellReference: string): { columnIndex: number; rowNumber: number } {
+  const match = /^([A-Z]{1,3})([1-9][0-9]*)$/i.exec(cellReference);
   if (!match) throw new Error('ملف XLSX يحتوي على مرجع خلية غير صالح.');
-  let result = 0;
-  for (const character of match[1].toUpperCase()) result = result * 26 + character.charCodeAt(0) - 64;
-  return result - 1;
+  let columnIndex = 0;
+  for (const character of match[1].toUpperCase()) columnIndex = columnIndex * 26 + character.charCodeAt(0) - 64;
+  const rowNumber = Number(match[2]);
+  if (!Number.isSafeInteger(rowNumber) || rowNumber > 1_048_576) {
+    throw new Error('ملف XLSX يحتوي على رقم صف خارج الحدود القياسية.');
+  }
+  return { columnIndex: columnIndex - 1, rowNumber };
 }
 
 function parseXlsxSharedStrings(xml: string): string[] {
@@ -1510,9 +1539,10 @@ function parseXlsxCellValue(
   switch (kind) {
     case "s": {
       const sharedIndex = Number(raw);
-      return Number.isInteger(sharedIndex) && sharedIndex >= 0
-        ? (sharedStrings[sharedIndex] ?? "")
-        : "";
+      if (!Number.isInteger(sharedIndex) || sharedIndex < 0 || sharedIndex >= sharedStrings.length) {
+        throw new Error('خلية XLSX تشير إلى فهرس نص مشترك غير موجود؛ تم رفض الملف بدل إسقاط القيمة بصمت.');
+      }
+      return sharedStrings[sharedIndex];
     }
     case "b":
       return raw === "1" ? "TRUE" : raw === "0" ? "FALSE" : raw;
@@ -1539,7 +1569,7 @@ export type XlsxWorksheetSelectionOptions = {
 /** Reads one selected visible XLSX worksheet. Preferred names make multi-tab exports deterministic. */
 export async function parseXlsxFirstWorksheet(
   file: Blob,
-  onRow: (values: string[]) => void | Promise<void>,
+  onRow: (values: string[], sourceRowNumber?: number) => void | Promise<void>,
   options: XlsxWorksheetSelectionOptions = {},
 ): Promise<{ rowCount: number; worksheetName: string; worksheetNames: string[] }> {
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_IMPORT_FILE_BYTES) {
@@ -1678,37 +1708,58 @@ export async function parseXlsxFirstWorksheet(
   }
   if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX الأولى.');
   let rowCount = 0;
+  let lastSourceRowNumber = 0;
+  let emittedWorksheetRows = 0;
   let pendingXml = "";
   let insideRow = false;
+  let currentSourceRowNumber: number | null = null;
   const maxRowXmlChars = MAX_IMPORT_COLUMNS * MAX_IMPORT_CELL_CHARS + 256 * 1024;
 
-  const emitWorksheetRow = async (rowXml: string): Promise<void> => {
+  const registerWorksheetRow = (openingTag: string): number => {
+    const rowAttributes = openingTag.slice(4, -1);
+    const declaredRow = xlsxAttribute(rowAttributes, "r");
+    const sourceRowNumber = declaredRow === null ? lastSourceRowNumber + 1 : Number(declaredRow);
+    if (!Number.isSafeInteger(sourceRowNumber) || sourceRowNumber < 1 || sourceRowNumber > 1_048_576 ||
+        sourceRowNumber <= lastSourceRowNumber) {
+      throw new Error("أرقام صفوف XLSX غير صالحة أو غير مرتبة؛ أوقفنا القراءة لمنع تغيير مواضع السجلات.");
+    }
+    lastSourceRowNumber = sourceRowNumber;
     rowCount += 1;
     if (rowCount > MAX_IMPORT_ROWS + 1) throw new Error("ورقة XLSX تتجاوز حد 100,000 صف بيانات.");
+    return sourceRowNumber;
+  };
+
+  const emitWorksheetRow = async (rowXml: string, sourceRowNumber: number): Promise<void> => {
     const values: string[] = [];
     const seenColumns = new Set<number>();
-    const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c\s*>)/g;
+    const cellPattern = /<c\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/c\\s*>)/g;
     let cell: RegExpExecArray | null;
     while ((cell = cellPattern.exec(rowXml))) {
       const attributes = cell[1];
-      const column = xlsxColumnIndex(xlsxAttribute(attributes, "r") ?? "");
+      const cellReference = xlsxAttribute(attributes, "r") ?? "";
+      const reference = parseXlsxCellReference(cellReference);
+      const column = reference.columnIndex;
+      if (reference.rowNumber !== sourceRowNumber) {
+        throw new Error("مرجع خلية XLSX لا يطابق رقم صفها؛ تم رفض الملف بدل تغيير رقم السجل.");
+      }
       if (column < 0 || column >= MAX_IMPORT_COLUMNS) {
         throw new Error("ورقة XLSX تتجاوز حد " + MAX_IMPORT_COLUMNS + " عمودًا.");
       }
-      if (seenColumns.has(column)) throw new Error("خلية XLSX مكررة داخل الصف " + rowCount + ".");
+      if (seenColumns.has(column)) throw new Error("خلية XLSX مكررة داخل الصف " + sourceRowNumber + ".");
       seenColumns.add(column);
       const kind = xlsxAttribute(attributes, "t") ?? "n";
       const styleIndex = Number(xlsxAttribute(attributes, "s") ?? 0);
-      values[column] = parseXlsxCellValue(
-        kind,
-        cell[2] ?? "",
-        styleIndex,
-        sharedStrings,
-        styles,
-        date1904,
-      );
+      const inner = cell[2] ?? "";
+      values[column] = /<f\\b/i.test(inner)
+        ? xlsxFormulaCellMarker(cellReference)
+        : parseXlsxCellValue(kind, inner, styleIndex, sharedStrings, styles, date1904);
     }
-    await onRow(Array.from({ length: values.length }, (_value, index) => values[index] ?? ""));
+    if (values.length === 0 || values.every((value) => !value || !value.trim())) return;
+    if (emittedWorksheetRows === 0 && values.some(isXlsxFormulaCellMarker)) {
+      throw new Error("صف العناوين في ورقة XLSX يحتوي على صيغة؛ استخدم عناوين نصية ثابتة ثم أعد الاستيراد.");
+    }
+    emittedWorksheetRows += 1;
+    await onRow(Array.from({ length: values.length }, (_value, index) => values[index] ?? ""), sourceRowNumber);
     if (rowCount % 128 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
   };
 
@@ -1728,9 +1779,11 @@ export async function parseXlsxFirstWorksheet(
           if (pendingXml.length > 512) throw new Error("ترويسة صف XLSX أطول من الحد البنيوي المسموح.");
           return;
         }
+        const sourceRowNumber = registerWorksheetRow(opening[0]);
         pendingXml = pendingXml.slice(opening[0].length);
         if (/\/\s*>$/.test(opening[0])) continue;
         insideRow = true;
+        currentSourceRowNumber = sourceRowNumber;
       }
 
       const closing = /<\/row\s*>/i.exec(pendingXml);
@@ -1742,8 +1795,11 @@ export async function parseXlsxFirstWorksheet(
       }
       const rowXml = pendingXml.slice(0, closing.index);
       pendingXml = pendingXml.slice(closing.index + closing[0].length);
+      const sourceRowNumber = currentSourceRowNumber;
       insideRow = false;
-      await emitWorksheetRow(rowXml);
+      currentSourceRowNumber = null;
+      if (sourceRowNumber === null) throw new Error("تعذر تحديد رقم صف XLSX أثناء القراءة.");
+      await emitWorksheetRow(rowXml, sourceRowNumber);
     }
   };
 
