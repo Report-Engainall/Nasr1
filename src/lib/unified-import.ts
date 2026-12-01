@@ -1370,6 +1370,138 @@ function isValidXlsxXml10Character(codePoint: number): boolean {
   );
 }
 
+function assertValidXlsxXml10Text(value: string): void {
+  for (const character of value) {
+    if (!isValidXlsxXml10Character(character.codePointAt(0) ?? -1)) {
+      throw new Error("ملف XLSX يحتوي على محرف خارج نطاق XML 1.0.");
+    }
+  }
+}
+
+/**
+ * Removes XML comments and converts CDATA sections to escaped text before
+ * the bounded worksheet tokenizer sees markup. The carry buffer preserves
+ * markers split across decompressor chunks; no worksheet-sized string is built.
+ */
+function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string {
+  let mode: "text" | "comment" | "cdata" = "text";
+  let carry = "";
+  let insideTag = false;
+  let quote: "'" | '"' | null = null;
+
+  const escapeXmlText = (value: string): string =>
+    value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  const appendNormalText = (value: string): string => {
+    for (const character of value) {
+      if (quote !== null) {
+        if (character === quote) quote = null;
+      } else if (insideTag) {
+        if (character === "'" || character === '"') quote = character;
+        else if (character === ">") insideTag = false;
+      } else if (character === "<") {
+        insideTag = true;
+      }
+    }
+    return value;
+  };
+
+  return (chunk: string, final = false): string => {
+    assertValidXlsxXml10Text(chunk);
+    const input = carry + chunk;
+    carry = "";
+    let cursor = 0;
+    let output = "";
+
+    while (cursor < input.length) {
+      if (mode === "comment") {
+        const end = input.indexOf("-->", cursor);
+        if (end < 0) {
+          const safeEnd = Math.max(cursor, input.length - 2);
+          const body = input.slice(cursor, safeEnd);
+          if (body.includes("--")) throw new Error("تعليق XML في ملف XLSX يحتوي على تسلسل -- غير صالح.");
+          cursor = safeEnd;
+          break;
+        }
+        const body = input.slice(cursor, end);
+        if (body.includes("--")) throw new Error("تعليق XML في ملف XLSX يحتوي على تسلسل -- غير صالح.");
+        cursor = end + 3;
+        mode = "text";
+        continue;
+      }
+
+      if (mode === "cdata") {
+        const end = input.indexOf("]]>", cursor);
+        if (end < 0) {
+          const safeEnd = Math.max(cursor, input.length - 2);
+          output += escapeXmlText(input.slice(cursor, safeEnd));
+          cursor = safeEnd;
+          break;
+        }
+        output += escapeXmlText(input.slice(cursor, end));
+        cursor = end + 3;
+        mode = "text";
+        continue;
+      }
+
+      const commentStart = input.indexOf("<!--", cursor);
+      const cdataStart = input.indexOf("<![CDATA[", cursor);
+      const doctypeStart = input.indexOf("<!DOCTYPE", cursor);
+      const entityStart = input.indexOf("<!ENTITY", cursor);
+      if ((doctypeStart >= 0 && (commentStart < 0 || doctypeStart < commentStart) &&
+            (cdataStart < 0 || doctypeStart < cdataStart)) ||
+          (entityStart >= 0 && (commentStart < 0 || entityStart < commentStart) &&
+            (cdataStart < 0 || entityStart < cdataStart))) {
+        throw new Error("تعريفات DTD وXML entities غير مسموحة في ملفات XLSX.");
+      }
+
+      let start = -1;
+      let nextMode: "comment" | "cdata" | null = null;
+      if (commentStart >= 0 && (cdataStart < 0 || commentStart < cdataStart)) {
+        start = commentStart;
+        nextMode = "comment";
+      } else if (cdataStart >= 0) {
+        start = cdataStart;
+        nextMode = "cdata";
+      }
+
+      if (start < 0) {
+        const safeEnd = final ? input.length : Math.max(cursor, input.length - 8);
+        const segment = input.slice(cursor, safeEnd);
+        if (segment.includes("-->") || segment.includes("]]>")) {
+          throw new Error("محدد نهاية تعليق أو CDATA غير متوقع في XML الخاص بملف XLSX.");
+        }
+        output += appendNormalText(segment);
+        cursor = safeEnd;
+        break;
+      }
+
+      const segment = input.slice(cursor, start);
+      if (segment.includes("-->") || segment.includes("]]>")) {
+        throw new Error("محدد نهاية تعليق أو CDATA غير متوقع في XML الخاص بملف XLSX.");
+      }
+      output += appendNormalText(segment);
+      if (insideTag || quote !== null) {
+        throw new Error("تعليق XML أو CDATA داخل خاصية XML غير صالح في ملف XLSX.");
+      }
+
+      mode = nextMode;
+      cursor = start + (nextMode === "comment" ? 4 : 9);
+    }
+
+    carry = input.slice(cursor);
+    if (final && (mode !== "text" || carry.length > 0)) {
+      throw new Error("ملف XLSX يحتوي على تعليق XML أو CDATA غير مكتمل.");
+    }
+    return output;
+  };
+}
+
+function filterXlsxXmlMarkup(value: string): string {
+  const filter = createXlsxXmlMarkupFilter();
+  return filter(value, true);
+}
+
 function decodeXlsxXmlText(value: string): string {
   const decoded = value.replace(/&([^;]*);/g, (_whole, entity: string) => {
     switch (entity) {
@@ -1398,13 +1530,7 @@ function decodeXlsxXmlText(value: string): string {
   if (unparsedText.includes("&")) {
     throw new Error("ملف XLSX يحتوي على علامة كيان XML غير مكتملة أو غير مهروبة.");
   }
-  // XML 1.0 forbids literal control characters as well as invalid numeric references.
-  // Validate the decoded stream so raw characters in text nodes and attribute values fail closed.
-  for (const character of decoded) {
-    if (!isValidXlsxXml10Character(character.codePointAt(0) ?? -1)) {
-      throw new Error("ملف XLSX يحتوي على محرف خارج نطاق XML 1.0.");
-    }
-  }
+  assertValidXlsxXml10Text(decoded);
   return decoded;
 }
 
@@ -1787,6 +1913,7 @@ export async function parseXlsxFirstWorksheet(
         } catch {
           throw new Error("محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.");
         }
+        assertValidXlsxXml10Text(decoded);
         if (decoded) {
           if (onTextChunk) await onTextChunk(decoded);
           else parts.push(decoded);
@@ -1798,6 +1925,7 @@ export async function parseXlsxFirstWorksheet(
       } catch {
         throw new Error("نهاية مكون XLSX تحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.");
       }
+      assertValidXlsxXml10Text(finalText);
       if (finalText) {
         if (onTextChunk) await onTextChunk(finalText);
         else parts.push(finalText);
@@ -1849,10 +1977,12 @@ export async function parseXlsxFirstWorksheet(
     MAX_XLSX_SHARED_STRINGS_XML_BYTES,
     "ملف النصوص المشتركة في XLSX يتجاوز حد الحجم الآمن البالغ 16MB.",
   );
-  const workbookXml = await readEntry('xl/workbook.xml', true) as string;
-  const relsXml = await readEntry('xl/_rels/workbook.xml.rels', true) as string;
-  const sharedStringsXml = await readEntry('xl/sharedStrings.xml', false);
-  const stylesXml = await readEntry('xl/styles.xml', false) ?? '';
+  const workbookXml = filterXlsxXmlMarkup((await readEntry('xl/workbook.xml', true)) as string);
+  const relsXml = filterXlsxXmlMarkup((await readEntry('xl/_rels/workbook.xml.rels', true)) as string);
+  const sharedStringsRaw = await readEntry('xl/sharedStrings.xml', false);
+  const sharedStringsXml = sharedStringsRaw === null ? null : filterXlsxXmlMarkup(sharedStringsRaw);
+  const stylesRaw = await readEntry('xl/styles.xml', false);
+  const stylesXml = stylesRaw === null ? '' : filterXlsxXmlMarkup(stylesRaw);
   const sharedStrings = sharedStringsXml ? parseXlsxSharedStrings(sharedStringsXml) : [];
   const styles = parseXlsxStyles(stylesXml);
   const workbookProperties = /<workbookPr\b([^>]*?)\/?\s*>/i.exec(workbookXml)?.[1] ?? '';
@@ -2038,7 +2168,13 @@ export async function parseXlsxFirstWorksheet(
     }
   };
 
-  await readEntry(resolveXlsxSheetPath(target), true, consumeWorksheetXmlChunk);
+  const worksheetXmlFilter = createXlsxXmlMarkupFilter();
+  await readEntry(resolveXlsxSheetPath(target), true, async (chunk) => {
+    const safeChunk = worksheetXmlFilter(chunk);
+    if (safeChunk) await consumeWorksheetXmlChunk(safeChunk);
+  });
+  const finalWorksheetChunk = worksheetXmlFilter("", true);
+  if (finalWorksheetChunk) await consumeWorksheetXmlChunk(finalWorksheetChunk);
   if (insideRow) throw new Error("ورقة XLSX انتهت داخل صف غير مكتمل؛ تم رفض الملف.");
   if (rowCount === 0) throw new Error("ورقة XLSX المحددة فارغة أو لا تحتوي على صفوف جدولية.");
   return { rowCount, worksheetName: sheet.name, worksheetNames };

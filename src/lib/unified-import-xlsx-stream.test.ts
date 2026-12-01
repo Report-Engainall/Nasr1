@@ -189,7 +189,7 @@ describe("XLSX worksheet streaming", () => {
     const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
     const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c></row></sheetData></worksheet>";
 
-    const invalidAttributeWorkbook = workbook.replace("Products", "Products\\u0001");
+    const invalidAttributeWorkbook = workbook.replace("Products", "Products" + String.fromCharCode(1));
     const invalidAttributeFile = createStoredZip([
       ["xl/workbook.xml", invalidAttributeWorkbook],
       ["xl/_rels/workbook.xml.rels", relationships],
@@ -198,7 +198,7 @@ describe("XLSX worksheet streaming", () => {
     await expect(parseXlsxFirstWorksheet(invalidAttributeFile, () => undefined))
       .rejects.toThrow("محرف خارج نطاق XML 1.0");
 
-    const invalidCellText = worksheet.replace("000125", "000125\\u0001");
+    const invalidCellText = worksheet.replace("000125", "000125" + String.fromCharCode(1));
     const invalidCellFile = createStoredZip([
       ["xl/workbook.xml", workbook],
       ["xl/_rels/workbook.xml.rels", relationships],
@@ -206,6 +206,33 @@ describe("XLSX worksheet streaming", () => {
     ]);
     await expect(parseXlsxFirstWorksheet(invalidCellFile, () => undefined))
       .rejects.toThrow("محرف خارج نطاق XML 1.0");
+  });
+
+
+  it("ignores markup inside XML comments and preserves CDATA text across worksheet chunks", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const longComment = "<!--" + "x".repeat(70_000) +
+      "</row><row r='99'><c r='A99' t='inlineStr'><is><t>999999</t></is></c></row> -->";
+    const worksheet = "<worksheet><sheetData>" +
+      "<row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c>" +
+      "<c r='B1' t='inlineStr'><is><t>product_name</t></is></c>" + longComment + "</row>" +
+      "<row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c>" +
+      "<!-- <c r='B2' t='inlineStr'><is><t>INJECTED</t></is></c> -->" +
+      "<c r='B2' t='inlineStr'><is><t><![CDATA[قمح <فاخر>]]></t></is></c></row>" +
+      "</sheetData></worksheet>";
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    const rows: string[][] = [];
+    const result = await parseXlsxFirstWorksheet(file, (values) => rows.push(values));
+    expect(result.rowCount).toBe(2);
+    expect(rows).toEqual([
+      ["item_code", "product_name"],
+      ["000125", "قمح <فاخر>"],
+    ]);
   });
 
   it("decodes standard XML entities and rejects unknown or invalid character references", async () => {
