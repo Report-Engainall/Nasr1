@@ -29,6 +29,10 @@ const managerDb = postgres(connectionString, { max: 1, prepare: false, idle_time
 const managerRetryDb = postgres(connectionString, { max: 1, prepare: false, idle_timeout: 5 });
 const accountantDb = postgres(connectionString, { max: 1, prepare: false, idle_timeout: 5 });
 const serviceDb = postgres(connectionString, { max: 1, prepare: false, idle_timeout: 5 });
+// A separate PostgreSQL session is required to prove NOWAIT contention while the
+// owner transaction holds a customer-binding row lock. Reusing db (max: 1) here
+// deadlocks the test harness waiting for a second connection from its own pool.
+const bindingLockProbeDb = postgres(connectionString, { max: 1, prepare: false, idle_timeout: 5 });
 
 // When PostgreSQL rejects a statement, include the originating connection and
 // normalized SQL text. postgres-js does not always retain a useful caller stack
@@ -82,6 +86,7 @@ for (const [label, client] of [
   ["manager-retry", managerRetryDb],
   ["accountant", accountantDb],
   ["service-role", serviceDb],
+  ["binding-lock-probe", bindingLockProbeDb],
 ]) instrumentSqlErrors(client, label);
 
 function requiredEnv(name) {
@@ -1311,7 +1316,7 @@ async function main() {
     );
     await expectFailure(
       "invoice journal-line mutation holds the customer binding against concurrent cutover",
-      db.unsafe(
+      bindingLockProbeDb.unsafe(
         "select 1 from public.customer_financial_source_bindings " +
         "where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId,customerId],
@@ -1328,7 +1333,7 @@ async function main() {
     );
     await expectFailure(
       "payment journal-line mutation holds the customer binding against concurrent cutover",
-      db.unsafe(
+      bindingLockProbeDb.unsafe(
         "select 1 from public.customer_financial_source_bindings " +
         "where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId,customerId],
@@ -1346,7 +1351,7 @@ async function main() {
     );
     await expectFailure(
       "source-bound credit-memo journal-line write holds the customer binding against concurrent cutover",
-      db.unsafe(
+      bindingLockProbeDb.unsafe(
         "select 1 from public.customer_financial_source_bindings " +
         "where organization_id=$1::uuid and customer_id=$2::uuid for update nowait",
         [orgId,customerId],
@@ -3128,5 +3133,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await Promise.all([db.end(), customerDb.end(), foreignCustomerDb.end(), managerDb.end(), managerRetryDb.end(), accountantDb.end(), serviceDb.end()]);
+    await Promise.all([db.end(), customerDb.end(), foreignCustomerDb.end(), managerDb.end(), managerRetryDb.end(), accountantDb.end(), serviceDb.end(), bindingLockProbeDb.end()]);
   });
