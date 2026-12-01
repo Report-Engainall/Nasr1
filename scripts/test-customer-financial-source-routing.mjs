@@ -1542,6 +1542,8 @@ async function main() {
   const mismatchBalancesJson = JSON.stringify(mismatchingCurrencyBalances);
   process.stderr.write(
     "P2_RECONCILIATION_FIXTURE_INPUTS=" + JSON.stringify({
+      requestIdType: typeof requestId,
+      requestIdLooksUuid: typeof requestId === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requestId),
       hasTimeRow: Boolean(mismatchTime[0]),
       timeRowKeys: mismatchTime[0] ? Object.keys(mismatchTime[0]) : [],
       hasAsOf: mismatchAsOf !== undefined && mismatchAsOf !== null,
@@ -1555,6 +1557,7 @@ async function main() {
     "select " +
       "$1::timestamptz is not null as as_of_present, " +
       "$1::timestamptz <= statement_timestamp() as as_of_not_future, " +
+      "$9::uuid is not null as request_id_present, " +
       "length($2::text)=64 as hash_length_ok, " +
       "$2::text ~ $8::text as hash_pattern_ok, " +
       "$3::text in ('matched','mismatch') as result_ok, " +
@@ -1569,10 +1572,11 @@ async function main() {
       mismatchEvidenceHash,
       "matched",
       ["YER", "USD"],
-      JSON.stringify({ invoices: 2, payments: 1, credits: 0 }),
-      JSON.stringify(mismatchingCurrencyBalances),
+      mismatchRecordCountsJson,
+      mismatchBalancesJson,
       "ONYX-REF-001",
       "^[0-9a-f]{64}$",
+      requestId,
     ],
   );
   const mismatchEnvelopeFlags = Object.entries(mismatchEnvelope[0])
