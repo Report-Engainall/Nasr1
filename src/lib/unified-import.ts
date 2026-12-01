@@ -1383,7 +1383,8 @@ function decodeXlsxXmlText(value: string): string {
       }
     }
   });
-  if (decoded.includes("&")) {
+  const unparsedText = value.replace(/&([^;]*);/g, "");
+  if (unparsedText.includes("&")) {
     throw new Error("ملف XLSX يحتوي على علامة كيان XML غير مكتملة أو غير مهروبة.");
   }
   return decoded;
