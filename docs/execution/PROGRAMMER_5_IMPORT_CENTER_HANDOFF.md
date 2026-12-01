@@ -9,12 +9,12 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation/test SHA: `42f900d783891343f00c2269dcd1dea22688f42c`.
-- Normal synchronization completed on the existing P5 branch with merge commit `b7bea17f928972eae58e9983defdfbad7641a183`, parents P5 `fb30f91ad15b7958846784ee7e03cc56a59f2528` and current main `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. P1's `docs/execution/ACTIVE_HANDOFF.md` blob was copied byte-for-byte from main (`9d863c0dd04a34e24685ca8b9f9b7479fe2162cd`), not edited. This was a standard two-parent merge commit with a non-force, expected-SHA branch update.
-- Current main: `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. P5 branch comparison: 41 commits ahead / 0 behind; merge base is current main. PR #710 reports `mergeable=true`.
-- Latest branch tip after checkpoint update: `6e4c46d1601a906d71e597b68441adc9b5d69c9f`; its only difference from the two-parent sync commit is this P5 checkpoint document. PR #710 is open, **Ready for review**, and unmerged.
-- Exact-head workflow runs on `6e4c46d...`: P1 `46549753439` (job `142309727938`) and P2 Playwright `46549753413` (jobs `142309728429`, `142309728688`) were QUEUED at last inspection; check final conclusions before calling acceptance complete.
-- Pre-sync code-head P1 run `46548713113` completed SUCCESS on `42f900d...`: full Vitest regression suite, P1 strict TypeScript, P4 observability strict TypeScript, and production application build. Post-sync P1 `46549640984` was IN_PROGRESS and P2 `46549640975` QUEUED on the merge commit at the prior read. Pre-sync success supports the unchanged source tree but does not replace exact-head CI.
+- Latest P5 implementation/test SHA: `1977b31f7b2cd97ab2665b5344083536c08d1866` (CSV/XLSX parser regressions plus a fail-closed product-snapshot application gate and its focused tests).
+- Normal synchronization with the latest main completed on the existing P5 branch using merge commit `1fa86c145e3acc27a50c750e52c0ffea67ee186c`, parents P5 `34b179aae0ac5877fd5301ee49da6cd5f214f5d4` and main `3b7ddf9d150e7c61ec8ff12cfbc9bb7f94deae69`. P1's `docs/execution/ACTIVE_HANDOFF.md` blob was copied byte-for-byte from main (`f9814ef964a98103ad03d4aba9c2bfbc17e9c6bb`), not edited. The update used a normal two-parent commit and a non-force, expected-SHA ref update.
+- Current main: `3b7ddf9d150e7c61ec8ff12cfbc9bb7f94deae69`. P5 comparison: 46 commits ahead / 0 behind; merge base equals current main. PR #710 reports `mergeable=true`.
+- Current P5 branch tip: `1977b31f7b2cd97ab2665b5344083536c08d1866`. PR #710 is open, **Ready for review**, and unmerged.
+- Exact-head checks on `1977b31...`: P1 run `46551228448` / job `142314822344` **QUEUED**; P2 run `46551228342` has Playwright job `142314821522` and authenticated-infrastructure gate job `142314822041`, both **QUEUED**. CodeRabbit run `142314839215` is **SKIPPED** by repository OSS/manual-review policy and is not an acceptance check.
+- Earlier P1 run `46550045356` **SUCCESS** was on the previous source head `34b179...` and therefore does not validate the subsequent product-application gate change. Historic P1 run `46548713113` passed the prior parser/source suite on `42f900d...`; neither historic run replaces the exact current-head checks.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -66,11 +66,13 @@ Changed files remain the existing importer implementation, UI component and focu
 
 ## 5. Blocking gaps — do not hide or work around
 
-### A. Existing product update is not implemented server-side yet
+### A. Existing product update is not implemented server-side yet — product apply now fails closed
 
-The current P2-owned migration supabase/migrations/20261110182928_admin_staged_catalog_customer_import.sql implements public.apply_admin_import_snapshot. In its products loop it checks for an existing products.item_code and increments skipped_duplicates, then continues. It does not update the existing product. New records are created via save_admin_catalog_product(null, ...).
+The current P2-owned migration `supabase/migrations/20261110182928_admin_staged_catalog_customer_import.sql` implements `public.apply_admin_import_snapshot`. In its products loop it skips an existing `products.item_code` instead of updating it, and the P2-owned server path still coerces missing/invalid base and tier prices to numeric zero.
 
-This fails the user's required semantics: update by item code when it exists, otherwise insert. Do not fake this in the browser or use direct table writes. Obtain a P2-owned migration/RPC with tenant isolation, role checks, idempotency, audit log, price-tier allowlist, and tests. Then wire the P5 confirmation UI to the approved RPC response. Until that happens, mark update-existing as BLOCKED and do not tell the user the full requested import is complete.
+P5 implemented P1's safe alternative on the current branch: product snapshot application is disabled in the UI, and `applyReadySnapshot` has a second guard that returns before calling `applyAdminImportSnapshot`. Product files can still be read, detected, mapped, staged, previewed and reviewed. Customer and product-unit apply paths remain available. Three focused gate tests were added while preserving the four existing snapshot-readiness regressions.
+
+Keep product application disabled until P2 supplies a tenant-scoped, role-checked, idempotent, audited upsert RPC that updates existing item codes and leaves unknown/invalid price values unknown/null. Do not add a browser fallback, direct table write or bypass. Do not claim product records were applied.
 
 ### B. Entity types with no current apply RPC
 
@@ -95,10 +97,10 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 **Current mode: EXECUTION AUTHORIZED by the owner's permanent P5 operating order dated 2026-12-01.** Do not return to standby or ask for a second start command. At each new P5 execution session, refresh only the live branch/PR/head CI state, then select and implement the highest-priority independent P5 gap. The bootstrap below is an execution instruction, not a hold gate.
 
 Current next actions:
-1. Inspect exact current-head P1 run `46549753439` and P2 run `46549753413`; both were QUEUED at last inspection. Fix any P5-owned failure and rerun only failed jobs where available.
-2. The PR is already Ready for review; keep its description/comment current and hand any P5-local findings to P1. Do not merge the PR.
-3. Keep update-existing products blocked until P2 provides an approved tenant-scoped, idempotent, audited upsert RPC. Keep unsupported suppliers, standalone price lists, orders and ledger/movement imports blocked until their own approved apply contracts exist.
-4. The actual 436-row XLSX remains a required acceptance fixture once the original binary and an authorized non-production test path are available. Never claim that copied screen text is equivalent to testing that workbook.
+1. Inspect exact-head P1 run `46551228448` and P2 run `46551228342` on `1977b31...`; both P2 jobs and the P1 job were queued at last inspection. Diagnose any failure from its job logs, fix only P5-owned causes, and rerun only failed jobs when appropriate.
+2. Keep PR #710 Ready for review and keep the P1 handoff current. Do not merge the PR.
+3. Keep the product snapshot apply gate disabled until P2 supplies and tests the safe upsert contract described above. Keep suppliers, independent price lists, orders and ledger/movement imports blocked until approved server-side apply transactions exist.
+4. The actual Onyx 436-row XLSX is still not attached as a binary. It remains a required acceptance fixture once supplied with an authorized non-production test path; do not substitute synthetic fixtures or screen text.
 5. P1 alone decides/executes merge to `main`; P5 prepares the branch and evidence only.
 
 ## 7. Recent code changes and validation status — do not call complete
@@ -109,7 +111,11 @@ Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML 
 - `106cfa0`: passed physical XLSX `sourceRowNumber` through `UnifiedImportEngine` into persisted row numbering; CSV retains sequential numbering.
 - `42f900d`: added synthetic XLSX tests for a gap to physical row 7, ignored-column formula rejection, cached formula value non-disclosure, and formula-driven header rejection; the existing streaming test now asserts row numbers.
 
-**Validation status:** P1 pre-sync source/test head `42f900d...` passed Vitest, P1 strict TypeScript, P4 observability strict TypeScript and production build in run `46548713113`. Exact latest branch-head runs: P1 `46549753439` and P2 `46549753413` are queued; no latest-head PASS is claimed until their conclusions are terminal. The PR is Ready for review, not merge-approved. No local checkout/test run is claimed. A public Playwright storefront smoke is not authenticated admin import/apply proof; a skipped authenticated infrastructure gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
+Additional current-head changes:
+- `aeefbc8`: disabled product-snapshot application in the button and added a handler-level guard before `applyAdminImportSnapshot`; product file parsing, mapping, staging and preview remain available.
+- `1977b31`: restored the four original `onyx-snapshot-acceptance` readiness regressions and added three fail-closed gate tests for product, customer, product-unit and inventory kinds.
+
+**Validation status:** exact-head P1 run `46551228448` is QUEUED; P2 run `46551228342` has both the public Playwright UI smoke and authenticated-infrastructure gate QUEUED. No current-head PASS is claimed. Earlier P1 `46550045356` succeeded on `34b179...` before the gate change and is historical only. CodeRabbit review was skipped by repository manual-review policy. No local checkout/test run is claimed. A public storefront smoke is not authenticated admin import/apply proof; a skipped infrastructure gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
 
 ## 8. P5 execution policy — authoritative operating rules
 
@@ -181,5 +187,5 @@ Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML 
 
 تظل مطابقة الصنف الموجود وتحديثه بدل تجاوزه محظورة حتى يسلّم P2 عقد upsert آمنًا ومعتمدًا. الموردون وقوائم الأسعار المستقلة والطلبات والقيود تبقى محظورة حتى تتوفر معاملات اعتماد خادمية آمنة. لا تدّعِ اختبار ملف 436 صفًا ما لم أرفق ملف XLSX الأصلي وتُشغّل عليه اختبارًا موثقًا.
 
-بعد المزامنة فقط، أجبني: «P5 جاهز وعلى وضع الاستعداد. الفرع/الطلب/آخر SHA وحالة CI: ...». ثم انتظر أمر التنفيذ ولا تبدأ من تلقاء نفسك.
+بعد تحديث الرأس والحالة، اذكر الفرع والطلب وآخر SHA وحالة CI في ملخص التنفيذ، ثم استمر تلقائيًا في أعلى مهمة مستقلة ضمن ملكية P5. لا تتوقف عند تحديث الذاكرة أو التقرير، ولا تنتظر أمر بدء مكررًا. الدمج والنشر وكتابة الإنتاج تبقى خارج صلاحية P5.
 ```
