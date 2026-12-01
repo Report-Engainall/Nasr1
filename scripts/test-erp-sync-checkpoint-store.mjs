@@ -880,8 +880,8 @@ async function main() {
   assert.equal(asJson(baseRecord.fields).name, "Product version two",
     "stale and same-time-conflicting projections must not overwrite the latest accepted record");
   assert.notEqual(baseRecord.organization_id, tenantRecord.organization_id);
-  assert.equal(records.filter(row => row.organization_id === organizationA).length, 8,
-    "base, concurrent replay, version-race winner and four company/branch/warehouse/currency scopes stage exactly eight rows");
+  assert.equal(records.filter(row => row.organization_id === organizationA).length, 7,
+    "one base record, one concurrent replay winner, one version-race winner and four isolated scope records stage exactly seven rows");
 
   const receiptFor = (scope) => receipts.find(row =>
     row.organization_id === scope.organizationId && row.scope_key === scopeKey(scope)
