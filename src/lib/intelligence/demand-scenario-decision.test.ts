@@ -30,7 +30,9 @@ const scenario: DemandScenarioResult = {
 };
 
 const stockImpact: DemandScenarioStockImpact = {
-  status: "READY", reason: null, inventoryAsOf: "2026-11-26T01:00:00.000Z",\n  inventoryPeriod: { from: "2026-10-28", to: "2026-11-26" },\n  productRef: "product-123", quantityUnit: "EA",
+  status: "READY", reason: null, inventoryAsOf: "2026-11-26T01:00:00.000Z",
+  inventoryPeriod: { from: "2026-10-28", to: "2026-11-26" },
+  productRef: "product-123", quantityUnit: "EA",
   availableToPromise: 40, reorderPoint: 10,
   leadTime: {
     sourceHorizonDays: 7,
