@@ -20,7 +20,8 @@ import {
   DataQualityAccumulator, detectImportDatasetKind, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
   applyImportProfileRules, normalizeHeader, parseXlsxFirstWorksheet, resolveImportProfileMapping, shouldPersistParsedImportRow, stableJsonStringify, validateCsvRow, validateImportProfileRules, validateVerifiedImportChunkPrefix,
-  type ParsedImportRow, type QualityResult,
+  suggestImportColumnMapping, validateImportColumnMapping,
+  type MappedImportKind, type ImportDatasetDetectionKind, type ParsedImportRow, type QualityResult,
 } from "@/lib/unified-import";
 import type { ImportJob, ImportProfile } from "@/lib/types";
 
@@ -44,7 +45,45 @@ type DuplicateResult = {
 };
 type ImportWorkbookSheet = {
   worksheetName: string;
-  applicationKind: "products" | "customers" | "inventory" | "product_units";
+  applicationKind: MappedImportKind;
+};
+type ImportWizardSheet = {
+  worksheetName: string;
+  headers: string[];
+  detectedKind: ImportDatasetDetectionKind;
+};
+type ImportWizardDraft = {
+  file: File;
+  fileHash: string;
+  extension: "csv" | "xlsx";
+  headers: string[];
+  sampleRows: string[][];
+  worksheetName: string | null;
+  worksheets: ImportWizardSheet[];
+  detectedKind: ImportDatasetDetectionKind;
+  applicationKind: MappedImportKind;
+  columnMapping: string[];
+  step: "mapping" | "review";
+};
+const IMPORT_KIND_LABELS: Record<MappedImportKind, string> = {
+  products: "الأصناف والمنتجات", customers: "العملاء", inventory: "أرصدة المخزون (بانتظار التسوية)", product_units: "وحدات الأصناف",
+};
+const IMPORT_FIELD_LABELS: Record<string, string> = {
+  item_code: "رقم الصنف / كود المطابقة", product_name: "اسم الصنف", unit: "الوحدة الأساسية", barcode: "الباركود",
+  category_name: "التصنيف", description: "الوصف", base_price: "السعر الأساسي (للمدير)",
+  price_wholesale_of_wholesale: "سعر جملة الجملة", price_wholesale: "سعر الجملة", price_retail: "سعر التجزئة",
+  warehouse_code: "كود المخزن", warehouse_name: "اسم المخزن", quantity: "رصيد المصدر (غير مرحّل)",
+  available_quantity: "الكمية المتاحة (مصدر)", reserved_quantity: "الكمية المحجوزة (مصدر)",
+  customer_code: "رقم العميل", business_name: "اسم المؤسسة", customer_name: "اسم العميل", contact_name: "اسم المسؤول",
+  phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", tax_number: "الرقم الضريبي",
+  as_of_date: "تاريخ الرصيد / الجرد", batch_number: "رقم التشغيلة", expiry_date: "تاريخ الانتهاء",
+  unit_code: "كود الوحدة", unit_name: "اسم الوحدة", conversion_factor: "معامل التحويل", is_base_unit: "وحدة أساسية",
+};
+const IMPORT_FIELD_OPTIONS: Record<MappedImportKind, string[]> = {
+  products: ["item_code", "product_name", "unit", "barcode", "category_name", "description", "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity"],
+  customers: ["customer_code", "business_name", "customer_name", "contact_name", "phone", "email", "address", "tax_number"],
+  inventory: ["item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity", "as_of_date", "batch_number", "expiry_date"],
+  product_units: ["item_code", "unit_code", "unit_name", "conversion_factor", "is_base_unit"],
 };
 type DuplicatePrompt = {
   file: File;
@@ -56,6 +95,7 @@ type DuplicatePrompt = {
   duplicate: DuplicateResult;
   applicationKind: "products" | "customers" | "inventory" | "product_units";
   worksheetName: string | null;
+  columnMapping: string[] | null;
   remainingWorksheets: ImportWorkbookSheet[];
   unsupportedWorksheetNames: string[];
 };
@@ -136,6 +176,66 @@ async function readImportWorkbookSheets(file: File): Promise<Array<{ worksheetNa
     sheets.push({ worksheetName, headers: selected.headers });
   }
   return sheets;
+}
+
+
+const IMPORT_PREVIEW_SAMPLE_ROWS = 12;
+
+async function readImportFilePreview(
+  file: File,
+  extension: "csv" | "xlsx",
+  preferredWorksheetName?: string | null,
+): Promise<{ headers: string[]; sampleRows: string[][]; worksheetName: string | null; worksheetNames: string[] }> {
+  let headers: string[] | null = null;
+  const sampleRows: string[][] = [];
+  let worksheetName: string | null = null;
+  let worksheetNames: string[] = [];
+  const previewComplete = Symbol("import-preview-complete");
+  const capture = (values: string[]) => {
+    if (headers === null) {
+      if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد أعمدة الملف يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS + ".");
+      headers = values.map((value, index) => index === 0 ? value.replace(/^\\uFEFF/, "") : value);
+      return;
+    }
+    if (sampleRows.length < IMPORT_PREVIEW_SAMPLE_ROWS) sampleRows.push([...values]);
+    if (sampleRows.length >= IMPORT_PREVIEW_SAMPLE_ROWS) throw previewComplete;
+  };
+
+  if (extension === "csv") {
+    const parser = new StreamingCsvParser();
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    try {
+      for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
+        const bytes = new Uint8Array(await file.slice(offset, Math.min(file.size, offset + UPLOAD_CHUNK_BYTES)).arrayBuffer());
+        const finalChunk = offset + bytes.byteLength >= file.size;
+        try {
+          await parser.push(decoder.decode(bytes, { stream: !finalChunk }), capture, finalChunk);
+        } catch (cause) {
+          if (cause === previewComplete) break;
+          throw cause;
+        }
+      }
+    } catch (cause) {
+      if (cause !== previewComplete) throw cause;
+    }
+  } else {
+    try {
+      await parseXlsxFirstWorksheet(file, capture, {
+        preferredWorksheetNames: preferredWorksheetName ? [preferredWorksheetName] : undefined,
+        onWorksheetSelected: (selectedName, visibleNames) => {
+          worksheetName = selectedName;
+          worksheetNames = visibleNames;
+        },
+      });
+    } catch (cause) {
+      if (cause !== previewComplete) throw cause;
+    }
+  }
+
+  if (!headers || headers.length === 0 || headers.every((header) => !String(header ?? "").trim())) {
+    throw new Error("لم يعثر القارئ على صف عناوين صالح في الورقة المختارة.");
+  }
+  return { headers, sampleRows, worksheetName, worksheetNames };
 }
 
 function unsupportedImportFormatDetails(extension: string): {
@@ -250,6 +350,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [sourceSystem, setSourceSystem] = useState("manual");
   const [externalSourceReference, setExternalSourceReference] = useState("");
   const [qualityPreview, setQualityPreview] = useState<QualityResult | null>(null);
+  const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
+  const [mappingBusy, setMappingBusy] = useState(false);
+  const [mappingError, setMappingError] = useState("");
   const [applicationKind, setApplicationKind] = useState<"products" | "customers">("products");
   const [applicationBusyId, setApplicationBusyId] = useState<string | null>(null);
   const [applicationNotice, setApplicationNotice] = useState<{ snapshotId: string; importKind: "products" | "customers"; result: AdminImportApplicationResult } | null>(null);
