@@ -176,7 +176,8 @@ function parsePage<T>(
 function parseExpiredLot(value: unknown): ExpiredFefoLot {
   const row = asRecord(value, 'تفاصيل الدفعة المنتهية');
   const expiry = text(row.expiry_date, 'تاريخ انتهاء الدفعة', 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(expiry) || !Number.isFinite(Date.parse(expiry + 'T00:00:00Z'))) {
+  const normalizedExpiry = /^\d{4}-\d{2}-\d{2}$/.test(expiry) ? new Date(expiry + 'T00:00:00Z') : null;
+  if (!normalizedExpiry || !Number.isFinite(normalizedExpiry.getTime()) || normalizedExpiry.toISOString().slice(0, 10) !== expiry) {
     throw new Error('أعاد الخادم تاريخ انتهاء دفعة غير صالح.');
   }
   return {
@@ -289,6 +290,13 @@ function validateCommand(orderId: string, idempotencyKey: string, reason: string
   }
 }
 
+function mutationQuantity(value: unknown): string {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 999_999_999_999.999) {
+    return quantity(String(value), 'كمية المعالجة');
+  }
+  return quantity(value, 'كمية المعالجة');
+}
+
 function parseMutation(value: unknown, orderId: string, expectedStatus: string, quantityKey: string, lotCountKey: string): FefoMutationResult {
   const row = asRecord(value, 'نتيجة معالجة الحجز');
   const resultOrderId = uuid(row.order_id, 'الطلب المعالج');
@@ -302,7 +310,7 @@ function parseMutation(value: unknown, orderId: string, expectedStatus: string, 
   return {
     order_id: resultOrderId,
     status,
-    affected_quantity: quantity(row[quantityKey], 'كمية المعالجة'),
+    affected_quantity: mutationQuantity(row[quantityKey]),
     affected_lot_count: wholeNumber(row[lotCountKey], 'عدد الدفعات المعالجة', 100_000),
     idempotent_replay: boolean(row.idempotent_replay, 'حالة إعادة الطلب'),
   };
