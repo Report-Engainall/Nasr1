@@ -169,8 +169,8 @@ async function recordReconciliation(requestId, result, asOf, evidenceHash, refer
     "select public.record_customer_financial_source_reconciliation_evidence(" +
       "$1::uuid,$2::timestamptz,$3::text,$4::text,$5::text[],$6::jsonb,$7::jsonb,$8::text) as result",
     [requestId, asOf, evidenceHash, result, ["YER", "USD"],
-      JSON.stringify(recordCounts),
-      JSON.stringify(balancesByCurrency), reference],
+      recordCounts,
+      balancesByCurrency, reference],
   );
 }
 async function requestSource(client, customerId, mode, externalRef, reason, key, revision, companyRef = null, branchRef = null) {
@@ -1538,8 +1538,8 @@ async function main() {
   const mismatchTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
   const mismatchAsOf = mismatchTime[0]?.as_of;
   const mismatchEvidenceHash = hash("false-match");
-  const mismatchRecordCountsJson = JSON.stringify({ invoices: 2, payments: 1, credits: 0 });
-  const mismatchBalancesJson = JSON.stringify(mismatchingCurrencyBalances);
+  const mismatchRecordCounts = { invoices: 2, payments: 1, credits: 0 };
+  const mismatchBalances = mismatchingCurrencyBalances;
   process.stderr.write(
     "P2_RECONCILIATION_FIXTURE_INPUTS=" + JSON.stringify({
       requestIdType: typeof requestId,
@@ -1549,8 +1549,8 @@ async function main() {
       hasAsOf: mismatchAsOf !== undefined && mismatchAsOf !== null,
       asOfType: typeof mismatchAsOf,
       asOfValidDate: mismatchAsOf instanceof Date ? Number.isFinite(mismatchAsOf.getTime()) : null,
-      recordCountsJsonObject: typeof mismatchRecordCountsJson === "string" && mismatchRecordCountsJson.trim().startsWith("{"),
-      balancesJsonObject: typeof mismatchBalancesJson === "string" && mismatchBalancesJson.trim().startsWith("{"),
+      recordCountsPlainObject: mismatchRecordCounts !== null && typeof mismatchRecordCounts === "object" && !Array.isArray(mismatchRecordCounts),
+      balancesPlainObject: mismatchBalances !== null && typeof mismatchBalances === "object" && !Array.isArray(mismatchBalances),
     }) + "\\n",
   );
   const mismatchEnvelope = await serviceDb.unsafe(
@@ -1572,8 +1572,8 @@ async function main() {
       mismatchEvidenceHash,
       "matched",
       ["YER", "USD"],
-      mismatchRecordCountsJson,
-      mismatchBalancesJson,
+      mismatchRecordCounts,
+      mismatchBalances,
       "ONYX-REF-001",
       "^[0-9a-f]{64}$",
       requestId,
