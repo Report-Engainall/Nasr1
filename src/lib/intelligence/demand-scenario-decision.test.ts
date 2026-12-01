@@ -143,7 +143,8 @@ describe("demand scenario decision candidate", () => {
 
   it("withholds invalid, partial, duplicate or incomplete scenario payloads", () => {
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, status: "WITHHELD" })).toBeNull();
-    expect(buildDemandScenarioDecisionCandidate({ ...scenario, accountingFact: true })).toBeNull();
+    const invalidAccountingFact = { ...scenario, accountingFact: true } as unknown as DemandScenarioResult;
+    expect(buildDemandScenarioDecisionCandidate(invalidAccountingFact)).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, evidenceIds: [] })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, evidenceIds: ["same", "same"] })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, horizons: scenario.horizons.slice(0, 2) })).toBeNull();
