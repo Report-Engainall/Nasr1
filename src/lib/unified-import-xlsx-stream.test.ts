@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseXlsxFirstWorksheet } from "@/lib/unified-import";
+import { isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, validateCsvRow } from "@/lib/unified-import";
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {
   const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
@@ -81,14 +81,66 @@ describe("XLSX worksheet streaming", () => {
       ["xl/_rels/workbook.xml.rels", relationships],
       ["xl/worksheets/sheet1.xml", worksheet],
     ]);
-    const rows: string[][] = [];
-    const result = await parseXlsxFirstWorksheet(file, (row) => { rows.push(row); });
+    const rows: Array<{ values: string[]; sourceRowNumber?: number }> = [];
+    const result = await parseXlsxFirstWorksheet(file, (values, sourceRowNumber) => {
+      rows.push({ values, sourceRowNumber });
+    });
     expect(result.worksheetName).toBe("Products");
     expect(result.worksheetNames).toEqual(["Products"]);
     expect(result.rowCount).toBe(2);
-    expect(rows).toEqual([
+    expect(rows.map((row) => row.values)).toEqual([
       ["رقم الصنف", "اسم الصنف"],
       ["000125", "دقيق فاخر"],
     ]);
+    expect(rows.map((row) => row.sourceRowNumber)).toEqual([1, 2]);
   });
+
+  it("preserves physical worksheet row numbers and rejects formula cached values", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData>' +
+      '<row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c><c r="B1" t="inlineStr"><is><t>product_name</t></is></c></row>' +
+      '<row r="7"><c r="A7" t="inlineStr"><is><t>000125</t></is></c><c r="B7"><f>1+1</f><v>987654321</v></c></row>' +
+      '</sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    const rows: Array<{ values: string[]; sourceRowNumber?: number }> = [];
+    const result = await parseXlsxFirstWorksheet(file, (values, sourceRowNumber) => {
+      rows.push({ values, sourceRowNumber });
+    });
+
+    expect(result.rowCount).toBe(2);
+    expect(rows).toHaveLength(2);
+    expect(rows[1].sourceRowNumber).toBe(7);
+    expect(isXlsxFormulaCellMarker(rows[1].values[1])).toBe(true);
+    expect(rows[1].values[1]).toBe("⟦صيغة Excel غير معتمدة: B7⟧");
+
+    const rejected = validateCsvRow(rows[1].values, ["item_code", "product_name"], 7, "item_code");
+    expect(rejected.status).toBe("rejected");
+    expect(rejected.errors.join(" ")).toContain("B7");
+    expect(rejected.errors.join(" ")).toContain("صيغة");
+    expect(rejected.data.product_name).toBeUndefined();
+    expect(JSON.stringify(rejected.data)).not.toContain("987654321");
+
+    const formulaInIgnoredColumn = validateCsvRow(rows[1].values, ["item_code", ""], 7, "item_code");
+    expect(formulaInIgnoredColumn.status).toBe("rejected");
+    expect(formulaInIgnoredColumn.errors.join(" ")).toContain("رقم العمود 2");
+  });
+
+  it("rejects formula-driven worksheet headers instead of treating formula markers as source columns", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1"><f>1+1</f><v>2</v></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("صف العناوين");
+  });
+
 });
