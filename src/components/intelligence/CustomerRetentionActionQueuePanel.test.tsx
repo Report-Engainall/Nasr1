@@ -77,6 +77,19 @@ describe("customer retention action triage", () => {
       .map(item => item.customerRef)).toEqual(["customer-1234567890"]);
   });
 
+  it("searches customer retention actions by evidence ids, metrics and formula versions", () => {
+    const action = verifiedQueue.actions[0];
+    for (const query of [
+      "orders-current",
+      "metric-previous",
+      "customer.orders.current",
+      "customer-retention@1",
+    ]) {
+      expect(filterCustomerRetentionActions([action], query, "ALL", "ALL")
+        .map(item => item.customerRef)).toEqual([action.customerRef]);
+    }
+  });
+
   it("filters exact purchase-recency bands and keeps missing or invalid ages separate", () => {
     const actions = [
       { ...verifiedQueue.actions[0], customerRef: "age-0", daysSinceLastOrder: 0 },
