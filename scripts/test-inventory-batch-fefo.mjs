@@ -485,7 +485,7 @@ async function main(){
   [originalReservation.id],
  ))[0];
  const sourceBalanceBefore=(await fixtureQuery(
-  "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
+  "select id::text id,quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
   [product,warehouse],
  ))[0];
  assert.ok(sourceBalanceBefore,"expired source warehouse aggregate balance must exist");
