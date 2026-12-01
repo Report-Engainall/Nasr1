@@ -182,3 +182,12 @@ export function parseImportWorkbookQueueStorage(raw: string | null): ImportWorkb
     sheets,
   };
 }
+
+export function getImportWorkbookQueueStorageKey(
+  userId: string | null | undefined,
+  profileId: string | null | undefined,
+): string | null {
+  if (!userId?.trim() || !profileId?.trim()) return null;
+  return IMPORT_WORKBOOK_QUEUE_STORAGE_KEY + ":" +
+    encodeURIComponent(userId.trim()) + ":" + encodeURIComponent(profileId.trim());
+}

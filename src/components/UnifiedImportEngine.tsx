@@ -14,7 +14,7 @@ import {
 } from "@/lib/onyx-snapshot-acceptance";
 import {
   createOrResumeImportWorkbookQueue, getNextReviewableImportWorkbookSheet, isWorkbookDuplicateAmbiguous,
-  IMPORT_WORKBOOK_QUEUE_STORAGE_KEY, parseImportWorkbookQueueStorage,
+  getImportWorkbookQueueStorageKey, parseImportWorkbookQueueStorage,
   summarizeImportWorkbookQueue, updateImportWorkbookQueueSheet, type ImportWorkbookQueue,
 } from "@/lib/import-workbook-queue";
 import { buildOnyxWarehouseItemKey, validateOnyxStockBalanceRow } from "@/lib/onyx-stock-balance-import";
@@ -377,6 +377,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
   const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
   const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
+  const [workbookQueueStorageOwnerKey, setWorkbookQueueStorageOwnerKey] = useState<string | null>(null);
+  const workbookQueueStorageKey = getImportWorkbookQueueStorageKey(user?.id, user?.profileId);
   const [mappingBusy, setMappingBusy] = useState(false);
   const [mappingError, setMappingError] = useState("");
   const [applicationKind, setApplicationKind] = useState<"products" | "customers">("products");
@@ -390,30 +392,35 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const pausedRef = useRef(false);
 
   useEffect(() => {
+    setWorkbookQueueRestored(false);
     try {
-      const storedQueue = parseImportWorkbookQueueStorage(
-        window.sessionStorage.getItem(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY),
-      );
-      if (storedQueue) setWorkbookQueue(storedQueue);
+      const storedQueue = workbookQueueStorageKey
+        ? parseImportWorkbookQueueStorage(window.sessionStorage.getItem(workbookQueueStorageKey))
+        : null;
+      setWorkbookQueue(storedQueue);
     } catch {
       // Private browsing or browser policy may disable sessionStorage; import still works in memory.
+      setWorkbookQueue(null);
     } finally {
+      setWorkbookQueueStorageOwnerKey(workbookQueueStorageKey);
       setWorkbookQueueRestored(true);
     }
-  }, []);
+  }, [workbookQueueStorageKey]);
 
   useEffect(() => {
-    if (!workbookQueueRestored) return;
+    if (!workbookQueueRestored ||
+        !workbookQueueStorageKey ||
+        workbookQueueStorageOwnerKey !== workbookQueueStorageKey) return;
     try {
       if (workbookQueue) {
-        window.sessionStorage.setItem(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY, JSON.stringify(workbookQueue));
+        window.sessionStorage.setItem(workbookQueueStorageKey, JSON.stringify(workbookQueue));
       } else {
-        window.sessionStorage.removeItem(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY);
+        window.sessionStorage.removeItem(workbookQueueStorageKey);
       }
     } catch {
       // Storage quota/permission failures do not block importing.
     }
-  }, [workbookQueue, workbookQueueRestored]);
+  }, [workbookQueue, workbookQueueRestored, workbookQueueStorageKey, workbookQueueStorageOwnerKey]);
   useEffect(() => {
     if (!initialJobId || loading || !jobs?.some((job) => job.id === initialJobId)) return;
     const timer = window.setTimeout(() => {
@@ -1859,7 +1866,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               onClick={() => setWorkbookQueue(null)}>إغلاق القائمة</Button>
           </div>
           <div className="privacy-note" role="status">
-            تُحفظ قائمة الأوراق وتعييناتها وقراراتها في sessionStorage الخاص بعلامة التبويب، وتُستعاد بعد تحديث الصفحة؛ لا يُحفظ الملف الخام ولا صفوفه. قد تحتاج إلى إعادة اختيار الملف نفسه بعد إعادة التحميل. تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة للمراجعة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
+            تُحفظ قائمة الأوراق وتعييناتها وقراراتها في sessionStorage الخاص بعلامة التبويب ومقيد بحساب المستخدم وملفه الوظيفي، وتُستعاد بعد تحديث الصفحة؛ لا يُحفظ الملف الخام ولا صفوفه. إذا تغير الحساب أو الملف الوظيفي لا تُستعاد قائمة الحساب السابق. أعد اختيار الملف نفسه لمتابعة المعالجة. تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة للمراجعة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
           </div>
           <TableWrap><table>
             <thead><tr><th>الورقة</th><th>النوع المكتشف</th><th>العناوين</th><th>عينة الصفوف</th><th>الحالة</th></tr></thead>

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createOrResumeImportWorkbookQueue,
   getNextReviewableImportWorkbookSheet,
+  getImportWorkbookQueueStorageKey,
   IMPORT_WORKBOOK_QUEUE_STORAGE_KEY,
   parseImportWorkbookQueueStorage,
   summarizeImportWorkbookQueue,
@@ -90,6 +91,16 @@ describe("multi-sheet import queue", () => {
     const invalidStatus = createOrResumeImportWorkbookQueue(null, "b".repeat(64), "bad.xlsx", sheets);
     invalidStatus.sheets[0].status = "applied" as never;
     expect(parseImportWorkbookQueueStorage(JSON.stringify(invalidStatus))).toBeNull();
+  });
+
+
+  it("isolates workbook tab storage by user and staff profile", () => {
+    const first = getImportWorkbookQueueStorageKey("user-a", "profile-a");
+    expect(getImportWorkbookQueueStorageKey("user-a", "profile-a")).toBe(first);
+    expect(getImportWorkbookQueueStorageKey("user-b", "profile-a")).not.toBe(first);
+    expect(getImportWorkbookQueueStorageKey("user-a", "profile-b")).not.toBe(first);
+    expect(getImportWorkbookQueueStorageKey(null, "profile-a")).toBeNull();
+    expect(getImportWorkbookQueueStorageKey("user-a", null)).toBeNull();
   });
 
   it("rejects unknown import kinds and oversized column mappings", () => {
