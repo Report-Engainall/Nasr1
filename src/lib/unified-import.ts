@@ -506,10 +506,14 @@ const REQUIRED_IMPORT_FIELDS: Record<MappedImportKind, readonly string[]> = {
 };
 
 /** Suggests only unambiguous canonical columns. A generic "price" is deliberately left unmapped. */
-export function suggestImportColumnMapping(headers: readonly string[], kind: MappedImportKind): string[] {
+export function suggestImportColumnMapping(
+  headers: readonly string[],
+  kind: MappedImportKind,
+  synonyms: Record<string, string> = DEFAULT_SYNONYMS,
+): string[] {
   const allowed = new Set(IMPORT_MAPPING_FIELDS[kind]);
   return headers.map((header) => {
-    const canonical = normalizeHeader(header);
+    const canonical = normalizeHeader(header, synonyms);
     return allowed.has(canonical) ? canonical : "";
   });
 }
