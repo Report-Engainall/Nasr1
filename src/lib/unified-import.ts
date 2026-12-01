@@ -1354,6 +1354,9 @@ function updateXlsxCrc32(crc: number, bytes: Uint8Array): number {
 
 const MAX_XLSX_ENTRY_COUNT = 10_000;
 const MAX_XLSX_EXPANDED_BYTES = MAX_IMPORT_FILE_BYTES;
+const MAX_XLSX_SHARED_STRINGS_XML_BYTES = 16 * 1024 * 1024;
+const MAX_XLSX_SHARED_STRING_COUNT = 250_000;
+const MAX_XLSX_SHARED_STRING_CHARS = 4_000_000;
 
 function decodeXlsxXmlText(value: string): string {
   const decoded = value.replace(/&([^;]*);/g, (_whole, entity: string) => {
@@ -1432,9 +1435,20 @@ function parseXlsxCellReference(cellReference: string): { columnIndex: number; r
 
 function parseXlsxSharedStrings(xml: string): string[] {
   const values: string[] = [];
-  const pattern = /<si\b[^>]*>([\s\S]*?)<\/si\s*>/g;
+  const pattern = /<si\\b[^>]*>([\\s\\S]*?)<\\/si\\s*>/g;
+  let totalCharacters = 0;
   let match: RegExpExecArray | null;
-  while ((match = pattern.exec(xml))) values.push(xlsxTextRuns(match[1]));
+  while ((match = pattern.exec(xml))) {
+    if (values.length >= MAX_XLSX_SHARED_STRING_COUNT) {
+      throw new Error("جدول النصوص المشتركة في XLSX يتجاوز حد 250,000 قيمة؛ قسّم المصنف إلى ملفات أصغر.");
+    }
+    const value = xlsxTextRuns(match[1]);
+    totalCharacters += value.length;
+    if (totalCharacters > MAX_XLSX_SHARED_STRING_CHARS) {
+      throw new Error("إجمالي النصوص المشتركة في XLSX يتجاوز حد الذاكرة الآمن البالغ 4,000,000 محرف.");
+    }
+    values.push(value);
+  }
   return values;
 }
 
@@ -1787,6 +1801,10 @@ export async function parseXlsxFirstWorksheet(
 
   const workbookXml = await readEntry('xl/workbook.xml', true) as string;
   const relsXml = await readEntry('xl/_rels/workbook.xml.rels', true) as string;
+  const sharedStringsEntry = entries.get('xl/sharedStrings.xml');
+  if (sharedStringsEntry && sharedStringsEntry.uncompressedSize > MAX_XLSX_SHARED_STRINGS_XML_BYTES) {
+    throw new Error("ملف النصوص المشتركة في XLSX يتجاوز حد الحجم الآمن البالغ 16MB.");
+  }
   const sharedStringsXml = await readEntry('xl/sharedStrings.xml', false);
   const stylesXml = await readEntry('xl/styles.xml', false) ?? '';
   const sharedStrings = sharedStringsXml ? parseXlsxSharedStrings(sharedStringsXml) : [];
