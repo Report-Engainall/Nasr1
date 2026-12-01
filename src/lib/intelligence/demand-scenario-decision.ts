@@ -1,4 +1,5 @@
 import type { DemandScenarioResult } from "./demand-forecast";
+import { decimalToMinorUnits } from "./financial-precision";
 import { timestampMicroseconds } from "./timestamp-precision";
 import type { DemandScenarioStockHorizon, DemandScenarioStockImpact } from "./demand-scenario-stock-impact";
 import type { DecisionCandidate } from "./types";
@@ -80,7 +81,10 @@ function validStockHorizon(value: unknown, days: 7 | 30 | 90): value is DemandSc
 }
 
 function matchesQuantity(actual: number, expected: number): boolean {
-  return Math.abs(actual - expected) <= 0.000001;
+  const actualMinorUnits = decimalToMinorUnits(actual, 6, true);
+  const expectedMinorUnits = decimalToMinorUnits(expected, 6, true);
+  return actualMinorUnits !== null && expectedMinorUnits !== null &&
+    actualMinorUnits === expectedMinorUnits;
 }
 
 function validStockImpactForScenario(

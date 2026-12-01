@@ -80,4 +80,24 @@ describe("daily decision action queue", () => {
     expect(shrunk.page).toBe(0);
     expect(shrunk.items).toHaveLength(2);
   });
+
+  it("searches actions by the source snapshot timestamp", () => {
+    const base = action("snapshot-review", "P1");
+    const snapshot = {
+      ...base,
+      decision: {
+        ...base.decision,
+        proof: { ...base.decision.proof, asOf: "2026-11-15T09:30:00.000Z" },
+      },
+    };
+    const result = filterAndPaginateDailyDecisionActions([snapshot, action("other")], {
+      searchText: "2026-11-15",
+      priority: "ALL",
+      domain: "ALL",
+      requestedPage: 0,
+    });
+
+    expect(result.totalCount).toBe(1);
+    expect(result.items[0].decision.id).toBe("snapshot-review");
+  });
 });

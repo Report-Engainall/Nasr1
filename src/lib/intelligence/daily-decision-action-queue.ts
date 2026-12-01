@@ -57,6 +57,7 @@ function searchableActionText(decision: DailyDecisionActionEnvelope<unknown>["de
     decision.whatNext,
     decision.owner,
     decision.expectedOutcome,
+    decision.proof.asOf,
     decision.impact?.currency ?? "",
     decision.impact?.unit ?? "",
     ...decision.proof.metricKeys,
