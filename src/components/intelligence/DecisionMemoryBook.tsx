@@ -625,7 +625,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold">طابور مراجعة القرارات والمتابعة</h3>
-          <p className="mt-1 text-xs text-muted-foreground">المواعيد مشتقة من الإصدارات المحفوظة فعلياً. يغطي الطابور {result.loadedCount} قراراً محمّلاً من أصل {result.totalCount،} ولا يفترض أن السجلات غير المحمّلة بلا مواعيد.</p>
+          <p className="mt-1 text-xs text-muted-foreground">المواعيد مشتقة من الإصدارات المحفوظة فعلياً. يغطي الطابور {result.loadedCount} قراراً محمّلاً من أصل {result.totalCount} ولا يفترض أن السجلات غير المحمّلة بلا مواعيد.</p>
         </div>
         <label className="flex items-center gap-2 text-xs">أفق متابعة المراجعات
           <select aria-label="أفق متابعة المراجعات" className="rounded-lg border bg-background p-2" value={reviewHorizon} onChange={event=>setReviewHorizon(Number(event.target.value) as 7|30|90)}>
