@@ -29,11 +29,13 @@ export type ErpReadSyncRequest = {
 };
 
 export type ErpReadSyncDisposition = "created" | "updated" | "unchanged" | "rejected" | "conflicted";
+export type ErpReadSyncDispositionReason = "source_timestamp_older" | "same_timestamp_payload_mismatch";
 
 export type ErpReadSyncPreviewRecord = {
   externalId: string;
   sourceUpdatedAt: string;
   lastDisposition: ErpReadSyncDisposition | null;
+  lastDispositionReason: ErpReadSyncDispositionReason | null;
   fields: Record<string, string | number | boolean | null>;
 };
 
@@ -145,6 +147,12 @@ function parsePreview(value: unknown, objectType: ErpReadSyncObject): ErpReadSyn
         disposition !== "unchanged" && disposition !== "rejected" && disposition !== "conflicted") {
       throw new Error("حالة سجل ERP المرحلي غير معتمدة.");
     }
+    const reason = item.lastDispositionReason;
+    if (reason !== null && reason !== undefined &&
+        ((reason !== "source_timestamp_older" && reason !== "same_timestamp_payload_mismatch") ||
+          (disposition !== "rejected" && disposition !== "conflicted"))) {
+      throw new Error("سبب رفض أو تعارض سجل ERP غير معتمد.");
+    }
     const fields: Record<string, string | number | boolean | null> = {};
     for (const [key, fieldValue] of Object.entries(item.fields)) {
       if (!allowedFields.has(key) ||
@@ -154,7 +162,13 @@ function parsePreview(value: unknown, objectType: ErpReadSyncObject): ErpReadSyn
       }
       fields[key] = fieldValue;
     }
-    return { externalId: item.externalId, sourceUpdatedAt: item.sourceUpdatedAt, lastDisposition: disposition ?? null, fields };
+    return {
+      externalId: item.externalId,
+      sourceUpdatedAt: item.sourceUpdatedAt,
+      lastDisposition: disposition ?? null,
+      lastDispositionReason: reason ?? null,
+      fields,
+    };
   });
   return {
     records,

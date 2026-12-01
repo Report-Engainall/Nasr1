@@ -6,6 +6,7 @@ import {
   type ErpReadSyncProvider,
   type ErpReadSyncRequest,
   type ErpReadSyncResult,
+  type ErpReadSyncDispositionReason,
 } from "@/lib/erp-read-sync";
 
 const OBJECT_TYPES: Array<{ value: ErpReadSyncObject; label: string }> = [
@@ -43,6 +44,14 @@ function formatDate(value: string | null): string {
   if (!value) return "غير متوفر";
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString("ar") : "غير متوفر";
+}
+
+function formatDispositionReason(value: ErpReadSyncDispositionReason | null): string | null {
+  switch (value) {
+    case "source_timestamp_older": return "توقيت المصدر أقدم من النسخة المسجلة؛ لم يتم استبدال السجل.";
+    case "same_timestamp_payload_mismatch": return "وصلت بيانات مختلفة بالتوقيت نفسه؛ يلزم فحص التعارض.";
+    default: return null;
+  }
 }
 
 function formatDisposition(value: "created" | "updated" | "unchanged" | "rejected" | "conflicted" | null): string {
@@ -509,6 +518,11 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
                       </div>
                       <span className="report-note">{formatDate(record.sourceUpdatedAt)}</span>
                     </div>
+                    {formatDispositionReason(record.lastDispositionReason) && (
+                      <p className="report-note" role="note" style={{ margin: 0 }}>
+                        {formatDispositionReason(record.lastDispositionReason)}
+                      </p>
+                    )}
                     <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))", gap: 7 }}>
                       {Object.entries(record.fields).map(([key, value]) => (
                         <div key={key} style={{ minWidth: 0 }}>

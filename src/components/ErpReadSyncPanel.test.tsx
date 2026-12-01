@@ -24,7 +24,20 @@ const result = {
       externalId: "ERP-PRODUCT-001",
       sourceUpdatedAt: "2026-11-28T00:30:00Z",
       lastDisposition: "created",
+      lastDispositionReason: null,
       fields: { item_code: "000125", name: "منتج مرحلي", barcode: null },
+    }, {
+      externalId: "ERP-PRODUCT-002",
+      sourceUpdatedAt: "2026-11-28T00:29:00Z",
+      lastDisposition: "rejected",
+      lastDispositionReason: "source_timestamp_older",
+      fields: { item_code: "000126", name: "منتج أقدم" },
+    }, {
+      externalId: "ERP-PRODUCT-003",
+      sourceUpdatedAt: "2026-11-28T00:30:00Z",
+      lastDisposition: "conflicted",
+      lastDispositionReason: "same_timestamp_payload_mismatch",
+      fields: { item_code: "000127", name: "منتج متعارض" },
     }],
     total: 42,
     limit: 20,
@@ -103,6 +116,8 @@ describe("ErpReadSyncPanel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("ERP-PRODUCT-001");
     expect(screen.getByRole("status")).toHaveTextContent("اسم الصنف");
     expect(screen.getByRole("status")).toHaveTextContent("جديد");
+    expect(screen.getByText("توقيت المصدر أقدم من النسخة المسجلة؛ لم يتم استبدال السجل.")).toBeInTheDocument();
+    expect(screen.getByText("وصلت بيانات مختلفة بالتوقيت نفسه؛ يلزم فحص التعارض.")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("42");
     expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("صفحة 2");
     expect(screen.getByRole("region", { name: "سجل إيصالات صفحات ERP" })).toHaveTextContent("اكتملت");

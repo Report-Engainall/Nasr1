@@ -21,6 +21,7 @@ const complete = {
       externalId: "ERP-INVOICE-1001",
       sourceUpdatedAt: "2026-11-28T00:45:00Z",
       lastDisposition: "created",
+      lastDispositionReason: null,
       fields: { document_number: "INV-1001", currency_code: "YER", total_amount: "1250.7500" },
     }],
     total: 1,
@@ -152,7 +153,7 @@ describe("ERP read-sync client contract", () => {
     };
     const parsed = await runErpReadSync(request);
     expect(parsed).toEqual(productResult);
-    expect(parsed.preview?.records[0]).not.toHaveProperty("lastDispositionReason");
+    expect(parsed.preview?.records[0]).toMatchObject({ lastDispositionReason: null });
     expect(mocks.invoke).toHaveBeenCalledWith("erp-read-sync", { body: request });
   });
 
@@ -206,6 +207,45 @@ describe("ERP read-sync client contract", () => {
         pendingWatermark: null, completedWatermark: "2026-11-28T00:45:00Z",
       },
     }, "customer_financial_documents")).toThrow();
+  });
+
+  it("exposes only the two approved staging disposition reasons on rejected or conflicted records", () => {
+    const approved = parseErpReadSyncResult({
+      ...complete,
+      preview: {
+        ...complete.preview,
+        records: [{
+          ...complete.preview.records[0],
+          lastDisposition: "rejected",
+          lastDispositionReason: "source_timestamp_older",
+        }],
+      },
+    }, "customer_financial_documents");
+    expect(approved.preview?.records[0].lastDispositionReason).toBe("source_timestamp_older");
+
+    expect(() => parseErpReadSyncResult({
+      ...complete,
+      preview: {
+        ...complete.preview,
+        records: [{
+          ...complete.preview.records[0],
+          lastDisposition: "conflicted",
+          lastDispositionReason: "provider_token_invalid",
+        }],
+      },
+    }, "customer_financial_documents")).toThrow("سبب رفض أو تعارض سجل ERP غير معتمد.");
+
+    expect(() => parseErpReadSyncResult({
+      ...complete,
+      preview: {
+        ...complete.preview,
+        records: [{
+          ...complete.preview.records[0],
+          lastDisposition: "created",
+          lastDispositionReason: "source_timestamp_older",
+        }],
+      },
+    }, "customer_financial_documents")).toThrow("سبب رفض أو تعارض سجل ERP غير معتمد.");
   });
 
   it("rejects unknown per-record disposition states", () => {
