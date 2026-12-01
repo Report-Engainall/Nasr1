@@ -1,6 +1,7 @@
 import {
   ErpConnectorError,
   ERP_SAFE_FIELDS,
+  parseRetryAfter,
   type ErpCanonicalField,
   type ErpCanonicalRecord,
   type ErpCheckpoint,
@@ -507,6 +508,9 @@ export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, E
         throw new ErpConnectorError(mappedCode, "رفض مخزن مزامنة ERP العملية المطلوبة.", {
           httpStatus: response.status,
           retryable: sqlState === "40001" || response.status === 429 || response.status >= 500,
+          retryAfterMs: response.status === 429 || response.status >= 500
+            ? parseRetryAfter(response.headers.get("retry-after"), Date.now(), 30_000)
+            : null,
         });
       }
       return Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
