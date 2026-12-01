@@ -325,6 +325,28 @@ describe("SupabaseErpSyncCheckpointStore", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("propagates a capped PostgREST Retry-After delay without exposing response metadata", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({
+      message: "rate limited",
+    }), {
+      status: 429,
+      headers: {
+        "content-type": "application/json",
+        "retry-after": "90",
+        "x-internal-debug": "must-not-be-forwarded",
+      },
+    }));
+    const caught = await store(fetcher).loadCheckpoint(scope).catch((error: unknown) => error);
+
+    expect(caught).toMatchObject({
+      code: "ERP_STORE_RATE_LIMITED",
+      retryable: true,
+      retryAfterMs: 30_000,
+    });
+    expect(caught instanceof Error ? caught.message : String(caught))
+      .not.toContain("must-not-be-forwarded");
+  });
+
   it("maps transaction conflicts to retryable safe errors without returning provider or database messages", async () => {
     const fetcher = vi.fn(async () => response({
       code: "40001",
