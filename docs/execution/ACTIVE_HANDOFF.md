@@ -101,17 +101,13 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P3 — Intelligence/decision systems**
-- State: active; continue the existing additive intelligence PR #703 only. #700 is already merged; #702 is closed unmerged and its distinct daily-decision queue behaviors were compared against #703 and found represented by #703's searchable/state/priority/due filters, pagination, loaded-versus-total coverage, CSV evidence export, due counters, and timeline expansion. Do not reopen #702 or create a duplicate queue implementation. Legacy #680/#698 remain reconciliation-only unless a current exact diff proves a unique missing assertion outside #700.
-- Current PR: [#703](https://github.com/Report-Engainall/Nasr1/pull/703), branch `p3/growth-opportunity-decision-actions-20261128`, base `main` at `d6607c5c2fb2d94158c5e67e98f15cd4839e93d4`. Latest P3 code/test commit: `bfce1a7b240ddff33350430efeead85a6d9db6b2`; subsequent checkpoint-only commit before this record: `38997b303733a568ba69e0f9d3692dea91c63323`. Latest compare: 0 commits behind. P1 retains sole merge authority.
-- Last completed slice / exact SHA: corrected decision-queue off-page count semantics; corrected source forecast test scoping and scenario-slider assertion; exposed an explicit WITHHELD impact state and manager-gated evidence/metric/formula details in the existing customer-retention action cards; surfaced the source snapshot timestamp. Four code/test paths, all P3-owned:
-  - `src/components/intelligence/DailyDecisionBoard.tsx` blob `350a74544b168b775c127dee03d5ca28d8f11e7b`.
-  - `src/components/intelligence/DemandForecastCard.test.tsx` blob `86d545785e384942849b698a889822c9d2becb19`.
-  - `src/components/intelligence/CustomerRetentionActionQueuePanel.tsx` blob `8eb8ec23b1f5d59f7333783b8d16463615c2335f`.
-  - `src/components/intelligence/CustomerRetentionActionQueuePanel.test.tsx` blob `c3f6b0cf1add732b14b5cdbb6d89c5b6cc536824`.
-- Focused acceptance actually run: prior P1 run `46546501117` on old head `7d96cfc8...` ran 2,448 tests: 2,444 passed and 4 failed; strict P1 TypeScript, P4 strict TypeScript, and production build passed on that old head. Those four failures were traced to the defects fixed above; that old result is not a pass for the current code. On P3 code/test head `bfce1a7...`, P1 `46547921888`, P2 Playwright `46547921805`, and isolated shopping-list PostgreSQL 17 `46547922259` are QUEUED. The subsequent checkpoint-only PR tip `38997b3...` has separate runs P1 `46548000761`, P2 `46548000640`, and PostgreSQL 17 `46548000624`, also QUEUED. No PASS is claimed for either head.
-- Blocker (if any): GitHub Actions remains queued on both the P3 code/test head and the checkpoint-only tip. The P1-owned workflow/typecheck paths in #703 remain under P1 review; mergeability is not acceptance.
-- Next concrete file/action: inspect runs `46547921888`, `46547921805`, `46547922259` and the tip runs `46548000761`, `46548000640`, `46548000624`; repair only any remaining P3-owned root cause, then hand exact-head evidence to P1 for scoped acceptance/merge review. Do not merge to `main`.
-
+- State: active; continue existing PR #703 only. #700 is merged; #702 is closed/superseded. Do not create a duplicate decision queue or demand-scenario engine.
+- Current PR: [#703](https://github.com/Report-Engainall/Nasr1/pull/703), branch `p3/growth-opportunity-decision-actions-20261128`; current P3 code/test SHA `37899fdb1bc8d719ab3016e03d9b92ee0dfed408`. Live `main` was `1252e38943a43fdc6a437b675fddfa14f41cf150`; the branch is 4 commits behind due to `ACTIVE_HANDOFF.md`-only changes after merge base `d6607c5c2fb2d94158c5e67e98f15cd4839e93d4`. No source-path divergence was found in that main-only delta. P1 owns final synchronization/merge.
+- Last completed P3 slice: the existing what-if demand proposal mapper now accepts only strict timezone-qualified snapshot instants (shared `timestampMicroseconds` parser), valid calendar dates, equally sized adjacent current/baseline windows, and a current-period end matching the UTC snapshot day. Added regressions for timezone-less clocks, impossible dates, offsets beyond ±14:00, non-adjacent/unequal windows, invalid period dates and snapshot-day mismatch. The canonical source forecast itself is unchanged; no RPC, DB, RLS, inventory mutation or financial impact was added.
+- Files / blobs: `src/lib/intelligence/demand-scenario-decision.ts` = `44a2537b17a14520f0b8cd607c72bb6c68091534`; `src/lib/intelligence/demand-scenario-decision.test.ts` = `6f25d0e70923336fd6414b2084dbdae521103f50`.
+- Focused exact-head acceptance: P1 run `46548875911` (Vitest + P1 strict TS) **QUEUED**; P2 run `46548875996` (public Playwright + auth infrastructure gate) **QUEUED**; isolated PostgreSQL 17 run `46548875944` **QUEUED**. New source/test paths are present in both `push` and `pull_request` path filters (workflow blob `5e5a1c47ae1dbf7d69548110256bcd54f624cda2`). No PASS is claimed; prior-head results do not transfer.
+- Blocker: exact-head GitHub Actions jobs have not started/terminated. Branch also needs P1-owned normal synchronization with the four newer main-only execution-handoff commits before final acceptance; do not force-push or edit P1-owned regions.
+- Next action: inspect runs `46548875911`, `46548875996`, `46548875944` on SHA `37899fdb...`; repair any P3-owned failure on the same PR branch, then hand synchronized exact-head evidence to P1 for scoped acceptance and merge.
 **P4 — ERP connector/synchronization**
 - State: active
 - Current PR: #686
@@ -152,6 +148,14 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - النتيجة: `IN_PROGRESS`؛ تشغيل P1 القديم `46546501117` على `7d96cfc8...` أظهر 2,444/2,448 اختباراً ناجحاً و4 إخفاقات أصلحت في الرأس اللاحق، فلا يُنقل PASS. تشغيلات الرأس الحالي `ee11f308...`: P1 `46547573536` QUEUED؛ P2 `46547573587` QUEUED؛ PostgreSQL 17 `46547573565` QUEUED. لم يُثبت PASS بعد.
 - الإجراء التالي: فحص نتائج CI للرأس نفسه ثم معالجة أي فشل P3 متبقٍ؛ تسليم قرار الدمج إلى P1 فقط.
 
+- المجال: سلامة توقيت وفترة الدليل عند تحويل محاكاة الطلب إلى مقترح قرار دائم.
+- الملفات والبصمات: `src/lib/intelligence/demand-scenario-decision.ts` = `44a2537b17a14520f0b8cd607c72bb6c68091534`; `src/lib/intelligence/demand-scenario-decision.test.ts` = `6f25d0e70923336fd6414b2084dbdae521103f50`.
+- المالك: P3؛ الفرع/PR: `p3/growth-opportunity-decision-actions-20261128` / #703؛ رأس الكود والاختبار: `37899fdb1bc8d719ab3016e03d9b92ee0dfed408`.
+- التبعيات والعقد: محلل `timestamp-precision.ts` المشترك؛ عقد فترة توقع الطلب الحالية والسابقة. لا تغييرات قاعدة بيانات أو RPC أو RLS أو مخزون أو دفتر أستاذ.
+- النطاق والسبب الجذري: حد حفظ السيناريو كان يستخدم `Date.parse` وحده ويتحقق من وجود الفترتين فقط، بينما محرك التوقع يقبل لحظات ISO صارمة وفترتين متساويتين متجاورتين. عالج P3 اختلاف الحدّين بتحقق UTC صارم، وصحة الأيام التقويمية، والتجاور، وتطابق يوم نهاية الفترة مع يوم لقطة المصدر.
+- المعالجة والاختبارات: اختبارات رفض للوقت المحلي بلا منطقة زمنية، تاريخ مستحيل، إزاحة `+14:01`، يوم فترة غير صالح، نهاية لقطة مختلفة، بداية فترة غير متصلة، وفترتي أساس غير متساويتين/غير متجاورتين.
+- النتيجة: `IN_PROGRESS`؛ P1 `46548875911` QUEUED، P2 `46548875996` QUEUED، PostgreSQL 17 `46548875944` QUEUED على SHA الكود/الاختبار نفسه. لم يُسجل PASS.
+- الإجراء التالي: فحص التشغيلات الدقيقة وإصلاح سبب P3 فقط عند ظهور فشل؛ مزامنة P1 وقبول الدمج النهائي ملك P1.
 ### مراجعات P4
 - يحدّث P4 هذا القسم فقط عند مراجعة موصلات ERP والنقل والمزامنة؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
 - لا توجد مراجعة جديدة مسجلة من P4 في هذا التحديث.
