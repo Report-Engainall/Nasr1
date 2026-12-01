@@ -9,11 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation/code head: `a72c3f483705544feb4587419c052a39f1f5aa65` (includes duplicate ZIP-member coverage, corrected worksheet relation matching, and bounded shared strings); latest-main sync remains `543e514961560794e8488fd34df359c081815f9b`.
-- Latest main: `cf292c3ff91652212388f163223fa9757db43997`.
-- Latest normal synchronization commit: `543e514961560794e8488fd34df359c081815f9b`, parents P5 `a1f57bfe09b47dd932348535f48a91defebe3bf3` and main `cf292c3ff91652212388f163223fa9757db43997`. This sync carries only the latest main-side acceptance test fixes in `src/lib/intelligence/task-quality-insights.test.ts` and `src/test/storefront-price-visibility-harness.tsx`; P5 did not change their contents.
-- P5 comparison: **ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact code-head checks on `a72c3f...`: P1 run `46557843259` and P2 run `46557843276` were **QUEUED** at the latest check. No current-head PASS is claimed.
+- Latest P5 implementation/code head: `903b62ee926af2b1ae2e5739abd7f90e7a450390` (adds rejection of literal XML 1.0-forbidden characters in worksheet attributes and cell text, with two focused regressions); latest-main synchronization commit: `8545680b9f7f7cfd96a8c8a111f89121546eb02b`.
+- Latest main: `9f64b4579624e4b8c436fcfe1f94bf4abe6301a3`.
+- Latest normal synchronization commit: `8545680b9f7f7cfd96a8c8a111f89121546eb02b`, with parents P5 `7799255054109ba25539507c3c307ec90c738393` and main `9f64b4579624e4b8c436fcfe1f94bf4abe6301a3`. This sync imports current main-side checkpoint/control updates; P5 added no changes to P1-owned `ACTIVE_HANDOFF.md`.
+- P5 comparison: **0 behind**; merge base equals current main `9f64b457...`. PR #710 is open, Ready for review, mergeable, and unmerged.
+- Exact PR-head CI after the XML-control fix: no P1/P2 PR-triggered runs were returned for code SHA `903b62e...` at the last poll. Previous runs `46557843259` / `46557843276` (SHA `a72c3f...`) and `46557933258` / `46557933212` (SHA `7799255...`) are non-transferable; no exact-current-head PASS is claimed.
 - Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
@@ -174,6 +174,14 @@ Remaining blockers:
 - Added a compact test proving that a declared `xl/sharedStrings.xml` size of 16 MiB + 1 is rejected with the dedicated size-limit error before decompression; no 16 MiB fixture payload is allocated.
 - Commit: `a72c3f483705544feb4587419c052a39f1f5aa65`.
 - Exact code-head CI on `a72c3f...`: P1 `46557843259` and P2 `46557843276` queued at last poll; no PASS claimed.
+### 7.7 Literal XML 1.0 character validation — 2026-12-01
+
+- Root cause: the XML decoder validated numeric character references against XML 1.0 but did not reject forbidden control characters occurring literally in decoded attribute values or text runs.
+- `src/lib/unified-import.ts`: added a shared XML 1.0 code-point predicate and validates fully entity-decoded text before returning it. Valid XML 1.0 characters remain permitted; forbidden literal controls fail closed with an explicit error.
+- `src/lib/unified-import-xlsx-stream.test.ts`: added regressions for U+0001 embedded in a visible worksheet-name attribute and a worksheet cell text value.
+- Code + test commit: `903b62ee926af2b1ae2e5739abd7f90e7a450390`.
+- The regressions are committed but do not yet have a terminal CI result. Do not claim PASS until P1/Vitest/typecheck workflows run on the latest PR head.
+
 ## 8. P5 execution policy — authoritative operating rules
 
 ### 8.1 Session discipline and control
