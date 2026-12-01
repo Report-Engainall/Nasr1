@@ -150,8 +150,17 @@ async function transitionAsOwner(manager, orderId, status) {
       "update public.orders set status=$2::text,updated_at=now() where id=$1::uuid and organization_id=$3::uuid",
       [orderId, status, organizationId],
     );
+  } catch (error) {
+    // Preserve the first PostgreSQL error. RESET ROLE cannot run after a statement
+    // aborts the surrounding transaction; allowing it to replace the original
+    // exception hid the actual shipment/transition SQLSTATE in CI.
+    process.stderr.write(
+      "FAIL order transition to " + status + ": SQLSTATE " +
+      String(error?.code ?? "unknown") + ": " + String(error?.message ?? error) + "\\n",
+    );
+    throw error;
   } finally {
-    await db.unsafe("reset role");
+    await db.unsafe("reset role").catch(() => {});
   }
 }
 
