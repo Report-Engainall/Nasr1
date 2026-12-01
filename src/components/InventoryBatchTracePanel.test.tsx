@@ -83,6 +83,7 @@ const incompleteOrder = {
     excess_quantity: '0.000',
     reservation_status: 'short',
     reservation_batch_ledger_matches: true,
+    reservation_balance_ledger_matches: true,
     replacement_available_quantity: '5.000',
   }],
 };
@@ -194,6 +195,23 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
     expect(mocks.stock).toHaveBeenCalledTimes(2);
   });
 
+  it('aggregates expired reservations by product before enabling reallocation', async () => {
+    const baseLot = expiredOrder.expired_lots[0];
+    mocks.listExpired.mockResolvedValue(page([{
+      ...expiredOrder,
+      expired_lot_count: 2,
+      expired_reserved_quantity: '4.000',
+      expired_lots: [
+        { ...baseLot, batch_number: 'LOT-A', reserved_quantity: '2.000', replacement_available_quantity: '3.000' },
+        { ...baseLot, batch_number: 'LOT-B', reserved_quantity: '2.000', replacement_available_quantity: '3.000' },
+      ],
+    }]));
+    render(<InventoryBatchTracePanel warehouseId={warehouse} warehouseName="الرئيسي" canManage />);
+    expect(await screen.findByText(/لا يظهر بديل صالح/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'إعادة توزيع الحجز على دفعات صالحة' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.reallocate).not.toHaveBeenCalled();
+  });
+
   it('withholds expired-reservation reallocation when replacement stock cannot cover the entire reservation', async () => {
     mocks.listExpired.mockResolvedValue(page([{
       ...expiredOrder,
@@ -238,6 +256,25 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
     ));
     expect(await screen.findByText(/تم استكمال الحجز الناقص/)).toBeTruthy();
     expect(mocks.listIncomplete).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks shortage and excess actions when aggregate warehouse balance parity is false', async () => {
+    mocks.listIncomplete.mockResolvedValue(page([{
+      ...incompleteOrder,
+      has_excess: true,
+      excess_quantity: '1.000',
+      lines: [{
+        ...incompleteOrder.lines[0],
+        excess_quantity: '1.000',
+        reservation_balance_ledger_matches: false,
+      }],
+    }]));
+    render(<InventoryBatchTracePanel warehouseId={warehouse} warehouseName="الرئيسي" canManage />);
+    expect(await screen.findByText(/يوجد اختلاف في سجل الدفعات أو الحركات/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'استكمال الحجز الناقص' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'تحرير الحجز الزائد مع حفظ أقدم دفعة' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(mocks.reconcile).not.toHaveBeenCalled();
+    expect(mocks.releaseExcess).not.toHaveBeenCalled();
   });
 
   it('withholds shortage and excess actions until expired reservations are reallocated', async () => {
