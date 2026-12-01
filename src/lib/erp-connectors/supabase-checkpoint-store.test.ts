@@ -314,6 +314,24 @@ describe("SupabaseErpSyncCheckpointStore", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("applies the checkpoint RPC timeout while streaming the response body", async () => {
+    const fetcher = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const signal = init?.signal;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("["));
+          signal?.addEventListener("abort", () => controller.error(new Error("aborted")), { once: true });
+        },
+      });
+      return new Response(body, { status: 200 });
+    });
+    const caught = await store(fetcher, { rpcTimeoutMs: 100 }).loadCheckpoint(scope)
+      .catch((error: unknown) => error);
+
+    expect(caught).toMatchObject({ code: "ERP_STORE_TIMEOUT", retryable: true });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("rejects an oversized checkpoint RPC response before parsing its payload", async () => {
     const fetcher = vi.fn(async () => new Response("x".repeat(1025), {
       status: 200,
