@@ -12,6 +12,7 @@ export interface DailyDecisionActionQueueFilters {
   domain: DailyDecisionActionDomain;
   requestedPage: number;
   pageSize?: number;
+  searchableMetadata?: ReadonlyMap<string, string>;
 }
 
 export interface DailyDecisionActionQueuePage<T> {
@@ -78,7 +79,10 @@ export function filterAndPaginateDailyDecisionActions<T>(
   const domain = filters.domain ?? "ALL";
   const searchMatches = actions.filter(({ decision }) => {
     const domainMatches = domain === "ALL" || actionDomain(decision.ruleId, decision.id) === domain;
-    const queryMatches = !query || searchableActionText(decision).includes(query);
+    const searchableText = normalizeDailyDecisionActionSearch(
+      searchableActionText(decision) + " " + (filters.searchableMetadata?.get(decision.id) ?? ""),
+    );
+    const queryMatches = !query || searchableText.includes(query);
     return domainMatches && queryMatches;
   });
   const countsByPriority: Record<DecisionPriority, number> = { P0: 0, P1: 0, P2: 0, P3: 0 };
