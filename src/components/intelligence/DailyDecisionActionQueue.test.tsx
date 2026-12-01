@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyDecisionActionQueue } from "./DailyDecisionActionQueue";
 import type { DailyDecisionActionEnvelope } from "@/lib/intelligence/daily-decisions";
 import type { DecisionCandidate, DecisionPriority } from "@/lib/intelligence/types";
+import type { DecisionOutcomeView } from "@/lib/intelligence/decision-outcome-client";
 
 vi.mock("./ActionCard", () => ({
   ActionCard: ({ decision, state, ctaLabel, onContinue }: {
@@ -70,6 +71,44 @@ describe("DailyDecisionActionQueue", () => {
     expect(screen.getByText("متابعة العميل")).toBeInTheDocument();
     expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
     expect(screen.queryByText("متابعة التحصيل")).not.toBeInTheDocument();
+  });
+
+  it("marks server-saved candidates and prevents a second proposal action", () => {
+    const saved: DecisionOutcomeView = {
+      id: "saved-outcome-1",
+      candidateId: "inventory-decision-1",
+      ruleId: "inventory.replenishment",
+      ruleVersion: "1.0.0",
+      state: "APPROVED",
+      version: 2,
+      ownerProfileId: null,
+      ownerLabel: "مسؤول المشتريات",
+      expectedOutcome: "مراجعة إعادة التوريد",
+      reason: "تمت المراجعة",
+      createdAt: "2026-11-28T00:00:00.000Z",
+      updatedAt: "2026-11-28T01:00:00.000Z",
+      approvedAt: "2026-11-28T00:30:00.000Z",
+      assignedAt: null,
+      executedAt: null,
+      measuredOutcome: null,
+      memorySnapshot: null,
+      candidateSnapshot: null,
+      eventCount: 2,
+      history: [],
+    };
+    const onPersist = vi.fn();
+    const selected = makeAction("inventory-decision-1", "P1", "inventory.replenishment", "توصية توريد موثقة");
+    const fresh = makeAction("inventory-decision-2", "P2", "inventory.dead-stock", "مراجعة صنف آخر");
+    render(<DailyDecisionActionQueue actions={[selected, fresh]} savedOutcomes={new Map([[saved.candidateId, saved]])} onPersist={onPersist} />);
+
+    expect(screen.getByText("الإجراء محفوظ بالفعل في دورة القرارات")).toBeInTheDocument();
+    expect(screen.getByText("الحالة: معتمد · الإصدار 2")).toBeInTheDocument();
+    expect(screen.getByText("المسؤول: مسؤول المشتريات")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "حفظ الإجراء في دورة القرارات" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "حفظ الإجراء في دورة القرارات" })).toHaveLength(1);
+    expect(screen.queryByTestId("daily-saved-action")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "حفظ الإجراء في دورة القرارات" }));
+    expect(onPersist).toHaveBeenCalledWith(fresh.decision, fresh.payload.candidateId);
   });
 
   it("passes the exact selected candidate identity to the durable persistence callback", () => {
