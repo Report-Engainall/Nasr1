@@ -1051,10 +1051,19 @@ export function detectCsvDialect(bytes: Uint8Array): CsvDialect {
   if ((encoding === "utf-16le" || encoding === "utf-16be") && sampleBytes.length % 2 !== 0) {
     sampleBytes = sampleBytes.subarray(0, sampleBytes.length - 1);
   }
-  let decoded: string;
-  try {
-    decoded = new TextDecoder(encoding, { fatal: encoding === "utf-8" || encoding.startsWith("utf-16") }).decode(sampleBytes);
-  } catch {
+  let decoded: string | null = null;
+  const maximumTrim = encoding === "utf-8" ? Math.min(3, sampleBytes.length) : 0;
+  for (let trim = 0; trim <= maximumTrim; trim += 1) {
+    try {
+      decoded = new TextDecoder(encoding, {
+        fatal: encoding === "utf-8" || encoding.startsWith("utf-16"),
+      }).decode(trim ? sampleBytes.subarray(0, sampleBytes.length - trim) : sampleBytes);
+      break;
+    } catch {
+      // A sniffing prefix may end in the middle of a UTF-8 sequence; the streaming decoder reads the full file.
+    }
+  }
+  if (decoded === null) {
     throw new Error("تعذر فك ترميز عينة CSV بأمان؛ احفظ الملف بترميز UTF-8 أو CSV عربي Windows-1256.");
   }
   return { encoding, delimiter: detectCsvDelimiter(decoded), bomBytes };
