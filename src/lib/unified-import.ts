@@ -1465,7 +1465,7 @@ function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string
         nextMode = "cdata";
       }
 
-      if (start < 0) {
+      if (start < 0 || nextMode === null) {
         const safeEnd = final ? input.length : Math.max(cursor, input.length - 8);
         const segment = input.slice(cursor, safeEnd);
         if (segment.includes("-->") || segment.includes("]]>")) {
