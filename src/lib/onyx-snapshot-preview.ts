@@ -19,6 +19,7 @@ function displayValue(value: unknown): string | null {
     return clean ? clean.slice(0, 120) : null;
   }
   if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "boolean") return value ? "نعم" : "لا";
   return null;
 }
 
@@ -51,8 +52,8 @@ const SAFE_PREVIEW_FACT_LABELS: Record<OnyxSnapshotPreviewKind, Readonly<Record<
   products: {
     item_code: "رقم الصنف", product_name: "اسم الصنف", unit: "الوحدة", barcode: "الباركود",
     category_name: "التصنيف", description: "الوصف",
-    price_wholesale_of_wholesale: "سعر جملة الجملة", price_wholesale: "سعر الجملة", price_retail: "سعر التجزئة",
-    warehouse_name: "اسم المخزن", warehouse_code: "كود المخزن", quantity: "رصيد المصدر — غير مرحّل",
+    price_wholesale_of_wholesale: "جملة الجملة", price_wholesale: "الجملة", price_retail: "التجزئة",
+    warehouse_name: "اسم المخزن", warehouse_code: "كود المخزن", quantity: "رصيد المصدر — غير معتمد",
     available_quantity: "الكمية المتاحة — مصدر", reserved_quantity: "الكمية المحجوزة — مصدر",
     as_of_date: "تاريخ الرصيد", batch_number: "رقم التشغيلة", expiry_date: "تاريخ الانتهاء",
   },
@@ -61,7 +62,7 @@ const SAFE_PREVIEW_FACT_LABELS: Record<OnyxSnapshotPreviewKind, Readonly<Record<
     contact_name: "اسم المسؤول", phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", tax_number: "الرقم الضريبي",
   },
   product_units: {
-    item_code: "رقم الصنف", unit_code: "كود الوحدة", unit_name: "اسم الوحدة",
+    item_code: "كود الصنف", unit_code: "كود الوحدة", unit_name: "اسم الوحدة",
     conversion_factor: "معامل التحويل", is_base_unit: "وحدة أساسية",
   },
 };
