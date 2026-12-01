@@ -193,7 +193,8 @@ export function DailyDecisionActionQueue({
                     data-testid="daily-saved-decision"
                     className="rounded-lg border p-3 text-sm"
                   >
-                    <p className="font-semibold">الإجراء محفوظ بالفعل في دورة القرارات</p>
+                    <p className="font-semibold">{action.decision.what}</p>
+                    <p className="text-xs text-muted-foreground">الإجراء محفوظ بالفعل في دورة القرارات</p>
                     <p className="mt-1">الحالة: {savedDecisionStateLabels[savedOutcome.state]} · الإصدار {savedOutcome.version}</p>
                     <p>المسؤول: {savedOutcome.ownerLabel}</p>
                     {savedOutcome.reason ? <p className="text-xs text-muted-foreground">آخر سبب محفوظ: {savedOutcome.reason}</p> : null}
