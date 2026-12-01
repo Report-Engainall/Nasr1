@@ -99,6 +99,10 @@ describe("default Onyx and bulk business import headers", () => {
     expect(detectImportDatasetKind(["customer_code", "warehouse_name", "quantity"]).kind).toBe("ambiguous");
   });
 
+
+  it("detects supplier directories instead of misclassifying them as products", () => {
+    expect(detectImportDatasetKind(["كود المورد", "اسم المورد", "رقم الهاتف"]).kind).toBe("suppliers");
+  });
   it("requires a manual type selection when headers do not establish a known dataset", () => {
     expect(detectImportDatasetKind(["document_date", "amount", "notes"]).kind).toBe("unknown");
   });
