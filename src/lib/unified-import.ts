@@ -1375,7 +1375,7 @@ function decodeXlsxXmlText(value: string): string {
 function xlsxAttribute(attributes: string, name: string): string | null {
   // XML permits either quote style for attribute values. ERP-generated OOXML
   // files are not required to serialize every attribute with double quotes.
-  const pattern = /(?:^|\\s)([A-Za-z_][A-Za-z0-9_.:-]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)')/g;
+  const pattern = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   let match: RegExpExecArray | null;
   let value: string | null = null;
   while ((match = pattern.exec(attributes))) {
