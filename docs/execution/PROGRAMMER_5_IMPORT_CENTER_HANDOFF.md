@@ -9,11 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation head: `543e514961560794e8488fd34df359c081815f9b` (includes XLSX XML quote compatibility, worksheet catalog hardening, and latest-main synchronization).
+- Latest P5 implementation/code head: `e204171f4b4f0b7c6a98f9a22dc536ed794f3c91` (includes Unicode worksheet-name handling and relationship-collision regressions); latest-main sync remains `543e514961560794e8488fd34df359c081815f9b`.
 - Latest main: `cf292c3ff91652212388f163223fa9757db43997`.
 - Latest normal synchronization commit: `543e514961560794e8488fd34df359c081815f9b`, parents P5 `a1f57bfe09b47dd932348535f48a91defebe3bf3` and main `cf292c3ff91652212388f163223fa9757db43997`. This sync carries only the latest main-side acceptance test fixes in `src/lib/intelligence/task-quality-insights.test.ts` and `src/test/storefront-price-visibility-harness.tsx`; P5 did not change their contents.
-- P5 comparison: **78 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact merge-head checks on `543e514...`: P1 run `46556408610` and P2 run `46556408618` were **QUEUED** at the latest check. Earlier run `46556230803` / `46556230780` tested `91fcb9b...` only and is not current-head acceptance. P1 run `46555597967` on older head `2973561...` had Vitest and P1 strict TypeScript SUCCESS; P4 strict TypeScript and production build had not completed at last poll.
+- P5 comparison: **81 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
+- Exact code-head checks on `e204171...`: P1 run `46556549558` and P2 run `46556549666` were **QUEUED** at the latest check. Earlier runs for `543e514...` and `91fcb9b...` are not current-head acceptance.
 - Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
@@ -136,8 +136,15 @@ Remaining blockers:
 - src/lib/unified-import.ts: visible worksheet catalog now rejects blank/overlength names, case-insensitive duplicate worksheet names, missing/duplicate relationship IDs, more than 128 visible worksheets, duplicate relationship resolution, and external worksheet targets. The 128-sheet cap matches the bounded queue/session-storage schema.
 - src/lib/unified-import-xlsx-stream.test.ts: added synthetic workbook regressions for single-quoted Arabic XML with leading-zero item codes, duplicate XML attributes, duplicate worksheet names, missing relationship IDs, external worksheet targets and the 128-sheet boundary.
 - Latest code/test commits: b419457ba52390edd239c964bd4c4d29448f4e90 (XML attribute lexer), 326ddd7164551f7bb84a7e4b1aa3d5fc56752bb2 (single-quote test), 4f8815f2aa33765b8198b69368dabc442d5ff659 (worksheet catalog validation), and 016067f9bbce5996f8f572c8e4ff450823d110e5 (worksheet catalog tests); latest-main sync commit 543e514961560794e8488fd34df359c081815f9b.
-- Exact-head CI on 543e514: P1 run 46556408610 and P2 run 46556408618 queued at last poll. No PASS is claimed until these finish.
+- Exact-head CI on e204171: P1 run 46556549558 and P2 run 46556549666 queued at last poll. No PASS is claimed until these finish.
 - The source Onyx workbook with 436 rows remains unavailable as a binary fixture; no test against that original workbook is claimed. No production Supabase write, migration, deployment or PR merge occurred.
+
+### 7.2 Unicode and relationship-collision hardening — 2026-12-01
+
+- src/lib/unified-import.ts: worksheet-name length is counted by Unicode code points (Array.from) rather than UTF-16 code units, avoiding false rejection of valid astral characters while enforcing the 31-character bound.
+- src/lib/unified-import-xlsx-stream.test.ts: added regression that accepts a 16-emoji worksheet name, rejects a 32-code-point name, and rejects two visible sheets that reuse the same relationship ID.
+- Commits: 6c9204e73c8db52132470d5ed183305784a0ad6c and e204171f4b4f0b7c6a98f9a22dc536ed794f3c91.
+- Exact current code-head checks: P1 46556549558 and P2 46556549666 on e204171 were queued at last poll; no PASS claimed.
 ## 8. P5 execution policy — authoritative operating rules
 
 ### 8.1 Session discipline and control
