@@ -1774,17 +1774,19 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                     {snapshot.report_type === "inventory_stock" ? (
                       <span className="privacy-note">تُعاين وتُعتمد تسوية هذا الرصيد من مركز لقطات أونكس، لكل مخزن على حدة.</span>
                     ) : (
-                      <Button disabled={!canRollbackImport || Boolean(applicationBusyId) || snapshot.data_quality_score < 75 || !snapshot.import_kind || !isOnyxSnapshotApplicationEnabled(snapshot.import_kind)}
-                        onClick={() => void applyReadySnapshot(snapshot)}>
-                        {applicationBusyId === snapshot.id ? "جارٍ الاعتماد…" :
-                          snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") ? "تطبيق الأصناف متوقف مؤقتًا" :
-                          snapshot.import_kind === "products" ? "اعتماد الأصناف" :
-                          snapshot.import_kind === "customers" ? "اعتماد العملاء" :
-                          snapshot.import_kind === "product_units" ? "اعتماد تحويلات الوحدات" : "النوع غير مؤكد"}
-                      </Button>
-                      {snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") && (
-                        <span className="privacy-note" role="status">{PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE}</span>
-                      )}
+                      <>
+                        <Button disabled={!canRollbackImport || Boolean(applicationBusyId) || snapshot.data_quality_score < 75 || !snapshot.import_kind || !isOnyxSnapshotApplicationEnabled(snapshot.import_kind)}
+                          onClick={() => void applyReadySnapshot(snapshot)}>
+                          {applicationBusyId === snapshot.id ? "جارٍ الاعتماد…" :
+                            snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") ? "تطبيق الأصناف متوقف مؤقتًا" :
+                            snapshot.import_kind === "products" ? "اعتماد الأصناف" :
+                            snapshot.import_kind === "customers" ? "اعتماد العملاء" :
+                            snapshot.import_kind === "product_units" ? "اعتماد تحويلات الوحدات" : "النوع غير مؤكد"}
+                        </Button>
+                        {snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") && (
+                          <span className="privacy-note" role="status">{PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE}</span>
+                        )}
+                      </>
                     )}
                   </div></td>
                 </tr>
