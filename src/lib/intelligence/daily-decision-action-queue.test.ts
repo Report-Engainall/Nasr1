@@ -125,12 +125,12 @@ describe("daily decision action queue", () => {
       reason: "اعتماد بعد مراجعة الإثبات",
       eventCount: 2,
       history: [{
+        id: "event-approved",
         type: "APPROVED",
+        version: 3,
         at: "2026-11-28T13:00:00.000Z",
-        actor: { id: "reviewer-1", role: "manager" },
+        actorRole: "manager",
         reason: "اعتماد بعد مراجعة الإثبات",
-        owner: "مسؤول المشتريات",
-        measuredOutcome: null,
       }],
       measuredOutcome: {
         metricKey: "customer.repeat_purchase_count",
