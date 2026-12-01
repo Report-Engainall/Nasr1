@@ -1384,7 +1384,7 @@ function assertValidXlsxXml10Text(value: string): void {
  * markers split across decompressor chunks; no worksheet-sized string is built.
  */
 function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string {
-  let mode: "text" | "comment" | "cdata" = "text";
+  let mode: "text" | "comment" | "cdata" | "processing-instruction" = "text";
   let carry = "";
   let insideTag = false;
   let quote: "'" | '"' | null = null;
@@ -1414,6 +1414,17 @@ function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string
     let output = "";
 
     while (cursor < input.length) {
+      if (mode === "processing-instruction") {
+        const end = input.indexOf("?>", cursor);
+        if (end < 0) {
+          cursor = Math.max(cursor, input.length - 1);
+          break;
+        }
+        cursor = end + 2;
+        mode = "text";
+        continue;
+      }
+
       if (mode === "comment") {
         const end = input.indexOf("-->", cursor);
         if (end < 0) {
@@ -1446,23 +1457,29 @@ function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string
 
       const commentStart = input.indexOf("<!--", cursor);
       const cdataStart = input.indexOf("<![CDATA[", cursor);
+      const processingInstructionStart = input.indexOf("<?", cursor);
       const doctypeStart = input.indexOf("<!DOCTYPE", cursor);
       const entityStart = input.indexOf("<!ENTITY", cursor);
-      if ((doctypeStart >= 0 && (commentStart < 0 || doctypeStart < commentStart) &&
-            (cdataStart < 0 || doctypeStart < cdataStart)) ||
-          (entityStart >= 0 && (commentStart < 0 || entityStart < commentStart) &&
-            (cdataStart < 0 || entityStart < cdataStart))) {
+      const structuralStarts = [commentStart, cdataStart, processingInstructionStart]
+        .filter((index) => index >= 0);
+      const nextMarkupStart = structuralStarts.length ? Math.min(...structuralStarts) : -1;
+      if ((doctypeStart >= 0 && (nextMarkupStart < 0 || doctypeStart < nextMarkupStart)) ||
+          (entityStart >= 0 && (nextMarkupStart < 0 || entityStart < nextMarkupStart))) {
         throw new Error("تعريفات DTD وXML entities غير مسموحة في ملفات XLSX.");
       }
 
       let start = -1;
-      let nextMode: "comment" | "cdata" | null = null;
-      if (commentStart >= 0 && (cdataStart < 0 || commentStart < cdataStart)) {
+      let nextMode: "comment" | "cdata" | "processing-instruction" | null = null;
+      if (commentStart >= 0 && (cdataStart < 0 || commentStart < cdataStart) &&
+          (processingInstructionStart < 0 || commentStart < processingInstructionStart)) {
         start = commentStart;
         nextMode = "comment";
-      } else if (cdataStart >= 0) {
+      } else if (cdataStart >= 0 && (processingInstructionStart < 0 || cdataStart < processingInstructionStart)) {
         start = cdataStart;
         nextMode = "cdata";
+      } else if (processingInstructionStart >= 0) {
+        start = processingInstructionStart;
+        nextMode = "processing-instruction";
       }
 
       if (start < 0 || nextMode === null) {
@@ -1486,7 +1503,7 @@ function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string
       }
 
       mode = nextMode;
-      cursor = start + (nextMode === "comment" ? 4 : 9);
+      cursor = start + (nextMode === "comment" ? 4 : nextMode === "cdata" ? 9 : 2);
     }
 
     carry = input.slice(cursor);

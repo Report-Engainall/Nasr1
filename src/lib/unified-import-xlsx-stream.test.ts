@@ -214,9 +214,11 @@ describe("XLSX worksheet streaming", () => {
     const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
     const longComment = "<!--" + "x".repeat(70_000) +
       "</row><row r='99'><c r='A99' t='inlineStr'><is><t>999999</t></is></c></row> -->";
+    const longProcessingInstruction = "<?vendor " + "x".repeat(70_000) +
+      "</row><row r='98'><c r='A98' t='inlineStr'><is><t>888888</t></is></c></row> ?>";
     const worksheet = "<worksheet><sheetData>" +
       "<row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c>" +
-      "<c r='B1' t='inlineStr'><is><t>product_name</t></is></c>" + longComment + "</row>" +
+      "<c r='B1' t='inlineStr'><is><t>product_name</t></is></c>" + longComment + longProcessingInstruction + "</row>" +
       "<row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c>" +
       "<!-- <c r='B2' t='inlineStr'><is><t>INJECTED</t></is></c> -->" +
       "<c r='B2' t='inlineStr'><is><t><![CDATA[قمح <فاخر>]]></t></is></c></row>" +
