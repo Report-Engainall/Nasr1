@@ -315,16 +315,52 @@ function customerDecisionReferenceKey(value: string): string {
   return hash.toString(16).padStart(16, "0");
 }
 
+function validRetentionActionSnapshot(action: CustomerRetentionAction, asOf: string): boolean {
+  if (action.action === "VERIFY_ORDER_HISTORY") {
+    return action.priority === "REVIEW" &&
+      action.activity === "NO_ORDER_DATE" &&
+      action.lastOrderAt === null &&
+      action.daysSinceLastOrder === null &&
+      action.orderCountCurrent === 0 &&
+      action.orderCountPrevious === 0;
+  }
+
+  if (typeof action.lastOrderAt !== "string") return false;
+  const lastOrderTime = timestamp(action.lastOrderAt);
+  const asOfTime = timestamp(asOf);
+  const asOfDay = day(asOf.slice(0, 10));
+  const lastOrderDay = day(action.lastOrderAt.slice(0, 10));
+  if (lastOrderTime === null || asOfTime === null || lastOrderTime > asOfTime ||
+      asOfDay === null || lastOrderDay === null) return false;
+
+  const age = Math.floor((asOfDay - lastOrderDay) / 86_400_000);
+  if (!Number.isSafeInteger(age) || age < 0 || action.daysSinceLastOrder !== age) return false;
+
+  switch (action.action) {
+    case "REACTIVATE":
+      return action.priority === "HIGH" && action.activity === "INACTIVE" && age > 90;
+    case "PREVENT_CHURN":
+      return action.priority === "HIGH" && action.activity === "AT_RISK" && age >= 61 && age <= 90;
+    case "REENGAGE":
+      return action.priority === "MEDIUM" && action.activity === "COOLING" && age >= 31 && age <= 60;
+    default:
+      return false;
+  }
+}
+
 /** Promote only a fully verified customer queue; do not infer customer value or recovered revenue. */
 export function buildCustomerRetentionDecisionCandidates(input: {
   asOf: string;
   queue: CustomerRetentionActionQueue;
 }): DecisionCandidate[] {
-  if (timestamp(input.asOf) === null || input.queue.status !== "VERIFIED" ||
+  if (!input || typeof input !== "object" || timestamp(input.asOf) === null ||
+      !input.queue || input.queue.asOf !== input.asOf || input.queue.status !== "VERIFIED" ||
       input.queue.withheldCustomerCount !== 0 || !Array.isArray(input.queue.actions)) return [];
   const candidates: DecisionCandidate[] = [];
   const seen = new Set<string>();
   for (const action of input.queue.actions) {
+    if (!action || typeof action !== "object" ||
+        !validRetentionActionSnapshot(action, input.asOf)) continue;
     const customerRef = typeof action.customerRef === "string" ? action.customerRef.trim() : "";
     const evidenceIds = Array.isArray(action.evidenceIds) ? [...new Set(action.evidenceIds)] : [];
     const metricIds = Array.isArray(action.metricIds) ? [...new Set(action.metricIds)] : [];
