@@ -355,7 +355,11 @@ export function buildCustomerRetentionDecisionCandidates(input: {
 }): DecisionCandidate[] {
   if (!input || typeof input !== "object" || timestamp(input.asOf) === null ||
       !input.queue || input.queue.asOf !== input.asOf || input.queue.status !== "VERIFIED" ||
-      input.queue.withheldCustomerCount !== 0 || !Array.isArray(input.queue.actions)) return [];
+      input.queue.withheldCustomerCount !== 0 || !Array.isArray(input.queue.actions) ||
+      !Number.isSafeInteger(input.queue.totalActionable) ||
+      input.queue.totalActionable < input.queue.actions.length ||
+      !Number.isSafeInteger(input.queue.omittedCount) ||
+      input.queue.omittedCount !== input.queue.totalActionable - input.queue.actions.length) return [];
   const candidates: DecisionCandidate[] = [];
   const seen = new Set<string>();
   for (const action of input.queue.actions) {
