@@ -534,10 +534,10 @@ async function main(){
   await db.unsafe(
    "update public.inventory_balances ib set quantity_on_hand=(" +
    "select coalesce(pg_catalog.sum(b.quantity_on_hand),0)::numeric(15,3) " +
-   "from public.inventory_batches b where b.organization_id=ib.organization_id " +
+   "from public.inventory_batches b where b.organization_id=$2::uuid " +
    "and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id), " +
    "last_movement_at=now(),updated_at=now() where ib.id=$1::uuid",
-   [sourceBalanceBefore.id],
+   [sourceBalanceBefore.id,org],
   );
   await db.unsafe(
    "update public.inventory_balances set quantity_on_hand=quantity_reserved,last_movement_at=now(),updated_at=now() " +
@@ -548,13 +548,13 @@ async function main(){
  const reconciledSource=(await fixtureQuery(
   "select ib.quantity_on_hand::text on_hand,ib.quantity_reserved::text reserved,"+
   "coalesce((select pg_catalog.sum(b.quantity_on_hand) from public.inventory_batches b "+
-  "where b.organization_id=ib.organization_id and b.product_id=ib.product_id "+
+  "where b.organization_id=$2::uuid and b.product_id=ib.product_id "+
   "and b.warehouse_id=ib.warehouse_id),0)::text batch_on_hand,"+
   "coalesce((select pg_catalog.sum(b.quantity_reserved) from public.inventory_batches b "+
-  "where b.organization_id=ib.organization_id and b.product_id=ib.product_id "+
+  "where b.organization_id=$2::uuid and b.product_id=ib.product_id "+
   "and b.warehouse_id=ib.warehouse_id),0)::text batch_reserved "+
   "from public.inventory_balances ib where ib.id=$1::uuid",
-  [sourceBalanceBefore.id],
+  [sourceBalanceBefore.id,org],
  ))[0];
  assert.equal(Number(reconciledSource.on_hand),Number(reconciledSource.batch_on_hand),
   "expired source physical balance must match its batch ledger before reallocation");
