@@ -115,12 +115,12 @@ async function previewStagedRecords(scope, client = db) {
   return asJson(rows[0].result);
 }
 
-async function previewPageReceipts(scope, limit = 10, offset = 0, client = db) {
+async function previewPageReceipts(scope, limit = 10, offset = 0, client = db, scopeKeyOverride = scopeKey(scope)) {
   const rows = await client.unsafe(
     "select public.list_erp_sync_page_receipts(" +
       "$1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text,$9::integer,$10::integer) as result",
     [
-      scope.organizationId, scopeKey(scope), scope.provider, scope.companyExternalId,
+      scope.organizationId, scopeKeyOverride, scope.provider, scope.companyExternalId,
       scope.branchExternalId, scope.warehouseExternalId, scope.currencyCode,
       scope.objectType, limit, offset,
     ],
@@ -1122,9 +1122,15 @@ async function main() {
     "offset pagination must preserve absolute page numbering");
   assert.equal(receiptHistoryPageTwo.records[0].committed_version, 1);
 
+  const alteredReceiptScope = { ...financeStatementScope, companyExternalId: "other-company" };
   await expectSql(
-    "ERP receipt history rejects changed scope metadata",
-    () => previewPageReceipts({ ...financeStatementScope, companyExternalId: "other-company" }),
+    "ERP receipt history rejects an uninitialized substituted scope key",
+    () => previewPageReceipts(alteredReceiptScope),
+    "P0002",
+  );
+  await expectSql(
+    "ERP receipt history rejects altered metadata against an existing checkpoint hash",
+    () => previewPageReceipts(alteredReceiptScope, 10, 0, db, scopeKey(financeStatementScope)),
     "23505",
   );
   await expectSql(
