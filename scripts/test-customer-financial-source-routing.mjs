@@ -1490,16 +1490,43 @@ async function main() {
     "42501",
     "different from the requester",
   );
+  const authenticatedEvidenceSql =
+    "select public.record_customer_financial_source_reconciliation_evidence(" +
+      "$1::uuid,now()-interval '1 minute',$2::text,'matched',ARRAY['YER'],'{}'::jsonb,$3::jsonb,'ERP-REF') as result";
+  const authenticatedEvidenceArgs = [
+    requestId,
+    hash("authenticated-evidence"),
+    JSON.stringify({ YER: { current_source_balance: "1.00", target_source_balance: "1.00" } }),
+  ];
   await expectFailure(
-    "authenticated finance user cannot record provider evidence",
-    rpc(accountantDb,
-      "select public.record_customer_financial_source_reconciliation_evidence($1::uuid,now()-interval '1 minute',$2::text,'matched',ARRAY['YER'],'{}'::jsonb,$3::jsonb,'ERP-REF') as result",
-      [requestId, hash("authenticated-evidence"), JSON.stringify({
-        YER: { current_source_balance: "1.00", target_source_balance: "1.00" },
-      })]),
+    "authenticated finance user cannot execute the service-only provider evidence RPC",
+    rpc(accountantDb, authenticatedEvidenceSql, authenticatedEvidenceArgs),
     "42501",
-    "service-role",
+    "permission denied for function",
   );
+
+  // Prove the function-level guard separately from its EXECUTE ACL: even a
+  // service_role SQL session must not write evidence while carrying an
+  // authenticated user's JWT context (auth.uid() remains non-null).
+  await serviceDb.unsafe("select set_config('request.jwt.claim.sub',$1,false)", [accountant.auth_user_id]);
+  await serviceDb.unsafe("select set_config('request.jwt.claim.role','authenticated',false)");
+  await serviceDb.unsafe(
+    "select set_config('request.jwt.claims',$1,false)",
+    [JSON.stringify({
+      sub: accountant.auth_user_id,
+      email: accountant.email,
+      email_confirmed_at: new Date().toISOString(),
+      role: "authenticated",
+      session_id: accountant.auth_user_id,
+    })],
+  );
+  await expectFailure(
+    "service-role SQL session cannot record provider evidence with an authenticated JWT",
+    rpc(serviceDb, authenticatedEvidenceSql, authenticatedEvidenceArgs),
+    "42501",
+    "service-role ERP reconciliation evidence writer required",
+  );
+  await setServiceRole(serviceDb);
 
   const mismatchTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
   await expectFailure(
