@@ -328,8 +328,8 @@ function validRetentionActionSnapshot(action: CustomerRetentionAction, asOf: str
   if (typeof action.lastOrderAt !== "string") return false;
   const lastOrderTime = timestamp(action.lastOrderAt);
   const asOfTime = timestamp(asOf);
-  const asOfDay = day(asOf.slice(0, 10));
-  const lastOrderDay = day(action.lastOrderAt.slice(0, 10));
+  const asOfDay = day(new Date(asOfTime).toISOString().slice(0, 10));
+  const lastOrderDay = day(new Date(lastOrderTime).toISOString().slice(0, 10));
   if (lastOrderTime === null || asOfTime === null || lastOrderTime > asOfTime ||
       asOfDay === null || lastOrderDay === null) return false;
 
