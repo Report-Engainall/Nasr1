@@ -9,11 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation head: `133f8f67f9140267c8eaa8cd40f6cf5ba47e7216` (includes user/profile-scoped sessionStorage persistence for the multi-sheet queue).
-- Latest main: `e3c10532e899bda50006c060645a9d3ac9beab47`.
-- Latest normal synchronization commit: `b30578e80f33571b5d52ee028f6d3d8445f5d298`, parents P5 `133f8f67f9140267c8eaa8cd40f6cf5ba47e7216` and main `e3c10532e899bda50006c060645a9d3ac9beab47`. Main-side customer quote and notification acceptance fixes were preserved; there were no overlapping changed paths between main's latest diff and the P5 diff. P1's `docs/execution/ACTIVE_HANDOFF.md` blob is byte-for-byte identical to main (`70bdcb983cd095c3b3e07cd01fd413122c7434d2`).
-- P5 comparison: **65 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact merge-head checks on `b30578e...`: P1 run `46555117224` / job `142328125932` **QUEUED**; P2 run `46555117164`: public Playwright job `142328125504` and authenticated-infrastructure gate `142328125976` both **QUEUED**. CodeRabbit was skipped by the repository's OSS/manual-review policy and is not an acceptance check.
+- Latest P5 implementation head: `91fcb9bbc4514dc470bc3db7923a00685424ec4d` (includes the multi-sheet queue, sessionStorage isolation, XLSX XML quote compatibility, and worksheet catalog hardening).
+- Latest main: `261fffa8e36f8334b852844db059d534b4edc82b`.
+- Latest normal synchronization commit: `91fcb9bbc4514dc470bc3db7923a00685424ec4d`, parents P5 `016067f9bbce5996f8f572c8e4ff450823d110e5` and main `261fffa8e36f8334b852844db059d534b4edc82b`. This sync carries only P1's main-side `ACTIVE_HANDOFF.md` correction as the second parent; P5 did not edit that file.
+- P5 comparison: **76 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
+- Exact merge-head checks on `91fcb9b...`: P1 run `46556230803` and P2 run `46556230780` were **QUEUED** at the latest check. P1's Vitest/strict-TypeScript run on prior head `2973561...` had Vitest and P1 strict TypeScript **SUCCESS**, while P4 strict TypeScript remained in progress and build pending. This prior run is not current-head acceptance. CodeRabbit is not an acceptance check.
 - Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
@@ -129,6 +129,15 @@ Remaining blockers:
 - No production Supabase writes, SQL migrations, Edge/Vercel deployments or merge to main were performed.
 
 
+
+### 7.1 Incremental execution — 2026-12-01 (P5)
+
+- src/lib/unified-import.ts: XLSX XML attribute parsing now accepts both XML-valid single-quoted and double-quoted values and rejects duplicate occurrences of a requested attribute instead of silently taking the first.
+- src/lib/unified-import.ts: visible worksheet catalog now rejects blank/overlength names, case-insensitive duplicate worksheet names, missing/duplicate relationship IDs, more than 128 visible worksheets, duplicate relationship resolution, and external worksheet targets. The 128-sheet cap matches the bounded queue/session-storage schema.
+- src/lib/unified-import-xlsx-stream.test.ts: added synthetic workbook regressions for single-quoted Arabic XML with leading-zero item codes, duplicate XML attributes, duplicate worksheet names, missing relationship IDs, external worksheet targets and the 128-sheet boundary.
+- Latest code/test commits: b419457ba52390edd239c964bd4c4d29448f4e90 (XML attribute lexer), 326ddd7164551f7bb84a7e4b1aa3d5fc56752bb2 (single-quote test), 4f8815f2aa33765b8198b69368dabc442d5ff659 (worksheet catalog validation), and 016067f9bbce5996f8f572c8e4ff450823d110e5 (worksheet catalog tests); synced to main with merge commit 91fcb9bbc4514dc470bc3db7923a00685424ec4d.
+- Exact-head CI on 91fcb9b: P1 run 46556230803 and P2 run 46556230780 queued at last poll. No PASS is claimed until these finish.
+- The source Onyx workbook with 436 rows remains unavailable as a binary fixture; no test against that original workbook is claimed. No production Supabase write, migration, deployment or PR merge occurred.
 ## 8. P5 execution policy — authoritative operating rules
 
 ### 8.1 Session discipline and control
