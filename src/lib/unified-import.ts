@@ -1510,24 +1510,33 @@ export function formatXlsxNumber(value: string, styleIndex: number, styles: Xlsx
 }
 
 function resolveXlsxSheetPath(target: string): string {
-  const path = target.replace(/\\/g, '/');
-  if (path.startsWith('xl/worksheets/')) return path;
-  if (path.startsWith('/')) {
-    const absolute = path.replace(/^\/+/, '');
-    if (!absolute.startsWith('xl/worksheets/')) throw new Error('مسار ورقة XLSX خارج مجلد المصنف غير مسموح.');
-    return absolute;
+  if (!target || target.length > 1024 || target.includes("\\\\") || target.includes("\\0") ||
+      target.includes("?") || target.includes("#")) {
+    throw new Error("مسار ورقة XLSX غير صالح.");
   }
-  const parts = ['xl'];
-  for (const part of path.split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (parts.length <= 1) throw new Error('مسار ورقة XLSX خارج مجلد المصنف غير مسموح.');
-      parts.pop();
-    } else parts.push(part);
+
+  // OPC part names are package-root paths. A relative worksheet target is resolved
+  // from /xl/workbook.xml; absolute targets are resolved from the package root.
+  const pathSegments = target.startsWith("/")
+    ? target.slice(1).split("/")
+    : ["xl", ...target.split("/")];
+  const resolved: string[] = [];
+  for (const segment of pathSegments) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (resolved.length === 0) {
+        throw new Error("علاقة ورقة XLSX تحاول الخروج من جذر حزمة ZIP.");
+      }
+      resolved.pop();
+      continue;
+    }
+    if (segment.includes(":")) {
+      throw new Error("URI خارجي أو مسار قرص غير مسموح في علاقة ورقة XLSX.");
+    }
+    resolved.push(segment);
   }
-  const result = parts.join('/');
-  if (!result.startsWith('xl/worksheets/')) throw new Error('مسار ورقة XLSX غير مدعوم.');
-  return result;
+  if (resolved.length === 0) throw new Error("مسار ورقة XLSX فارغ بعد التطبيع.");
+  return resolved.join("/");
 }
 
 async function readXlsxBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {

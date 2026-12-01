@@ -529,4 +529,18 @@ describe("XLSX worksheet streaming", () => {
     await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow();
   });
 
+
+  it("rejects worksheet relationship targets with Windows separators or URI syntax", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    for (const target of ["worksheets\\\\sheet1.xml", "https://example.invalid/sheet1.xml", "worksheets/sheet1.xml?download=1"]) {
+      const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="' + target + '"/></Relationships>';
+      const file = createStoredZip([
+        ["xl/workbook.xml", workbook],
+        ["xl/_rels/workbook.xml.rels", relationships],
+        ["xl/worksheets/sheet1.xml", "<worksheet/>"],
+      ]);
+      await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow();
+    }
+  });
+
 });
