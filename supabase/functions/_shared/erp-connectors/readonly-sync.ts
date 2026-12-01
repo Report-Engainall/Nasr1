@@ -945,7 +945,7 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
       ? getPath(payload, this.contract.nextCursorPath, "nextCursorPath")
       : null;
     if (next != null && (typeof next !== "string" || next.length > MAX_CURSOR_LENGTH ||
-        !next.trim() || /[\u0000-\u001f\u007f]/.test(next))) {
+        !next.trim() || next !== next.trim() || /[\u0000-\u001f\u007f]/.test(next))) {
       throw new ErpConnectorError("INVALID_ERP_CURSOR", "أعاد ERP مؤشر صفحة غير صالح.", { httpStatus: response.status });
     }
 
@@ -1115,7 +1115,9 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
 function safeHeaderValue(value: string | null): string | null {
   if (!value) return null;
   const clean = value.trim();
-  return clean && clean.length <= 256 && !/[\r\n\u0000-\u001f\u007f]/.test(clean) ? clean : null;
+  // The durable receipt column is bounded to 128 characters; discard optional
+  // correlation metadata rather than failing an otherwise valid ERP page.
+  return clean && clean.length <= 128 && !/[\r\n\u0000-\u001f\u007f]/.test(clean) ? clean : null;
 }
 
 function isCanonicalErpDate(value: ErpScalar | undefined): value is string {
