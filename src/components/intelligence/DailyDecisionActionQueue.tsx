@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { ActionCard, type ActionCardState } from "./ActionCard";
 import {
+  buildDailyDecisionActionQueueCsv,
   filterAndPaginateDailyDecisionActions,
   type DailyDecisionActionDomain,
   type DailyDecisionActionPriority,
 } from "@/lib/intelligence/daily-decision-action-queue";
+import { downloadIntelligenceCsv } from "@/lib/intelligence/intelligence-csv";
 import type { DailyDecisionActionEnvelope } from "@/lib/intelligence/daily-decisions";
 import type { DecisionOutcomeView } from "@/lib/intelligence/decision-outcome-client";
 import type { DecisionCandidate, DecisionPriority } from "@/lib/intelligence/types";
@@ -90,6 +92,16 @@ export function DailyDecisionActionQueue({
     pageSize: 10,
   }), [lifecycleActions, searchText, priority, domain, requestedPage]);
 
+  function exportFilteredActions() {
+    const csv = buildDailyDecisionActionQueueCsv(
+      page.filteredItems,
+      savedOutcomes,
+      sourceOmittedCount,
+      { searchText, priority, domain, lifecycle },
+    );
+    downloadIntelligenceCsv(csv, "daily-decision-actions.csv");
+  }
+
   function resetFilters() {
     setSearchText("");
     setPriority("ALL");
@@ -169,11 +181,21 @@ export function DailyDecisionActionQueue({
         <button type="button" className="rounded-lg border px-3 py-1.5 text-xs" onClick={resetFilters}>مسح المرشحات</button>
       </div>
 
-      <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
-        {page.totalCount === 0
-          ? "لا توجد إجراءات مطابقة للبحث والمرشحات الحالية."
-          : "يعرض " + page.firstItemNumber + "–" + page.lastItemNumber + " من " + page.totalCount + " إجراء مطابق، ضمن " + actions.length + " إجراء محمّل."}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+          {page.totalCount === 0
+            ? "لا توجد إجراءات مطابقة للبحث والمرشحات الحالية."
+            : "يعرض " + page.firstItemNumber + "–" + page.lastItemNumber + " من " + page.totalCount + " إجراء مطابق، ضمن " + actions.length + " إجراء محمّل."}
+        </p>
+        <button
+          type="button"
+          className="rounded-lg border px-3 py-2 text-xs"
+          disabled={page.filteredItems.length === 0}
+          onClick={exportFilteredActions}
+        >
+          تصدير النتائج المطابقة CSV ({page.filteredItems.length})
+        </button>
+      </div>
       {sourceOmittedCount > 0 ? (
         <p role="note" className="rounded-lg border p-3 text-xs text-muted-foreground">
           لم تُحمّل {sourceOmittedCount} إجراءات إضافية من مصدر متابعة العملاء بسبب حد تغطية المصدر؛ لا تعتبر القائمة شاملة لهذا الجزء حتى تُستكمل صفحاته من الخادم.
