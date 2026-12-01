@@ -155,6 +155,21 @@ describe("DailyDecisionActionQueue", () => {
       ...makeSavedOutcome("saved-audit-search", "APPROVED"),
       ownerLabel: "مسؤول المشتريات",
       reason: "اعتماد المراجعة بعد الاتصال",
+      measuredOutcome: {
+        metricKey: "customer.repeat_purchase_count",
+        value: 18,
+        unit: "COUNT",
+        currency: null,
+        period: { from: "2026-11-01", to: "2026-11-28" },
+        asOf: "2026-11-28T13:00:00.000Z",
+        measuredAt: "2026-11-28T13:05:00.000Z",
+        formulaId: "customer.repeat_purchase",
+        formulaVersion: "1.0.0",
+        evidenceIds: ["measurement-evidence-1"],
+        status: "VERIFIED",
+        completeness: "COMPLETE",
+        quality: "ACCEPTABLE",
+      },
     };
     render(<DailyDecisionActionQueue
       actions={[savedAction, freshAction]}
@@ -167,6 +182,10 @@ describe("DailyDecisionActionQueue", () => {
     expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("بحث في الإجراءات"), { target: { value: "مسؤول المشتريات" } });
+    expect(screen.getByText("متابعة العميل")).toBeInTheDocument();
+    expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("بحث في الإجراءات"), { target: { value: "customer.repeat_purchase_count" } });
     expect(screen.getByText("متابعة العميل")).toBeInTheDocument();
     expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
   });
