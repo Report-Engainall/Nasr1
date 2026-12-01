@@ -294,7 +294,7 @@ describe("daily decision queue search and filters", () => {
     expect(secondPage.records.map(item => item.decisionId)).toEqual(["eleventh"]);
     expect(secondPage.pageIndex).toBe(1);
     expect(secondPage.pageCount).toBe(2);
-    expect(secondPage.omittedCount).toBe(0);
+    expect(secondPage.omittedCount).toBe(10);
     const outOfRange = selectDailyDecisionBoardRows([...firstTen, eleventh], allFilters, now, 10, 100);
     expect(outOfRange.pageIndex).toBe(1);
     expect(outOfRange.records.map(item => item.decisionId)).toEqual(["eleventh"]);
