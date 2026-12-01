@@ -10,8 +10,9 @@
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
 - Latest P5 code + test SHA: `42f900d783891343f00c2269dcd1dea22688f42c`; checkpoint/policy update is recorded in documentation commit `345b45b82b9baef773aa4665fb8ec33133d64404`.
-- Current main observed 2026-12-01: `1252e38943a43fdc6a437b675fddfa14f41cf150`. PR #710 retains original base `1955180fd4b48c528a01a03f16474a96440af2b1`; comparison: 37 commits ahead / 6 behind. Main's six post-merge-base changes are currently only `docs/execution/ACTIVE_HANDOFF.md` (P1-owned; do not edit). PR reports `mergeable=true`; perform a normal, non-destructive branch sync before final acceptance; no rebase/force-push.
-- PR status: open, draft, unmerged; head `42f900d...`, base `main`. Exact-head runs: P1 `46548713113` (job `142306162744`) and P2 Playwright `46548712776` (jobs `142306161672`, `142306161884`) were QUEUED on inspection; no terminal result or PASS is recorded. Re-fetch live state before claiming validation.
+- Current main observed 2026-12-01: `1252e38943a43fdc6a437b675fddfa14f41cf150`. PR #710 retains original base `1955180fd4b48c528a01a03f16474a96440af2b1`; latest branch comparison: 39 commits ahead / 6 behind. Main's six post-merge-base changes are confined to P1-owned `docs/execution/ACTIVE_HANDOFF.md` (do not edit). PR reports `mergeable=true`; normal branch synchronization is still required before final acceptance; no rebase/force-push.
+- Normal sync was not performed in this session: the connected GitHub actions did not expose a safe branch-merge operation or commit tree SHA needed to construct a standard two-parent merge. Do not substitute a forced ref update or a guessed tree.
+- PR status last refreshed: open, draft, unmerged; observed head `cf39abecbab21eaa86265210ca1b8fa770204dd3`, base `main`. Exact code/test-head runs: P1 `46548713113` (job `142306162744`) and P2 Playwright `46548712776` (jobs `142306161672`, `142306161884`) remained QUEUED; no terminal result or PASS is recorded. Re-fetch live state before claiming validation.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
