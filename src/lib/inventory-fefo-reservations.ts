@@ -297,7 +297,7 @@ function mutationQuantity(value: unknown): string {
   return quantity(value, 'كمية المعالجة');
 }
 
-function parseMutation(value: unknown, orderId: string, expectedStatus: string, quantityKey: string, lotCountKey: string): FefoMutationResult {
+function parseMutation(value: unknown, orderId: string, expectedStatus: string, quantityKey: string, lotCountKey: string, allowedStatuses: readonly string[]): FefoMutationResult {
   const row = asRecord(value, 'نتيجة معالجة الحجز');
   const resultOrderId = uuid(row.order_id, 'الطلب المعالج');
   if (resultOrderId !== orderId || row[quantityKey] === undefined) {
@@ -307,6 +307,7 @@ function parseMutation(value: unknown, orderId: string, expectedStatus: string, 
     throw new Error('أعاد الخادم حالة معالجة غير صالحة.');
   }
   const status = text(row[expectedStatus], 'حالة المعالجة', 64);
+  if (!allowedStatuses.includes(status)) throw new Error('أعاد الخادم حالة معالجة غير متوقعة.');
   return {
     order_id: resultOrderId,
     status,
@@ -324,7 +325,7 @@ export async function reallocateExpiredOrderReservations(orderId: string, idempo
     p_reason: reason.trim(),
   });
   if (error) throw new Error(error.message || 'رفض الخادم إعادة توزيع الحجز المنتهي.');
-  return parseMutation(data, orderId, 'reallocation_status', 'reallocated_quantity', 'replacement_lot_count');
+  return parseMutation(data, orderId, 'reallocation_status', 'reallocated_quantity', 'replacement_lot_count', ['reallocated', 'no_expired_reservations']);
 }
 
 export async function reconcileIncompleteOrderReservations(orderId: string, idempotencyKey: string, reason: string): Promise<FefoMutationResult> {
@@ -335,7 +336,7 @@ export async function reconcileIncompleteOrderReservations(orderId: string, idem
     p_reason: reason.trim(),
   });
   if (error) throw new Error(error.message || 'رفض الخادم استكمال الحجز الناقص.');
-  return parseMutation(data, orderId, 'reconciliation_status', 'reconciled_quantity', 'allocation_lot_count');
+  return parseMutation(data, orderId, 'reconciliation_status', 'reconciled_quantity', 'allocation_lot_count', ['reconciled', 'no_shortage_to_fill', 'already_complete']);
 }
 
 export async function releaseExcessOrderReservations(orderId: string, idempotencyKey: string, reason: string): Promise<FefoMutationResult> {
@@ -346,5 +347,5 @@ export async function releaseExcessOrderReservations(orderId: string, idempotenc
     p_reason: reason.trim(),
   });
   if (error) throw new Error(error.message || 'رفض الخادم تحرير الحجز الزائد.');
-  return parseMutation(data, orderId, 'release_status', 'released_quantity', 'released_lot_count');
+  return parseMutation(data, orderId, 'release_status', 'released_quantity', 'released_lot_count', ['excess_released', 'no_excess_to_release', 'already_matched']);
 }
