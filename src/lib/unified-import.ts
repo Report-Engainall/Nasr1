@@ -1125,6 +1125,7 @@ export class StreamingCsvParser {
   private currentRow: string[] = [];
   private currentCell = "";
   private quoted = false;
+  private afterQuote = false;
   private currentCellExceeded = false;
   private rowCount = 0;
   private delimiter: string;
@@ -1157,49 +1158,81 @@ export class StreamingCsvParser {
   async push(chunk: string, onRow: (values: string[]) => void | Promise<void>, final = false): Promise<void> {
     this.pending += chunk;
     let cursor = 0;
+    const appendCellCharacter = (value: string) => {
+      if (this.currentCellExceeded) return;
+      this.currentCell += value;
+      if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
+        this.currentCell = "";
+        this.currentCellExceeded = true;
+      }
+    };
+    const commitCell = () => {
+      this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
+      this.currentCell = "";
+      this.currentCellExceeded = false;
+      this.afterQuote = false;
+    };
+
     for (; cursor < this.pending.length; cursor += 1) {
       const char = this.pending[cursor];
       const next = this.pending[cursor + 1];
       if (char === "\r" && next === undefined && !final && !this.quoted) break;
+      // A quote at the end of a chunk may be either an escaped quote or a closing quote.
+      // Keep it until the next chunk disambiguates it.
       if (char === "\"" && cursor + 1 === this.pending.length && !final) break;
-      if (char === "\"" && this.quoted && next === "\"") {
-        if (!this.currentCellExceeded) {
-          this.currentCell += "\"";
-          if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
-            this.currentCell = "";
-            this.currentCellExceeded = true;
+
+      if (this.quoted) {
+        if (char === "\"") {
+          if (next === "\"") {
+            appendCellCharacter("\"");
+            cursor += 1;
+            continue;
           }
+          this.quoted = false;
+          this.afterQuote = true;
+          continue;
         }
-        cursor += 1;
+        appendCellCharacter(char);
         continue;
       }
+
+      if (this.afterQuote) {
+        if (char === this.delimiter) {
+          commitCell();
+          continue;
+        }
+        if (char === "\n" || char === "\r") {
+          if (char === "\r" && next === "\n") cursor += 1;
+          commitCell();
+          const values = this.currentRow;
+          this.currentRow = [];
+          await this.emitRow(values, onRow);
+          continue;
+        }
+        throw new Error("ملف CSV يحتوي على أحرف بعد إغلاق علامة الاقتباس قبل الفاصل أو نهاية الصف.");
+      }
+
       if (char === "\"") {
-        this.quoted = !this.quoted;
+        if (this.currentCell.length > 0 || this.currentCellExceeded) {
+          throw new Error("ملف CSV يحتوي على علامة اقتباس في منتصف خلية غير مقتبسة.");
+        }
+        this.quoted = true;
         continue;
       }
-      if (char === this.delimiter && !this.quoted) {
-        this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = "";
-        this.currentCellExceeded = false;
+
+      if (char === this.delimiter) {
+        commitCell();
         continue;
       }
-      if ((char === "\n" || char === "\r") && !this.quoted) {
+      if (char === "\n" || char === "\r") {
         if (char === "\r" && next === "\n") cursor += 1;
-        this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = "";
-        this.currentCellExceeded = false;
+        commitCell();
         const values = this.currentRow;
         this.currentRow = [];
         await this.emitRow(values, onRow);
         continue;
       }
-      if (!this.currentCellExceeded) {
-        this.currentCell += char;
-        if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
-          this.currentCell = "";
-          this.currentCellExceeded = true;
-        }
-      }
+      appendCellCharacter(char);
     }
     this.pending = this.pending.slice(cursor);
     if (final) {
@@ -1210,6 +1243,7 @@ export class StreamingCsvParser {
         this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
         this.currentCell = "";
         this.currentCellExceeded = false;
+        this.afterQuote = false;
         const values = this.currentRow;
         this.currentRow = [];
         await this.emitRow(values, onRow);
@@ -1589,6 +1623,96 @@ function parseXlsxCellReference(cellReference: string): { columnIndex: number; r
     throw new Error('ملف XLSX يحتوي على رقم صف خارج الحدود القياسية.');
   }
   return { columnIndex: columnIndex - 1, rowNumber };
+}
+
+
+/**
+ * Validate the bounded inner XML fragment of one worksheet row before extracting cells.
+ * The row tokenizer is intentionally lightweight; this lexical stack prevents malformed
+ * or nested cell markup from being silently skipped by the cell regular expression.
+ */
+function assertWellFormedXlsxRowFragment(rowXml: string): number {
+  const stack: string[] = [];
+  let cellCount = 0;
+  let tagCount = 0;
+  let cursor = 0;
+
+  while (cursor < rowXml.length) {
+    const start = rowXml.indexOf("<", cursor);
+    if (start < 0) break;
+
+    let end = start + 1;
+    let quote: "'" | '"' | null = null;
+    for (; end < rowXml.length; end += 1) {
+      const character = rowXml[end];
+      if (quote !== null) {
+        if (character === quote) quote = null;
+        continue;
+      }
+      if (character === "'" || character === '"') {
+        quote = character;
+        continue;
+      }
+      if (character === ">") break;
+    }
+    if (end >= rowXml.length || quote !== null) {
+      throw new Error("مقطع XML داخل صف XLSX يحتوي على وسم غير مكتمل.");
+    }
+
+    const token = rowXml.slice(start + 1, end).trim();
+    if (!token || token.startsWith("!") || token.startsWith("?")) {
+      throw new Error("مقطع XML داخل صف XLSX يحتوي على إعلان غير مدعوم.");
+    }
+
+    if (token.startsWith("/")) {
+      const closingName = token.slice(1);
+      if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(closingName) || stack.pop() !== closingName) {
+        throw new Error("مقطع XML داخل صف XLSX يحتوي على إغلاق وسوم غير متطابق.");
+      }
+    } else {
+      const selfClosing = /\/\s*$/.test(token);
+      const openingText = selfClosing ? token.replace(/\/\s*$/, "").trim() : token;
+      const opening = /^([A-Za-z_][A-Za-z0-9_.:-]*)(?:\s|$)/.exec(openingText);
+      if (!opening) {
+        throw new Error("مقطع XML داخل صف XLSX يحتوي على اسم وسم غير صالح.");
+      }
+      const tagName = opening[1];
+      const normalizedTagName = tagName.toLocaleLowerCase("en");
+      const localTagName = normalizedTagName.slice(normalizedTagName.lastIndexOf(":") + 1);
+      if (localTagName === "row" && normalizedTagName !== "row") {
+        throw new Error("اسم عنصر الصف في XLSX يستخدم بادئة namespace غير مدعومة؛ تم رفض الورقة بدل تجاهل صفوفها.");
+      }
+      if (localTagName === "c" && normalizedTagName !== "c") {
+        throw new Error("اسم عنصر الخلية في XLSX يستخدم بادئة namespace غير مدعومة؛ تم رفض الصف بدل إسقاط الخلية.");
+      }
+      if (normalizedTagName === "row") {
+        throw new Error("صف XLSX يحتوي على صف متداخل؛ تم رفض الملف لمنع تغيير حدود السجلات.");
+      }
+      if (normalizedTagName === "c") {
+        if (stack.length > 0) {
+          throw new Error("خلية XLSX متداخلة داخل عنصر آخر؛ تم رفض الملف لمنع إسقاط الخلايا.");
+        }
+        cellCount += 1;
+      }
+      if (!selfClosing) {
+        stack.push(tagName);
+        if (stack.length > 64) {
+          throw new Error("عمق عناصر XML داخل صف XLSX تجاوز الحد الآمن.");
+        }
+      }
+    }
+
+    tagCount += 1;
+    if (tagCount > 20_000) {
+      throw new Error("عدد عناصر XML داخل صف XLSX تجاوز الحد الآمن.");
+    }
+    cursor = end + 1;
+  }
+
+  if (stack.length > 0) {
+    throw new Error("صف XLSX انتهى قبل إغلاق جميع عناصر XML الداخلية.");
+  }
+  return cellCount;
 }
 
 function parseXlsxSharedStrings(xml: string): string[] {
@@ -2125,11 +2249,14 @@ export async function parseXlsxFirstWorksheet(
   };
 
   const emitWorksheetRow = async (rowXml: string, sourceRowNumber: number): Promise<void> => {
+    const expectedCellCount = assertWellFormedXlsxRowFragment(rowXml);
     const values: string[] = [];
     const seenColumns = new Set<number>();
     const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c\s*>)/g;
+    let matchedCellCount = 0;
     let cell: RegExpExecArray | null;
     while ((cell = cellPattern.exec(rowXml))) {
+      matchedCellCount += 1;
       const attributes = cell[1];
       const cellReference = xlsxAttribute(attributes, "r") ?? "";
       const reference = parseXlsxCellReference(cellReference);
@@ -2148,6 +2275,9 @@ export async function parseXlsxFirstWorksheet(
       values[column] = /<f\b/i.test(inner)
         ? xlsxFormulaCellMarker(cellReference)
         : parseXlsxCellValue(kind, inner, styleIndex, sharedStrings, styles, date1904);
+    }
+    if (matchedCellCount !== expectedCellCount) {
+      throw new Error("تعذر استخراج جميع خلايا صف XLSX المطابق؛ تم رفض الصف بدل إسقاط خلاياه بصمت.");
     }
     if (values.length === 0 || values.every((value) => !value || !value.trim())) return;
     if (emittedWorksheetRows === 0 && values.some(isXlsxFormulaCellMarker)) {

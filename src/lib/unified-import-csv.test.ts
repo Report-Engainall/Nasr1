@@ -42,6 +42,29 @@ describe("ERP CSV dialect detection", () => {
     ]);
   });
 
+
+  it("rejects quote characters embedded in unquoted fields instead of rewriting the value", async () => {
+    const parser = new StreamingCsvParser(";");
+    await expect(parser.push('code;note\n001;before"after\n', () => undefined, true))
+      .rejects.toThrow("علامة اقتباس في منتصف خلية غير مقتبسة");
+  });
+
+  it("rejects text appended after a closing quote, including across chunk boundaries", async () => {
+    const parser = new StreamingCsvParser(";");
+    const rows: string[][] = [];
+    await parser.push('code;note\n001;"quoted"', (row) => rows.push(row));
+    await expect(parser.push("suffix\n", (row) => rows.push(row), true))
+      .rejects.toThrow("أحرف بعد إغلاق علامة الاقتباس");
+    expect(rows).toEqual([["code", "note"]]);
+  });
+
+  it("allows quoted empty cells and exact RFC4180 closing boundaries", async () => {
+    const parser = new StreamingCsvParser(";");
+    const rows: string[][] = [];
+    await parser.push('code;note\n001;""\n002;"valid"\n', (row) => rows.push(row), true);
+    expect(rows).toEqual([["code", "note"], ["001", ""], ["002", "valid"]]);
+  });
+
   it("preserves quoted newlines and escaped quotes when a chunk splits a field", async () => {
     const parser = new StreamingCsvParser(";");
     const rows: string[][] = [];

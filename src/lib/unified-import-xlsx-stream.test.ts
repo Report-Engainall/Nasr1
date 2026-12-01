@@ -88,6 +88,28 @@ function createStoredZip(
 }
 
 describe("XLSX worksheet streaming", () => {
+
+  it("rejects incomplete and nested cell XML instead of silently dropping source cells", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const validHeader = "<row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c></row>";
+    const malformedRows = [
+      "<row r='2'><c r='A2' t='inlineStr'><is><t>001</t></is></row>",
+      "<row r='2'><c r='A2'><c r='B2'><v>001</v></c></c></row>",
+      "<row r='2'><c r='A2'><v>001</v></orphan></row>",
+      "<row r='2'><x:c r='A2'><x:v>001</x:v></x:c></row>",
+    ];
+    for (const malformedRow of malformedRows) {
+      const worksheet = "<worksheet><sheetData>" + validHeader + malformedRow + "</sheetData></worksheet>";
+      const file = createStoredZip([
+        ["xl/workbook.xml", workbook],
+        ["xl/_rels/workbook.xml.rels", relationships],
+        ["xl/worksheets/sheet1.xml", worksheet],
+      ]);
+      await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow();
+    }
+  });
+
   it("reads valid single-quoted XML attributes and rejects duplicate attribute names", async () => {
     const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
     const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
