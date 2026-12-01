@@ -110,13 +110,12 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P4 — ERP connector/synchronization**
-- State: #686 remains Draft; branch synchronized with current `main` `1252e38943a43fdc6a437b675fddfa14f41cf150` via normal two-parent merge `0a3c36ef98ad5712618c3abb69c85d94476c4038`; comparison is 247 ahead / 0 behind. Shared P1 handoff content was preserved; no P1 queue/matrix or historical archive was introduced into the PR.
-- Current PR: #686 — branch `p4/erp-read-only-incremental-core-20261127`. Current code/test head before this checkpoint-only update: `aa45a68c3318f5128079d21f012b57e505b39f2f`. P4 implementation commits: `7345b4cb1d77eb06f2d6a57695270c1cea81ddfe` (stock arithmetic), `69cb9b35cdeadfae3af17be7006586a139415dd2` (Edge retry delay), `05e2dd84d84df0ad64130ff32611f1e9ad7be55c` (cursor/receipt bounds), `f55510b229825fed3d347028f2b5dcc592fa4bf7` (expired-cursor cycle reset), `9cb77afca664cbd035a7bad3c091fa43b3e4384f` (bounded RPC timeout/body). Shared retry parser commit: `e6d62f26ce21fbf8c83c980f6fbe7d6b62a09ac5`; PostgREST retry propagation commit: `c9fbbf8a9103ff6538d020147aed2b885f7f5c24`.
-- Regression commits: `a40a62aaec0b926a993c905bb6b0e1c0ef2797a9`, `9362a1103c7076b6cb41c3095686892092d1fd34`, `cb8f83aedf38895cfead73d7fa8ef3e248c57e7c`, `123e7877f41c47a2f6a552978a9e5aa6f5769bab`, `bb31122cb40a40232dbae9907a8da0887701f807`, `4250f35113d0ae250155925d6234506953cb79e1`, `aa45a68c3318f5128079d21f012b57e505b39f2f`.
-- Completed implementation slices: (1) stock balances enforce up to three decimals and compare exact integer milli-units at source and canonical staging boundaries; (2) Edge sync errors return only bounded `retry_after_ms`; (3) whitespace-padded opaque cursors are rejected before checkpoint mutation; (4) optional source request IDs above 128 chars are dropped, exact 128 retained; (5) expiry recovery resets old cursor-cycle detection so a new provider traversal may legitimately reuse a token; (6) checkpoint RPCs use a 15s default/60s max timeout and 8MiB default/16MiB max response bound; (7) PostgREST 429/5xx Retry-After is parsed through the shared capped parser and passed as safe retry metadata.
-- Focused acceptance: P1 Admin Context run `46548474333`, P2 Critical Paths run `46548474378`, and dedicated PG17 run `46548474385` were all **QUEUED** at last observation for exact code SHA `aa45a68...`. No PASS is claimed; no local Vitest runtime is available in this session. P2 Critical Paths contains P4 strict TypeScript and `scripts/test-erp-sync-checkpoint-store.mjs`.
-- Blockers: P2 owns isolated PostgreSQL 17 replay/concurrency/isolation/rollback evidence for the durable staging contract; P1 owns protected Integration Hub actions. Installed Onyx/Al-Mutakamel edition, licence, official API, credentials and sandbox remain UNKNOWN; live transport stays disabled. No vendor call, hosted DB action, deployment, financial posting or inventory mutation occurred.
-- Next action: read current exact-head job states, inspect logs only for failed steps, and repair the root cause in P4-owned source/tests. Keep #686 Draft until P1/P2/P4 acceptance and P1's existing-screen action binding are complete.
+- State: #686 remains Draft; branch is synchronized with `main` `1252e38943a43fdc6a437b675fddfa14f41cf150` (247 ahead / 0 behind before the latest P4 changes). Last normal sync merge: `0a3c36ef98ad5712618c3abb69c85d94476c4038`; shared P1 handoff content preserved.
+- Current PR: #686 — `p4/erp-read-only-incremental-core-20261127`. Latest code/test head before this checkpoint-only update: `e3e9a93cd75f7696ddbcaf350baf758963d204fc`. Implementation commits include `7345b4c` (exact stock arithmetic), `69cb9b3` (Edge retry delay), `05e2dd8` (cursor/receipt bounds), `f55510b` (cursor-cycle reset), `9cb77af` (bounded RPC time/response), `e6d62f2` (shared retry parser), `c9fbbf8` (PostgREST retry propagation). Latest body-timeout regression commit: `e3e9a93`.
+- Completed slices: exact three-decimal stock milli-unit validation; bounded retry delay in Edge responses; strict opaque cursor whitespace rejection; optional request IDs capped to the SQL receipt limit; cursor-cycle state reset after expired-cursor recovery; bounded checkpoint RPC calls (15s default/60s maximum) and body size (8MiB default/16MiB maximum); PostgREST Retry-After propagated through the same bounded parser; regression covers a stalled RPC request, an oversized response, a stalled response stream, and capped 429 delay.
+- Focused acceptance: no local test runtime is available in this session. Previous exact-head P1/P2/PG17 runs on `aa45a68...` were QUEUED and do not transfer to `e3e9a93...`. The latest exact-head runs for `e3e9a93...` have not yet been reported; no PASS is claimed.
+- Blockers: P2 owns isolated PostgreSQL 17 replay/concurrency/isolation/rollback acceptance for the durable store; P1 owns protected Integration Hub action binding. Installed Onyx/Al-Mutakamel edition, licence, official API, credentials and sandbox remain UNKNOWN; live transport stays disabled. No external ERP request, production DB operation, deployment, financial posting or inventory mutation occurred.
+- Next action: inspect exact-head CI after it appears; repair only failed P4 files. Keep #686 Draft until P1/P2/P4 gates and existing-screen action binding pass.
 
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
 
@@ -146,19 +145,13 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - لا توجد مراجعة جديدة مسجلة من P3 في هذا التحديث.
 
 ### مراجعات P4
-- المجال: موصل ERP للقراءة فقط، نقاط حفظ المزامنة، وإيصالات الصفحات؛ المالك: P4؛ الفرع/PR: `p4/erp-read-only-incremental-core-20261127` / #686؛ رأس المراجعة: `aa45a68c3318f5128079d21f012b57e505b39f2f`.
-- الملفات وبصمات Git blob:
-  - `supabase/functions/_shared/erp-connectors/readonly-sync.ts` — `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`
-  - `supabase/functions/_shared/erp-connectors/supabase-checkpoint-store.ts` — `3d8a4088877b7d5b0c31a823abbb54ccdbb44255`
-  - `supabase/functions/erp-read-sync/handler.ts` — `7f2d83da50904ed6ddd1048215f9433a16a9ec7d`
-  - `src/lib/erp-connectors/readonly-sync.test.ts` — `5ee997cf05d65e5c9b371679593b745a9fd01cda`
-  - `src/lib/erp-connectors/supabase-checkpoint-store.test.ts` — `6f962f7c592faf1c3a63b805fedd3adfe06b9e58`
-  - `src/lib/erp-connectors/erp-read-sync-handler.test.ts` — `81fb2e38b431cdcf931cfd3c40530df3cbf4ecb2`
-- التبعيات: عقد P2 RPCs `load_erp_sync_checkpoint`, `persist_erp_sync_page_atomically`, `reset_erp_sync_expired_cursor` وقراءة staged preview/page receipts؛ تنفيذ الخدمة محصور في `service_role`، ولا يسمح بإجراء أي ترحيل مخزني/مالي من طبقة P4.
-- نطاق المراجعة: إسقاط حقول ERP المسموحة؛ استعادة المؤشرات؛ watermark؛ idempotency؛ حساب المخزون؛ مهلات وحدود RPC؛ معالجة 429/5xx؛ إخفاء الأسرار؛ وعدم حفظ الصفحات غير الصالحة.
-- النتيجة: `IN_PROGRESS` — أصلحت العيوب المحددة (تسامح تجاوز المخزون، فقدان مهلة retry، تطبيع cursor بصمت، تجاوز حد معرّف الإيصال، خطأ كشف الدورة بعد انتهاء cursor، وعدم وجود حد زمني/حجمي لاستجابة RPC). لم تُشغّل الاختبارات محليًا، وCI الدقيق ما زال QUEUED؛ لا يوجد PASS.
-- الاختبارات: Vitest/strict TypeScript عبر P1 `46548474333` QUEUED؛ P2 Critical Paths مع P4 typecheck وPG17 checkpoint-store `46548474378` QUEUED؛ Storefront PG17 `46548474385` QUEUED؛ جميعها مرتبطة بـ `aa45a68...`، ولا تنتقل نتائجها إلى SHA آخر.
-- الإجراء التالي: مراجعة حالات الوظائف على الرأس الجديد؛ عند أي فشل اقرأ سجل الوظيفة الفاشلة مرة واحدة وأصلح مصدره، ثم أعد الجزء المتأثر فقط على SHA الجديد. لا تفعّل النقل الحي ولا ترفع Draft قبل القبول والربط.
+- المجال: موصل ERP للقراءة فقط، استعادة المؤشر، إيصالات الصفحات، ونقل RPC الدائم؛ المالك P4؛ الفرع/PR `p4/erp-read-only-incremental-core-20261127` / #686؛ SHA المراجع `e3e9a93cd75f7696ddbcaf350baf758963d204fc`.
+- الملفات والبصمات: `readonly-sync.ts` `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`; `supabase-checkpoint-store.ts` `3d8a4088877b7d5b0c31a823abbb54ccdbb44255`; `erp-read-sync/handler.ts` `7f2d83da50904ed6ddd1048215f9433a16a9ec7d`; `readonly-sync.test.ts` `5ee997cf05d65e5c9b371679593b745a9fd01cda`; `supabase-checkpoint-store.test.ts` `23341a4880c99b20f95dccf73cde66d8ba423456`; `erp-read-sync-handler.test.ts` `81fb2e38b431cdcf931cfd3c40530df3cbf4ecb2`.
+- التبعيات: RPCs المملوكة لـP2 `load_erp_sync_checkpoint`, `persist_erp_sync_page_atomically`, `reset_erp_sync_expired_cursor`، وصلاحيات `service_role` فقط، وإيصالات/معاينة staged records. لا تنفّذ P4 ترحيلًا أو قيدًا محاسبيًا أو حركة مخزون.
+- نطاق التحقق: النقل HTTPS، العزل والنطاق، قائمة الحقول، idempotency، المؤشرات والـwatermarks، حساب المخزون، التراجع بعد انتهاء المؤشر، حدود جسم الرد ومهل RPC، retry metadata، وإخفاء الأخطاء والأسرار.
+- النتيجة: `IN_PROGRESS`. العيوب المحددة عولجت، لكن الاختبارات الجديدة لم تُنفذ بعد على الرأس الحالي؛ لا PASS.
+- الاختبارات: Vitest/strict TypeScript عبر P1، وP2 Critical Paths بما فيه P4 typecheck واختبار PG17 للمخزن الدائم. لم يظهر حتى الآن تشغيل نهائي على `e3e9a93...`; تشغيلات `aa45a68...` لا تنتقل.
+- الإجراء التالي: فحص أحدث تشغيل exact-head عند توفره، وقراءة سجلات الفشل فقط، ثم إصلاح المصدر المملوك وإعادة الجزء المتأثر على SHA جديد.
 ---
 
 ---
