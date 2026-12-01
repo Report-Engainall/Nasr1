@@ -96,6 +96,54 @@ describe("demand scenario decision candidate", () => {
     expect(buildDemandScenarioDecisionCandidate(scenario, { ...stockImpact, demandEvidenceIds: ["unrelated-demand"] })).toBeNull();
   });
 
+  it("requires every projected stock demand band to match its exact source horizon", () => {
+    const wrongBaselineBand = {
+      ...stockImpact,
+      horizons: stockImpact.horizons.map(item => item.days === 7
+        ? { ...item, baselineDemand: { ...item.baselineDemand, low: 20.999999 } }
+        : item),
+    };
+    const wrongScenarioBand = {
+      ...stockImpact,
+      horizons: stockImpact.horizons.map(item => item.days === 7
+        ? { ...item, scenarioDemand: { ...item.scenarioDemand, high: 33.600001 } }
+        : item),
+    };
+    const wrongLeadTimeBand = {
+      ...stockImpact,
+      leadTime: {
+        ...stockImpact.leadTime!,
+        scenarioDemand: { ...stockImpact.leadTime!.scenarioDemand, low: 25.199999 },
+      },
+    };
+
+    expect(buildDemandScenarioDecisionCandidate(scenario, wrongBaselineBand)).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate(scenario, wrongScenarioBand)).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate(scenario, wrongLeadTimeBand)).toBeNull();
+  });
+
+  it("rejects manipulated scenario bands and a mismatched percentage or delta", () => {
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      horizons: scenario.horizons.map(item => item.days === 7
+        ? { ...item, baselineLowQuantity: 22 }
+        : item),
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      horizons: scenario.horizons.map(item => item.days === 7
+        ? { ...item, scenarioHighQuantity: 34 }
+        : item),
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({
+      ...scenario,
+      horizons: scenario.horizons.map(item => item.days === 7
+        ? { ...item, expectedDeltaQuantity: 5.5 }
+        : item),
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate({ ...scenario, changePercent: 25 })).toBeNull();
+  });
+
   it("rejects malformed or cross-linked READY stock projections without throwing", () => {
     expect(buildDemandScenarioDecisionCandidate(scenario, {
       ...stockImpact,
@@ -191,6 +239,7 @@ describe("demand scenario decision candidate", () => {
   it("matches exact micro-unit balances without floating-point subtraction drift", () => {
     const tinyScenario: DemandScenarioResult = {
       ...scenario,
+      changePercent: 100,
       horizons: scenario.horizons.map(item => ({
         ...item,
         baselineLowQuantity: 0.1,
