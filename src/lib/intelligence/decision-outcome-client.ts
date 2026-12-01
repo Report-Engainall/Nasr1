@@ -171,8 +171,9 @@ function isNullableIso(value: unknown): value is string | null {
 function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | null | undefined {
   if (value === null) return null;
   const measured = record(value);
-  const period = measured?.period === null ? null : record(measured?.period);
-  const periodValid = period === null || (
+  const periodIsExplicitlyNull = measured?.period === null;
+  const period = periodIsExplicitlyNull ? null : record(measured?.period);
+  const periodValid = periodIsExplicitlyNull || (
     period !== null &&
     isoDay(period.from) &&
     isoDay(period.to) &&
@@ -200,7 +201,7 @@ function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | nul
     measured.completeness !== "COMPLETE" ||
     measured.quality !== "ACCEPTABLE" ||
     !periodValid ||
-    (monetary && period === null) ||
+    (monetary && periodIsExplicitlyNull) ||
     asOfTime === null ||
     measuredAtTime === null ||
     asOfTime > measuredAtTime ||
@@ -217,7 +218,7 @@ function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | nul
     value: measured.value,
     unit: unit as MetricUnit,
     currency: currency as string | null,
-    period: period === null ? null : { from: period.from as string, to: period.to as string },
+    period: periodIsExplicitlyNull ? null : { from: period!.from as string, to: period!.to as string },
     asOf: measured.asOf as string,
     measuredAt: measured.measuredAt as string,
     formulaId: measured.formulaId,
