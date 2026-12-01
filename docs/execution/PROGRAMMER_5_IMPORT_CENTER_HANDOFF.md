@@ -9,8 +9,8 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest known P5 SHA at PR creation: 44757a8a1d5db737714cd293521ee84aa4ad9622
-- PR status: open, draft, not merged. Re-fetch PR head SHA and checks before any new work; branch may have advanced.
+- Latest code SHA submitted for CI: 71ad4c446fd4e336a4fd26b897dfb587c0addc19 (checkpoint-file updates may move the branch head; fetch before acting)
+- PR status: open, draft, not merged. Latest code SHA above has P1 run 46544773030 and P2 Playwright run 46544773048 queued at checkpoint update. Re-fetch PR head SHA and checks before any new work.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -21,7 +21,7 @@ Goal: reliable import path from CSV/XLSX file selection → automatic type/heade
 
 ## 3. Work already implemented in P5 PR #710
 
-Changed files (4 at PR creation):
+Changed files (4 implementation files plus this checkpoint file):
 
 1. src/components/UnifiedImportEngine.tsx
    - Added CSV/XLSX file-first parsing and a 12-row actual sample preview.
@@ -78,11 +78,12 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 - New product rows remain inactive until separate publication; customer rows remain pending.
 - No full snapshot replacement from an unproven partial file.
 - Never treat a missing price or field as numeric zero.
+- Additional P2 blocker: inspected apply_admin_import_snapshot casts invalid/missing base and tier price values to numeric zero before save_admin_catalog_product; this must be changed to preserve unknown/null and require price review instead of silently writing zero.
 
 ## 6. Exact next actions
 
 1. Fetch the latest PR #710 and branch head; read the changed files from the latest P5 SHA. Do not re-read the whole repo.
-2. Fetch current workflow runs for the exact current PR head. Inspect Vitest/strict TypeScript/build failures and fix only P5 files. Re-run checks after every branch update.
+2. Fetch current workflow runs for exact code SHA 71ad4c446fd4e336a4fd26b897dfb587c0addc19 (and the newest PR head if later). At the time of checkpoint update, runs 46544773030 and 46544773048 were queued. Inspect Vitest/strict TypeScript/build failures and fix only P5 files. Re-run checks after every code update.
 3. Verify mapping resume uses saved canonical headers and the fingerprint consistently; add/fix tests if CI reports a problem.
 4. Verify final snapshot preview paging and the explicit confirmation remain intact. Keep protected fields excluded.
 5. Coordinate the server update-or-insert RPC with P2; do not modify its migration/RLS yourself.
