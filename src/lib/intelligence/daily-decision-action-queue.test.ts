@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rankDailyDecisionActions } from "./daily-decisions";
-import { filterAndPaginateDailyDecisionActions, normalizeDailyDecisionActionSearch } from "./daily-decision-action-queue";
+import { buildDailyDecisionActionQueueCsv, filterAndPaginateDailyDecisionActions, normalizeDailyDecisionActionSearch } from "./daily-decision-action-queue";
 import type { DailyDecisionActionEnvelope } from "./daily-decisions";
 import type { DecisionCandidate, DecisionPriority } from "./types";
 
@@ -79,6 +79,45 @@ describe("daily decision action queue", () => {
     });
     expect(shrunk.page).toBe(0);
     expect(shrunk.items).toHaveLength(2);
+  });
+
+  it("retains all filtered rows for export even when the visible page contains only a subset", () => {
+    const actions = Array.from({ length: 23 }, (_, index) =>
+      action("export-" + index, "P1", "customer.retention", "متابعة عميل " + index)
+    );
+    const result = filterAndPaginateDailyDecisionActions(actions, {
+      searchText: "عميل",
+      priority: "P1",
+      domain: "CUSTOMER",
+      requestedPage: 2,
+      pageSize: 10,
+    });
+
+    expect(result.items).toHaveLength(3);
+    expect(result.filteredItems).toHaveLength(23);
+    expect(result.totalCount).toBe(23);
+  });
+
+  it("exports filtered decisions with Arabic metadata, source omissions and spreadsheet-safe text", () => {
+    const injected = action("export-injection", "P1", "customer.retention", "=HYPERLINK(\"https://example.invalid\")");
+    const ordinary = action("export-ordinary", "P2", "inventory.replenishment", "مراجعة إعادة التوريد");
+    const csv = buildDailyDecisionActionQueueCsv(
+      [injected, ordinary],
+      new Map(),
+      7,
+      { searchText: "عميل", priority: "ALL", domain: "ALL", lifecycle: "ALL" },
+    );
+
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("\r\n");
+    expect(csv).toContain("طابور إجراءات القرار اليومية");
+    expect(csv).toContain("إجراءات متابعة العملاء غير المحملة");
+    expect(csv).toContain(",7\r\n");
+    expect(csv).toContain("=ALL");
+    expect(csv).toContain("'=HYPERLINK(");
+    expect(csv).toContain("متابعة إعادة التوريد");
+    expect(csv).toContain("حدود التنفيذ");
+    expect(csv).toContain("وقت لقطة الدليل");
   });
 
   it("searches actions by the source snapshot timestamp", () => {
