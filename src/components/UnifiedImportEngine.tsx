@@ -194,7 +194,7 @@ async function readImportFilePreview(
   const capture = (values: string[]) => {
     if (headers === null) {
       if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد أعمدة الملف يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS + ".");
-      headers = values.map((value, index) => index === 0 ? value.replace(/^\\uFEFF/, "") : value);
+      headers = values.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value);
       return;
     }
     if (sampleRows.length < IMPORT_PREVIEW_SAMPLE_ROWS) sampleRows.push([...values]);
