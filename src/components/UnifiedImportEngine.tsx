@@ -1328,6 +1328,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
             (summary.pendingSheetNames.join("، ") || "لا توجد") +
             ". أعد اختيار المصنف نفسه لمتابعة ورقة أخرى؛ لا يحدث استيراد متعدد الأوراق تلقائيًا.");
         }
+      } else if (!staged) {
+        // Keep the user's column map visible for correction or a deliberate retry.
+        setMappingDraft(draft);
       }
     } catch (cause) {
       setStage(null);
@@ -1823,7 +1826,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               onClick={() => setWorkbookQueue(null)}>إغلاق القائمة</Button>
           </div>
           <div className="privacy-note" role="status">
-            تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة معلقة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
+            تُحفظ هذه القائمة وتعيينات الأوراق داخل جلسة المتصفح الحالية فقط. تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة معلقة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
           </div>
           <TableWrap><table>
             <thead><tr><th>الورقة</th><th>النوع المكتشف</th><th>العناوين</th><th>عينة الصفوف</th><th>الحالة</th></tr></thead>

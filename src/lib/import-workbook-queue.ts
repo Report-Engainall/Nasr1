@@ -38,9 +38,11 @@ export function createOrResumeImportWorkbookQueue(
       const old = canResume
         ? previous.sheets.find((candidate) => candidate.worksheetName === sheet.worksheetName)
         : undefined;
+      const status: ImportWorkbookSheetQueueStatus =
+        old?.status ?? (UNSUPPORTED_WORKBOOK_KINDS.has(sheet.detectedKind) ? "blocked" : "pending");
       return {
         ...sheet,
-        status: old?.status ?? (UNSUPPORTED_WORKBOOK_KINDS.has(sheet.detectedKind) ? "blocked" : "pending"),
+        status,
         sampleRowCount: old?.sampleRowCount ?? null,
         mapping: old?.mapping ? { ...old.mapping, columnMapping: [...old.mapping.columnMapping] } : null,
       };
