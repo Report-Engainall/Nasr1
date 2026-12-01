@@ -132,6 +132,42 @@ async function previewPageReceipts(scope, limit = 10, offset = 0, client = db) {
 async function persistPage(input, client = db) {
   const nextCursor = input.nextCursor ?? null;
   const diagnosticLabel = input.testLabel ?? input.externalRequestId ?? input.pageFingerprint;
+  const scope = input.scope ?? {};
+  const isBoundedText = (value, min, max) =>
+    typeof value === "string" && value.trim() === value && value.length >= min && value.length <= max;
+  const isOptionalBoundedText = (value, min, max) =>
+    value == null || isBoundedText(value, min, max);
+  const scopeKeyValue = (() => {
+    try { return scopeKey(scope); } catch { return null; }
+  })();
+  const validation = {
+    organization_uuid: typeof scope.organizationId === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(scope.organizationId),
+    scope_key_sha256: typeof scopeKeyValue === "string" && /^[0-9a-f]{64}$/.test(scopeKeyValue),
+    provider: scope.provider === "onyx_pro" || scope.provider === "al_mutakamel",
+    company_id: isBoundedText(scope.companyExternalId, 1, 256),
+    branch_id: isBoundedText(scope.branchExternalId, 1, 256),
+    warehouse_id: isOptionalBoundedText(scope.warehouseExternalId, 1, 256),
+    currency_code: isOptionalBoundedText(scope.currencyCode, 3, 3) &&
+      (scope.currencyCode == null || /^[A-Z]{3}$/.test(scope.currencyCode)),
+    object_type: ["products","customers","warehouses","stock_balances","product_units","product_prices",
+      "customer_financial_documents","customer_payment_receipts","customer_statement_entries"].includes(scope.objectType),
+    financial_currency_required: !["customer_financial_documents","customer_payment_receipts","customer_statement_entries"]
+      .includes(scope.objectType) || Boolean(scope.currencyCode),
+    expected_version: Number.isSafeInteger(input.expectedVersion) && input.expectedVersion >= 0,
+    http_status: 200 >= 200 && 200 <= 299,
+    page_fingerprint: typeof input.pageFingerprint === "string" && /^[0-9a-f]{64}$/.test(input.pageFingerprint),
+    external_request_id: isOptionalBoundedText(input.externalRequestId, 1, 128) &&
+      (input.externalRequestId == null || !/[\x00-\x1f\x7f]/.test(input.externalRequestId)),
+    response_sha256: typeof input.responseSha256 === "string" && /^[0-9a-f]{64}$/.test(input.responseSha256),
+    records_array: Array.isArray(input.records),
+    next_cursor: nextCursor == null ||
+      (typeof nextCursor === "string" && nextCursor.length >= 20 && nextCursor.length <= 8192 && nextCursor.startsWith("v1:")),
+    completed_boolean: typeof input.completed === "boolean",
+    completed_has_no_cursor_or_pending: input.completed !== true ||
+      (nextCursor == null && (input.pendingWatermark ?? null) == null),
+    incomplete_has_cursor: input.completed !== false || nextCursor != null,
+  };
   try {
     const rows = await client.unsafe(
     "select public.persist_erp_sync_page_atomically(" +
@@ -162,10 +198,17 @@ async function persistPage(input, client = db) {
     assert.equal(rows.length, 1);
     return asJson(rows[0].result);
   } catch (error) {
-    if (error instanceof Error) {
-      error.message = `ERP checkpoint acceptance page "${String(diagnosticLabel)}" failed: ${error.message}`;
+    const detail = error && typeof error === "object" && "message" in error
+      ? String(error.message)
+      : String(error);
+    const wrapped = new Error(
+      `ERP checkpoint acceptance page "${String(diagnosticLabel)}" failed: ${detail}; envelope=${JSON.stringify(validation)}`,
+      { cause: error },
+    );
+    if (error && typeof error === "object" && "code" in error) {
+      wrapped.code = error.code;
     }
-    throw error;
+    throw wrapped;
   }
 }
 
