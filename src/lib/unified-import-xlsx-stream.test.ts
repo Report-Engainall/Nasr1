@@ -324,4 +324,44 @@ describe("XLSX worksheet streaming", () => {
     await expect(parseXlsxFirstWorksheet(corrupted, () => undefined)).rejects.toThrow("اسم مكون XLSX");
   });
 
+
+  it("rejects distinct visible sheet names that alias the same worksheet XML member", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/><sheet name="Products Copy" sheetId="2" r:id="rId2"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("ملف XML نفسه");
+  });
+
+  it("rejects an external relationship on a visible sibling sheet before reading the first sheet", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/><sheet name="External" sheetId="2" r:id="rId2"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="https://example.invalid/sheet2.xml" TargetMode="External"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("روابط أوراق XLSX الخارجية");
+  });
+
+  it("rejects a visible worksheet relationship when its target XML member is absent", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/><sheet name="Customers" sheetId="2" r:id="rId2"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("غير موجود داخل المصنف");
+  });
+
 });

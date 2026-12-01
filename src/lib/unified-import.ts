@@ -1831,18 +1831,52 @@ export async function parseXlsxFirstWorksheet(
     : visibleSheets[0];
   const worksheetNames = visibleSheets.map((item) => item.name);
   options.onWorksheetSelected?.(sheet.name, worksheetNames);
-  const relationshipPattern = /<Relationship\b([^>]*?)\/?\s*>/g;
-  let target: string | null = null;
+  const relationshipPattern = /<Relationship\\b([^>]*?)\\/?\\s*>/g;
+  const relationshipsById = new Map<string, { type: string; target: string | null; external: boolean }>();
   while ((match = relationshipPattern.exec(relsXml))) {
     const attributes = match[1];
-    if (xlsxAttribute(attributes, 'Id') !== sheet.relationshipId) continue;
-    if (target !== null) throw new Error('ملف XLSX يحتوي على معرّف علاقة مكرر للورقة المحددة.');
-    if (!(xlsxAttribute(attributes, 'Type') ?? '').endsWith('/worksheet')) throw new Error('الورقة المحددة لا تشير إلى مكون جدول XLSX.');
-    if ((xlsxAttribute(attributes, 'TargetMode') ?? '').toLowerCase() === 'external') {
+    const relationshipId = xlsxAttribute(attributes, 'Id');
+    if (!relationshipId) throw new Error('ملف علاقات XLSX يحتوي على علاقة دون معرّف.');
+    if (relationshipsById.has(relationshipId)) {
+      throw new Error('ملف علاقات XLSX يحتوي على معرّف علاقة مكرر.');
+    }
+    relationshipsById.set(relationshipId, {
+      type: xlsxAttribute(attributes, 'Type') ?? '',
+      target: xlsxAttribute(attributes, 'Target'),
+      external: (xlsxAttribute(attributes, 'TargetMode') ?? '').toLowerCase() === 'external',
+    });
+  }
+
+  // Validate all visible worksheet relations before reading even the selected worksheet.
+  // Two distinct visible sheets must never alias the same XML file inside the ZIP.
+  const worksheetTargets = new Map<string, string>();
+  const resolvedWorksheetPaths = new Set<string>();
+  for (const visibleSheet of visibleSheets) {
+    const relationship = relationshipsById.get(visibleSheet.relationshipId);
+    if (!relationship) {
+      throw new Error('الورقة المرئية لا تملك علاقة داخلية صالحة في ملف XLSX.');
+    }
+    if (!relationship.type.endsWith('/worksheet')) {
+      throw new Error('الورقة المرئية لا تشير إلى مكون جدول XLSX.');
+    }
+    if (relationship.external) {
       throw new Error('روابط أوراق XLSX الخارجية غير مسموح بها.');
     }
-    target = xlsxAttribute(attributes, 'Target');
+    if (!relationship.target?.trim()) {
+      throw new Error('علاقة ورقة XLSX لا تحتوي على مسار XML.');
+    }
+    const resolvedPath = resolveXlsxSheetPath(relationship.target);
+    if (resolvedWorksheetPaths.has(resolvedPath)) {
+      throw new Error('أكثر من ورقة مرئية تشير إلى ملف XML نفسه داخل مصنف XLSX؛ تم رفض المصنف لمنع تكرار بيانات الورقة.');
+    }
+    if (!entries.has(resolvedPath)) {
+      throw new Error('ملف XML المرتبط بإحدى أوراق XLSX المرئية غير موجود داخل المصنف.');
+    }
+    resolvedWorksheetPaths.add(resolvedPath);
+    worksheetTargets.set(visibleSheet.relationshipId, relationship.target);
   }
+
+  const target = worksheetTargets.get(sheet.relationshipId);
   if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX المحددة.');
   let rowCount = 0;
   let lastSourceRowNumber = 0;
