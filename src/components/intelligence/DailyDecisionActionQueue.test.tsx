@@ -148,6 +148,29 @@ describe("DailyDecisionActionQueue", () => {
     expect(screen.queryByText("إجراء مقترح")).not.toBeInTheDocument();
   });
 
+  it("searches saved decision reasons and owner metadata", () => {
+    const savedAction = makeAction("saved-audit-search", "P1", "customer.retention", "متابعة العميل");
+    const freshAction = makeAction("fresh-audit-search", "P2", "inventory.dead-stock", "مراجعة المخزون");
+    const outcome = {
+      ...makeSavedOutcome("saved-audit-search", "APPROVED"),
+      ownerLabel: "مسؤول المشتريات",
+      reason: "اعتماد المراجعة بعد الاتصال",
+    };
+    render(<DailyDecisionActionQueue
+      actions={[savedAction, freshAction]}
+      savedOutcomes={new Map([[savedAction.payload.candidateId, outcome]])}
+      onPersist={vi.fn()}
+    />);
+
+    fireEvent.change(screen.getByLabelText("بحث في الإجراءات"), { target: { value: "اعتماد المراجعة" } });
+    expect(screen.getByText("متابعة العميل")).toBeInTheDocument();
+    expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("بحث في الإجراءات"), { target: { value: "مسؤول المشتريات" } });
+    expect(screen.getByText("متابعة العميل")).toBeInTheDocument();
+    expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
+  });
+
   it("marks server-saved candidates and prevents a second proposal action", () => {
     const saved: DecisionOutcomeView = {
       id: "saved-outcome-1",
