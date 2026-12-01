@@ -636,10 +636,10 @@ async function main(){
   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved from public.inventory_balances where id=$1::uuid",
   [targetBalanceBefore.id],
  ))[0];
- assert.equal(sourceBalanceAfter.on_hand,sourceBalanceBefore.on_hand,
-  "failed reallocation must leave source warehouse on-hand unchanged");
- assert.equal(sourceBalanceAfter.reserved,sourceBalanceBefore.reserved,
-  "failed reallocation must leave source warehouse reservations unchanged");
+ assert.equal(sourceBalanceAfter.on_hand,reconciledSource.on_hand,
+  "failed reallocation must leave the balanced source fixture's on-hand quantity unchanged");
+ assert.equal(sourceBalanceAfter.reserved,reconciledSource.reserved,
+  "failed reallocation must leave the source warehouse reservation counter unchanged");
  assert.equal(targetBalanceAfterFailure.reserved,targetBalanceBefore.reserved,
   "failed reallocation must not increment the replacement warehouse aggregate reservation counter");
  // Restore every affected batch and aggregate snapshot together while the batch-sync
