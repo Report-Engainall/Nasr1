@@ -334,7 +334,7 @@ describe("GrowthOpportunityRadar", () => {
   });
 
   it("downloads source coverage even when no signal qualified for a verified opportunity", () => {
-    const createObjectURL = vi.fn(() => "blob:coverage-only-export");
+    const createObjectURL = vi.fn((_blob: Blob | MediaSource) => "blob:coverage-only-export");
     const revokeObjectURL = vi.fn();
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
@@ -400,7 +400,7 @@ describe("GrowthOpportunityRadar", () => {
   });
 
   it("downloads withheld-signal CSV from the existing radar details action", () => {
-    const createObjectURL = vi.fn(() => "blob:withheld-export");
+    const createObjectURL = vi.fn((_blob: Blob | MediaSource) => "blob:withheld-export");
     const revokeObjectURL = vi.fn();
     const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
