@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import {
+  createOrResumeImportWorkbookQueue,
+  getNextPendingImportWorkbookSheet,
+  summarizeImportWorkbookQueue,
+  updateImportWorkbookQueueSheet,
+} from "./import-workbook-queue";
+
+const sheets = [
+  { worksheetName: "Products", detectedKind: "products", headerCount: 14 },
+  { worksheetName: "Customers", detectedKind: "customers", headerCount: 8 },
+  { worksheetName: "Suppliers", detectedKind: "suppliers", headerCount: 6 },
+];
+
+describe("multi-sheet import queue", () => {
+  it("keeps supported sheets pending and blocks known unsupported apply kinds", () => {
+    const queue = createOrResumeImportWorkbookQueue(null, "sha-1", "onyx.xlsx", sheets);
+    expect(queue.sheets.map((sheet) => sheet.status)).toEqual(["pending", "pending", "blocked"]);
+    expect(getNextPendingImportWorkbookSheet(queue)?.worksheetName).toBe("Products");
+  });
+
+  it("preserves per-sheet mapping and decisions only when the workbook fingerprint is unchanged", () => {
+    const first = createOrResumeImportWorkbookQueue(null, "sha-1", "onyx.xlsx", sheets);
+    const configured = updateImportWorkbookQueueSheet(first, "Customers", {
+      mapping: {
+        applicationKind: "customers",
+        columnMapping: ["customer_code", "business_name"],
+        kindConfirmed: true,
+      },
+      status: "processed",
+      sampleRowCount: 12,
+    });
+    const resumed = createOrResumeImportWorkbookQueue(configured, "sha-1", "onyx.xlsx", sheets);
+    expect(resumed.sheets[1]).toMatchObject({
+      status: "processed",
+      sampleRowCount: 12,
+      mapping: {
+        applicationKind: "customers",
+        columnMapping: ["customer_code", "business_name"],
+        kindConfirmed: true,
+      },
+    });
+    const changedFile = createOrResumeImportWorkbookQueue(resumed, "sha-2", "onyx.xlsx", sheets);
+    expect(changedFile.sheets.map((sheet) => sheet.status)).toEqual(["pending", "pending", "blocked"]);
+    expect(changedFile.sheets[1].mapping).toBeNull();
+  });
+
+  it("moves explicitly skipped sheets out of pending without changing other sheet states", () => {
+    const first = createOrResumeImportWorkbookQueue(null, "sha-1", "onyx.xlsx", sheets);
+    const skipped = updateImportWorkbookQueueSheet(first, "Products", { status: "skipped" });
+    expect(getNextPendingImportWorkbookSheet(skipped)?.worksheetName).toBe("Customers");
+    expect(summarizeImportWorkbookQueue(skipped)).toEqual({
+      pending: 1, processed: 0, skipped: 1, blocked: 1, pendingSheetNames: ["Customers"],
+    });
+  });
+});
