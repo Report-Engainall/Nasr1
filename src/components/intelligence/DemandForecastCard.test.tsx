@@ -116,7 +116,7 @@ describe("DemandForecastCard", () => {
     fireEvent.change(within(lab).getByRole("slider", { name: "نسبة تغير الطلب المفترضة" }), { target: { value: "50" } });
     const impact = within(lab).getByRole("region", { name: "أثر السيناريو على تغطية المخزون" });
     expect(impact).toHaveTextContent("المتاح للتخصيص");
-    expect(impact).toHaveTextContent("100");
+    expect(impact).toHaveTextContent("١٠٠");
     expect(impact).toHaveTextContent("90 يوم");
     expect(impact).toHaveTextContent("العجز المحتمل");
     expect(impact).toHaveTextContent("دون نقطة إعادة الطلب");
