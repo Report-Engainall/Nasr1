@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createErpReadSyncHandler, type ErpReadSyncHandlerDependencies } from "../../../supabase/functions/erp-read-sync/handler";
+import { ErpConnectorError } from "../../../supabase/functions/_shared/erp-connectors/readonly-sync";
 import type {
   ErpConnection,
   ErpReadContract,
@@ -467,5 +468,28 @@ describe("ERP read-only Edge Function handler", () => {
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "INVALID_ERP_SYNC_LIMIT" });
     expect(context.createConnector).not.toHaveBeenCalled();
+  });
+
+  it("returns a bounded retry delay to the existing sync scheduler contract", async () => {
+    const context = buildDependencies({
+      createConnector: vi.fn(() => ({
+        readPage: vi.fn(async () => {
+          throw new ErpConnectorError(
+            "ERP_RATE_LIMITED",
+            "rate limited",
+            { httpStatus: 429, retryable: true, retryAfterMs: 1500 },
+          );
+        }),
+      })),
+    });
+    const response = await createErpReadSyncHandler(context.dependencies)(request(scopeInput));
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "ERP_RATE_LIMITED",
+      retryable: true,
+      retry_after_ms: 1500,
+    });
+    expect(context.store.persistPageAtomically).not.toHaveBeenCalled();
   });
 });
