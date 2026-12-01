@@ -85,6 +85,9 @@ function recommendationMatchesSources(
   if (!period) return false;
   const days = periodLength(period.from, period.to);
   if (days === null || period.to > asOf.slice(0, 10)) return false;
+  if (recommendation.asOf !== asOf || !recommendation.period ||
+      !validDay(recommendation.period.from) || !validDay(recommendation.period.to) ||
+      recommendation.period.from !== period.from || recommendation.period.to !== period.to) return false;
 
   const available = minor(product.availableToPromise.value);
   const reorderPoint = minor(product.reorderPoint.value);

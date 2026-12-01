@@ -53,6 +53,7 @@ const forecast: DemandForecastResult = {
 
 const stockRecommendation: ReplenishmentRecommendation = {
   productRef: "7f8d9c11-1234-4abc-8abc-1234567890ab",
+  asOf: "2026-11-26T02:45:47.000Z", period: { from: "2026-10-28", to: "2026-11-26" },
   status: "VERIFIED", action: "RECOMMEND", quantityUnit: "EA",
   availableToPromise: 100, incomingPurchaseQuantity: 500, coveredAfterIncoming: 600, reorderPoint: 20,
   dailyDemand: 4, leadTimeDemand: 28, targetStock: 28, recommendedQuantity: 0,
@@ -117,12 +118,25 @@ describe("DemandForecastCard", () => {
     const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
     fireEvent.change(within(lab).getByRole("slider", { name: "نسبة تغير الطلب المفترضة" }), { target: { value: "50" } });
     const impact = within(lab).getByRole("region", { name: "أثر السيناريو على تغطية المخزون" });
+    expect(impact).toHaveTextContent("لقطة المخزون المطابقة: 2026-11-26T02:45:47.000Z");
+    expect(impact).toHaveTextContent("الفترة 2026-10-28 — 2026-11-26");
     expect(impact).toHaveTextContent("المتاح للتخصيص");
     expect(impact).toHaveTextContent("١٠٠");
     expect(impact).toHaveTextContent("90 يوم");
     expect(impact).toHaveTextContent("العجز المحتمل");
     expect(impact).toHaveTextContent("دون نقطة إعادة الطلب");
     expect(impact).toHaveTextContent("لا تُحتسب أوامر الشراء الواردة");
+  });
+
+  it("withholds a stale stock snapshot even when demand evidence identifiers match", () => {
+    render(<DemandForecastCard result={forecast} state="ready" replenishmentRecommendations={[
+      { ...stockRecommendation, asOf: "2026-11-26T02:45:47.000001Z" },
+    ]} />);
+    const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
+    const impact = within(lab).getByRole("region", { name: "أثر السيناريو على تغطية المخزون" });
+    expect(impact).toHaveTextContent("حُجب إسقاط المخزون");
+    expect(impact).toHaveTextContent("لحظة لقطة المخزون أو فترة قياسها لا تطابق لقطة توقع الطلب");
+    expect(impact).not.toHaveTextContent("المتاح للتخصيص");
   });
 
   it("explains withheld stock evidence in Arabic without exposing internal status codes", () => {
@@ -145,6 +159,7 @@ describe("DemandForecastCard", () => {
       "INVENTORY_SOURCE_UNAVAILABLE",
       "PRODUCT_INVENTORY_NOT_UNIQUE",
       "INVENTORY_AND_DEMAND_EVIDENCE_MISMATCH",
+      "INVENTORY_AND_DEMAND_SNAPSHOT_MISMATCH",
       "INVENTORY_QUANTITY_INVALID",
       "SCENARIO_HORIZON_QUANTITY_INVALID",
       "SCENARIO_ASSUMPTION_MISMATCH",

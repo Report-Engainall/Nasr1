@@ -28,6 +28,8 @@ const WAREHOUSE_ID = "33333333-3333-4333-8333-333333333333";
 
 const recommendation = {
   productRef: PRODUCT_ID,
+  asOf: "2026-11-17T00:00:00.000Z",
+  period: { from: "2026-10-18", to: "2026-11-16" },
   status: "VERIFIED" as const,
   action: "RECOMMEND" as const,
   quantityUnit: "كرتون",

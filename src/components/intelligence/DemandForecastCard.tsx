@@ -31,6 +31,7 @@ const stockImpactWithheldReasonLabels: Record<string, string> = {
   INVENTORY_SOURCE_UNAVAILABLE: "مصدر المخزون غير متاح في هذه اللقطة؛ حدّث بيانات المخزون قبل مقارنة التغطية.",
   PRODUCT_INVENTORY_NOT_UNIQUE: "لم يُعثر على سجل مخزون واحد فقط للمنتج المحدد؛ راجع تكرار مرجع المنتج.",
   INVENTORY_AND_DEMAND_EVIDENCE_MISMATCH: "أدلة الطلب أو المؤشرات أو إصدارات المعادلات لا تطابق مصدر إعادة التوريد؛ لم تُخلط اللقطات.",
+  INVENTORY_AND_DEMAND_SNAPSHOT_MISMATCH: "لحظة لقطة المخزون أو فترة قياسها لا تطابق لقطة توقع الطلب؛ حُجب إسقاط التغطية.",
   INVENTORY_QUANTITY_INVALID: "كمية المتاح أو نقطة إعادة الطلب أو طلب مهلة المورد غير صالحة أو تتجاوز الدقة الآمنة.",
   SCENARIO_HORIZON_QUANTITY_INVALID: "كميات أحد آفاق السيناريو غير صالحة أو غير مرتبة.",
   SCENARIO_ASSUMPTION_MISMATCH: "كميات السيناريو لا تطابق نسبة التغير المفترضة؛ أُوقفت المقارنة بدلاً من عرض نتيجة غير دقيقة.",
@@ -197,6 +198,7 @@ function DemandScenarioLab({ result, onSaveScenario, replenishmentRecommendation
           </div>
           {stockImpact.status === "READY" ? (
             <>
+              <p className="text-xs text-muted-foreground">لقطة المخزون المطابقة: {stockImpact.inventoryAsOf} · الفترة {stockImpact.inventoryPeriod?.from} — {stockImpact.inventoryPeriod?.to}</p>
               <div className="grid gap-2 sm:grid-cols-3 text-sm">
                 <div className="rounded-md bg-muted/40 p-2"><span className="text-xs text-muted-foreground">المتاح للتخصيص</span><strong className="block">{formatQuantity(stockImpact.availableToPromise ?? 0, stockImpact.quantityUnit ?? "")}</strong></div>
                 <div className="rounded-md bg-muted/40 p-2"><span className="text-xs text-muted-foreground">نقطة إعادة الطلب</span><strong className="block">{formatQuantity(stockImpact.reorderPoint ?? 0, stockImpact.quantityUnit ?? "")}</strong></div>

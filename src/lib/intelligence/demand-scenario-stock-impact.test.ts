@@ -22,7 +22,8 @@ const scenario: DemandScenarioResult = {
 };
 
 const recommendation: ReplenishmentRecommendation = {
-  productRef: "product-1", status: "VERIFIED", action: "RECOMMEND", quantityUnit: "EA",
+  productRef: "product-1", asOf: "2026-11-28T10:00:00.000Z", period: { from: "2026-10-28", to: "2026-11-26" },
+  status: "VERIFIED", action: "RECOMMEND", quantityUnit: "EA",
   availableToPromise: 70, incomingPurchaseQuantity: 20, coveredAfterIncoming: 90, reorderPoint: 25,
   dailyDemand: 2, leadTimeDemand: 20, targetStock: 25, recommendedQuantity: 0,
   formulaId: "inventory.replenishment-target", formulaVersion: "1.2.0",
@@ -39,6 +40,8 @@ describe("demand scenario stock impact", () => {
     const result = buildDemandScenarioStockImpact({ scenario, recommendations: [recommendation] });
     expect(result).toMatchObject({
       status: "READY", productRef: "product-1", quantityUnit: "EA",
+      inventoryAsOf: "2026-11-28T10:00:00.000Z",
+      inventoryPeriod: { from: "2026-10-28", to: "2026-11-26" },
       availableToPromise: 70, reorderPoint: 25,
       horizons: [
         { days: 7, baselineRemainingAtp: 56, scenarioRemainingAtp: 49, scenarioPotentialShortfall: 0, belowReorderPoint: false },
@@ -56,6 +59,29 @@ describe("demand scenario stock impact", () => {
       },
     });
     expect(result.limitations).toContain("INCOMING_PURCHASE_QUANTITY_EXCLUDED_WITHOUT_RECEIPT_DATE_PROOF");
+  });
+
+  it("withholds same-evidence inventory captured at a different instant or period", () => {
+    const staleInstant = buildDemandScenarioStockImpact({
+      scenario, recommendations: [{ ...recommendation, asOf: "2026-11-28T10:00:00.000001Z" }],
+    });
+    expect(staleInstant).toMatchObject({
+      status: "WITHHELD", reason: "INVENTORY_AND_DEMAND_SNAPSHOT_MISMATCH",
+      inventoryAsOf: null, inventoryPeriod: null,
+    });
+    const differentPeriod = buildDemandScenarioStockImpact({
+      scenario, recommendations: [{
+        ...recommendation, period: { from: "2026-10-27", to: "2026-11-25" },
+      }],
+    });
+    expect(differentPeriod).toMatchObject({
+      status: "WITHHELD", reason: "INVENTORY_AND_DEMAND_SNAPSHOT_MISMATCH",
+    });
+    const missingSnapshot = buildDemandScenarioStockImpact({
+      scenario,
+      recommendations: [{ ...recommendation, period: null as unknown as ReplenishmentRecommendation["period"] }],
+    });
+    expect(missingSnapshot.reason).toBe("INVENTORY_AND_DEMAND_SNAPSHOT_MISMATCH");
   });
 
   it("withholds projections when inventory fell back to historical demand", () => {

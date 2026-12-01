@@ -18,7 +18,7 @@ export interface ResolvedReplenishmentForecast {
  leadTimeDemand:ReplenishmentForecastLeadTime;
 }
 export interface ReplenishmentRecommendation {
- productRef:string;status:EvidenceStatus;action:"RECOMMEND"|"NO_ACTION"|"WITHHELD";quantityUnit:string|null;availableToPromise:number|null;incomingPurchaseQuantity:number|null;coveredAfterIncoming:number|null;
+ productRef:string;asOf:string;period:EvidencePeriod;status:EvidenceStatus;action:"RECOMMEND"|"NO_ACTION"|"WITHHELD";quantityUnit:string|null;availableToPromise:number|null;incomingPurchaseQuantity:number|null;coveredAfterIncoming:number|null;
  reorderPoint:number|null;dailyDemand:number|null;leadTimeDemand:number|null;targetStock:number|null;recommendedQuantity:number|null;
  formulaId:string;formulaVersion:string;evidenceIds:string[];warnings:string[];automaticPurchase:false;
  demandSource:"HISTORICAL"|"FORECAST";demandTrend:ProductDemandForecast["trend"]|null;
@@ -185,11 +185,13 @@ export function buildReplenishmentRecommendations(input:{
   const ref=typeof product.productRef==="string"?product.productRef.trim():"";
   if(ref)productRefCounts.set(ref,(productRefCounts.get(ref)??0)+1);
  }
+ const snapshotForRecommendation = () => ({ asOf: input.asOf, period: { ...input.period } });
  const recommendations:ReplenishmentRecommendation[]=input.products.map((product):ReplenishmentRecommendation=>{
   const productRef=typeof product.productRef==="string"?product.productRef.trim():"";
   const invalidRef=!productRef,duplicateRef=!invalidRef&&(productRefCounts.get(productRef)??0)>1;
   const warnings:string[]=invalidRef?["PRODUCT_REFERENCE_MISSING"]:duplicateRef?["DUPLICATE_PRODUCT_REFERENCE"]:[];
   if(invalidRef||duplicateRef)return {
+   ...snapshotForRecommendation(),
    productRef,status:"UNVERIFIED",action:"WITHHELD",quantityUnit:null,availableToPromise:null,incomingPurchaseQuantity:null,coveredAfterIncoming:null,reorderPoint:null,dailyDemand:null,leadTimeDemand:null,targetStock:null,
    recommendedQuantity:null,formulaId:FORMULA_ID,formulaVersion:FORMULA_VERSION,evidenceIds:[],warnings,automaticPurchase:false,demandSource:"HISTORICAL" as const,demandTrend:null,forecastLeadTimeDemand:null,forecastEvidenceIds:[],forecastMetricKeys:[],forecastFormulaVersions:[],
   };
@@ -223,10 +225,12 @@ export function buildReplenishmentRecommendations(input:{
   }
   const required=[atp,rop,sold,lead,incoming],bad=required.find(r=>r.status!=="VERIFIED")??optional.find(r=>r&&r.status!=="VERIFIED");
   if(bad){warnings.push("REQUIRED_OR_CONFIGURED_INPUT_NOT_VERIFIED");return {
+   ...snapshotForRecommendation(),
    productRef:product.productRef,status:bad.status,action:"WITHHELD",quantityUnit:null,availableToPromise:atp.value,incomingPurchaseQuantity:incoming.value,coveredAfterIncoming:null,reorderPoint:rop.value,dailyDemand:null,leadTimeDemand:null,targetStock:null,
    recommendedQuantity:null,formulaId:FORMULA_ID,formulaVersion:FORMULA_VERSION,evidenceIds,warnings,automaticPurchase:false,demandSource:"HISTORICAL" as const,demandTrend:null,forecastLeadTimeDemand:null,forecastEvidenceIds:[],forecastMetricKeys:[],forecastFormulaVersions:[],
   }}
   if(required.some(r=>r.value===null)||optional.some(r=>r&&r.value===null)){warnings.push("UNKNOWN_INPUT");return {
+   ...snapshotForRecommendation(),
    productRef:product.productRef,status:"NEEDS_REVIEW",action:"WITHHELD",quantityUnit:null,availableToPromise:atp.value,incomingPurchaseQuantity:incoming.value,coveredAfterIncoming:null,reorderPoint:rop.value,dailyDemand:null,leadTimeDemand:null,targetStock:null,
    recommendedQuantity:null,formulaId:FORMULA_ID,formulaVersion:FORMULA_VERSION,evidenceIds,warnings,automaticPurchase:false,demandSource:"HISTORICAL" as const,demandTrend:null,forecastLeadTimeDemand:null,forecastEvidenceIds:[],forecastMetricKeys:[],forecastFormulaVersions:[],
   }}
@@ -262,12 +266,14 @@ export function buildReplenishmentRecommendations(input:{
   const recommended=minorUnitsToNumber(recommendedMinor,6);
   const safe=[dailyDemand,leadDemand,target,coveredAfterIncoming,recommended].every(n=>n!==null&&Number.isFinite(n)&&Math.abs(n)<=Number.MAX_SAFE_INTEGER);
   if(!safe){warnings.push("RECOMMENDED_QUANTITY_OVERFLOW");return {
+   ...snapshotForRecommendation(),
    productRef:product.productRef,status:"NEEDS_REVIEW",action:"WITHHELD",quantityUnit:null,availableToPromise:atp.value,incomingPurchaseQuantity:incoming.value,coveredAfterIncoming:null,reorderPoint:rop.value,dailyDemand:null,leadTimeDemand:null,targetStock:null,
    recommendedQuantity:null,formulaId:FORMULA_ID,formulaVersion:FORMULA_VERSION,evidenceIds:recommendationEvidenceIds,warnings,automaticPurchase:false,
    demandSource,demandTrend:resolvedForecast?.forecast.trend??null,forecastLeadTimeDemand,
    forecastEvidenceIds,forecastMetricKeys,forecastFormulaVersions,
   }}
   return {
+   ...snapshotForRecommendation(),
    productRef:product.productRef,status:"VERIFIED",action:(recommended as number)>0?"RECOMMEND":"NO_ACTION",
    quantityUnit:expectedQuantityUnit,availableToPromise:atp.value,incomingPurchaseQuantity:incoming.value,coveredAfterIncoming:coveredAfterIncoming as number,reorderPoint:rop.value,dailyDemand:dailyDemand as number,leadTimeDemand:leadDemand as number,targetStock:target as number,recommendedQuantity:recommended as number,
    formulaId:FORMULA_ID,formulaVersion:FORMULA_VERSION,evidenceIds:recommendationEvidenceIds,warnings,automaticPurchase:false,

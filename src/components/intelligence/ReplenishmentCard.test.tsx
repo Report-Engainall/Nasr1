@@ -21,6 +21,8 @@ import { ReplenishmentCard, selectReplenishmentRecommendations } from "./Repleni
 
 const recommendation: ReplenishmentRecommendation = {
   productRef: "product-a",
+  asOf: "2026-11-26T02:45:47.000Z",
+  period: { from: "2026-10-28", to: "2026-11-26" },
   status: "VERIFIED",
   action: "RECOMMEND",
   quantityUnit: "EA",

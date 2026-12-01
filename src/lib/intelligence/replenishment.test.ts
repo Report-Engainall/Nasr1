@@ -106,6 +106,7 @@ describe("replenishment recommendation engine", () => {
     const result = build([product("p-1")]);
     expect(result.recommendations[0]).toMatchObject({
       productRef: "p-1",
+      asOf, period,
       status: "VERIFIED",
       action: "RECOMMEND",
       quantityUnit: "EA",
@@ -199,6 +200,12 @@ describe("replenishment recommendation engine", () => {
       recommendedQuantity: null,
       warnings: ["PRODUCT_REFERENCE_MISSING"],
     });
+  });
+
+  it("preserves the exact snapshot on verified and withheld product rows", () => {
+    const report = build([product("p-17"), product("  ")]);
+    expect(report.recommendations[0]).toMatchObject({ asOf, period });
+    expect(report.recommendations[1]).toMatchObject({ asOf, period, action: "WITHHELD" });
   });
 
   it("rejects impossible calendar dates instead of normalizing them into another period", () => {

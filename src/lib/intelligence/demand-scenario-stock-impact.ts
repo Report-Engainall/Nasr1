@@ -1,6 +1,8 @@
 import type { DemandScenarioResult } from "./demand-forecast";
 import { decimalToMinorUnits, minorUnitsToNumber } from "./financial-precision";
+import { timestampMicroseconds } from "./timestamp-precision";
 import type { ReplenishmentRecommendation } from "./replenishment";
+import type { EvidencePeriod } from "./types";
 
 export interface DemandScenarioStockHorizon {
   days: 7 | 30 | 90;
@@ -14,6 +16,8 @@ export interface DemandScenarioStockHorizon {
 export interface DemandScenarioStockImpact {
   status: "READY" | "WITHHELD";
   reason: string | null;
+  inventoryAsOf: string | null;
+  inventoryPeriod: EvidencePeriod | null;
   productRef: string;
   quantityUnit: string | null;
   availableToPromise: number | null;
@@ -38,7 +42,7 @@ function validLabel(value: unknown, maxLength = 256): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
 }
 const withheld = (scenario: DemandScenarioResult | null | undefined, reason: string): DemandScenarioStockImpact => ({
-  status: "WITHHELD", reason,
+  status: "WITHHELD", reason, inventoryAsOf: null, inventoryPeriod: null,
   productRef: scenario && validLabel(scenario.productRef, 200) ? scenario.productRef : "",
   quantityUnit: null,
   availableToPromise: null, reorderPoint: null, leadTime: null, horizons: [],
@@ -48,6 +52,19 @@ const withheld = (scenario: DemandScenarioResult | null | undefined, reason: str
     : [],
   limitations: [reason, "NO_INVENTORY_OR_PURCHASE_SIDE_EFFECTS"],
 });
+function validDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const millis = Date.parse(value + "T00:00:00.000Z");
+  return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 10) === value;
+}
+function validPeriod(value: unknown): value is EvidencePeriod {
+  if (!value || typeof value !== "object") return false;
+  const period = value as { from?: unknown; to?: unknown };
+  return validDay(period.from) && validDay(period.to) && period.from <= period.to;
+}
+function samePeriod(left: EvidencePeriod, right: EvidencePeriod): boolean {
+  return left.from === right.from && left.to === right.to;
+}
 function validEvidence(values: unknown): values is string[] {
   return Array.isArray(values) && values.length > 0 && values.length <= 500 &&
     values.every(value => typeof value === "string" && value.trim().length > 0) &&
@@ -101,6 +118,13 @@ export function buildDemandScenarioStockImpact(input: {
   const matches = input.recommendations.filter(item => item.productRef === scenario.productRef);
   if (matches.length !== 1) return withheld(scenario, "PRODUCT_INVENTORY_NOT_UNIQUE");
   const recommendation = matches[0];
+  const scenarioAsOf = timestampMicroseconds(scenario.asOf);
+  const inventoryAsOf = timestampMicroseconds(recommendation.asOf);
+  if (scenarioAsOf === null || inventoryAsOf === null || scenarioAsOf !== inventoryAsOf ||
+      !validPeriod(scenario.period) || !validPeriod(recommendation.period) ||
+      !samePeriod(scenario.period, recommendation.period)) {
+    return withheld(scenario, "INVENTORY_AND_DEMAND_SNAPSHOT_MISMATCH");
+  }
   if (recommendation.status !== "VERIFIED" || recommendation.demandSource !== "FORECAST" ||
       !recommendation.forecastLeadTimeDemand ||
       recommendation.quantityUnit !== scenario.unitOfMeasure ||
@@ -191,7 +215,8 @@ export function buildDemandScenarioStockImpact(input: {
     return withheld(scenario, "SCENARIO_LEAD_TIME_PROJECTION_UNSAFE");
   }
   return {
-    status: "READY", reason: null, productRef: scenario.productRef, quantityUnit: scenario.unitOfMeasure,
+    status: "READY", reason: null, inventoryAsOf: recommendation.asOf, inventoryPeriod: { ...recommendation.period },
+    productRef: scenario.productRef, quantityUnit: scenario.unitOfMeasure,
     availableToPromise: toNumber(atp), reorderPoint: toNumber(reorderPoint),
     leadTime: {
       sourceHorizonDays: lead.horizonDays,

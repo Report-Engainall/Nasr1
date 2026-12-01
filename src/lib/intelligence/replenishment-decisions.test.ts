@@ -33,7 +33,8 @@ function product(available = 4, leadDays = 100): ReplenishmentProductInput {
 }
 function recommendation(overrides: Partial<ReplenishmentRecommendation> = {}): ReplenishmentRecommendation {
   return {
-    productRef: "SKU-1", status: "VERIFIED", action: "RECOMMEND", quantityUnit: "EA",
+    productRef: "SKU-1", asOf, period: { from: "2026-10-28", to: "2026-11-26" },
+    status: "VERIFIED", action: "RECOMMEND", quantityUnit: "EA",
     availableToPromise: 4, incomingPurchaseQuantity: 2, coveredAfterIncoming: 6,
     reorderPoint: 15, dailyDemand: 0.1, leadTimeDemand: 10, targetStock: 15,
     recommendedQuantity: 9, formulaId: "inventory.replenishment-target", formulaVersion: "1.2.0",
