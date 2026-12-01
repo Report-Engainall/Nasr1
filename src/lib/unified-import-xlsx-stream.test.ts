@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, validateCsvRow } from "@/lib/unified-import";
+import { isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, resolveXlsxSheetPath, validateCsvRow } from "@/lib/unified-import";
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {
   const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
@@ -532,7 +532,7 @@ describe("XLSX worksheet streaming", () => {
 
   it("rejects worksheet relationship targets with Windows separators or URI syntax", async () => {
     const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
-    for (const target of ["worksheets\\\\sheet1.xml", "https://example.invalid/sheet1.xml", "worksheets/sheet1.xml?download=1"]) {
+    for (const target of ["worksheets\\sheet1.xml", "https://example.invalid/sheet1.xml", "worksheets/sheet1.xml?download=1"]) {
       const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="' + target + '"/></Relationships>';
       const file = createStoredZip([
         ["xl/workbook.xml", workbook],
@@ -541,6 +541,13 @@ describe("XLSX worksheet streaming", () => {
       ]);
       await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow();
     }
+  });
+
+  it("rejects a single Windows separator and an actual NUL at the worksheet path boundary", () => {
+    expect(resolveXlsxSheetPath("worksheets/sheet1.xml")).toBe("xl/worksheets/sheet1.xml");
+    expect(() => resolveXlsxSheetPath("worksheets\\sheet1.xml")).toThrow("مسار ورقة XLSX غير صالح.");
+    expect(() => resolveXlsxSheetPath("worksheets/" + String.fromCharCode(0) + "sheet1.xml"))
+      .toThrow("مسار ورقة XLSX غير صالح.");
   });
 
 });
