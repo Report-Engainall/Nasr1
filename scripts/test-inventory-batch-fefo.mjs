@@ -1871,7 +1871,65 @@ async function main(){
  );
  assert.equal(Number(afterPhysicalLoss.on_hand),1);
  assert.equal(Number(afterPhysicalLoss.reserved),1);
- assert.equal(Number(aggregateAfterPhysicalLoss.quantity_available),0);
+
+ // This acceptance product also has opening stock and lots created by earlier
+ // FEFO scenarios. A single-lot loss cannot establish "no replacement stock".
+ // Remove every remaining in-date lot that this manager is authorized to use,
+ // retaining each reservation and recording a matching adjustment per batch.
+ await as(manager);
+ await resetRole();
+ const replacementLots=await fixtureQuery(
+  "select b.id::text batch_id,b.warehouse_id::text warehouse_id,"+
+  "(b.quantity_on_hand-b.quantity_reserved)::text free_quantity "+
+  "from public.inventory_batches b join public.warehouses w "+
+  "on w.id=b.warehouse_id and w.organization_id=b.organization_id "+
+  "where b.organization_id=$1::uuid and b.product_id=$2::uuid and w.is_active=true "+
+  "and b.quantity_on_hand>b.quantity_reserved "+
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) "+
+  "and public.current_actor_has_capability('inventory.order_reservation.reconcile',b.warehouse_id) "+
+  "order by b.warehouse_id,b.id",
+  [org,product],
+ );
+ for(const lot of replacementLots){
+  const freeQuantity=String(lot.free_quantity);
+  const removedBatch=await fixtureQuery(
+   "update public.inventory_batches set quantity_on_hand=quantity_reserved "+
+   "where id=$1::uuid and organization_id=$2::uuid "+
+   "and quantity_on_hand-quantity_reserved=$3::numeric returning id::text",
+   [lot.batch_id,org,freeQuantity],
+  );
+  assert.equal(removedBatch.length,1,
+   "every no-stock fixture lot must be depleted without changing its reserved quantity");
+  const adjustedBalance=(await fixtureQuery(
+   "update public.inventory_balances set quantity_on_hand=quantity_on_hand-$3::numeric,"+
+   "last_movement_at=now(),updated_at=now() "+
+   "where product_id=$1::uuid and warehouse_id=$2::uuid and quantity_available>=$3::numeric "+
+   "returning quantity_available",
+   [product,lot.warehouse_id,freeQuantity],
+  ))[0];
+  assert.ok(adjustedBalance,
+   "each physical batch loss must have a matching non-negative aggregate stock adjustment");
+  await fixtureQuery(
+   "insert into public.inventory_movements(product_id,warehouse_id,movement_type,quantity,balance_after,"+
+   "reference_type,reference_id,reason,created_by,inventory_batch_id) "+
+   "values($1::uuid,$2::uuid,'inventory_adjustment',-$3::numeric,$4,'inventory_adjustment',$5::uuid,"+
+   "'Local fixture depletion of remaining in-date FEFO stock before no-stock repair',$6::uuid,$7::uuid)",
+   [product,lot.warehouse_id,freeQuantity,adjustedBalance.quantity_available,
+    reconcileFailureOrder,manager.id,lot.batch_id],
+  );
+ }
+ const remainingEligibleFree=(await fixtureQuery(
+  "select coalesce(pg_catalog.sum(b.quantity_on_hand-b.quantity_reserved),0)::text quantity "+
+  "from public.inventory_batches b join public.warehouses w "+
+  "on w.id=b.warehouse_id and w.organization_id=b.organization_id "+
+  "where b.organization_id=$1::uuid and b.product_id=$2::uuid and w.is_active=true "+
+  "and b.quantity_on_hand>b.quantity_reserved "+
+  "and (b.expiry_date is null or b.expiry_date>=(pg_catalog.now() at time zone 'UTC')::date) "+
+  "and public.current_actor_has_capability('inventory.order_reservation.reconcile',b.warehouse_id)",
+  [org,product],
+ ))[0];
+ assert.equal(Number(remainingEligibleFree.quantity),0,
+  "no in-date replacement batch may remain in any manager-authorized warehouse");
 
  await resetRole();
  const noStockActiveScope=(await fixtureQuery(
