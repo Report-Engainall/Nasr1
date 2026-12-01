@@ -1066,7 +1066,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setMappingError("");
     try {
       const preview = await readImportFilePreview(current.file, "xlsx", worksheetName);
-      const detection = detectImportDatasetKind(preview.headers);
+      const detection = detectImportDatasetKind(preview.headers, synonymMap);
       const supported = ["products", "customers", "inventory", "product_units"].includes(detection.kind);
       const nextKind = supported ? detection.kind as MappedImportKind : current.applicationKind;
       setMappingDraft({
@@ -1245,7 +1245,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         worksheets = workbookSheets.map((sheet) => ({
           worksheetName: sheet.worksheetName,
           headers: sheet.headers,
-          detectedKind: detectImportDatasetKind(sheet.headers).kind,
+          detectedKind: detectImportDatasetKind(sheet.headers, synonymMap).kind,
         }));
         const selectedSheet = worksheets.find((sheet) => sheet.worksheetName.trim().toLocaleLowerCase("en") === "products")
           ?? worksheets.find((sheet) => ["products", "customers", "inventory", "product_units"].includes(sheet.detectedKind))
@@ -1255,7 +1255,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       } else {
         preview = await readImportFilePreview(file, "csv");
       }
-      const detectedKind = detectImportDatasetKind(preview.headers).kind;
+      const detectedKind = detectImportDatasetKind(preview.headers, synonymMap).kind;
       const supported = ["products", "customers", "inventory", "product_units"].includes(detectedKind);
       const selectedKind = supported ? detectedKind as MappedImportKind : applicationKind;
       setMappingDraft({
