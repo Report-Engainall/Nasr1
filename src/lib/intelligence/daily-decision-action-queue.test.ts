@@ -113,9 +113,9 @@ describe("daily decision action queue", () => {
     expect(csv).toContain("طابور إجراءات القرار اليومية");
     expect(csv).toContain("إجراءات متابعة العملاء غير المحملة");
     expect(csv).toContain(",7\r\n");
-    expect(csv).toContain("=ALL");
+    expect(csv).toContain('"ALL"');
     expect(csv).toContain("'=HYPERLINK(");
-    expect(csv).toContain("متابعة إعادة التوريد");
+    expect(csv).toContain("مراجعة إعادة التوريد");
     expect(csv).toContain("حدود التنفيذ");
     expect(csv).toContain("وقت لقطة الدليل");
   });
