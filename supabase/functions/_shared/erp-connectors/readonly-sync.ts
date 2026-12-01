@@ -773,7 +773,7 @@ function validateContract(connection: ErpConnection, contract: ErpReadContract):
   }
 }
 
-function parseRetryAfter(value: string | null, now: number, maxDelayMs: number): number | null {
+export function parseRetryAfter(value: string | null, now: number, maxDelayMs: number): number | null {
   if (!value) return null;
   const headerValue = value.trim();
   let delay: number;
