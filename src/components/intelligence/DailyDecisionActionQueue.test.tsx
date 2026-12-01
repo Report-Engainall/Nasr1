@@ -133,6 +133,10 @@ describe("DailyDecisionActionQueue", () => {
     />);
 
     const lifecycle = screen.getByLabelText("حالة دورة القرار");
+    expect(screen.getByRole("option", { name: "كل الحالات (3)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "غير محفوظ (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "مقترح (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "معتمد (1)" })).toBeInTheDocument();
     expect(screen.getByText("إجراء غير محفوظ")).toBeInTheDocument();
     expect(screen.getByText("إجراء مقترح")).toBeInTheDocument();
     expect(screen.getByText("إجراء معتمد")).toBeInTheDocument();
