@@ -49,6 +49,7 @@ export type IncompleteReservationLine = {
   excess_quantity: string;
   reservation_status: 'short' | 'excess' | 'matched';
   reservation_batch_ledger_matches: boolean;
+  reservation_balance_ledger_matches: boolean;
   replacement_available_quantity: string;
 };
 
@@ -229,6 +230,7 @@ function parseIncompleteLine(value: unknown): IncompleteReservationLine {
     excess_quantity: quantity(row.excess_quantity, 'الكمية الزائدة'),
     reservation_status: status,
     reservation_batch_ledger_matches: boolean(row.reservation_batch_ledger_matches, 'تطابق سجل حركات الحجز'),
+    reservation_balance_ledger_matches: boolean(row.reservation_balance_ledger_matches, 'تطابق رصيد المستودع مع سجل الحجز'),
     replacement_available_quantity: quantity(row.replacement_available_quantity, 'كمية البديل المتاحة'),
   };
 }
