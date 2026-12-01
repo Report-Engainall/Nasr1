@@ -123,7 +123,7 @@ export function DailyDecisionActionQueue({
       page.filteredItems,
       savedOutcomes,
       sourceOmittedCount,
-      { searchText, priority, domain, lifecycle },
+      { searchText, priority, domain, lifecycle, loadedCount: actions.length },
     );
     downloadIntelligenceCsv(csv, "daily-decision-actions.csv");
   }
