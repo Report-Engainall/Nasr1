@@ -60,7 +60,7 @@ export function buildCustomerRetentionReport(input:{
  const coverageEvidenceMap=new Map<string,EvidenceRecord[]>();
  for(const e of input.evidenceRecords){const group=coverageEvidenceMap.get(e.id)??[];group.push(e);coverageEvidenceMap.set(e.id,group);}
  const coverageEvidenceValid=coverageEvidenceIds.length>0&&new Set(coverageEvidenceIds).size===coverageEvidenceIds.length&&
-  Number.isFinite(asOfTime)&&coverageEvidenceIds.every(id=>{
+  coverageEvidenceIds.every(id=>{
    const matches=coverageEvidenceMap.get(id)??[];
    const sourceTime=matches.length===1?timestamp(matches[0].sourceTimestamp):null;
    return matches.length===1&&matches[0].status==="VERIFIED"&&matches[0].completeness==="COMPLETE"&&matches[0].quality==="ACCEPTABLE"&&
