@@ -89,14 +89,16 @@ export default function BannerSlider() {
       .select('*')
       .eq('is_active', true)
       .order('priority')
-      .then(({ data }) => {
-        if (!cancelled && data) setBanners(data as Banner[]);
-      })
-      .catch((error: unknown) => {
-        console.warn('[store-banner-slider] banner load failed', {
-          errorType: error instanceof Error ? error.name : 'UnknownError',
-        });
-      });
+      .then(
+        ({ data }) => {
+          if (!cancelled && data) setBanners(data as Banner[]);
+        },
+        (error: unknown) => {
+          console.warn('[store-banner-slider] banner load failed', {
+            errorType: error instanceof Error ? error.name : 'UnknownError',
+          });
+        },
+      );
 
     return () => {
       cancelled = true;

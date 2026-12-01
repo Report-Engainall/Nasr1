@@ -33,7 +33,7 @@ function describeErrorLayer(value: unknown, depth: number): ErrorDescriptionLaye
   const detail = value.stack ?? `${value.name}: ${value.message}`;
   return {
     text: `${label}${detail}${describeStatus(value)}`,
-    cause: value.cause,
+    cause: (value as Error & { cause?: unknown }).cause,
     followsCause: true,
   };
 }

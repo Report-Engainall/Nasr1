@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as RechartsPrimitive from "recharts";
+import type { ValueType, NameType } from "recharts/types/component/DefaultTooltipContent";
 
 import { cn } from "@/lib/utils";
 
@@ -287,8 +288,10 @@ const ChartTooltipContent = React.forwardRef<
               const indicatorColor = color || item.payload.fill || item.color;
 
               const useFormatter = Boolean(formatter && item?.value !== undefined && item.name);
-              const formatted = useFormatter
-                ? formatter!(item.value, item.name, item, index, item.payload)
+              const itemValue = item.value as ValueType | undefined;
+              const itemName = item.name as NameType | undefined;
+              const formatted = useFormatter && itemValue !== undefined && itemName !== undefined
+                ? formatter!(itemValue, itemName, item, index, item.payload)
                 : null;
               return (
                 <div
@@ -306,7 +309,7 @@ const ChartTooltipContent = React.forwardRef<
                     indicatorColor={indicatorColor}
                     tooltipLabel={tooltipLabel}
                     itemName={item.name}
-                    itemValue={item.value}
+                    itemValue={item.value as string | number | undefined}
                     formatted={formatted}
                     useFormatter={useFormatter}
                   />
