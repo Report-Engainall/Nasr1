@@ -72,12 +72,11 @@ describe("DemandForecastCard", () => {
     render(<DemandForecastCard result={forecast} state="ready" />);
     const region = screen.getByRole("region", { name: "توقع الطلب" });
     expect(within(region).getByRole("heading", { name: "أرز بسمتي" })).toBeInTheDocument();
-    const forecastTables = within(region).getAllByRole("table");
-    const sourceForecastTable = forecastTables.at(-1);
-    expect(sourceForecastTable).toBeDefined();
-    expect(within(sourceForecastTable as HTMLElement).getByText("7 يوم")).toBeInTheDocument();
-    expect(within(sourceForecastTable as HTMLElement).getByText("30 يوم")).toBeInTheDocument();
-    expect(within(sourceForecastTable as HTMLElement).getByText("90 يوم")).toBeInTheDocument();
+    const productCard = within(region).getByRole("heading", { name: "أرز بسمتي" }).closest("article");
+    expect(productCard).not.toBeNull();
+    expect(within(productCard as HTMLElement).getByText("7 يوم")).toBeInTheDocument();
+    expect(within(productCard as HTMLElement).getByText("30 يوم")).toBeInTheDocument();
+    expect(within(productCard as HTMLElement).getByText("90 يوم")).toBeInTheDocument();
     expect(within(region).getByText(/ليس فاصل ثقة إحصائياً/)).toBeInTheDocument();
     expect(within(region).getByText(/مصدر مكتمل/)).toBeInTheDocument();
   });
