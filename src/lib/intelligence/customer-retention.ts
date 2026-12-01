@@ -1,5 +1,6 @@
 import {buildEvidencePassport} from "./evidence-passport";
 import {decimalToMinorUnits,minorUnitsToNumber,roundedPercentageHundredths} from "./financial-precision";
+import {timestampMicroseconds} from "./timestamp-precision";
 import type {DecisionCandidate,EvidencePeriod,EvidenceRecord,EvidenceStatus,MetricSnapshot} from "./types";
 
 export interface CustomerRetentionRecord {
@@ -20,16 +21,14 @@ export interface CustomerRetentionReport {
  customers:Array<{customerRef:string;orderCountCurrent:number|null;orderCountPrevious:number|null;lastOrderAt:string|null;daysSinceLastOrder:number|null;activity:"ACTIVE"|"COOLING"|"AT_RISK"|"INACTIVE"|"NO_ORDER_DATE"|"UNKNOWN";repeatCustomer:boolean|null;status:EvidenceStatus;evidenceIds:string[];metricIds:string[];metricKeys:string[];formulaVersions:string[]}>;
  warnings:string[];
 }
-function day(value:string):number|null {
- if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
- const time=Date.parse(value+"T00:00:00.000Z");
- return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?time:null;
+function timestamp(value:string):bigint|null {
+ return timestampMicroseconds(value);
 }
-function timestamp(value:string):number|null {
- if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(value))return null;
- if(day(value.slice(0,10))===null)return null;
- const parsed=Date.parse(value);
- return Number.isFinite(parsed)?parsed:null;
+function timestampDayStart(value:bigint):number|null {
+ const milliseconds=Number(value>=0n?value/1000n:-((-value+999n)/1000n));
+ if(!Number.isSafeInteger(milliseconds))return null;
+ const date=new Date(milliseconds);
+ return Number.isFinite(date.getTime())?date.setUTCHours(0,0,0,0):null;
 }
 function num(value:number|string|null):number|null {
  if(typeof value==="number")return Number.isFinite(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER?value:null;
@@ -46,7 +45,8 @@ export function buildCustomerRetentionReport(input:{
  const asOfTime=timestamp(input.asOf);
  if(asOfTime===null)throw new Error("asOf must be a valid timezone-qualified timestamp");
  const reportAsOfTime=asOfTime;
- const asOfDay=new Date(reportAsOfTime).setUTCHours(0,0,0,0);
+ const asOfDay=timestampDayStart(reportAsOfTime);
+ if(asOfDay===null)throw new Error("asOf must resolve to a valid UTC calendar day");
  const customerRefs=input.customers.map(c=>c.customerRef);
  const uniqueCustomers=new Set(customerRefs);
  const uniqueSales=new Set(input.salesByCurrency.map(s=>JSON.stringify([s.customerRef,s.currency])));
@@ -88,7 +88,7 @@ export function buildCustomerRetentionReport(input:{
  const mapped=input.customers.map(customer=>{
   const current=read(customer.ordersCurrentPeriod,"COUNT",input.period),previous=read(customer.ordersPreviousPeriod,"COUNT",input.previousPeriod);
   const rawTime=customer.lastOrderAt?timestamp(customer.lastOrderAt):null;
-  const lastDay=rawTime!==null?new Date(rawTime).setUTCHours(0,0,0,0):null;
+  const lastDay=rawTime!==null&&rawTime<=reportAsOfTime?timestampDayStart(rawTime):null;
   const age=lastDay!==null?Math.floor((asOfDay-lastDay)/86400000):null;
   let activity:CustomerRetentionReport["customers"][number]["activity"]="UNKNOWN";
   if(age!==null&&age>=0)activity=age<=30?"ACTIVE":age<=60?"COOLING":age<=90?"AT_RISK":"INACTIVE";
@@ -329,8 +329,8 @@ function validRetentionActionSnapshot(action: CustomerRetentionAction, asOf: str
   const lastOrderTime = timestamp(action.lastOrderAt);
   const asOfTime = timestamp(asOf);
   if (lastOrderTime === null || asOfTime === null || lastOrderTime > asOfTime) return false;
-  const asOfDay = day(new Date(asOfTime).toISOString().slice(0, 10));
-  const lastOrderDay = day(new Date(lastOrderTime).toISOString().slice(0, 10));
+  const asOfDay = timestampDayStart(asOfTime);
+  const lastOrderDay = timestampDayStart(lastOrderTime);
   if (asOfDay === null || lastOrderDay === null) return false;
 
   const age = Math.floor((asOfDay - lastOrderDay) / 86_400_000);
