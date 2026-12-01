@@ -1012,6 +1012,8 @@ async function main() {
     "invalid amount, status and date metadata must not advance the invoice checkpoint");
 
   const receiptScope = { ...baseScope, organizationId: financeOrganization, objectType: "customer_payment_receipts" };
+  assert.equal((await loadCheckpoint(receiptScope)).version, 0,
+    "payment receipts use an independent object-type checkpoint");
   const receipt = financialRecord("ONYX-RECEIPT-1001", timestamp3, {
     external_customer_id: "ONYX-CUSTOMER-001",
     receipt_number: "RCPT-1001",
@@ -1035,8 +1037,12 @@ async function main() {
     scope: receiptScope,
   });
   assert.equal(receiptSaved.counts.created, 1);
+  assert.equal(receiptSaved.checkpoint.version, 1,
+    "the first accepted receipt page advances its own checkpoint from version zero");
 
   const financeStatementScope = { ...baseScope, organizationId: financeOrganization, objectType: "customer_statement_entries" };
+  assert.equal((await loadCheckpoint(financeStatementScope)).version, 0,
+    "customer statements use an independent object-type checkpoint");
   const statementEntry = financialRecord("ONYX-ENTRY-1001", timestamp3, {
     external_customer_id: "ONYX-CUSTOMER-001",
     entry_reference: "ENTRY-1001",
@@ -1060,6 +1066,8 @@ async function main() {
     scope: financeStatementScope,
   });
   assert.equal(statementSaved.counts.created, 1);
+  assert.equal(statementSaved.checkpoint.version, 1,
+    "the first accepted statement page advances its own checkpoint from version zero");
   const statementReceiptHistory = await previewPageReceipts(financeStatementScope);
   assert.equal(statementReceiptHistory.total, 1);
   assert.equal(statementReceiptHistory.records.length, 1);
