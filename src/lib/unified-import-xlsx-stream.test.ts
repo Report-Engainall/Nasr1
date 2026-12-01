@@ -106,6 +106,47 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("خاصية XML مكررة: name");
   });
 
+  it("rejects duplicate visible worksheet names regardless of case and missing relationship IDs", async () => {
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/><Relationship Id='rId2' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet2.xml'/></Relationships>";
+    const duplicateNames = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/><sheet name='products' sheetId='2' r:id='rId2'/></sheets></workbook>";
+    const duplicateFile = createStoredZip([
+      ["xl/workbook.xml", duplicateNames],
+      ["xl/_rels/workbook.xml.rels", relationships],
+    ]);
+    await expect(parseXlsxFirstWorksheet(duplicateFile, () => undefined))
+      .rejects.toThrow("أسماء أوراق مرئية مكررة");
+
+    const missingRelationship = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1'/></sheets></workbook>";
+    const missingIdFile = createStoredZip([
+      ["xl/workbook.xml", missingRelationship],
+      ["xl/_rels/workbook.xml.rels", relationships],
+    ]);
+    await expect(parseXlsxFirstWorksheet(missingIdFile, () => undefined))
+      .rejects.toThrow("معرّف علاقة ورقة XLSX المرئية مفقود أو مكرر");
+  });
+
+  it("rejects external worksheet relationships and workbook catalogs above the 128-sheet queue limit", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const externalRelationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='https://example.invalid/sheet.xml' TargetMode='External'/></Relationships>";
+    const externalFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", externalRelationships],
+    ]);
+    await expect(parseXlsxFirstWorksheet(externalFile, () => undefined))
+      .rejects.toThrow("روابط أوراق XLSX الخارجية غير مسموح بها");
+
+    const sheets = Array.from({ length: 129 }, (_value, index) =>
+      "<sheet name='Sheet" + (index + 1) + "' sheetId='" + (index + 1) + "' r:id='rId" + (index + 1) + "'/>",
+    ).join("");
+    const oversizedWorkbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets>" + sheets + "</sheets></workbook>";
+    const oversizedFile = createStoredZip([
+      ["xl/workbook.xml", oversizedWorkbook],
+      ["xl/_rels/workbook.xml.rels", "<Relationships/>"],
+    ]);
+    await expect(parseXlsxFirstWorksheet(oversizedFile, () => undefined))
+      .rejects.toThrow("الحد الآمن البالغ 128 ورقة مرئية");
+  });
+
   it("emits worksheet rows across stream boundaries without materializing the full worksheet XML", async () => {
     const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
     const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
