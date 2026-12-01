@@ -1509,8 +1509,8 @@ export function formatXlsxNumber(value: string, styleIndex: number, styles: Xlsx
   return value;
 }
 
-function resolveXlsxSheetPath(target: string): string {
-  if (!target || target.length > 1024 || target.includes("\\\\") || target.includes("\\0") ||
+export function resolveXlsxSheetPath(target: string): string {
+  if (!target || target.length > 1024 || target.includes("\\") || target.includes("\0") ||
       target.includes("?") || target.includes("#")) {
     throw new Error("مسار ورقة XLSX غير صالح.");
   }
