@@ -149,7 +149,7 @@ export function InventoryBatchTracePanel({
 
   const expiredCount = snapshot?.lots.filter((lot) => lot.expired).length ?? 0;
 
-  async function performAction(orderId: string, action: FefoReservationAction) {
+  async function performAction(orderId: string, orderNumber: string, action: FefoReservationAction) {
     const trimmedReason = reason.trim();
     if (!trimmedReason) {
       setWorklistError('اكتب سبب المعالجة قبل تنفيذ إجراء الحجز.');
@@ -163,7 +163,7 @@ export function InventoryBatchTracePanel({
       pendingKeys.current.set(signature, key);
     }
     const confirmed = window.confirm(
-      'تأكيد ' + actionLabel(action) + ' للطلب ' + orderId.slice(0, 8) +
+      'تأكيد ' + actionLabel(action) + ' للطلب ' + orderNumber +
       '؟\\nسيعيد الخادم التحقق من صلاحية المستخدم ونطاق المستودعات وسلامة سجل الحركات قبل أي تعديل.',
     );
     if (!confirmed) return;
@@ -307,7 +307,7 @@ export function InventoryBatchTracePanel({
                   </div>
                   {!integrityOk && <p role="alert" style={{ margin: 0 }}>توقف الإجراء: لم يتطابق سجل الحركات مع رصيد الدفعة أو المستودع. يلزم إصلاح سبب الاختلاف أولًا.</p>}
                   {integrityOk && !replacementAvailable && <p className="text-muted" style={{ margin: 0 }}>لا يظهر بديل صالح ضمن نطاق المستودعات المصرح بها؛ سيبقى الطلب محجوب الشحن.</p>}
-                  <button type="button" className="btn primary" onClick={() => void performAction(order.order_id, 'reallocate')} disabled={busy || actionBusy !== null || !reason.trim() || !integrityOk || !replacementAvailable}>
+                  <button type="button" className="btn primary" onClick={() => void performAction(order.order_id, order.order_number, 'reallocate')} disabled={busy || actionBusy !== null || !reason.trim() || !integrityOk || !replacementAvailable}>
                     {busy ? 'جار إعادة التوزيع…' : 'إعادة توزيع الحجز على دفعات صالحة'}
                   </button>
                 </article>
@@ -350,10 +350,10 @@ export function InventoryBatchTracePanel({
                   {!integrityOk && <p role="alert" style={{ margin: 0 }}>توقف الإجراء: يوجد اختلاف في سجل الدفعات أو الحركات؛ لا تنفذ التسوية تلقائيًا.</p>}
                   {blockedByExpired && <p className="text-muted" style={{ margin: 0 }}>ابدأ بإعادة توزيع الدفعات المنتهية، ثم حدّث هذه القائمة قبل إصلاح النقص أو تحرير الزيادة.</p>}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    {hasShortage && <button type="button" className="btn primary" onClick={() => void performAction(order.order_id, 'reconcile')} disabled={actionBusy !== null || !reason.trim() || !canReconcile}>
+                    {hasShortage && <button type="button" className="btn primary" onClick={() => void performAction(order.order_id, order.order_number, 'reconcile')} disabled={actionBusy !== null || !reason.trim() || !canReconcile}>
                       {actionBusy === reconcileKey ? 'جار استكمال الحجز…' : 'استكمال الحجز الناقص'}
                     </button>}
-                    {hasExcess && <button type="button" className="btn outline" onClick={() => void performAction(order.order_id, 'release_excess')} disabled={actionBusy !== null || !reason.trim() || !canRelease}>
+                    {hasExcess && <button type="button" className="btn outline" onClick={() => void performAction(order.order_id, order.order_number, 'release_excess')} disabled={actionBusy !== null || !reason.trim() || !canRelease}>
                       {actionBusy === releaseKey ? 'جار تحرير الزيادة…' : 'تحرير الحجز الزائد مع حفظ أقدم دفعة'}
                     </button>}
                   </div>
