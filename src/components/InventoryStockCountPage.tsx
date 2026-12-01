@@ -313,7 +313,7 @@ export function InventoryStockCountPage() {
       )
     )}
     {user?.roles.includes('admin') && warehouseId && <OpeningInventoryBaselineApprovalPanel warehouseId={warehouseId} warehouseName={warehouses.find((item) => item.id === warehouseId)?.name ?? '—'} />}
-    {warehouseId && <InventoryBatchTracePanel warehouseId={warehouseId} warehouseName={warehouses.find((item) => item.id === warehouseId)?.name ?? '—'} />}
+    {warehouseId && <InventoryBatchTracePanel warehouseId={warehouseId} warehouseName={warehouses.find((item) => item.id === warehouseId)?.name ?? '—'} canManage={canFinalize} />}
     {error && <div className="form-error" role="alert"><AlertTriangle size={16} /> {error}</div>}
     {notice && <div className="data-status success" role="status"><Check size={16} /> {notice}</div>}
     {loading && <section className="panel">جار تحميل بيانات الجرد المحفوظة…</section>}
