@@ -1435,7 +1435,7 @@ function parseXlsxCellReference(cellReference: string): { columnIndex: number; r
 
 function parseXlsxSharedStrings(xml: string): string[] {
   const values: string[] = [];
-  const pattern = /<si\\b[^>]*>([\\s\\S]*?)<\\/si\\s*>/g;
+  const pattern = /<si\b[^>]*>([\s\S]*?)<\/si\s*>/g;
   let totalCharacters = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(xml))) {
