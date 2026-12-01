@@ -179,6 +179,11 @@ function validStockImpactForScenario(
 ): impact is DemandScenarioStockImpact {
   if (!impact || typeof impact !== "object" || impact.status !== "READY" ||
       impact.productRef !== scenario.productRef || impact.quantityUnit !== scenario.unitOfMeasure ||
+      timestampMicroseconds(impact.inventoryAsOf) === null ||
+      timestampMicroseconds(impact.inventoryAsOf) !== timestampMicroseconds(scenario.asOf) ||
+      !impact.inventoryPeriod ||
+      impact.inventoryPeriod.from !== scenario.period?.from ||
+      impact.inventoryPeriod.to !== scenario.period?.to ||
       typeof impact.availableToPromise !== "number" || !Number.isFinite(impact.availableToPromise) ||
       impact.availableToPromise < 0 ||
       typeof impact.reorderPoint !== "number" || !Number.isFinite(impact.reorderPoint) ||

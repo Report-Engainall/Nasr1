@@ -30,7 +30,7 @@ const scenario: DemandScenarioResult = {
 };
 
 const stockImpact: DemandScenarioStockImpact = {
-  status: "READY", reason: null, productRef: "product-123", quantityUnit: "EA",
+  status: "READY", reason: null, inventoryAsOf: "2026-11-26T01:00:00.000Z",\n  inventoryPeriod: { from: "2026-10-28", to: "2026-11-26" },\n  productRef: "product-123", quantityUnit: "EA",
   availableToPromise: 40, reorderPoint: 10,
   leadTime: {
     sourceHorizonDays: 7,
@@ -94,6 +94,21 @@ describe("demand scenario decision candidate", () => {
     expect(buildDemandScenarioDecisionCandidate(scenario, { ...stockImpact, productRef: "another-product" })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate(scenario, { ...stockImpact, inventoryEvidenceIds: [] })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate(scenario, { ...stockImpact, demandEvidenceIds: ["unrelated-demand"] })).toBeNull();
+  });
+
+  it("rejects READY stock evidence captured at another snapshot instant or period", () => {
+    expect(buildDemandScenarioDecisionCandidate(scenario, {
+      ...stockImpact,
+      inventoryAsOf: "2026-11-26T01:00:00.000001Z",
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate(scenario, {
+      ...stockImpact,
+      inventoryPeriod: { from: "2026-10-27", to: "2026-11-25" },
+    })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate(scenario, {
+      ...stockImpact,
+      inventoryAsOf: null,
+    })).toBeNull();
   });
 
   it("requires every projected stock demand band to match its exact source horizon", () => {
