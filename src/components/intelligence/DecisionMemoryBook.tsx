@@ -64,7 +64,6 @@ const eventLabels:Record<string,string>={
   ASSIGN:"إسناد المسؤول",START_EXECUTION:"بدء التنفيذ",COMPLETE_EXECUTION:"إكمال التنفيذ",MEASURE:"قياس النتيجة",
 };
 
-const DECISION_MEMORY_DISPLAY_PAGE_SIZE = 25;
 const reviewQueueLabels:Record<DecisionReviewQueueKind,string>={
   OVERDUE:"مراجعات متأخرة",
   DUE_TODAY:"مراجعات اليوم",
@@ -895,18 +894,18 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
               <div className="flex flex-wrap gap-2">
                 {candidate.state==="DRAFT"
                   ?<button type="button" className="rounded-lg border px-3 py-2 text-xs font-medium"
-                    disabled={learningBusy!==""||(Boolean(pendingCommand)&&pendingCommand.eventType!=="SUBMIT_FOR_REVIEW")}
+                    disabled={learningBusy!==""||(pendingCommand?.eventType!==undefined&&pendingCommand.eventType!=="SUBMIT_FOR_REVIEW")}
                     onClick={()=>void transitionLearningCandidate(candidate,"SUBMIT_FOR_REVIEW")}>
                     {pendingCommand?.eventType==="SUBMIT_FOR_REVIEW"?"إعادة المحاولة بنفس الأمر":busy?"جارٍ الإرسال…":"إرسال للمراجعة"}
                   </button>
                   :<>
                     <button type="button" className="rounded-lg border px-3 py-2 text-xs font-medium"
-                      disabled={learningBusy!==""||(Boolean(pendingCommand)&&pendingCommand.eventType!=="APPROVE")}
+                      disabled={learningBusy!==""||(pendingCommand?.eventType!==undefined&&pendingCommand.eventType!=="APPROVE")}
                       onClick={()=>void transitionLearningCandidate(candidate,"APPROVE")}>
                       {pendingCommand?.eventType==="APPROVE"?"إعادة المحاولة بنفس الأمر":busy?"جارٍ الإرسال…":"اعتماد Candidate"}
                     </button>
                     <button type="button" className="rounded-lg border px-3 py-2 text-xs font-medium"
-                      disabled={learningBusy!==""||(Boolean(pendingCommand)&&pendingCommand.eventType!=="REJECT")}
+                      disabled={learningBusy!==""||(pendingCommand?.eventType!==undefined&&pendingCommand.eventType!=="REJECT")}
                       onClick={()=>void transitionLearningCandidate(candidate,"REJECT")}>
                       {pendingCommand?.eventType==="REJECT"?"إعادة المحاولة بنفس الأمر":busy?"جارٍ الإرسال…":"رفض Candidate"}
                     </button>
