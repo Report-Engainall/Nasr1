@@ -39,7 +39,8 @@ function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: strin
     localView.setUint16(4, 20, true);
     localView.setUint16(8, 0, true);
     localView.setUint16(10, 0, true);
-    localView.setUint32(14, crc32(dataBytes), true);
+    const declaredCrc32 = name === corruptCrcFor ? (crc32(dataBytes) ^ 0xffffffff) >>> 0 : crc32(dataBytes);
+    localView.setUint32(14, declaredCrc32, true);
     localView.setUint32(18, dataBytes.length, true);
     localView.setUint32(22, dataBytes.length, true);
     localView.setUint16(26, nameBytes.length, true);
@@ -54,7 +55,7 @@ function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: strin
     centralView.setUint16(6, 20, true);
     centralView.setUint16(8, 0, true);
     centralView.setUint16(10, 0, true);
-    centralView.setUint32(16, name === corruptCrcFor ? (crc32(dataBytes) ^ 0xffffffff) >>> 0 : crc32(dataBytes), true);
+    centralView.setUint32(16, declaredCrc32, true);
     centralView.setUint32(20, dataBytes.length, true);
     centralView.setUint32(24, dataBytes.length, true);
     centralView.setUint16(28, nameBytes.length, true);
@@ -179,9 +180,7 @@ describe("XLSX worksheet streaming", () => {
       ["xl/worksheets/sheet1.xml", worksheet],
     ]);
     const buffer = new Uint8Array(await file.arrayBuffer());
-    const nameBytes = new TextEncoder().encode("xl/workbook.xml");
-    const nameStart = 30 + 0;
-    buffer[nameStart] ^= 1;
+    buffer[30] ^= 1;
     const corrupted = new Blob([buffer]);
 
     await expect(parseXlsxFirstWorksheet(corrupted, () => undefined)).rejects.toThrow("اسم مكون XLSX");
