@@ -50,7 +50,7 @@ function collectErrors(value: unknown): string[] {
 
 const SAFE_PREVIEW_FACT_LABELS: Record<OnyxSnapshotPreviewKind, Readonly<Record<string, string>>> = {
   products: {
-    item_code: "رقم الصنف", product_name: "اسم الصنف", unit: "الوحدة", barcode: "الباركود",
+    unit: "الوحدة", barcode: "الباركود",
     category_name: "التصنيف", description: "الوصف",
     price_wholesale_of_wholesale: "جملة الجملة", price_wholesale: "الجملة", price_retail: "التجزئة",
     warehouse_name: "اسم المخزن", warehouse_code: "كود المخزن", quantity: "رصيد المصدر — غير معتمد",
