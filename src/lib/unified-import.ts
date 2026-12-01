@@ -1486,7 +1486,12 @@ function xlsxBlobStream(blob: Blob): ReadableStream<Uint8Array> {
   });
 }
 
-async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntry>> {
+type XlsxZipDirectory = {
+  entries: Map<string, XlsxZipEntry>;
+  directoryOffset: number;
+};
+
+async function readXlsxZipDirectory(file: Blob): Promise<XlsxZipDirectory> {
   if (file.size < 22) throw new Error('ملف XLSX تالف أو أقصر من ترويسة ZIP المطلوبة.');
   const tailStart = Math.max(0, file.size - 22 - 65_535);
   const tail = new Uint8Array(await readXlsxBlobArrayBuffer(file.slice(tailStart)));
@@ -1544,7 +1549,7 @@ async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntr
     offset = nextOffset;
   }
   if (offset !== bytes.length) throw new Error('طول فهرس ZIP لا يطابق عدد سجلات XLSX.');
-  return entries;
+  return { entries, directoryOffset };
 }
 
 function parseXlsxCellValue(
@@ -1600,7 +1605,7 @@ export async function parseXlsxFirstWorksheet(
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error('حجم ملف XLSX يجب أن يكون بين 1 بايت و100MB.');
   }
-  const entries = await readXlsxZipDirectory(file);
+  const { entries, directoryOffset } = await readXlsxZipDirectory(file);
   let expandedBytes = 0;
   const expandedLimit = Math.min(MAX_XLSX_EXPANDED_BYTES, Math.max(file.size * MAX_ARCHIVE_EXPANSION_FACTOR, 5 * 1024 * 1024));
 
