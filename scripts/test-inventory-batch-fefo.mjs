@@ -1615,10 +1615,20 @@ async function main(){
    [product,warehouse],
   );
   assert.equal(extraPhysicalAggregate.length,1);
-  assert.equal(extraPhysicalAggregate[0].on_hand,extraPhysicalBatch[0].on_hand,
-   "the over-report fixture must keep batch and aggregate physical stock balanced");
-  assert.equal(extraPhysicalAggregate[0].reserved,extraPhysicalBatch[0].reserved,
-   "the over-report fixture must keep batch and aggregate reservations balanced before corruption");
+  const overReportBalancedState=await fixtureQuery(
+   "select ib.quantity_on_hand::text aggregate_on_hand,ib.quantity_reserved::text aggregate_reserved,"+
+   "coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text batch_on_hand,"+
+   "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text batch_reserved "+
+   "from public.inventory_balances ib left join public.inventory_batches b "+
+   "on b.organization_id=$3::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id "+
+   "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid group by ib.id",
+   [product,warehouse,org],
+  );
+  assert.equal(overReportBalancedState.length,1);
+  assert.equal(overReportBalancedState[0].aggregate_on_hand,overReportBalancedState[0].batch_on_hand,
+   "the over-report fixture must keep total batch and aggregate physical stock balanced");
+  assert.equal(overReportBalancedState[0].aggregate_reserved,overReportBalancedState[0].batch_reserved,
+   "the over-report fixture must keep total batch and aggregate reservations balanced before corruption");
  });
  await fixtureQuery("update public.order_items set quantity=2 where id=$1::uuid",[ledgerOrderAItem.id]);
  await withReservationLedgerDriftFixture(async()=>{
@@ -1673,15 +1683,19 @@ async function main(){
   assert.equal(restoredBatch.length,1,
    "restore only the over-reported batch counter; retain the temporary physical unit for the independent aggregate test");
   const retainedAggregate=await fixtureQuery(
-   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved "+
-   "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
-   [product,warehouse],
+   "select ib.quantity_on_hand::text aggregate_on_hand,ib.quantity_reserved::text aggregate_reserved,"+
+   "coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text batch_on_hand,"+
+   "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text batch_reserved "+
+   "from public.inventory_balances ib left join public.inventory_batches b "+
+   "on b.organization_id=$3::uuid and b.product_id=ib.product_id and b.warehouse_id=ib.warehouse_id "+
+   "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid group by ib.id",
+   [product,warehouse,org],
   );
   assert.equal(retainedAggregate.length,1);
-  assert.equal(retainedAggregate[0].on_hand,restoredBatch[0].on_hand,
-   "batch-only over-report recovery must retain physical batch/aggregate parity");
-  assert.equal(retainedAggregate[0].reserved,restoredBatch[0].reserved,
-   "batch-only over-report recovery must retain aggregate reservation parity");
+  assert.equal(retainedAggregate[0].aggregate_on_hand,retainedAggregate[0].batch_on_hand,
+   "batch-only over-report recovery must retain total physical batch/aggregate parity");
+  assert.equal(retainedAggregate[0].aggregate_reserved,retainedAggregate[0].batch_reserved,
+   "batch-only over-report recovery must retain total aggregate reservation parity");
  });
 
  // Now test an over-reported warehouse aggregate independently of the batch ledger.
