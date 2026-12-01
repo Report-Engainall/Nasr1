@@ -9,12 +9,12 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation/test SHA: `1977b31f7b2cd97ab2665b5344083536c08d1866` (CSV/XLSX parser regressions plus a fail-closed product-snapshot application gate and its focused tests).
-- Normal synchronization with the latest main completed on the existing P5 branch using merge commit `1fa86c145e3acc27a50c750e52c0ffea67ee186c`, parents P5 `34b179aae0ac5877fd5301ee49da6cd5f214f5d4` and main `3b7ddf9d150e7c61ec8ff12cfbc9bb7f94deae69`. P1's `docs/execution/ACTIVE_HANDOFF.md` blob was copied byte-for-byte from main (`f9814ef964a98103ad03d4aba9c2bfbc17e9c6bb`), not edited. The update used a normal two-parent commit and a non-force, expected-SHA ref update.
-- Current main: `3b7ddf9d150e7c61ec8ff12cfbc9bb7f94deae69`. P5 comparison: 46 commits ahead / 0 behind; merge base equals current main. PR #710 reports `mergeable=true`.
-- Current P5 branch tip: `1977b31f7b2cd97ab2665b5344083536c08d1866`. PR #710 is open, **Ready for review**, and unmerged.
-- Exact-head checks on `1977b31...`: P1 run `46551228448` / job `142314822344` **QUEUED**; P2 run `46551228342` has Playwright job `142314821522` and authenticated-infrastructure gate job `142314822041`, both **QUEUED**. CodeRabbit run `142314839215` is **SKIPPED** by repository OSS/manual-review policy and is not an acceptance check.
-- Earlier P1 run `46550045356` **SUCCESS** was on the previous source head `34b179...` and therefore does not validate the subsequent product-application gate change. Historic P1 run `46548713113` passed the prior parser/source suite on `42f900d...`; neither historic run replaces the exact current-head checks.
+- Latest P5 source/test head at this checkpoint: `9729b4c50658144af04fe5d071c9db2c7b425e61`.
+- Current main: `3ced110a6fe7520454a0853f403eb44a509dc3ea`.
+- Latest normal synchronization commit: `a4803ab904d47c325674a54ad082778c90d0b0c8`, parents P5 `65e9dea1b973685d60b1974c38cdaca301800a52` and main `3ced110a6fe7520454a0853f403eb44a509dc3ea`. Main-side package-lock, P1 customer-quote test, and tsconfig changes were preserved. P1's `docs/execution/ACTIVE_HANDOFF.md` blob is byte-for-byte identical to main (`70bdcb983cd095c3b3e07cd01fd413122c7434d2`). All branch updates were normal two-parent commits with `force:false` and an expected SHA.
+- P5 comparison: **61 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
+- Exact latest-head checks on `9729b4c...`: P1 run `46554017427` / job `142324373719` **QUEUED**; P2 run `46554017488`: public Playwright job `142324374131` and authenticated-infrastructure gate `142324373715` both **QUEUED**. CodeRabbit was skipped by the repository's OSS/manual-review policy and is not an acceptance check.
+- Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This run includes the ZIP central-directory-offset fix and the per-sheet queue base, but predates the later multi-sheet duplicate-action restriction and blocked-sheet review changes; it is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -97,25 +97,27 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 **Current mode: EXECUTION AUTHORIZED by the owner's permanent P5 operating order dated 2026-12-01.** Do not return to standby or ask for a second start command. At each new P5 execution session, refresh only the live branch/PR/head CI state, then select and implement the highest-priority independent P5 gap. The bootstrap below is an execution instruction, not a hold gate.
 
 Current next actions:
-1. Inspect exact-head P1 run `46551228448` and P2 run `46551228342` on `1977b31...`; both P2 jobs and the P1 job were queued at last inspection. Diagnose any failure from its job logs, fix only P5-owned causes, and rerun only failed jobs when appropriate.
-2. Keep PR #710 Ready for review and keep the P1 handoff current. Do not merge the PR.
-3. Keep the product snapshot apply gate disabled until P2 supplies and tests the safe upsert contract described above. Keep suppliers, independent price lists, orders and ledger/movement imports blocked until approved server-side apply transactions exist.
-4. The actual Onyx 436-row XLSX is still not attached as a binary. It remains a required acceptance fixture once supplied with an authorized non-production test path; do not substitute synthetic fixtures or screen text.
-5. P1 alone decides/executes merge to `main`; P5 prepares the branch and evidence only.
+1. Inspect exact-head P1 run `46554017427` and P2 run `46554017488` on `9729b4c...`; both P2 jobs and the P1 job were queued at last inspection. Fix only P5-owned failures and rerun only failed jobs when appropriate.
+2. Continue focused P5 hardening without opening a second importer or PR. Preserve accepted code and keep multi-sheet state/retry decisions tied to the exact source-file SHA.
+3. Keep product snapshot application fail-closed until P2 delivers and tests a tenant-scoped, role-checked, idempotent, audited upsert preserving unknown/null prices. Suppliers, independent price lists, orders and ledger/movement imports remain blocked pending approved server-side apply contracts.
+4. The original Onyx 436-row XLSX binary remains unavailable and untested; it is a required acceptance fixture when supplied through an authorized non-production path.
+5. P1 alone merges to `main`; P5 prepares code and evidence, never merges or deploys.
 
 ## 7. Recent code changes and validation status — do not call complete
 
-Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML streaming and the synthetic ZIP boundary fixture) remain in branch history. This execution added:
-- `280959c`: formula-cell safety and source row provenance in `src/lib/unified-import.ts`; cached formula values are not staged, formula cells become explicit row errors (including unmapped columns), XLSX cell references and physical row numbers are checked, and invalid shared-string indexes fail closed.
-- `b9488e0`: corrected the XLSX cell/formula XML regular expressions and re-fetched the committed source to verify the regex literals.
-- `106cfa0`: passed physical XLSX `sourceRowNumber` through `UnifiedImportEngine` into persisted row numbering; CSV retains sequential numbering.
-- `42f900d`: added synthetic XLSX tests for a gap to physical row 7, ignored-column formula rejection, cached formula value non-disclosure, and formula-driven header rejection; the existing streaming test now asserts row numbers.
+Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML streaming, row provenance, formula rejection, and synthetic ZIP boundaries) remain in branch history.
 
-Additional current-head changes:
-- `aeefbc8`: disabled product-snapshot application in the button and added a handler-level guard before `applyAdminImportSnapshot`; product file parsing, mapping, staging and preview remain available.
-- `1977b31`: restored the four original `onyx-snapshot-acceptance` readiness regressions and added three fail-closed gate tests for product, customer, product-unit and inventory kinds.
+Current-session P5 source/test changes:
+- Product snapshot application is disabled in the button and guarded in the apply handler before the unsafe P2 RPC. Product file reading, detection, mapping, staging and preview remain available. P1 accepted the staging/review-only boundary in comment `7297256786`; catalog writes remain blocked until P2 supplies a safe upsert.
+- XLSX ZIP parsing validates local/central member names, flags, compression methods, sizes and CRC32 incrementally over inflated bytes, and prevents member data from crossing into the central directory.
+- The first CRC hardening pass exposed a scope bug: `directoryOffset` was local to the ZIP-directory reader but used by the member reader. Commit `5148d61` fixed the contract by returning `{ entries, directoryOffset }` and destructuring it in the XLSX parser. P1 run `46553279379` subsequently passed full Vitest, P1/P4 strict TypeScript and production build on `5148d61...`.
+- Multi-sheet XLSX imports maintain a per-worksheet queue keyed by the original file SHA-256. Each visible worksheet has its own detected type, header count, preview sample count, status and column mapping. Re-selecting the exact same file resumes the first worksheet still needing review; a changed file hash resets the queue.
+- Explicit skip decisions are recorded per sheet. Retryable staging failures retain the mapping draft. Blocked supplier/order/pricing sheets remain previewable and skippable but cannot advance to supported mapping/apply paths.
+- Because the current server duplicate RPC identifies a whole workbook rather than a worksheet, multi-sheet duplicate prompts expose only ignore/new-version. Resume/replace/merge are disabled in that context and guarded in the handler, preventing a match against one sheet from destructively affecting a sibling sheet.
+- Queue state is held in the mounted browser session only; it is not persisted across full page reloads. The user must reselect the exact same file to continue. The queue does not infer total row counts from the preview sample.
+- Queue status summaries now count supported pending, processed, skipped and blocked sheets separately, and list all pending/blocked sheets still requiring review.
 
-**Validation status:** exact-head P1 run `46551228448` is QUEUED; P2 run `46551228342` has both the public Playwright UI smoke and authenticated-infrastructure gate QUEUED. No current-head PASS is claimed. Earlier P1 `46550045356` succeeded on `34b179...` before the gate change and is historical only. CodeRabbit review was skipped by repository manual-review policy. No local checkout/test run is claimed. A public storefront smoke is not authenticated admin import/apply proof; a skipped infrastructure gate is not PASS. Synthetic fixtures do not substitute for the original Onyx 436-row workbook.
+**Validation status:** P1 run `46553279379` on `5148d61...` completed SUCCESS for Vitest, P1 strict TypeScript, P4 observability strict TypeScript and production build. This is positive evidence for the ZIP offset fix and initial per-sheet queue, but it predates the later duplicate-action restriction, blocked-sheet review and summary changes. On exact latest head `9729b4c...`, P1 `46554017427` / job `142324373719` and P2 `46554017488` (jobs `142324374131`, `142324373715`) are all QUEUED; no current-head PASS is claimed. CodeRabbit is skipped by OSS/manual-review policy. No local checkout/test run, authenticated admin-import/apply E2E PASS, or original Onyx 436-row workbook test is claimed. Public storefront smoke and queued/skipped infrastructure gates are not authenticated admin-import acceptance.
 
 ## 8. P5 execution policy — authoritative operating rules
 
