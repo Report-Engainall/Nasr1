@@ -1647,7 +1647,7 @@ async function main() {
     "mismatch reconciliation cannot be approved",
     reviewSource(accountantDb, requestId, "approve", "provider balances do not match"),
     "55000",
-    "matched reconciliation",
+    "a matched provider reconciliation is required before source activation",
   );
 
   const matchedTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
