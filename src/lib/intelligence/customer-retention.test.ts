@@ -456,6 +456,17 @@ describe("customer retention daily decision integration", () => {
     })).toEqual([]);
   });
 
+  it("revalidates last-order age using the UTC day after applying its source offset", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("offset-crossing-customer", 0, 1, "2026-07-01T23:30:00.000-02:00"),
+    ], []));
+    expect(queue.actions[0]).toMatchObject({
+      activity: "INACTIVE",
+      daysSinceLastOrder: 147,
+    });
+    expect(buildCustomerRetentionDecisionCandidates({ asOf, queue })).toHaveLength(1);
+  });
+
   it("requires no-date review actions to have no order timestamp, no age and zero observed orders", () => {
     const queue = buildCustomerRetentionActionQueue(build([
       customer("no-date-snapshot-customer", 0, 0, null),
