@@ -151,7 +151,7 @@ describe("XLSX worksheet streaming", () => {
       ["xl/_rels/workbook.xml.rels", relationships],
     ]);
     await expect(parseXlsxFirstWorksheet(duplicateFile, () => undefined))
-      .rejects.toThrow("أسماء أوراق مرئية مكررة");
+      .rejects.toThrow("أسماء أوراق مكررة");
 
     const missingRelationship = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1'/></sheets></workbook>";
     const missingIdFile = createStoredZip([
