@@ -1403,11 +1403,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setProgress(0);
     setMappingBusy(true);
     try {
+      const signaturePrefix = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      assertImportFileSignature(extension, signaturePrefix);
       const fileHash = await hashFileSha256(file, (bytes) => {
         setProgress(Math.round((bytes / Math.max(file.size, 1)) * 10));
       });
-      const signaturePrefix = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-      assertImportFileSignature(extension, signaturePrefix);
       setStage("detecting");
       let worksheets: ImportWizardSheet[] = [];
       let preview: Awaited<ReturnType<typeof readImportFilePreview>>;
