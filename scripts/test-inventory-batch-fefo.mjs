@@ -653,7 +653,11 @@ async function main(){
     "from jsonb_to_recordset($1::jsonb) as snapshot(" +
     "id uuid,quantity_on_hand numeric,quantity_reserved numeric) " +
     "where b.id=snapshot.id",
-    [JSON.stringify(fallbackBatchSnapshots)],
+    [db.json(Array.from(fallbackBatchSnapshots,row=>({
+     id:row.id,
+     quantity_on_hand:row.quantity_on_hand,
+     quantity_reserved:row.quantity_reserved,
+    })))],
    );
   }
   if(fallbackBalanceSnapshots.length){
@@ -665,7 +669,13 @@ async function main(){
     "id uuid,quantity_on_hand numeric,quantity_reserved numeric," +
     "last_movement_at timestamptz,updated_at timestamptz) " +
     "where ib.id=snapshot.id",
-    [JSON.stringify(fallbackBalanceSnapshots)],
+    [db.json(Array.from(fallbackBalanceSnapshots,row=>({
+     id:row.id,
+     quantity_on_hand:row.quantity_on_hand,
+     quantity_reserved:row.quantity_reserved,
+     last_movement_at:row.last_movement_at,
+     updated_at:row.updated_at,
+    })))],
    );
   }
  });
