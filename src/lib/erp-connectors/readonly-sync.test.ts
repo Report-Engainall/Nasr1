@@ -1598,6 +1598,67 @@ describe("incremental ERP sync checkpoint orchestration", () => {
     expect(result.checkpoint.completedWatermark).toBe("2026-11-27T10:06:00.000Z");
   });
 
+  it("allows the provider to reuse an opaque cursor after expired-cursor recovery", async () => {
+    const store = new InMemoryCheckpointStore(checkpoint({
+      version: 5,
+      completedWatermark: "2026-11-27T10:00:00.000Z",
+      cursor: "cursor-1",
+      pendingWatermark: "2026-11-27T10:03:00.000Z",
+    }));
+    const inputs: ErpReadPageInput[] = [];
+    const connector: ErpReadConnector = {
+      readPage: async (input) => {
+        inputs.push(input);
+        if (inputs.length === 1) {
+          return {
+            records: [record("replay-1", "2026-11-27T10:04:00Z")],
+            nextCursor: "cursor-2",
+            httpStatus: 200,
+            externalRequestId: null,
+            responseSha256: "a".repeat(64),
+          };
+        }
+        if (inputs.length === 2) {
+          throw new ErpConnectorError("ERP_CURSOR_EXPIRED", "cursor expired", { httpStatus: 410 });
+        }
+        if (inputs.length === 3) {
+          return {
+            records: [record("replay-2", "2026-11-27T10:05:00Z")],
+            nextCursor: "cursor-2",
+            httpStatus: 200,
+            externalRequestId: null,
+            responseSha256: "b".repeat(64),
+          };
+        }
+        return {
+          records: [record("replay-3", "2026-11-27T10:06:00Z")],
+          nextCursor: null,
+          httpStatus: 200,
+          externalRequestId: null,
+          responseSha256: "c".repeat(64),
+        };
+      },
+    };
+
+    const result = await runIncrementalReadOnlySync({
+      connector, store, scope, maxPages: 4, maxRecords: 10,
+    });
+
+    expect(inputs).toEqual([
+      { cursor: "cursor-1", modifiedSince: null, maxRows: 10 },
+      { cursor: "cursor-2", modifiedSince: null, maxRows: 10 },
+      { cursor: null, modifiedSince: "2026-11-27T09:58:00.000Z", maxRows: 10 },
+      { cursor: "cursor-2", modifiedSince: null, maxRows: 9 },
+    ]);
+    expect(result.status).toBe("complete");
+    expect(result.pagesCommitted).toBe(3);
+    expect(result.recordsRead).toBe(3);
+    expect(result.checkpoint.cursor).toBeNull();
+    expect(result.checkpoint.pendingWatermark).toBeNull();
+    expect(result.checkpoint.completedWatermark).toBe("2026-11-27T10:06:00.000Z");
+    expect(store.committed).toHaveLength(3);
+  });
+
   it("does not continue to write after a stale checkpoint version", async () => {
     const store = new InMemoryCheckpointStore(checkpoint({ version: 5 }));
     store.loadCheckpoint = async () => checkpoint({ version: 4 });
