@@ -9,12 +9,12 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 source/test head at this checkpoint: `9729b4c50658144af04fe5d071c9db2c7b425e61`.
-- Current main: `3ced110a6fe7520454a0853f403eb44a509dc3ea`.
-- Latest normal synchronization commit: `a4803ab904d47c325674a54ad082778c90d0b0c8`, parents P5 `65e9dea1b973685d60b1974c38cdaca301800a52` and main `3ced110a6fe7520454a0853f403eb44a509dc3ea`. Main-side package-lock, P1 customer-quote test, and tsconfig changes were preserved. P1's `docs/execution/ACTIVE_HANDOFF.md` blob is byte-for-byte identical to main (`70bdcb983cd095c3b3e07cd01fd413122c7434d2`). All branch updates were normal two-parent commits with `force:false` and an expected SHA.
-- P5 comparison: **61 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact latest-head checks on `9729b4c...`: P1 run `46554017427` / job `142324373719` **QUEUED**; P2 run `46554017488`: public Playwright job `142324374131` and authenticated-infrastructure gate `142324373715` both **QUEUED**. CodeRabbit was skipped by the repository's OSS/manual-review policy and is not an acceptance check.
-- Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This run includes the ZIP central-directory-offset fix and the per-sheet queue base, but predates the later multi-sheet duplicate-action restriction and blocked-sheet review changes; it is not current-head acceptance.
+- Latest P5 implementation head: `133f8f67f9140267c8eaa8cd40f6cf5ba47e7216` (includes user/profile-scoped sessionStorage persistence for the multi-sheet queue).
+- Latest main: `e3c10532e899bda50006c060645a9d3ac9beab47`.
+- Latest normal synchronization commit: `b30578e80f33571b5d52ee028f6d3d8445f5d298`, parents P5 `133f8f67f9140267c8eaa8cd40f6cf5ba47e7216` and main `e3c10532e899bda50006c060645a9d3ac9beab47`. Main-side customer quote and notification acceptance fixes were preserved; there were no overlapping changed paths between main's latest diff and the P5 diff. P1's `docs/execution/ACTIVE_HANDOFF.md` blob is byte-for-byte identical to main (`70bdcb983cd095c3b3e07cd01fd413122c7434d2`).
+- P5 comparison: **65 commits ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
+- Exact merge-head checks on `b30578e...`: P1 run `46555117224` / job `142328125932` **QUEUED**; P2 run `46555117164`: public Playwright job `142328125504` and authenticated-infrastructure gate `142328125976` both **QUEUED**. CodeRabbit was skipped by the repository's OSS/manual-review policy and is not an acceptance check.
+- Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
@@ -97,27 +97,37 @@ Supplier master, independent price lists, orders, and movement/ledger files do n
 **Current mode: EXECUTION AUTHORIZED by the owner's permanent P5 operating order dated 2026-12-01.** Do not return to standby or ask for a second start command. At each new P5 execution session, refresh only the live branch/PR/head CI state, then select and implement the highest-priority independent P5 gap. The bootstrap below is an execution instruction, not a hold gate.
 
 Current next actions:
-1. Inspect exact-head P1 run `46554017427` and P2 run `46554017488` on `9729b4c...`; both P2 jobs and the P1 job were queued at last inspection. Fix only P5-owned failures and rerun only failed jobs when appropriate.
-2. Continue focused P5 hardening without opening a second importer or PR. Preserve accepted code and keep multi-sheet state/retry decisions tied to the exact source-file SHA.
+1. Inspect exact-head P1 run `46555117224` and P2 run `46555117164` on merge head `b30578e...`; both P2 jobs and the P1 job were queued at last inspection. Diagnose and fix only P5-owned failures.
+2. Continue focused parser and workbook queue hardening; never add a second importer, second PR or uncontrolled multi-sheet apply.
 3. Keep product snapshot application fail-closed until P2 delivers and tests a tenant-scoped, role-checked, idempotent, audited upsert preserving unknown/null prices. Suppliers, independent price lists, orders and ledger/movement imports remain blocked pending approved server-side apply contracts.
 4. The original Onyx 436-row XLSX binary remains unavailable and untested; it is a required acceptance fixture when supplied through an authorized non-production path.
 5. P1 alone merges to `main`; P5 prepares code and evidence, never merges or deploys.
 
 ## 7. Recent code changes and validation status — do not call complete
 
-Earlier incremental changes (CSV encoding/delimiter detection, bounded XLSX XML streaming, row provenance, formula rejection, and synthetic ZIP boundaries) remain in branch history.
+Earlier incremental work (CSV encoding/delimiter detection, bounded XLSX XML streaming, row provenance, formula rejection, ZIP CRC validation and central-directory checks) remains in branch history.
 
-Current-session P5 source/test changes:
-- Product snapshot application is disabled in the button and guarded in the apply handler before the unsafe P2 RPC. Product file reading, detection, mapping, staging and preview remain available. P1 accepted the staging/review-only boundary in comment `7297256786`; catalog writes remain blocked until P2 supplies a safe upsert.
-- XLSX ZIP parsing validates local/central member names, flags, compression methods, sizes and CRC32 incrementally over inflated bytes, and prevents member data from crossing into the central directory.
-- The first CRC hardening pass exposed a scope bug: `directoryOffset` was local to the ZIP-directory reader but used by the member reader. Commit `5148d61` fixed the contract by returning `{ entries, directoryOffset }` and destructuring it in the XLSX parser. P1 run `46553279379` subsequently passed full Vitest, P1/P4 strict TypeScript and production build on `5148d61...`.
-- Multi-sheet XLSX imports maintain a per-worksheet queue keyed by the original file SHA-256. Each visible worksheet has its own detected type, header count, preview sample count, status and column mapping. Re-selecting the exact same file resumes the first worksheet still needing review; a changed file hash resets the queue.
-- Explicit skip decisions are recorded per sheet. Retryable staging failures retain the mapping draft. Blocked supplier/order/pricing sheets remain previewable and skippable but cannot advance to supported mapping/apply paths.
-- Because the current server duplicate RPC identifies a whole workbook rather than a worksheet, multi-sheet duplicate prompts expose only ignore/new-version. Resume/replace/merge are disabled in that context and guarded in the handler, preventing a match against one sheet from destructively affecting a sibling sheet.
-- Queue state is held in the mounted browser session only; it is not persisted across full page reloads. The user must reselect the exact same file to continue. The queue does not infer total row counts from the preview sample.
-- Queue status summaries now count supported pending, processed, skipped and blocked sheets separately, and list all pending/blocked sheets still requiring review.
+Current P5 functionality:
+- Product snapshot application is disabled in the UI and guarded in the handler before the unsafe P2 RPC. Product reading, type detection, mapping, staging and preview remain available. P1 accepted this staging/review-only boundary in comment `7297256786`; catalog writes remain blocked until P2 supplies a safe upsert.
+- Multi-sheet XLSX imports maintain one review queue per worksheet, keyed by the original file SHA-256. Each visible worksheet has a detected type, header count, sample count, independent column mapping, and explicit status. Re-selecting the same file resumes the next reviewable sheet; a different SHA resets the queue.
+- Unsupported supplier/order/pricing sheets remain blocked from apply but are still reviewable and explicitly skippable. Supported sheets are staged in independent jobs; no whole-workbook auto-apply.
+- File-level duplicate RPC does not identify worksheets. For multi-sheet workbooks, destructive resume/replace/merge choices are hidden and blocked in the handler; only ignore/new-version are allowed to prevent cross-sheet overwrite.
+- Queue summary distinguishes supported pending, processed, skipped and blocked sheets, while listing every pending/blocked sheet still needing review. Retryable staging failures retain the user's mapping.
+- Queue metadata is persisted in tab-scoped `sessionStorage`, keyed by both authenticated `user.id` and staff `profileId`. The stored payload is size/schema/enum bounded and does not include the workbook binary or row contents. State restores after page reload only for the same user/profile; it is not shared across accounts or profiles.
+- The queue still requires the user to reselect the exact same file after reload so the live source bytes can be rehashed and matched to the stored fingerprint. No raw data is persisted in browser storage.
 
-**Validation status:** P1 run `46553279379` on `5148d61...` completed SUCCESS for Vitest, P1 strict TypeScript, P4 observability strict TypeScript and production build. This is positive evidence for the ZIP offset fix and initial per-sheet queue, but it predates the later duplicate-action restriction, blocked-sheet review and summary changes. On exact latest head `9729b4c...`, P1 `46554017427` / job `142324373719` and P2 `46554017488` (jobs `142324374131`, `142324373715`) are all QUEUED; no current-head PASS is claimed. CodeRabbit is skipped by OSS/manual-review policy. No local checkout/test run, authenticated admin-import/apply E2E PASS, or original Onyx 436-row workbook test is claimed. Public storefront smoke and queued/skipped infrastructure gates are not authenticated admin-import acceptance.
+Recent validation evidence:
+- P1 run `46553279379` on `5148d61...` completed **SUCCESS** for full Vitest, P1 strict TypeScript, P4 observability strict TypeScript and production build. That code head contained ZIP offset validation and initial queue behavior only; it predates the duplicate restrictions, blocked sheet review, summary corrections and sessionStorage/user-scope work.
+- Exact merge-head `b30578e...` checks: P1 `46555117224` / job `142328125932` **QUEUED**; P2 `46555117164` has public Playwright job `142328125504` and authenticated infrastructure gate `142328125976`, both **QUEUED**. No current-head PASS is claimed.
+- CodeRabbit is skipped by OSS/manual-review policy and is not acceptance. No local checkout/test run, authenticated admin-import/apply E2E PASS, or original 436-row Onyx workbook test is claimed. Public storefront smoke is not authenticated admin-import acceptance. A queued or skipped infrastructure gate is not PASS.
+
+Remaining blockers:
+- P2's product apply RPC remains unsafe; product application stays disabled.
+- Suppliers, independent price lists, orders and movement/ledger imports remain blocked pending server-side apply transactions.
+- The original Onyx 436-row binary remains unavailable and untested.
+- Only CSV/XLSX are admitted; XLS binary and PDF remain unsupported.
+- No production Supabase writes, SQL migrations, Edge/Vercel deployments or merge to main were performed.
+
 
 ## 8. P5 execution policy — authoritative operating rules
 
