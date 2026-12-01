@@ -1627,6 +1627,31 @@ async function main(){
   assert.equal(overReportBalancedState.length,1);
   assert.equal(overReportBalancedState[0].aggregate_on_hand,overReportBalancedState[0].batch_on_hand,
    "the over-report fixture must keep total batch and aggregate physical stock balanced");
+  if(overReportBalancedState.length===1 &&
+     overReportBalancedState[0].aggregate_reserved!==overReportBalancedState[0].batch_reserved){
+   const batchRows=await fixtureQuery(
+    "select id::text,batch_number,source_type,source_reference_type,expiry_date::text,"+
+    "quantity_on_hand::text on_hand,quantity_reserved::text reserved "+
+    "from public.inventory_batches where organization_id=$1::uuid and product_id=$2::uuid "+
+    "and warehouse_id=$3::uuid order by expiry_date nulls last,received_at,id",
+    [org,product,warehouse],
+   );
+   const orderReservationMovements=await fixtureQuery(
+    "select m.reference_id::text order_id,o.status,m.inventory_batch_id::text batch_id,"+
+    "m.movement_type,m.quantity::text quantity,m.created_at "+
+    "from public.inventory_movements m left join public.orders o "+
+    "on m.reference_type='order' and o.id=m.reference_id "+
+    "where m.product_id=$1::uuid and m.warehouse_id=$2::uuid and m.reference_type='order' "+
+    "and m.movement_type in ('reserve','release_reservation') "+
+    "order by m.created_at,m.reference_id,m.id",
+    [product,warehouse],
+   );
+   process.stderr.write("FEFO_LEDGER_PARITY_DIAGNOSTIC "+JSON.stringify({
+    aggregate:overReportBalancedState[0],
+    batches:batchRows,
+    order_movements:orderReservationMovements,
+   })+"\\n");
+  }
   assert.equal(overReportBalancedState[0].aggregate_reserved,overReportBalancedState[0].batch_reserved,
    "the over-report fixture must keep total batch and aggregate reservations balanced before corruption");
  });
