@@ -61,7 +61,7 @@ export function CustomerExternalAccountStatement({ statement }: Props) {
             <h3 id={"external-statement-" + currency.currency_code} style={{ margin: 0 }}>
               كشف {currency.currency_code}
             </h3>
-            <small>اكتملت المزامنة (UTC): <time dateTime={currency.source_as_of}>{formatSourceTimestampUtc(currency.source_as_of)}</time></small>
+            <small>وقت لقطة بيانات العملة (UTC): <time dateTime={currency.source_as_of}>{formatSourceTimestampUtc(currency.source_as_of)}</time></small>
           </div>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(165px,1fr))", gap: 10, marginTop: 12 }}>
             <article className="report-metric">
@@ -157,6 +157,10 @@ export function CustomerExternalFinanceEntries({
     }))
     .filter((currency) => currency.visibleEntries.length > 0);
   const visibleCount = currencies.reduce((sum, currency) => sum + currency.visibleEntries.length, 0);
+  const hasPartialDetailsWithoutMatchingRows = statement.currencies.some(
+    (currency) => currency.details_partial &&
+      !currency.entries.some((entry) => allowedTypes.has(entry.entry_type)),
+  );
   const title = view === "invoices" ? "مستندات وفواتير الحساب" : "حركات السداد";
   const headingId = view === "invoices" ? "external-customer-invoices-heading" : "external-customer-payments-heading";
 
@@ -177,7 +181,7 @@ export function CustomerExternalFinanceEntries({
             <h3 id={"external-finance-" + view + "-" + currency.currency_code} style={{ margin: 0 }}>
               {title} بعملة {currency.currency_code}
             </h3>
-            <small>اكتملت المزامنة: {new Date(currency.source_as_of).toLocaleString("ar-YE", { timeZone: "UTC" })}</small>
+            <small>وقت لقطة بيانات العملة: {new Date(currency.source_as_of).toLocaleString("ar-YE", { timeZone: "UTC" })}</small>
           </div>
           {currency.details_partial && (
             <p role="status" style={{ color: "#9b4e22", margin: "10px 0" }}>
@@ -229,7 +233,9 @@ export function CustomerExternalFinanceEntries({
       ))}
       {visibleCount === 0 && (
         <p className="panel" role="status">
-          لا توجد {view === "invoices" ? "فواتير أو إشعارات" : "حركات سداد"} من هذا النوع في لقطة ERP الحالية.
+          {hasPartialDetailsWithoutMatchingRows
+            ? `لم تظهر ${view === "invoices" ? "فواتير أو إشعارات" : "حركات سداد"} من هذا النوع ضمن أحدث 500 حركة معروضة. قد توجد حركات أقدم خارج نطاق التفاصيل الحالية؛ لا يمكن الجزم بعدم وجودها.`
+            : `لا توجد ${view === "invoices" ? "فواتير أو إشعارات" : "حركات سداد"} من هذا النوع في لقطة ERP الحالية.`}
         </p>
       )}
       <p className="report-note">
