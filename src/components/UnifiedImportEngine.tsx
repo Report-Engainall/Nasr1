@@ -700,6 +700,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           profile_id: selectedProfile,
           profile_version: profile?.version ?? null,
           source_file_hash: fileHash,
+          column_mapping: effectiveColumnMapping,
           no_raw_file_retained: true,
         },
       });
@@ -1546,7 +1547,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة حاليًا: الأصناف، العملاء، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الأنواع الأخرى مثل الموردين والطلبات وقوائم الأسعار المستقلة لا تُعتمد حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
-              <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt)}
+              <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
                 onChange={(event) => {
                   setApplicationKind(event.target.value as "products" | "customers");
                   setApplicationNotice(null);
