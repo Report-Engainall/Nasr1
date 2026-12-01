@@ -178,6 +178,48 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("الحد الآمن البالغ 128 ورقة مرئية");
   });
 
+  it("decodes standard XML entities and rejects unknown or invalid character references", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products &amp; Stock' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const validWorksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>ملح &amp; سكر</t></is></c></row></sheetData></worksheet>";
+    const validFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", validWorksheet],
+    ]);
+    const rows: string[][] = [];
+    const parsed = await parseXlsxFirstWorksheet(validFile, (values) => rows.push(values));
+    expect(parsed.worksheetName).toBe("Products & Stock");
+    expect(rows).toEqual([["ملح & سكر"]]);
+
+    const unknownEntity = validWorksheet.replace("&amp;", "&untrusted;");
+    const unknownFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", unknownEntity],
+    ]);
+    await expect(parseXlsxFirstWorksheet(unknownFile, () => undefined))
+      .rejects.toThrow("كيان XML غير معروف أو غير مدعوم");
+
+    const invalidCodePoint = validWorksheet.replace("&amp;", "&#0;");
+    const invalidFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", invalidCodePoint],
+    ]);
+    await expect(parseXlsxFirstWorksheet(invalidFile, () => undefined))
+      .rejects.toThrow("مرجع محرف خارج نطاق XML 1.0");
+
+    const unescapedAmpersand = validWorksheet.replace("&amp;", "&");
+    const unescapedFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", unescapedAmpersand],
+    ]);
+    await expect(parseXlsxFirstWorksheet(unescapedFile, () => undefined))
+      .rejects.toThrow("علامة كيان XML غير مكتملة أو غير مهروبة");
+  });
+
   it("emits worksheet rows across stream boundaries without materializing the full worksheet XML", async () => {
     const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
     const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
