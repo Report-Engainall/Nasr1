@@ -751,7 +751,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const seenStockWarehouseItems = new Set<string>();
       const seenProductUnitKeys = new Set<string>();
       const seenProductUnitNames = new Set<string>();
-      const consumeRow = async (values: string[]) => {
+      const consumeRow = async (values: string[], sourceRowNumber?: number) => {
         if (cancelRef.current) return;
         if (!headers) {
           if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد الأعمدة يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS);
@@ -793,7 +793,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         if (dataRows >= MAX_IMPORT_ROWS) throw new Error("تجاوز الملف الحد الأقصى " + MAX_IMPORT_ROWS + " صف.");
         dataRows += 1;
         const sourceMatchingKey = selectedImportKind === "inventory" || selectedImportKind === "product_units" ? "item_code" : matchingKey;
-        const baseRow: ParsedImportRow = validateCsvRow(values, headers, dataRows + 1, sourceMatchingKey, requiredColumns);
+        const baseRow: ParsedImportRow = validateCsvRow(values, headers, sourceRowNumber ?? dataRows + 1, sourceMatchingKey, requiredColumns);
         const parsed: ParsedImportRow = applyImportProfileRules(baseRow, transformations, validations);
         if (selectedImportKind === "inventory") {
           const itemCode = String(parsed.data.item_code ?? "").trim();
