@@ -295,7 +295,7 @@ describe("ERP read-only Edge Function handler", () => {
     });
     const response = await handler(request(scopeInput));
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "ERP_PROVIDER_NOT_ENABLED", retryable: false });
+    expect(await response.json()).toEqual({ error: "ERP_PROVIDER_NOT_ENABLED", retryable: false, retry_after_ms: null });
     expect(context.createConnector).not.toHaveBeenCalled();
     expect(context.store.loadCheckpoint).not.toHaveBeenCalled();
   });
@@ -308,7 +308,7 @@ describe("ERP read-only Edge Function handler", () => {
       getEnv: (name) => context.env[name],
     })(request(scopeInput));
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "ERP_PROVIDER_TENANT_SCOPE_MISMATCH", retryable: false });
+    expect(await response.json()).toEqual({ error: "ERP_PROVIDER_TENANT_SCOPE_MISMATCH", retryable: false, retry_after_ms: null });
     expect(context.createConnector).not.toHaveBeenCalled();
   });
 
@@ -321,6 +321,7 @@ describe("ERP read-only Edge Function handler", () => {
     expect(await response.json()).toEqual({
       error: "ERP_PROVIDER_SCOPE_NOT_ALLOWED",
       retryable: false,
+      retry_after_ms: null,
     });
     expect(context.createConnector).not.toHaveBeenCalled();
     expect(context.store.loadCheckpoint).not.toHaveBeenCalled();
@@ -335,6 +336,7 @@ describe("ERP read-only Edge Function handler", () => {
     expect(await warehouseResponse.json()).toEqual({
       error: "ERP_PROVIDER_SCOPE_NOT_ALLOWED",
       retryable: false,
+      retry_after_ms: null,
     });
     expect(warehouseContext.createConnector).not.toHaveBeenCalled();
 
@@ -346,6 +348,7 @@ describe("ERP read-only Edge Function handler", () => {
     expect(await currencyResponse.json()).toEqual({
       error: "ERP_PROVIDER_SCOPE_NOT_ALLOWED",
       retryable: false,
+      retry_after_ms: null,
     });
     expect(currencyContext.createConnector).not.toHaveBeenCalled();
   });
