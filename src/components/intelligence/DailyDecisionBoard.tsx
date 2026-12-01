@@ -113,6 +113,7 @@ export function filterDailyDecisionRecords(
       candidate?.whatNext ?? "", candidate?.expectedOutcome ?? "",
       metricSearchText(record.expectedMetric),
       metricSearchText(record.metricComparison.expected), metricSearchText(record.metricComparison.actual),
+      JSON.stringify(record.legacyMeasurement ?? ""),
       candidate?.proof.metricKeys.join(" ") ?? "", candidate?.proof.evidenceIds.join(" ") ?? "",
       candidate?.proof.formulaVersions.join(" ") ?? "", candidate?.proof.asOf ?? "",
       record.events.map(event => [event.type, event.actorRole, event.reason ?? ""].join(" ")).join(" "),
