@@ -38,3 +38,10 @@ The script is wired immediately after the existing FEFO receipt/reservation/sale
 - Exact-head P2 run `46541442036`, P1 run `46541442059`, and standalone product-feedback PostgreSQL 17 run `46541442051` have been created for `cb1faf...`; at checkpoint time P2/P1 are QUEUED and standalone PostgreSQL 17 is IN_PROGRESS. No PASS is claimed for this head yet.
 - Safety: all fixture changes execute only on the disposable local Supabase/PostgreSQL 17 CI stack; no hosted Supabase/production database writes, inventory changes, order changes, or live integrations occurred.
 - Next action: inspect the exact-head P2 FEFO result on `cb1faf...`; if it passes, retain subsequent COGS/Onyx acceptance results from that same SHA. Do not re-run already-passing unchanged suites. P1 owns base synchronization, PR acceptance coordination and merge.
+
+## 2026-12-01 — Ensure source-balance snapshot carries the key used by the isolated fixture
+
+- Follow-up review caught that the source balance fixture query selected only on-hand/reserved values while the new reconciliation update referenced `sourceBalanceBefore.id`.
+- Commit `11c699de2a862fc0c2fa9cf42f94e987e41488d1` changes only that fixture SELECT to include `id::text id`; blob `6b804955b6bec0b5494f9cccbc89c8552d822f8b`. This prevents an undefined UUID parameter and does not alter operational SQL or any stock invariant.
+- Exact PR head after this correction was `11c699...`; this checkpoint commit itself will advance the head. Current main observed is `1955180fd4b48c528a01a03f16474a96440af2b1`; PR base remains `7180720dd7b296919cd0873bd6b211c735cbd445`.
+- The code-level FEFO test has not yet completed on `11c699...`; queued/in-progress runs on `cb1faf...` and `34b09c...` are on earlier heads and cannot accept this correction. The checkpoint-only follow-up does not change test code, but exact-head P2 acceptance remains pending.
