@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+afterEach(() => cleanup());
 import type { SupplierPerformanceResult, SupplierPerformanceSupplier } from "@/lib/intelligence/supplier-performance";
 import { buildSupplierPerformanceCsv, downloadIntelligenceCsv } from "@/lib/intelligence/intelligence-csv";
 vi.mock("@/lib/intelligence/intelligence-csv", async (importOriginal) => {
