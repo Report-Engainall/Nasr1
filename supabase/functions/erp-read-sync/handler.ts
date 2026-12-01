@@ -251,11 +251,28 @@ function readProviderConfig(
     throw new ErpConnectorError("ERP_PROVIDER_CONTRACT_INVALID", "تعريف عقد مزود ERP على الخادم غير صالح.");
   }
   const contract = isRecord(contractValue) ? contractValue[objectType] : null;
+  const scopeBindings = isRecord(contract) && isRecord(contract.scopeBindings)
+    ? contract.scopeBindings
+    : null;
+  const scopeParameters = scopeBindings && isRecord(scopeBindings.parameters) ? scopeBindings.parameters : {};
+  const scopeResponsePaths = scopeBindings && isRecord(scopeBindings.responsePaths) ? scopeBindings.responsePaths : {};
+  const hasScopeBinding = (dimension: "company" | "branch" | "warehouse" | "currency") => {
+    const parameter = scopeParameters[dimension];
+    const path = scopeResponsePaths[dimension];
+    return (typeof parameter === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(parameter)) ||
+      (Array.isArray(path) && path.length > 0 && path.length <= 12 &&
+        path.every((part) => typeof part === "string" && Boolean(part.trim()) && part === part.trim()));
+  };
+  const requiredScopeDimensions: Array<"company" | "branch" | "warehouse" | "currency"> = ["company", "branch"];
+  if (objectType === "stock_balances") requiredScopeDimensions.push("warehouse");
+  if (["product_prices", "customer_financial_documents", "customer_payment_receipts", "customer_statement_entries"]
+      .includes(objectType)) requiredScopeDimensions.push("currency");
   const contractPresent = isRecord(contract) &&
     contract.provider === provider &&
     contract.objectType === objectType &&
     typeof contract.apiVersion === "string" && Boolean(contract.apiVersion.trim()) &&
-    typeof contract.officialDocumentationUrl === "string" && Boolean(contract.officialDocumentationUrl.trim());
+    typeof contract.officialDocumentationUrl === "string" && Boolean(contract.officialDocumentationUrl.trim()) &&
+    requiredScopeDimensions.every(hasScopeBinding);
   const capability = evaluateErpReadCapability({
     officialContractPresent: contractPresent,
     licensed,

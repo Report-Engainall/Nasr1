@@ -93,7 +93,11 @@ function sourceProduct(id: string, updatedAt = "2026-11-27T10:00:00Z") {
   return { id, code: "000" + id, name: "منتج " + id, barcode: null, active: true, updated_at: updatedAt, cost: 9999, margin: 900 };
 }
 
-function record(id: string, updatedAt: string): ErpCanonicalRecord {
+function record(
+  id: string,
+  updatedAt: string,
+  scopeMetadata: Partial<Pick<ErpCanonicalRecord, "companyExternalId" | "branchExternalId" | "warehouseExternalId" | "currencyCode">> = {},
+): ErpCanonicalRecord {
   return {
     provider: "onyx_pro",
     objectType: "products",
@@ -101,6 +105,7 @@ function record(id: string, updatedAt: string): ErpCanonicalRecord {
     branchExternalId: scope.branchExternalId,
     warehouseExternalId: scope.warehouseExternalId ?? null,
     currencyCode: scope.currencyCode ?? null,
+    ...scopeMetadata,
     externalId: id,
     sourceUpdatedAt: new Date(updatedAt).toISOString(),
     idempotencyKey: "record-" + id,
@@ -1428,7 +1433,7 @@ describe("incremental ERP sync checkpoint orchestration", () => {
     const connector: ErpReadConnector = {
       readPage: async () => ({
         records: [{
-          ...record("bad-price", "2026-11-27T10:00:00Z"),
+          ...record("bad-price", "2026-11-27T10:00:00Z", { currencyCode: "YER" }),
           objectType: "product_prices",
           fields: {
             item_code: "000125",

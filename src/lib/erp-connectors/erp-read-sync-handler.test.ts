@@ -4,6 +4,7 @@ import { ErpConnectorError } from "../../../supabase/functions/_shared/erp-conne
 import type {
   ErpConnection,
   ErpReadContract,
+  ErpReadPageInput,
   ErpSyncCheckpointStore,
   ErpSyncScope,
   ErpStagedRecordReader,
@@ -29,6 +30,14 @@ const contract: ErpReadContract = {
   modifiedSinceParameter: "modified_since",
   pageSizeParameter: "limit",
   pageSize: 100,
+  scopeBindings: {
+    parameters: {
+      company: "company_id",
+      branch: "branch_id",
+      warehouse: "warehouse_id",
+      currency: "currency_code",
+    },
+  },
   externalIdPath: ["id"],
   sourceUpdatedAtPath: ["updated_at"],
   fieldPaths: {
@@ -74,14 +83,15 @@ function buildDependencies(overrides: Partial<ErpReadSyncHandlerDependencies> = 
     }]),
   };
   const loadedScopes: ErpSyncScope[] = [];
+  const readPage = vi.fn(async (_input: ErpReadPageInput) => ({
+    records: [],
+    nextCursor: null,
+    httpStatus: 200,
+    externalRequestId: "sandbox-request-01",
+    responseSha256: "ab".repeat(32),
+  }));
   const createConnector = vi.fn((_connection: ErpConnection, _contract: ErpReadContract) => ({
-    readPage: vi.fn(async () => ({
-      records: [],
-      nextCursor: null,
-      httpStatus: 200,
-      externalRequestId: "sandbox-request-01",
-      responseSha256: "ab".repeat(32),
-    })),
+    readPage,
   }));
   const store: ErpSyncCheckpointStore & ErpStagedRecordReader & ErpSyncPageReceiptReader = {
     loadCheckpoint: vi.fn(async (scope: ErpSyncScope) => {
@@ -171,7 +181,7 @@ function buildDependencies(overrides: Partial<ErpReadSyncHandlerDependencies> = 
     logError,
     ...overrides,
   };
-  return { dependencies, env, store, loadedScopes, createConnector, logError };
+  return { dependencies, env, store, loadedScopes, createConnector, readPage, logError };
 }
 
 function request(body: unknown, token = authToken, requestOrigin = origin) {
@@ -221,6 +231,14 @@ describe("ERP read-only Edge Function handler", () => {
       currencyCode: "YER",
     });
     expect(context.createConnector).toHaveBeenCalledTimes(1);
+    expect(context.readPage).toHaveBeenCalledWith(expect.objectContaining({
+      scope: {
+        companyExternalId: "company-01",
+        branchExternalId: "branch-01",
+        warehouseExternalId: "warehouse-01",
+        currencyCode: "YER",
+      },
+    }));
     const [connection] = context.createConnector.mock.calls[0];
     expect(connection.baseUrl).toBe("https://erp.vendor.example.test/api/v1");
     expect(connection.credential.secret).toBe("server-only-erp-token");
@@ -229,6 +247,23 @@ describe("ERP read-only Edge Function handler", () => {
     expect(JSON.stringify(payload)).not.toContain("idempotencyKey");
     expect(JSON.stringify(payload)).not.toContain("v1:");
     expect(response.headers.get("access-control-allow-origin")).toBe(origin);
+  });
+
+  it("keeps a live provider unavailable when the contract has no branch scope restriction", async () => {
+    const context = buildDependencies();
+    context.env.ONYX_PRO_READ_CONTRACTS_JSON = JSON.stringify({
+      products: {
+        ...contract,
+        scopeBindings: { parameters: { company: "company_id" } },
+      },
+    });
+    const response = await createErpReadSyncHandler(context.dependencies)(request(scopeInput));
+    const payload = await response.json() as Record<string, unknown>;
+
+    expect(response.status).toBe(503);
+    expect(payload.code).toBe("ERP_PROVIDER_NOT_CONFIGURED");
+    expect(context.createConnector).not.toHaveBeenCalled();
+    expect(context.readPage).not.toHaveBeenCalled();
   });
 
   it("keeps a committed sync successful when the optional staged preview read fails", async () => {
