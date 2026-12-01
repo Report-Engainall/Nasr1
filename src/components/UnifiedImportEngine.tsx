@@ -1655,7 +1655,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
             {mappingError && <ErrorBox message={mappingError} />}
             <div className="toolbar-actions" style={{ justifyContent: "flex-end", marginTop: 12 }}>
               <Button variant="outline" disabled={mappingBusy} onClick={() => { setMappingDraft({ ...mappingDraft, step: "mapping" }); setMappingError(""); }}>تعديل التعيين</Button>
-              <Button disabled={mappingBusy} loading={mappingBusy} onClick={() => void startMappedImport()}>تأكيد التعيين وقراءة جميع الصفوف</Button>
+              <Button disabled={mappingBusy} onClick={() => void startMappedImport()}>تأكيد التعيين وقراءة جميع الصفوف</Button>
             </div>
           </>}
         </section>}
