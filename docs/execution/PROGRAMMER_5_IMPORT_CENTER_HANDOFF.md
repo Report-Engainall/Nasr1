@@ -9,9 +9,9 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Current P5 branch HEAD (2026-12-01 00:42 UTC): `50f2c5f8b68b953a8de54d4a27cd7c686ef8621e`.
+- Latest P5 implementation SHA (code + authored tests): `50f2c5f8b68b953a8de54d4a27cd7c686ef8621e`. The execution-policy/checkpoint update was committed separately as `6269ef1561bbab36a83d6b0edd825f7c5af92978`; always fetch the live branch ref rather than treating either historical SHA as the next branch HEAD.
 - Current main observed in the same session: `d6607c5c2fb2d94158c5e67e98f15cd4839e93d4`. PR #710 still has the original base `1955180fd4b48c528a01a03f16474a96440af2b1`; branch comparison reports 25 commits ahead / 2 behind. A normal, non-destructive sync with current main is required before final acceptance; do not force-push.
-- PR status: open, draft, unmerged. Exact-head P1 run `46547434909` and P2 Playwright run `46547434924` are QUEUED for `50f2c5f...`; no PASS is claimed. Re-fetch live state before execution.
+- PR status: open, draft, unmerged. Runs P1 `46547434909` and P2 Playwright `46547434924` were QUEUED for implementation SHA `50f2c5f...`; after the policy-only commit, P2 run `46547634312` was QUEUED for `6269ef1...`. No terminal PASS is recorded for these latest runs. Re-fetch live state before execution.
 - Do not use another repository/account. Do not merge this PR.
 
 ## 2. Mission boundary
