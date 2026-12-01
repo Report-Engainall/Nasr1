@@ -56,6 +56,31 @@ export function normalizeOnyxStockBalanceHeader(value: string): string {
   return normalized;
 }
 
+
+export type SupportedImportFileExtension = "csv" | "xlsx";
+
+/** Reject renamed binary/workbook files before any import job or upload session is created. */
+export function assertImportFileSignature(
+  extension: SupportedImportFileExtension,
+  prefix: Uint8Array,
+): void {
+  const startsWith = (...signature: number[]) =>
+    signature.every((byte, index) => prefix[index] === byte);
+  const isZip = startsWith(0x50, 0x4b, 0x03, 0x04);
+  const isLegacyOle = startsWith(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+  const isPdf = startsWith(0x25, 0x50, 0x44, 0x46, 0x2d);
+
+  if (extension === "xlsx" && !isZip) {
+    if (isLegacyOle) throw new Error("محتوى الملف XLS ثنائي قديم وليس XLSX؛ لا يدعم مركز الاستيراد تحويله تلقائيًا.");
+    if (isPdf) throw new Error("محتوى الملف PDF وليس مصنف XLSX؛ لا يمكن قراءته كجدول.");
+    throw new Error("امتداد الملف XLSX لا يطابق توقيعه الداخلي؛ تم رفضه قبل إنشاء دفعة الاستيراد.");
+  }
+  if (extension === "csv" && (isZip || isLegacyOle || isPdf)) {
+    const actualFormat = isZip ? "XLSX/ZIP" : isLegacyOle ? "XLS ثنائي" : "PDF";
+    throw new Error("محتوى الملف " + actualFormat + " وليس CSV نصيًا؛ غيّر الصيغة إلى CSV أو اختر الامتداد الصحيح.");
+  }
+}
+
 export const MAX_IMPORT_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 100_000;
 export const MAX_IMPORT_COLUMNS = 100;

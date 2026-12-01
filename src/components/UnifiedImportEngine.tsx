@@ -25,7 +25,7 @@ import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from "@/components/AdminPages";
 import {
-  DataQualityAccumulator, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
+  DataQualityAccumulator, assertImportFileSignature, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
   applyImportProfileRules, normalizeHeader, parseXlsxFirstWorksheet, resolveImportProfileMapping, shouldPersistParsedImportRow, stableJsonStringify, validateCsvRow, validateImportProfileRules, validateVerifiedImportChunkPrefix,
   suggestImportColumnMapping, validateImportColumnMapping,
@@ -1406,6 +1406,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const fileHash = await hashFileSha256(file, (bytes) => {
         setProgress(Math.round((bytes / Math.max(file.size, 1)) * 10));
       });
+      const signaturePrefix = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      assertImportFileSignature(extension, signaturePrefix);
       setStage("detecting");
       let worksheets: ImportWizardSheet[] = [];
       let preview: Awaited<ReturnType<typeof readImportFilePreview>>;
