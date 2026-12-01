@@ -77,7 +77,7 @@ describe("DemandForecastCard", () => {
     expect(within(productCard as HTMLElement).getByText("7 يوم")).toBeInTheDocument();
     expect(within(productCard as HTMLElement).getByText("30 يوم")).toBeInTheDocument();
     expect(within(productCard as HTMLElement).getByText("90 يوم")).toBeInTheDocument();
-    expect(within(region).getByText(/ليس فاصل ثقة إحصائياً/)).toBeInTheDocument();
+    expect(within(productCard as HTMLElement).getByText(/ليس فاصل ثقة إحصائياً/)).toBeInTheDocument();
     expect(within(region).getByText(/مصدر مكتمل/)).toBeInTheDocument();
   });
 
