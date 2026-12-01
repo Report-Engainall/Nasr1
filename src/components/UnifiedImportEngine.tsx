@@ -13,7 +13,7 @@ import {
   isOnyxSnapshotReadyForApplication, PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
 } from "@/lib/onyx-snapshot-acceptance";
 import {
-  createOrResumeImportWorkbookQueue, getNextPendingImportWorkbookSheet, isWorkbookDuplicateAmbiguous,
+  createOrResumeImportWorkbookQueue, getNextReviewableImportWorkbookSheet, isWorkbookDuplicateAmbiguous,
   summarizeImportWorkbookQueue, updateImportWorkbookQueueSheet, type ImportWorkbookQueue,
 } from "@/lib/import-workbook-queue";
 import { buildOnyxWarehouseItemKey, validateOnyxStockBalanceRow } from "@/lib/onyx-stock-balance-import";
@@ -1098,10 +1098,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       setWorkbookQueue(queue);
     }
     const targetSheet = queue?.sheets.find((sheet) => sheet.worksheetName === worksheetName);
-    if (targetSheet && targetSheet.status !== "pending") {
-      setMappingError(targetSheet.status === "blocked"
-        ? "هذه الورقة معروفة لكن لا يوجد لها مسار اعتماد خادمي آمن؛ ستظل ظاهرة كمحظورة."
-        : "تم اتخاذ قرار سابق لهذه الورقة (" + targetSheet.status + ").");
+    if (targetSheet && (targetSheet.status === "processed" || targetSheet.status === "skipped")) {
+      setMappingError("تم اتخاذ قرار سابق لهذه الورقة (" + targetSheet.status + ")؛ لا نعيد معالجتها ضمن نفس قائمة المصنف.");
       return;
     }
     setMappingBusy(true);
@@ -1376,7 +1374,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       setStage("detecting");
       let worksheets: ImportWizardSheet[] = [];
       let preview: Awaited<ReturnType<typeof readImportFilePreview>>;
-      let selectedQueueSheet: ReturnType<typeof getNextPendingImportWorkbookSheet> = null;
+      let selectedQueueSheet: ReturnType<typeof getNextReviewableImportWorkbookSheet> = null;
       let nextQueue: ImportWorkbookQueue | null = null;
       if (extension === "xlsx") {
         const workbookSheets = await readImportWorkbookSheets(file);
@@ -1396,7 +1394,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           })),
         );
         setWorkbookQueue(nextQueue);
-        selectedQueueSheet = getNextPendingImportWorkbookSheet(nextQueue);
+        selectedQueueSheet = getNextReviewableImportWorkbookSheet(nextQueue);
         if (!selectedQueueSheet) {
           setStage(null);
           const summary = summarizeImportWorkbookQueue(nextQueue);
@@ -1869,7 +1867,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                     ? workbookQueue.sheets.find((item) => item.worksheetName === sheet.worksheetName)
                     : undefined;
                   return <option key={sheet.worksheetName} value={sheet.worksheetName}
-                    disabled={Boolean(queueSheet && queueSheet.status !== "pending")}>
+                    disabled={Boolean(queueSheet && (queueSheet.status === "processed" || queueSheet.status === "skipped"))}>
                     {sheet.worksheetName} — {IMPORT_DETECTION_LABELS[sheet.detectedKind]} — {queueSheet?.status === "processed" ? "تمت" : queueSheet?.status === "skipped" ? "متجاوزة" : queueSheet?.status === "blocked" ? "محظورة" : "معلقة"}
                   </option>;
                 })}

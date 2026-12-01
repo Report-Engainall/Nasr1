@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createOrResumeImportWorkbookQueue,
-  getNextPendingImportWorkbookSheet,
+  getNextReviewableImportWorkbookSheet,
   summarizeImportWorkbookQueue,
   updateImportWorkbookQueueSheet,
   isWorkbookDuplicateAmbiguous,
@@ -14,10 +14,15 @@ const sheets = [
 ];
 
 describe("multi-sheet import queue", () => {
-  it("keeps supported sheets pending and blocks known unsupported apply kinds", () => {
+  it("keeps supported sheets pending and blocks unsupported apply kinds without hiding them from review", () => {
     const queue = createOrResumeImportWorkbookQueue(null, "sha-1", "onyx.xlsx", sheets);
     expect(queue.sheets.map((sheet) => sheet.status)).toEqual(["pending", "pending", "blocked"]);
-    expect(getNextPendingImportWorkbookSheet(queue)?.worksheetName).toBe("Products");
+    expect(getNextReviewableImportWorkbookSheet(queue)?.worksheetName).toBe("Products");
+    const unsupportedFirst = createOrResumeImportWorkbookQueue(null, "sha-2", "onyx.xlsx", [
+      sheets[2], sheets[0],
+    ]);
+    expect(getNextReviewableImportWorkbookSheet(unsupportedFirst)?.worksheetName).toBe("Suppliers");
+    expect(getNextReviewableImportWorkbookSheet(unsupportedFirst)?.status).toBe("blocked");
   });
 
   it("preserves per-sheet mapping and decisions only when the workbook fingerprint is unchanged", () => {
@@ -49,7 +54,7 @@ describe("multi-sheet import queue", () => {
   it("moves explicitly skipped sheets out of pending without changing other sheet states", () => {
     const first = createOrResumeImportWorkbookQueue(null, "sha-1", "onyx.xlsx", sheets);
     const skipped = updateImportWorkbookQueueSheet(first, "Products", { status: "skipped" });
-    expect(getNextPendingImportWorkbookSheet(skipped)?.worksheetName).toBe("Customers");
+    expect(getNextReviewableImportWorkbookSheet(skipped)?.worksheetName).toBe("Customers");
     expect(summarizeImportWorkbookQueue(skipped)).toEqual({
       pending: 1, processed: 0, skipped: 1, blocked: 1, pendingSheetNames: ["Customers"],
     });

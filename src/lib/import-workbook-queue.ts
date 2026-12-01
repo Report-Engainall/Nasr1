@@ -70,8 +70,9 @@ export function updateImportWorkbookQueueSheet(
   return found ? { ...queue, sheets } : queue;
 }
 
-export function getNextPendingImportWorkbookSheet(queue: ImportWorkbookQueue) {
-  return queue.sheets.find((sheet) => sheet.status === "pending") ?? null;
+export function getNextReviewableImportWorkbookSheet(queue: ImportWorkbookQueue) {
+  // Blocked means no approved apply contract; it remains reviewable so the user can inspect and skip it.
+  return queue.sheets.find((sheet) => sheet.status === "pending" || sheet.status === "blocked") ?? null;
 }
 
 export function summarizeImportWorkbookQueue(queue: ImportWorkbookQueue) {
