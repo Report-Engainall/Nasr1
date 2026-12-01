@@ -424,6 +424,55 @@ describe("customer retention daily decision integration", () => {
     ], [], { truncated: true }));
     expect(buildCustomerRetentionDecisionCandidates({ asOf, queue: partial })).toEqual([]);
   });
+  it("rejects stale snapshot and tampered customer recency before creating proposals", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("snapshot-customer", 0, 1, "2026-07-01T12:00:00.000Z"),
+    ], []));
+    const action = queue.actions[0];
+
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf: "2026-11-27T00:00:00.000Z",
+      queue,
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, asOf: "2026-11-25T00:00:00.000Z" },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, daysSinceLastOrder: 90 }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, priority: "MEDIUM" }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, activity: "AT_RISK" }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, lastOrderAt: "2026-11-27T00:00:00.000Z" }] },
+    })).toEqual([]);
+  });
+
+  it("requires no-date review actions to have no order timestamp, no age and zero observed orders", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("no-date-snapshot-customer", 0, 0, null),
+    ], []));
+    const action = queue.actions[0];
+
+    expect(buildCustomerRetentionDecisionCandidates({ asOf, queue })).toHaveLength(1);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, lastOrderAt: asOf, daysSinceLastOrder: 0 }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, orderCountPrevious: 1 }] },
+    })).toEqual([]);
+  });
+
   it("never invents monetary impact for customer follow-up decisions", () => {
     const queue = buildCustomerRetentionActionQueue(build([
       customer("cooling-customer", 0, 1, "2026-10-10T12:00:00.000Z"),
