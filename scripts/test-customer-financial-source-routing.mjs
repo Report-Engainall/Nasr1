@@ -1566,14 +1566,21 @@ async function main() {
     requestId, "matched", matchedTime[0].as_of, matchedHash, "ONYX-REF-001", matchingCurrencyBalances,
   );
   assert.equal(matchedEvidence.status, "pending_approval");
+  const matchedEvidencePaddedReferenceReplay = await recordReconciliation(
+    requestId, "matched", matchedTime[0].as_of, matchedHash, " ONYX-REF-001 ", matchingCurrencyBalances,
+  );
+  assert.equal(matchedEvidencePaddedReferenceReplay.replayed, true,
+    "reconciliation evidence replay canonicalizes harmless surrounding source-reference whitespace");
   const reconciliationEvidenceBefore = await db.unsafe(
-    "select id::text,evidence_sha256,reconciliation_result,recorded_at " +
+    "select id::text,evidence_sha256,reconciliation_result,source_reference,recorded_at " +
     "from public.customer_financial_source_reconciliation_evidence " +
     "where request_id=$1::uuid and evidence_sha256=$2::text",
     [requestId, matchedHash],
   );
   assert.equal(reconciliationEvidenceBefore.length,1,
     "one immutable reconciliation evidence row is recorded for the accepted hash");
+  assert.equal(reconciliationEvidenceBefore[0].source_reference,"ONYX-REF-001",
+    "reconciliation source reference is stored in its canonical trimmed form");
   await expectFailure(
     "reconciliation evidence cannot be updated after recording",
     db.unsafe(
@@ -1946,10 +1953,17 @@ async function main() {
   assert.equal(syncResult.replayed, false);
   const syncReplay = await rpc(serviceDb, syncSql, syncArgs);
   assert.equal(syncReplay.replayed, true, "same evidence hash replays without duplicate sync row");
-  const syncIdentity = await serviceDb.unsafe("select company_external_ref,branch_external_ref from public.customer_financial_source_sync_evidence where organization_id=$1::uuid and customer_id=$2::uuid and evidence_sha256=$3::text", [orgId, customerId, syncHash]);
+  const syncPaddedReferenceArgs = [...syncArgs];
+  syncPaddedReferenceArgs[10] = " ONYX-SNAPSHOT-0001 ";
+  const syncReplayWithPaddedReference = await rpc(serviceDb, syncSql, syncPaddedReferenceArgs);
+  assert.equal(syncReplayWithPaddedReference.replayed, true,
+    "provider sync replay canonicalizes harmless surrounding source-reference whitespace");
+  const syncIdentity = await serviceDb.unsafe("select company_external_ref,branch_external_ref,source_reference from public.customer_financial_source_sync_evidence where organization_id=$1::uuid and customer_id=$2::uuid and evidence_sha256=$3::text", [orgId, customerId, syncHash]);
   assert.equal(syncIdentity.length, 1);
   assert.equal(syncIdentity[0].company_external_ref, "ONYX-COMPANY-01");
   assert.equal(syncIdentity[0].branch_external_ref, "ONYX-BRANCH-01");
+  assert.equal(syncIdentity[0].source_reference, "ONYX-SNAPSHOT-0001",
+    "provider sync source reference is stored in its canonical trimmed form");
   const syncEvidenceBefore = await db.unsafe(
     "select id::text,evidence_sha256,source_as_of,record_count,recorded_at " +
     "from public.customer_financial_source_sync_evidence " +
