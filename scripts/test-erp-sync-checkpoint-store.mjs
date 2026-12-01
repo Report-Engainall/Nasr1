@@ -188,7 +188,7 @@ async function persistPage(input, client = db) {
       200,
       input.externalRequestId ?? null,
       input.responseSha256,
-      JSON.stringify(input.records),
+      client.json(input.records),
       nextCursor,
       input.pendingWatermark ?? null,
       input.completedWatermark ?? null,
