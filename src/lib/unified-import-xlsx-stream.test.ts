@@ -364,4 +364,20 @@ describe("XLSX worksheet streaming", () => {
     await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("غير موجود داخل المصنف");
   });
 
+
+  it("rejects duplicate ZIP archive member names before reading worksheet data", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row></sheetData></worksheet>';
+    const duplicateMembers = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+
+    await expect(parseXlsxFirstWorksheet(duplicateMembers, () => undefined))
+      .rejects.toThrow("أسماء مسارات مكونات XLSX غير صالحة أو مكررة");
+  });
+
 });
