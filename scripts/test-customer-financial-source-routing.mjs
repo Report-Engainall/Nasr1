@@ -1536,7 +1536,21 @@ async function main() {
   await setServiceRole(serviceDb);
 
   const mismatchTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
+  const mismatchAsOf = mismatchTime[0]?.as_of;
   const mismatchEvidenceHash = hash("false-match");
+  const mismatchRecordCountsJson = JSON.stringify({ invoices: 2, payments: 1, credits: 0 });
+  const mismatchBalancesJson = JSON.stringify(mismatchingCurrencyBalances);
+  process.stderr.write(
+    "P2_RECONCILIATION_FIXTURE_INPUTS=" + JSON.stringify({
+      hasTimeRow: Boolean(mismatchTime[0]),
+      timeRowKeys: mismatchTime[0] ? Object.keys(mismatchTime[0]) : [],
+      hasAsOf: mismatchAsOf !== undefined && mismatchAsOf !== null,
+      asOfType: typeof mismatchAsOf,
+      asOfValidDate: mismatchAsOf instanceof Date ? Number.isFinite(mismatchAsOf.getTime()) : null,
+      recordCountsJsonObject: typeof mismatchRecordCountsJson === "string" && mismatchRecordCountsJson.trim().startsWith("{"),
+      balancesJsonObject: typeof mismatchBalancesJson === "string" && mismatchBalancesJson.trim().startsWith("{"),
+    }) + "\\n",
+  );
   const mismatchEnvelope = await serviceDb.unsafe(
     "select " +
       "$1::timestamptz is null as as_of_null, " +
@@ -1551,7 +1565,7 @@ async function main() {
       "strpos($7::text,'://')=0 as source_reference_no_scheme, " +
       "strpos($7::text,'@')=0 as source_reference_no_at",
     [
-      mismatchTime[0].as_of,
+      mismatchAsOf,
       mismatchEvidenceHash,
       "matched",
       ["YER", "USD"],
@@ -1570,25 +1584,25 @@ async function main() {
     "false-match fixture must satisfy every scalar metadata envelope");
   await expectFailure(
     "reconciliation source reference rejects whitespace-only metadata",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("blank-source-reference"), "   ", matchingCurrencyBalances),
+    recordReconciliation(requestId, "matched", mismatchAsOf, hash("blank-source-reference"), "   ", matchingCurrencyBalances),
     "22023",
     "valid provider reconciliation evidence metadata",
   );
   await expectFailure(
     "matched evidence cannot omit per-currency balance totals",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("missing-balances"), "ONYX-REF-001", null),
+    recordReconciliation(requestId, "matched", mismatchAsOf, hash("missing-balances"), "ONYX-REF-001", null),
     "22023",
     "valid provider reconciliation evidence metadata",
   );
   await expectFailure(
     "matched evidence cannot claim equality when any currency balance differs",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, mismatchEvidenceHash, "ONYX-REF-001", mismatchingCurrencyBalances),
+    recordReconciliation(requestId, "matched", mismatchAsOf, mismatchEvidenceHash, "ONYX-REF-001", mismatchingCurrencyBalances),
     "22023",
     "matched reconciliation requires equal source and target balances",
   );
   await expectFailure(
     "matched evidence must cover every declared currency",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("missing-usd"), "ONYX-REF-001", {
+    recordReconciliation(requestId, "matched", mismatchAsOf, hash("missing-usd"), "ONYX-REF-001", {
       YER: matchingCurrencyBalances.YER,
     }),
     "22023",
@@ -1596,7 +1610,7 @@ async function main() {
   );
   await expectFailure(
     "matched evidence rejects non-canonical currency decimal strings",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("invalid-decimal"), "ONYX-REF-001", {
+    recordReconciliation(requestId, "matched", mismatchAsOf, hash("invalid-decimal"), "ONYX-REF-001", {
       YER: { current_source_balance: "01.00", target_source_balance: "1.00" },
       USD: matchingCurrencyBalances.USD,
     }),
@@ -1605,7 +1619,7 @@ async function main() {
   );
   await expectFailure(
     "matched evidence rejects additional balance fields",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("extra-balance-field"), "ONYX-REF-001", {
+    recordReconciliation(requestId, "matched", mismatchAsOf, hash("extra-balance-field"), "ONYX-REF-001", {
       YER: { ...matchingCurrencyBalances.YER, note: "must not be ignored" },
       USD: matchingCurrencyBalances.USD,
     }),
@@ -1614,7 +1628,7 @@ async function main() {
   );
   await expectFailure(
     "reconciliation record counts reject negative and non-integer values",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("invalid-record-count"), "ONYX-REF-001", matchingCurrencyBalances, {
+    recordReconciliation(requestId, "matched", mismatchAsOf, hash("invalid-record-count"), "ONYX-REF-001", matchingCurrencyBalances, {
       invoices: -1,
       payments: 1.5,
     }),
@@ -1622,7 +1636,7 @@ async function main() {
     "reconciliation record counts must be non-negative integers",
   );
   const mismatch = await recordReconciliation(
-    requestId, "mismatch", mismatchTime[0].as_of, hash("mismatch"), "ONYX-REF-001", mismatchingCurrencyBalances,
+    requestId, "mismatch", mismatchAsOf, hash("mismatch"), "ONYX-REF-001", mismatchingCurrencyBalances,
   );
   assert.equal(mismatch.status, "pending_reconciliation");
   await expectFailure(
