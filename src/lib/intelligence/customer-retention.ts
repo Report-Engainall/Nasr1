@@ -328,10 +328,10 @@ function validRetentionActionSnapshot(action: CustomerRetentionAction, asOf: str
   if (typeof action.lastOrderAt !== "string") return false;
   const lastOrderTime = timestamp(action.lastOrderAt);
   const asOfTime = timestamp(asOf);
+  if (lastOrderTime === null || asOfTime === null || lastOrderTime > asOfTime) return false;
   const asOfDay = day(new Date(asOfTime).toISOString().slice(0, 10));
   const lastOrderDay = day(new Date(lastOrderTime).toISOString().slice(0, 10));
-  if (lastOrderTime === null || asOfTime === null || lastOrderTime > asOfTime ||
-      asOfDay === null || lastOrderDay === null) return false;
+  if (asOfDay === null || lastOrderDay === null) return false;
 
   const age = Math.floor((asOfDay - lastOrderDay) / 86_400_000);
   if (!Number.isSafeInteger(age) || age < 0 || action.daysSinceLastOrder !== age) return false;
