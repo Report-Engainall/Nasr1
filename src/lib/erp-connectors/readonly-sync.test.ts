@@ -35,6 +35,14 @@ const productContract: ErpReadContract = {
   modifiedSinceParameter: "modified_since",
   pageSizeParameter: "limit",
   pageSize: 100,
+  scopeBindings: {
+    parameters: {
+      company: "company_id",
+      branch: "branch_id",
+      warehouse: "warehouse_id",
+      currency: "currency_code",
+    },
+  },
   externalIdPath: ["id"],
   sourceUpdatedAtPath: ["updated_at"],
   fieldPaths: {
@@ -50,9 +58,29 @@ const scope: ErpSyncScope = {
   organizationId: "c87c10f5-2e7d-4d67-95f6-e15b37a2e6b0",
   companyExternalId: "company-01",
   branchExternalId: "branch-01",
+  warehouseExternalId: null,
+  currencyCode: null,
   provider: "onyx_pro",
   objectType: "products",
 };
+
+const defaultReadPageScope: ErpReadPageInput["scope"] = {
+  companyExternalId: "company-01",
+  branchExternalId: "branch-01",
+  warehouseExternalId: "WH-A",
+  currencyCode: "YER",
+};
+
+function readPageInput(input: Partial<Omit<ErpReadPageInput, "scope">> & {
+  scope?: ErpReadPageInput["scope"];
+} = {}): ErpReadPageInput {
+  return {
+    cursor: null,
+    modifiedSince: null,
+    ...input,
+    scope: input.scope ?? defaultReadPageScope,
+  };
+}
 
 function jsonResponse(payload: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(payload), {
@@ -69,10 +97,10 @@ function record(id: string, updatedAt: string): ErpCanonicalRecord {
   return {
     provider: "onyx_pro",
     objectType: "products",
-    companyExternalId: "",
-    branchExternalId: "",
-    warehouseExternalId: null,
-    currencyCode: null,
+    companyExternalId: scope.companyExternalId,
+    branchExternalId: scope.branchExternalId,
+    warehouseExternalId: scope.warehouseExternalId ?? null,
+    currencyCode: scope.currencyCode ?? null,
     externalId: id,
     sourceUpdatedAt: new Date(updatedAt).toISOString(),
     idempotencyKey: "record-" + id,
@@ -178,7 +206,7 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: null },
       })),
     });
-    await expect(connector.readPage({ cursor: null, modifiedSince: null }))
+    await expect(connector.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "INVALID_SOURCE_TIMESTAMP" });
   });
 
@@ -306,10 +334,10 @@ describe("server-side ERP read connector contract", () => {
       }),
     });
 
-    const page = await singlePage.readPage({
+    const page = await singlePage.readPage(readPageInput({
       cursor: null,
       modifiedSince: "2026-11-27T09:58:00Z",
-    });
+    }));
     expect(page.records).toHaveLength(1);
     expect(page.nextCursor).toBeNull();
     expect(new URL(requestedUrl).searchParams.get("modified_since"))
@@ -358,13 +386,13 @@ describe("server-side ERP read connector contract", () => {
     }, {
       fetcher: vi.fn(async () => new Response("not found", { status: 404 })),
     });
-    await expect(expired.readPage({ cursor: "expired-cursor", modifiedSince: null }))
+    await expect(expired.readPage(readPageInput({ cursor: "expired-cursor", modifiedSince: null })))
       .rejects.toMatchObject({ code: "ERP_CURSOR_EXPIRED", httpStatus: 404 });
 
     const unauthorized = new OfficialJsonErpReadConnector(connection, productContract, {
       fetcher: vi.fn(async () => new Response("unauthorized", { status: 401 })),
     });
-    await expect(unauthorized.readPage({ cursor: "expired-cursor", modifiedSince: null }))
+    await expect(unauthorized.readPage(readPageInput({ cursor: "expired-cursor", modifiedSince: null })))
       .rejects.toMatchObject({ code: "ERP_AUTHENTICATION_FAILED", httpStatus: 401 });
   });
 
@@ -383,6 +411,131 @@ describe("server-side ERP read connector contract", () => {
         ...productContract,
         path,
       })).toThrowError(/مسارًا نسبيًا/);
+    }
+  });
+
+  it("binds provider reads to the server scope and rejects source branch/warehouse drift before persistence", async () => {
+    let requestedUrl = "";
+    const sourceContract: ErpReadContract = {
+      ...productContract,
+      scopeBindings: {
+        parameters: {
+          company: "company_id",
+          branch: "branch_id",
+          warehouse: "warehouse_id",
+          currency: "currency_code",
+        },
+        responsePaths: {
+          company: ["company_id"],
+          branch: ["branch_id"],
+          warehouse: ["warehouse_id"],
+        },
+      },
+    };
+    const source = {
+      ...sourceProduct("scope-bound"),
+      company_id: "company-01",
+      branch_id: "branch-01",
+      warehouse_id: "warehouse-01",
+    };
+    const store = new InMemoryCheckpointStore();
+    const connector = new OfficialJsonErpReadConnector(connection, sourceContract, {
+      fetcher: vi.fn(async (url: string | URL | Request) => {
+        requestedUrl = String(url);
+        return jsonResponse({ data: { items: [source] }, meta: { next_cursor: null } });
+      }),
+    });
+    const result = await runIncrementalReadOnlySync({
+      connector,
+      store,
+      scope: { ...scope, warehouseExternalId: "warehouse-01", currencyCode: "YER" },
+      maxPages: 1,
+    });
+    const requested = new URL(requestedUrl);
+    expect(requested.searchParams.get("company_id")).toBe("company-01");
+    expect(requested.searchParams.get("branch_id")).toBe("branch-01");
+    expect(requested.searchParams.get("warehouse_id")).toBe("warehouse-01");
+    expect(requested.searchParams.get("currency_code")).toBe("YER");
+    expect(result.status).toBe("complete");
+    expect(store.committed[0].records[0]).toMatchObject({
+      companyExternalId: "company-01",
+      branchExternalId: "branch-01",
+      warehouseExternalId: "warehouse-01",
+      currencyCode: "YER",
+    });
+
+    for (const mismatch of [
+      { ...source, branch_id: "branch-02" },
+      { ...source, warehouse_id: "warehouse-02" },
+    ]) {
+      const isolatedStore = new InMemoryCheckpointStore();
+      const mismatched = new OfficialJsonErpReadConnector(connection, sourceContract, {
+        fetcher: vi.fn(async () => jsonResponse({
+          data: { items: [mismatch] },
+          meta: { next_cursor: null },
+        })),
+      });
+      await expect(runIncrementalReadOnlySync({
+        connector: mismatched,
+        store: isolatedStore,
+        scope: { ...scope, warehouseExternalId: "warehouse-01", currencyCode: "YER" },
+        maxPages: 1,
+      })).rejects.toMatchObject({ code: "ERP_SCOPE_RESPONSE_MISMATCH" });
+      expect(isolatedStore.committed).toHaveLength(0);
+    }
+  });
+
+  it("rejects records from custom connectors that attempt to relabel another branch", async () => {
+    const store = new InMemoryCheckpointStore();
+    const connector: ErpReadConnector = {
+      readPage: vi.fn(async () => ({
+        records: [{
+          ...record("cross-branch-record", "2026-11-27T10:00:00Z"),
+          branchExternalId: "branch-02",
+        }],
+        nextCursor: null,
+        httpStatus: 200,
+        externalRequestId: null,
+        responseSha256: "b".repeat(64),
+      })),
+    };
+    await expect(runIncrementalReadOnlySync({ connector, store, scope, maxPages: 1 }))
+      .rejects.toMatchObject({ code: "ERP_RECORD_SCOPE_MISMATCH" });
+    expect(store.committed).toHaveLength(0);
+  });
+
+  it("rejects product prices with invalid or cross-scope currencies before persistence", async () => {
+    for (const [currency, expected] of [
+      ["YERX", "INVALID_ERP_PRICE_CURRENCY"],
+      ["USD", "ERP_PRICE_CURRENCY_SCOPE_MISMATCH"],
+    ] as const) {
+      const store = new InMemoryCheckpointStore();
+      const connector: ErpReadConnector = {
+        readPage: vi.fn(async () => ({
+          records: [{
+            ...record("price-currency-" + currency, "2026-11-27T10:00:00Z", {
+              currencyCode: "YER",
+            }),
+            fields: {
+              item_code: "000125",
+              price_list_code: "WHOLESALE",
+              currency_code: currency,
+              unit_price: 125,
+            },
+          }],
+          nextCursor: null,
+          httpStatus: 200,
+          externalRequestId: null,
+          responseSha256: "c".repeat(64),
+        })),
+      };
+      await expect(runIncrementalReadOnlySync({
+        connector,
+        store,
+        scope: { ...scope, objectType: "product_prices", currencyCode: "YER" },
+        maxPages: 1,
+      })).rejects.toMatchObject({ code: expected });
+      expect(store.committed).toHaveLength(0);
     }
   });
 
@@ -422,7 +575,7 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: null },
       })),
     });
-    const page = await connector.readPage({ cursor: null, modifiedSince: null });
+    const page = await connector.readPage(readPageInput({ cursor: null, modifiedSince: null }));
     expect(page.records[0].fields).toEqual({
       item_code: "000125",
       price_list_code: "WHOLESALE",
@@ -451,7 +604,7 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: null },
       })),
     });
-    await expect(invalid.readPage({ cursor: null, modifiedSince: null }))
+    await expect(invalid.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "INVALID_ERP_PRICE" });
   });
 
@@ -483,7 +636,7 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: null },
       })),
     });
-    const page = await valid.readPage({ cursor: null, modifiedSince: null });
+    const page = await valid.readPage(readPageInput({ cursor: null, modifiedSince: null }));
     expect(page.records[0].fields).toEqual({
       item_code: "000125",
       unit_code: "CTN",
@@ -508,7 +661,7 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: null },
       })),
     });
-    await expect(invalidBase.readPage({ cursor: null, modifiedSince: null }))
+    await expect(invalidBase.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "INVALID_ERP_UNIT_CONVERSION" });
   });
 
@@ -524,7 +677,7 @@ describe("server-side ERP read connector contract", () => {
       }, 200, { "x-request-id": "request-123" });
     });
     const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
-    const page = await connector.readPage({ cursor: null, modifiedSince: "2026-11-27T09:58:00Z" });
+    const page = await connector.readPage(readPageInput({ cursor: null, modifiedSince: "2026-11-27T09:58:00Z" }));
 
     const url = new URL(requestedUrl);
     expect(url.origin).toBe("https://erp.example.test");
@@ -554,7 +707,7 @@ describe("server-side ERP read connector contract", () => {
         { "x-request-id": requestId },
       ));
       const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
-      const page = await connector.readPage({ cursor: null, modifiedSince: null });
+      const page = await connector.readPage(readPageInput({ cursor: null, modifiedSince: null }));
       expect(page.records).toHaveLength(1);
       expect(fetcher).toHaveBeenCalledTimes(1);
       return page.externalRequestId;
@@ -596,7 +749,7 @@ describe("server-side ERP read connector contract", () => {
         });
       }),
     });
-    await bounded.readPage({ cursor: null, modifiedSince: null, maxRows: 1 });
+    await bounded.readPage(readPageInput({ cursor: null, modifiedSince: null, maxRows: 1 }));
     expect(new URL(requestedUrl).searchParams.get("limit")).toBe("1");
 
     const noPageLimitContract: ErpReadContract = {
@@ -609,11 +762,11 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: "cursor-after-page" },
       })),
     });
-    await expect(ignoresBudget.readPage({
+    await expect(ignoresBudget.readPage(readPageInput({
       cursor: null,
       modifiedSince: null,
       maxRows: 1,
-    })).rejects.toMatchObject({ code: "ERP_PAGE_EXCEEDS_RUN_LIMIT" });
+    }))).rejects.toMatchObject({ code: "ERP_PAGE_EXCEEDS_RUN_LIMIT" });
   });
 
   it("uses the opaque source cursor on continuation pages and never follows redirects", async () => {
@@ -623,13 +776,13 @@ describe("server-side ERP read connector contract", () => {
       return jsonResponse({ data: { items: [sourceProduct("9")] }, meta: { next_cursor: null } });
     });
     const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
-    await connector.readPage({ cursor: "cursor/opaque?x=1", modifiedSince: null });
+    await connector.readPage(readPageInput({ cursor: "cursor/opaque?x=1", modifiedSince: null }));
     expect(new URL(requestedUrl).searchParams.get("cursor")).toBe("cursor/opaque?x=1");
 
     const redirected = new OfficialJsonErpReadConnector(connection, productContract, {
       fetcher: vi.fn(async () => new Response(null, { status: 302, headers: { location: "https://attacker.example" } })),
     });
-    await expect(redirected.readPage({ cursor: null, modifiedSince: null }))
+    await expect(redirected.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "ERP_REDIRECT_BLOCKED", httpStatus: 302 });
   });
 
@@ -646,7 +799,7 @@ describe("server-side ERP read connector contract", () => {
       sleep: async (value) => { waits.push(value); },
       now: () => Date.parse("2026-11-27T10:00:00Z"),
     });
-    const page = await connector.readPage({ cursor: null, modifiedSince: null });
+    const page = await connector.readPage(readPageInput({ cursor: null, modifiedSince: null }));
     expect(calls).toBe(2);
     expect(waits).toEqual([2000]);
     expect(page.records).toHaveLength(1);
@@ -699,7 +852,7 @@ describe("server-side ERP read connector contract", () => {
       })),
     });
 
-    await expect(connector.readPage({ cursor: null, modifiedSince: null }))
+    await expect(connector.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({
         code: "ERP_RATE_LIMITED",
         retryable: true,
@@ -723,7 +876,7 @@ describe("server-side ERP read connector contract", () => {
       sleep: async (value) => { waits.push(value); },
     });
 
-    const page = await connector.readPage({ cursor: null, modifiedSince: null });
+    const page = await connector.readPage(readPageInput({ cursor: null, modifiedSince: null }));
     expect(calls).toBe(3);
     expect(waits).toEqual([500, 1000]);
     expect(page.records.map((item) => item.externalId)).toEqual(["temporary-status-retry"]);
@@ -758,7 +911,7 @@ describe("server-side ERP read connector contract", () => {
       now: () => Date.parse("2026-11-27T10:00:00Z"),
     });
 
-    const page = await connector.readPage({ cursor: "opaque-cursor-1", modifiedSince: null });
+    const page = await connector.readPage(readPageInput({ cursor: "opaque-cursor-1", modifiedSince: null }));
     expect(calls).toBe(3);
     expect(new Set(requests).size).toBe(1);
     expect(waits).toEqual([1000, 1000]);
@@ -781,7 +934,7 @@ describe("server-side ERP read connector contract", () => {
       { fetcher, sleep: async (value) => { waits.push(value); } },
     );
 
-    await expect(connector.readPage({ cursor: null, modifiedSince: null }))
+    await expect(connector.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "ERP_RESPONSE_READ_FAILED", retryable: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(waits).toEqual([500]);
@@ -790,7 +943,7 @@ describe("server-side ERP read connector contract", () => {
   it("does not retry credential failures and does not expose secrets in safe errors", async () => {
     const fetcher = vi.fn(async () => new Response("secret provider error", { status: 401 }));
     const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
-    await expect(connector.readPage({ cursor: null, modifiedSince: null }))
+    await expect(connector.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "ERP_AUTHENTICATION_FAILED", httpStatus: 401 });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -814,7 +967,7 @@ describe("server-side ERP read connector contract", () => {
     const oversized = new OfficialJsonErpReadConnector(connection, productContract, {
       fetcher: oversizedFetcher,
     });
-    await expect(oversized.readPage({ cursor: null, modifiedSince: null }))
+    await expect(oversized.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "ERP_RESPONSE_TOO_LARGE" });
     expect(oversizedFetcher).toHaveBeenCalledTimes(1);
     expect(oversizedBodyCancelled).toBe(1);
@@ -822,7 +975,7 @@ describe("server-side ERP read connector contract", () => {
     const malformed = new OfficialJsonErpReadConnector(connection, productContract, {
       fetcher: vi.fn(async () => jsonResponse({ data: { items: "not-an-array" }, meta: {} })),
     });
-    await expect(malformed.readPage({ cursor: null, modifiedSince: null }))
+    await expect(malformed.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "INVALID_ERP_PAGE" });
   });
 
@@ -835,7 +988,7 @@ describe("server-side ERP read connector contract", () => {
         })),
         now,
       });
-      return connector.readPage({ cursor: null, modifiedSince: null });
+      return connector.readPage(readPageInput({ cursor: null, modifiedSince: null }));
     };
 
     for (const timestamp of [
@@ -917,7 +1070,7 @@ describe("server-side ERP read connector contract", () => {
         meta: { next_cursor: null },
       })),
     });
-    await expect(stock.readPage({ cursor: null, modifiedSince: null }))
+    await expect(stock.readPage(readPageInput({ cursor: null, modifiedSince: null })))
       .rejects.toMatchObject({ code: "INVALID_ERP_STOCK_BALANCE" });
 
     const readStockBalance = (onHand: number, reserved: number, available: number) => {
@@ -937,7 +1090,7 @@ describe("server-side ERP read connector contract", () => {
           meta: { next_cursor: null },
         })),
       });
-      return connector.readPage({ cursor: null, modifiedSince: null });
+      return connector.readPage(readPageInput({ cursor: null, modifiedSince: null }));
     };
 
     await expect(readStockBalance(1, 0.4, 0.6))
@@ -957,9 +1110,9 @@ describe("server-side ERP read connector contract", () => {
         records: [{
           provider: "onyx_pro" as const,
           objectType: "stock_balances" as const,
-          companyExternalId: "",
-          branchExternalId: "",
-          warehouseExternalId: null,
+          companyExternalId: scope.companyExternalId,
+          branchExternalId: scope.branchExternalId,
+          warehouseExternalId: "WH-A",
           currencyCode: null,
           externalId: "stock-canonical-boundary",
           sourceUpdatedAt: "2026-11-27T10:00:00Z",
@@ -981,7 +1134,7 @@ describe("server-side ERP read connector contract", () => {
     await expect(runIncrementalReadOnlySync({
       connector: invalidCanonicalConnector,
       store: invalidCanonicalStore,
-      scope: { ...scope, objectType: "stock_balances" },
+      scope: { ...scope, objectType: "stock_balances", warehouseExternalId: "WH-A" },
       maxPages: 1,
       maxRecords: 1,
     })).rejects.toMatchObject({ code: "INVALID_ERP_STOCK_BALANCE" });
@@ -1294,7 +1447,7 @@ describe("incremental ERP sync checkpoint orchestration", () => {
     await expect(runIncrementalReadOnlySync({
       connector,
       store,
-      scope: { ...scope, objectType: "product_prices" },
+      scope: { ...scope, objectType: "product_prices", currencyCode: "YER" },
     })).rejects.toMatchObject({ code: "INVALID_ERP_PRICE" });
     expect(store.committed).toHaveLength(0);
   });
@@ -1730,7 +1883,7 @@ describe("incremental ERP sync checkpoint orchestration", () => {
           },
         },
         {
-          scope: { ...scope, objectType: "stock_balances" },
+          scope: { ...scope, objectType: "stock_balances", warehouseExternalId: "WH-A" },
           store: stockStore,
           connector: {
             readPage: async () => {
