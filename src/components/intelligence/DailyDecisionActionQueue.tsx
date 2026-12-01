@@ -6,16 +6,30 @@ import {
   type DailyDecisionActionPriority,
 } from "@/lib/intelligence/daily-decision-action-queue";
 import type { DailyDecisionActionEnvelope } from "@/lib/intelligence/daily-decisions";
+import type { DecisionOutcomeView } from "@/lib/intelligence/decision-outcome-client";
 import type { DecisionCandidate, DecisionPriority } from "@/lib/intelligence/types";
 
 export interface DailyDecisionActionQueueProps {
   actions: readonly DailyDecisionActionEnvelope<{ candidateId: string }>[];
+  savedOutcomes?: ReadonlyMap<string, DecisionOutcomeView>;
   sourceOmittedCount?: number;
   state?: ActionCardState;
   errorMessage?: string;
   onRetry?: () => void;
   onPersist: (decision: DecisionCandidate, candidateId: string) => void | Promise<boolean>;
 }
+
+const savedDecisionStateLabels: Record<DecisionOutcomeView["state"], string> = {
+  PROPOSED: "مقترح",
+  IN_REVIEW: "قيد المراجعة",
+  APPROVED: "معتمد",
+  REJECTED: "مرفوض",
+  DEFERRED: "مؤجل",
+  ASSIGNED: "مسند",
+  EXECUTING: "قيد التنفيذ",
+  EXECUTED: "بانتظار القياس",
+  MEASURED: "مقاس",
+};
 
 const priorityOptions: Array<{ value: DailyDecisionActionPriority; label: string }> = [
   { value: "ALL", label: "كل الأولويات" },
@@ -35,6 +49,7 @@ const priorityCounters: Array<{ value: DailyDecisionActionPriority; label: strin
 
 export function DailyDecisionActionQueue({
   actions,
+  savedOutcomes,
   sourceOmittedCount = 0,
   state = "empty",
   errorMessage,
@@ -134,15 +149,34 @@ export function DailyDecisionActionQueue({
 
       {page.items.length > 0 ? (
         <div className="space-y-3">
-          {page.items.map(action => (
-            <ActionCard
-              key={action.decision.id}
-              decision={action.decision}
-              state="ready"
-              ctaLabel="حفظ الإجراء في دورة القرارات"
-              onContinue={() => { void onPersist(action.decision, action.payload.candidateId); }}
-            />
-          ))}
+          {page.items.map(action => {
+            const savedOutcome = savedOutcomes?.get(action.payload.candidateId) ?? null;
+            return (
+              <div key={action.decision.id} className="space-y-2">
+                {savedOutcome ? (
+                  <div
+                    role="status"
+                    aria-label={"الإجراء محفوظ " + savedOutcome.id}
+                    data-testid="daily-saved-action"
+                    className="rounded-lg border p-3 text-sm"
+                  >
+                    <p className="font-semibold">الإجراء محفوظ بالفعل في دورة القرارات</p>
+                    <p className="mt-1">الحالة: {savedDecisionStateLabels[savedOutcome.state]} · الإصدار {savedOutcome.version}</p>
+                    <p>المسؤول: {savedOutcome.ownerLabel}</p>
+                    {savedOutcome.reason ? <p className="text-xs text-muted-foreground">آخر سبب محفوظ: {savedOutcome.reason}</p> : null}
+                    <p className="mt-1 text-xs text-muted-foreground">تابع تغيير الحالة والاعتماد والتنفيذ من دورة القرارات المحفوظة أدناه؛ لم يُنشأ مقترح مكرر.</p>
+                  </div>
+                ) : (
+                  <ActionCard
+                    decision={action.decision}
+                    state="ready"
+                    ctaLabel="حفظ الإجراء في دورة القرارات"
+                    onContinue={() => { void onPersist(action.decision, action.payload.candidateId); }}
+                  />
+                )}
+              </div>
+            );
+          })}
         </div>
       ) : actions.length === 0 ? (
         <ActionCard state={emptyState} errorMessage={errorMessage} onRetry={onRetry} />
