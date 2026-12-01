@@ -31,6 +31,22 @@ const savedDecisionStateLabels: Record<DecisionOutcomeView["state"], string> = {
   MEASURED: "مقاس",
 };
 
+type DailyDecisionActionLifecycle = "ALL" | "UNSAVED" | DecisionOutcomeView["state"];
+
+const lifecycleOptions: Array<{ value: DailyDecisionActionLifecycle; label: string }> = [
+  { value: "ALL", label: "كل الحالات" },
+  { value: "UNSAVED", label: "غير محفوظ" },
+  { value: "PROPOSED", label: "مقترح" },
+  { value: "IN_REVIEW", label: "قيد المراجعة" },
+  { value: "APPROVED", label: "معتمد" },
+  { value: "REJECTED", label: "مرفوض" },
+  { value: "DEFERRED", label: "مؤجل" },
+  { value: "ASSIGNED", label: "مسند" },
+  { value: "EXECUTING", label: "قيد التنفيذ" },
+  { value: "EXECUTED", label: "بانتظار القياس" },
+  { value: "MEASURED", label: "مقاس" },
+];
+
 const priorityOptions: Array<{ value: DailyDecisionActionPriority; label: string }> = [
   { value: "ALL", label: "كل الأولويات" },
   { value: "P0", label: "حرج P0" },
@@ -59,19 +75,26 @@ export function DailyDecisionActionQueue({
   const [searchText, setSearchText] = useState("");
   const [priority, setPriority] = useState<DailyDecisionActionPriority>("ALL");
   const [domain, setDomain] = useState<DailyDecisionActionDomain>("ALL");
+  const [lifecycle, setLifecycle] = useState<DailyDecisionActionLifecycle>("ALL");
   const [requestedPage, setRequestedPage] = useState(0);
-  const page = useMemo(() => filterAndPaginateDailyDecisionActions(actions, {
+  const lifecycleActions = useMemo(() => actions.filter(action => {
+    if (lifecycle === "ALL") return true;
+    const outcome = savedOutcomes?.get(action.payload.candidateId);
+    return lifecycle === "UNSAVED" ? !outcome : outcome?.state === lifecycle;
+  }), [actions, savedOutcomes, lifecycle]);
+  const page = useMemo(() => filterAndPaginateDailyDecisionActions(lifecycleActions, {
     searchText,
     priority,
     domain,
     requestedPage,
     pageSize: 10,
-  }), [actions, searchText, priority, domain, requestedPage]);
+  }), [lifecycleActions, searchText, priority, domain, requestedPage]);
 
   function resetFilters() {
     setSearchText("");
     setPriority("ALL");
     setDomain("ALL");
+    setLifecycle("ALL");
     setRequestedPage(0);
   }
 
@@ -83,7 +106,7 @@ export function DailyDecisionActionQueue({
         <p className="text-xs text-muted-foreground">القائمة تشمل كل الإجراءات المحمّلة، وتحافظ على ترتيب الأولوية والأثر المثبت داخل العملة نفسها. حفظ الإجراء ينشئ مقترحاً للمراجعة فقط ولا ينفذ شراءً أو تغييراً تلقائياً.</p>
       </header>
 
-      <div className="grid gap-2 md:grid-cols-3">
+      <div className="grid gap-2 md:grid-cols-4">
         <label className="space-y-1 text-sm">
           بحث في الإجراءات
           <input
@@ -116,6 +139,16 @@ export function DailyDecisionActionQueue({
             onChange={event => { setPriority(event.target.value as DailyDecisionActionPriority); setRequestedPage(0); }}
           >
             {priorityOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-sm">
+          حالة دورة القرار
+          <select
+            className="w-full rounded-lg border bg-background px-3 py-2"
+            value={lifecycle}
+            onChange={event => { setLifecycle(event.target.value as DailyDecisionActionLifecycle); setRequestedPage(0); }}
+          >
+            {lifecycleOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
       </div>
