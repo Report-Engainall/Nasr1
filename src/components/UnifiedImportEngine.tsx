@@ -1069,7 +1069,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         worksheetName: preview.worksheetName,
         detectedKind: detection.kind,
         applicationKind: nextKind,
-        columnMapping: suggestImportColumnMapping(preview.headers, nextKind),
+        columnMapping: suggestImportColumnMapping(preview.headers, nextKind, synonymMap),
         step: "mapping",
       });
     } catch (cause) {
@@ -1083,7 +1083,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setMappingDraft((current) => current ? {
       ...current,
       applicationKind: kind,
-      columnMapping: suggestImportColumnMapping(current.headers, kind),
+      columnMapping: suggestImportColumnMapping(current.headers, kind, synonymMap),
       step: "mapping",
     } : current);
     setMappingError("");
@@ -1244,7 +1244,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         worksheets,
         detectedKind,
         applicationKind: selectedKind,
-        columnMapping: suggestImportColumnMapping(preview.headers, selectedKind),
+        columnMapping: suggestImportColumnMapping(preview.headers, selectedKind, synonymMap),
         step: "mapping",
       });
       setStage(null);
@@ -1543,7 +1543,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <section className="panel import-upload-panel">
           <div className="import-upload-icon"><Upload size={26} /></div>
           <h2>رفع ملف للمعالجة</h2>
-          <p>يدعم CSV وXLSX. يقرأ مصنف Excel متعدد الأوراق ويعالج الأصناف والعملاء، كما يجهّز ورقة StockBalances كلقطة مخزون مستقلة. لقطة المخزون لا تغيّر الأرصدة عند الرفع؛ يجب معاينة كل مخزن ثم تطبيق المصالحة المعتمدة من مركز لقطات أونكس. وحدات الأصناف والدفعات وحركات المخزون وقوائم الأسعار والطلبات تبقى غير مرحّلة حتى تتوفر أوامر اعتمادها المخصصة.</p>
+          <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة حاليًا: الأصناف، العملاء، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الأنواع الأخرى مثل الموردين والطلبات وقوائم الأسعار المستقلة لا تُعتمد حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
               <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt)}
