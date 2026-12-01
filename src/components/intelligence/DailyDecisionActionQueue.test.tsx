@@ -162,7 +162,7 @@ describe("DailyDecisionActionQueue", () => {
       measuredOutcome: {
         metricKey: "customer.repeat_purchase_count",
         value: 18,
-        unit: "COUNT",
+        unit: "COUNT" as const,
         currency: null,
         period: { from: "2026-11-01", to: "2026-11-28" },
         asOf: "2026-11-28T13:00:00.000Z",

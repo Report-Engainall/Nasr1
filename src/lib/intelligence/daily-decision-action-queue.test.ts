@@ -167,7 +167,7 @@ describe("daily decision action queue", () => {
     expect(csv).toContain("اعتماد بعد مراجعة الإثبات");
     expect(csv).toContain('"عدد الإجراءات المحملة من المصادر",19');
     expect(csv).toContain("customer.repeat_purchase_count");
-    expect(csv).toContain(",18,COUNT,");
+    expect(csv).toContain('"18","COUNT"');
     expect(csv).toContain("measurement-evidence-1");
     expect(csv).toContain("APPROVED / 2026-11-28T13:00:00.000Z / manager");
     expect(csv).toContain("حدود التنفيذ");

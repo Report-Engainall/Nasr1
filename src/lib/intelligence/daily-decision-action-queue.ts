@@ -115,7 +115,7 @@ export function filterAndPaginateDailyDecisionActions<T>(
 
 
 /** Export every loaded row matching the active queue filters, not only the visible page. */
-export function buildDailyDecisionActionQueueCsv<T>(
+export function buildDailyDecisionActionQueueCsv<T extends { candidateId: string }>(
   actions: readonly DailyDecisionActionEnvelope<T>[],
   savedOutcomes: ReadonlyMap<string, DecisionOutcomeView> = new Map(),
   sourceOmittedCount = 0,
