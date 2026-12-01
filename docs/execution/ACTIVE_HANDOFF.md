@@ -112,14 +112,15 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P4 — ERP connector/synchronization**
-- State: #686 remains Draft/open and unmerged. Latest branch head before this checkpoint update: `66dec680e1e1b39fa104a5e9da349fa1579c3ed3`; last code-bearing checkpoint: `088600452b3fb284c5b7f1c7e6ba7acec241b2c2`.
-- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`. Normal two-parent synchronization merge: `66dec680e1e1b39fa104a5e9da349fa1579c3ed3`, parents P4 head `6a86e0e7dc7e5b2ee98c387f8fd710e5317a4864` and current `main` `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. Latest comparison: **263 ahead / 0 behind**, merge base equals `ba9e3ab...`; no force-push or history rewrite.
-- Last completed implementation slice: removed `persist_erp_sync_page_atomically` and its ACL statements from parser-sensitive migration; moved unchanged RPC signature/body into single-statement `20261128010100_erp_sync_durable_checkpoint_persist_fn.sql`, with isolated REVOKE and service-role GRANT migrations `20261128010200...` and `20261128010300...`. Added in-function `auth.role() = service_role` guard before validation/writes. Fixed widened provider/object literals and five denied-response assertions for `retry_after_ms: null`.
-- Current source blobs: staging migration `09993ea45798d99dc717157e0b54e4ede76d0a22`; RPC function migration `fbbd4140bf7a26a5a0d60425201bbe126c202f52`; REVOKE `9d3ca248fb9179c4171c7394836c2d69fbb22f26`; GRANT `b084e4dc9948ba990925b46360a2e13f0f311206`; strict fixture test `ae40d1f849149143918b1dde36a9c69f74f8a7ba`; handler test `39f512d6d9c0b47ec8cb99eb93feae0da4a74b5e`.
-- Focused acceptance on exact merged SHA `66dec680...`: P1 Admin Context run [46550569384] **QUEUED**; PostgreSQL 17 run [46550569580] **QUEUED**; P2 Critical Paths run [46550569415] **PENDING**. Pre-merge P2 run [46550147210] ended **CANCELLED** after branch synchronization; no results transfer to the merge SHA. No PASS is claimed.
-- Remaining blockers: terminal exact-head CI; P1 protected Integration Hub action binding; actual Onyx/Al-Mutakamel edition, licensed module, official API contract, approved credentials and sandbox remain unverified. Live provider transport stays disabled.
-- Next action: inspect only failed jobs on the exact final SHA; fix P4-owned failures and rerun exact-head checks. Keep #686 Draft; P1 alone decides merge.
-- Safety: no vendor request, hosted/production DB operation, migration deployment, inventory mutation, financial posting, deployment or secret change was performed.
+- State: #686 remains Draft/open and unmerged. Latest source-bearing checkpoint: `62868e3e54d2851abfe5bf805edfa2848bae885b`; normal main synchronization merge: `66dec680e1e1b39fa104a5e9da349fa1579c3ed3`.
+- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`. Merge parents: prior P4 head `6a86e0e7dc7e5b2ee98c387f8fd710e5317a4864` and `main` `ba9e3ab0a040b6d4be780201bf9b7f48512a3638`. Latest comparison: **265 ahead / 0 behind**; merge base equals current main. No force-push or history rewrite.
+- Completed connector repair: parser-sensitive RPC `persist_erp_sync_page_atomically` and its ACL statements removed from the staging migration; exact RPC signature retained in its own single-statement function migration, followed by separate REVOKE and service-role GRANT migrations. Function checks `auth.role() = service_role` before any validation/write. Strict provider/object fixture typing and five `retry_after_ms: null` handler assertions fixed.
+- Latest regression slice: PG17 acceptance script `scripts/test-erp-sync-checkpoint-store.mjs` now proves a SQL session with `service_role` cannot invoke the SECURITY DEFINER persistence RPC when JWT role is downgraded to `authenticated`; expects SQLSTATE `42501` then restores the service-role context.
+- Key blobs: staging migration `09993ea45798d99dc717157e0b54e4ede76d0a22`; function migration `fbbd4140bf7a26a5a0d60425201bbe126c202f52`; REVOKE `9d3ca248fb9179c4171c7394836c2d69fbb22f26`; GRANT `b084e4dc9948ba990925b46360a2e13f0f311206`; strict fixture `ae40d1f849149143918b1dde36a9c69f74f8a7ba`; handler tests `39f512d6d9c0b47ec8cb99eb93feae0da4a74b5e`; PG17 script `d8bcdb4824a4f796d9d8fb7fbbb037906a509899`.
+- Focused acceptance for exact source SHA `62868e3...`: latest workflow states have not yet been returned by the PR-run endpoint; prior SHA runs do not transfer. Status remains `IN_PROGRESS`, no PASS.
+- Remaining blockers: terminal exact-head P1/P2/PG17 validation; P1 protected Integration Hub action binding; actual Onyx/Al-Mutakamel edition, licensed module, official API contract, approved credentials and sandbox remain unverified. Live provider transport stays disabled.
+- Next action: observe exact SHA workflow runs, inspect only failed job logs, correct P4-owned defects and rerun. Keep #686 Draft; P1 alone owns merge.
+- Safety: no vendor request, hosted/production database action, migration deployment, inventory mutation, financial posting, deployment or secret change performed.
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
 
 هذا هو سجل المراجعات الموحد داخل نقطة الاستئناف الوحيدة. لا تُنشأ سجلات أو ملفات مراجعة موازية. يحدّث كل مالك قسمه فقط؛ P1 يملك بنية السجل والفهرس العام وقرار الدمج.
@@ -177,12 +178,12 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - لا توجد مراجعة جديدة مسجلة من P3 في هذا التحديث.
 
 ### مراجعات P4
-- المجال: إصلاح محلّل ترحيلات Supabase لعقد مخزن ERP الدائم، وحراسة صلاحيات RPC، وتصحيح اختبارات type/response؛ المالك P4؛ PR #686؛ كود المصدر `088600452b3fb284c5b7f1c7e6ba7acec241b2c2`؛ آخر دمج متزامن `66dec680e1e1b39fa104a5e9da349fa1579c3ed3`.
-- الملفات والبصمات: `20261128010000_erp_sync_durable_checkpoint_staging.sql` (`09993ea45798d99dc717157e0b54e4ede76d0a22`); `20261128010100_erp_sync_durable_checkpoint_persist_fn.sql` (`fbbd4140bf7a26a5a0d60425201bbe126c202f52`); `20261128010200_erp_sync_durable_checkpoint_persist_revoke.sql` (`9d3ca248fb9179c4171c7394836c2d69fbb22f26`); `20261128010300_erp_sync_durable_checkpoint_persist_grant.sql` (`b084e4dc9948ba990925b46360a2e13f0f311206`); `readonly-sync.test.ts` (`ae40d1f849149143918b1dde36a9c69f74f8a7ba`); `erp-read-sync-handler.test.ts` (`39f512d6d9c0b47ec8cb99eb93feae0da4a74b5e`).
-- السبب الجذري والمعالجة: parser كان يضمّ statements تالية عند رؤية `atomic` في اسم RPC؛ حافظنا على الاسم والتوقيع المتفق عليهما مع P2، وفصلنا CREATE وREVOKE وGRANT في ملفات أحادية العبارة مع حارس `service_role` داخل SECURITY DEFINER. أصلحنا تضييق literal types وخمس توقعات retry metadata.
-- التزامن: تم دمج `main` بطريقة two-parent merge عادي `66dec680...`; النتيجة 263 ahead / 0 behind.
-- النتيجة: `IN_PROGRESS`; P1 [46550569384] وPG17 [46550569580] QUEUED، P2 [46550569415] PENDING على SHA `66dec680...`. لا PASS حتى الآن.
-- الإجراء التالي: مراجعة فشل P4 المحدد فقط عند اكتمال CI؛ لا ترفع Draft ولا تفعل النقل الحي أو ترحيلات الإنتاج.
+- المجال: إصلاح محلّل ترحيلات Supabase لعقد مخزن ERP الدائم، حراسة صلاحية SECURITY DEFINER، وتصحيح اختبارات type/retry؛ المالك P4؛ PR #686؛ آخر كود SHA `62868e3e54d2851abfe5bf805edfa2848bae885b`؛ دمج main `66dec680e1e1b39fa104a5e9da349fa1579c3ed3`.
+- الملفات والبصمات: `20261128010000_erp_sync_durable_checkpoint_staging.sql` (`09993ea45798d99dc717157e0b54e4ede76d0a22`); `20261128010100_erp_sync_durable_checkpoint_persist_fn.sql` (`fbbd4140bf7a26a5a0d60425201bbe126c202f52`); `20261128010200_erp_sync_durable_checkpoint_persist_revoke.sql` (`9d3ca248fb9179c4171c7394836c2d69fbb22f26`); `20261128010300_erp_sync_durable_checkpoint_persist_grant.sql` (`b084e4dc9948ba990925b46360a2e13f0f311206`); `readonly-sync.test.ts` (`ae40d1f849149143918b1dde36a9c69f74f8a7ba`); `erp-read-sync-handler.test.ts` (`39f512d6d9c0b47ec8cb99eb93feae0da4a74b5e`); `test-erp-sync-checkpoint-store.mjs` (`d8bcdb4824a4f796d9d8fb7fbbb037906a509899`).
+- العيوب والمعالجة: فشل splitter عند `atomic` داخل اسم RPC؛ فصل CREATE/REVOKE/GRANT في migrations أحادية العبارة مع الحفاظ على التوقيع؛ إضافة فحص JWT role قبل كتابة الدالة؛ تثبيت provider/objectType literal types؛ تحديث خمس نتائج رفض لتضمين `retry_after_ms: null`.
+- التزامن: normal two-parent merge `66dec680...`; المقارنة 265 ahead / 0 behind.
+- النتيجة: `IN_PROGRESS`؛ لم يظهر بعد تشغيل exact-source-head `62868e3...`، ولا توجد نتيجة PASS مسجلة.
+- الإجراء التالي: فحص وظائف P1/P2/PG17 المرتبطة بالرأس ذاته، ثم إصلاح أخطاء P4 فقط. لا تشغيل حي أو ترحيل إنتاجي.
 ---
 
 ---
