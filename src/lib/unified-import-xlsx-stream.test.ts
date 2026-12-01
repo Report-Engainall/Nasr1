@@ -12,7 +12,18 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
   return result;
 }
 
-function createStoredZip(entries: Array<[string, string]>): Blob {
+function crc32(bytes: Uint8Array): number {
+  let value = 0xffffffff;
+  for (let index = 0; index < bytes.length; index += 1) {
+    value ^= bytes[index];
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = (value & 1) !== 0 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+    }
+  }
+  return (value ^ 0xffffffff) >>> 0;
+}
+
+function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: string): Blob {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -28,6 +39,7 @@ function createStoredZip(entries: Array<[string, string]>): Blob {
     localView.setUint16(4, 20, true);
     localView.setUint16(8, 0, true);
     localView.setUint16(10, 0, true);
+    localView.setUint32(14, crc32(dataBytes), true);
     localView.setUint32(18, dataBytes.length, true);
     localView.setUint32(22, dataBytes.length, true);
     localView.setUint16(26, nameBytes.length, true);
@@ -42,6 +54,7 @@ function createStoredZip(entries: Array<[string, string]>): Blob {
     centralView.setUint16(6, 20, true);
     centralView.setUint16(8, 0, true);
     centralView.setUint16(10, 0, true);
+    centralView.setUint32(16, name === corruptCrcFor ? (crc32(dataBytes) ^ 0xffffffff) >>> 0 : crc32(dataBytes), true);
     centralView.setUint32(20, dataBytes.length, true);
     centralView.setUint32(24, dataBytes.length, true);
     centralView.setUint16(28, nameBytes.length, true);
@@ -141,6 +154,37 @@ describe("XLSX worksheet streaming", () => {
     ]);
 
     await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("صف العناوين");
+  });
+
+  it("rejects an XLSX worksheet when its inflated content does not match the ZIP CRC", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ], "xl/worksheets/sheet1.xml");
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined)).rejects.toThrow("CRC");
+  });
+
+  it("rejects a local ZIP header whose member name differs from the central directory", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    const buffer = new Uint8Array(await file.arrayBuffer());
+    const nameBytes = new TextEncoder().encode("xl/workbook.xml");
+    const nameStart = 30 + 0;
+    buffer[nameStart] ^= 1;
+    const corrupted = new Blob([buffer]);
+
+    await expect(parseXlsxFirstWorksheet(corrupted, () => undefined)).rejects.toThrow("اسم مكون XLSX");
   });
 
 });

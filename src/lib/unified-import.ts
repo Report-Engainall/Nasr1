@@ -1299,11 +1299,33 @@ export function chooseImportStatus(score: number): 'completed' | 'manual_review'
 
 type XlsxZipEntry = {
   name: string;
+  flags: number;
   compressionMethod: number;
+  crc32: number;
   compressedSize: number;
   uncompressedSize: number;
   localHeaderOffset: number;
 };
+
+const XLSX_CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let index = 0; index < table.length; index += 1) {
+    let value = index;
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = (value & 1) !== 0 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+    }
+    table[index] = value >>> 0;
+  }
+  return table;
+})();
+
+function updateXlsxCrc32(crc: number, bytes: Uint8Array): number {
+  let value = crc >>> 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    value = XLSX_CRC32_TABLE[(value ^ bytes[index]) & 0xff] ^ (value >>> 8);
+  }
+  return value >>> 0;
+}
 
 const MAX_XLSX_ENTRY_COUNT = 10_000;
 const MAX_XLSX_EXPANDED_BYTES = MAX_IMPORT_FILE_BYTES;
@@ -1500,6 +1522,7 @@ async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntr
     }
     const flags = view.getUint16(offset + 8, true);
     const compressionMethod = view.getUint16(offset + 10, true);
+    const crc32 = view.getUint32(offset + 16, true);
     const compressedSize = view.getUint32(offset + 20, true);
     const uncompressedSize = view.getUint32(offset + 24, true);
     const nameLength = view.getUint16(offset + 28, true);
@@ -1510,12 +1533,14 @@ async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntr
     if (nextOffset > bytes.length || [compressedSize, uncompressedSize, localHeaderOffset].includes(0xffffffff)) {
       throw new Error('امتداد ZIP64 أو طول سجل غير صالح لا يمكن معالجته بأمان.');
     }
-    if ((flags & 1) !== 0 || ![0, 8].includes(compressionMethod)) throw new Error('ضغط أو تشفير إحدى مكونات XLSX غير مدعوم.');
+    if ((flags & 0x2041) !== 0 || ![0, 8].includes(compressionMethod)) {
+      throw new Error('ضغط أو تشفير إحدى مكونات XLSX غير مدعوم.');
+    }
     const name = decoder.decode(bytes.slice(offset + 46, offset + 46 + nameLength));
     if (name.startsWith('/') || name.split('/').includes('..') || entries.has(name)) {
       throw new Error('أسماء مسارات مكونات XLSX غير صالحة أو مكررة.');
     }
-    entries.set(name, { name, compressionMethod, compressedSize, uncompressedSize, localHeaderOffset });
+    entries.set(name, { name, flags, compressionMethod, crc32, compressedSize, uncompressedSize, localHeaderOffset });
     offset = nextOffset;
   }
   if (offset !== bytes.length) throw new Error('طول فهرس ZIP لا يطابق عدد سجلات XLSX.');
@@ -1595,12 +1620,45 @@ export async function parseXlsxFirstWorksheet(
     const localBytes = new Uint8Array(await readXlsxBlobArrayBuffer(file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30)));
     if (localBytes.length !== 30) throw new Error("ترويسة مكون XLSX ناقصة.");
     const local = new DataView(localBytes.buffer, localBytes.byteOffset, localBytes.byteLength);
-    if (local.getUint32(0, true) !== 0x04034b50 || local.getUint16(8, true) !== entry.compressionMethod) {
+    const localFlags = local.getUint16(6, true);
+    const localCrc32 = local.getUint32(14, true);
+    const localCompressedSize = local.getUint32(18, true);
+    const localUncompressedSize = local.getUint32(22, true);
+    const localNameLength = local.getUint16(26, true);
+    const localExtraLength = local.getUint16(28, true);
+    if (local.getUint32(0, true) !== 0x04034b50 ||
+        localFlags !== entry.flags ||
+        local.getUint16(8, true) !== entry.compressionMethod) {
       throw new Error("ترويسة مكون XLSX لا تطابق فهرس ZIP.");
     }
-    const dataStart = entry.localHeaderOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+    const localNameBytes = new Uint8Array(await readXlsxBlobArrayBuffer(
+      file.slice(entry.localHeaderOffset + 30, entry.localHeaderOffset + 30 + localNameLength),
+    ));
+    let localName: string;
+    try {
+      localName = new TextDecoder("utf-8", { fatal: true }).decode(localNameBytes);
+    } catch {
+      throw new Error("اسم مكون XLSX في الترويسة المحلية يحتوي على ترميز غير صالح.");
+    }
+    if (localName !== entry.name) throw new Error("اسم مكون XLSX في الترويسة المحلية لا يطابق فهرس ZIP.");
+    const hasDataDescriptor = (entry.flags & 0x0008) !== 0;
+    if ((!hasDataDescriptor && (
+          localCrc32 !== entry.crc32 ||
+          localCompressedSize !== entry.compressedSize ||
+          localUncompressedSize !== entry.uncompressedSize
+        )) ||
+        (hasDataDescriptor && (
+          (localCrc32 !== 0 && localCrc32 !== entry.crc32) ||
+          (localCompressedSize !== 0 && localCompressedSize !== entry.compressedSize) ||
+          (localUncompressedSize !== 0 && localUncompressedSize !== entry.uncompressedSize)
+        ))) {
+      throw new Error("أحجام أو CRC الترويسة المحلية لمكون XLSX لا تطابق فهرس ZIP.");
+    }
+    const dataStart = entry.localHeaderOffset + 30 + localNameLength + localExtraLength;
     const dataEnd = dataStart + entry.compressedSize;
-    if (dataStart < entry.localHeaderOffset + 30 || dataEnd > file.size) throw new Error("حدود بيانات مكون XLSX غير صالحة.");
+    if (dataStart < entry.localHeaderOffset + 30 || dataEnd > directoryOffset || dataEnd > file.size) {
+      throw new Error("حدود بيانات مكون XLSX غير صالحة أو تتداخل مع فهرس ZIP.");
+    }
     const member = file.slice(dataStart, dataEnd);
     let stream: ReadableStream<Uint8Array>;
     if (entry.compressionMethod === 0) {
@@ -1622,11 +1680,13 @@ export async function parseXlsxFirstWorksheet(
     const decoder = new TextDecoder("utf-8", { fatal: true });
     const parts: string[] = [];
     let actualBytes = 0;
+    let actualCrc32 = 0xffffffff;
     try {
       while (true) {
         const result = await reader.read();
         if (result.done) break;
         actualBytes += result.value.byteLength;
+        actualCrc32 = updateXlsxCrc32(actualCrc32, result.value);
         if (actualBytes > entry.uncompressedSize || expandedBytes + actualBytes > expandedLimit) {
           throw new Error("محتوى XLSX بعد فك الضغط تجاوز الحجم المعلن أو الحد الآمن.");
         }
@@ -1663,6 +1723,10 @@ export async function parseXlsxFirstWorksheet(
     }
     if (actualBytes !== entry.uncompressedSize) {
       throw new Error("حجم مكون XLSX بعد فك الضغط لا يطابق الفهرس.");
+    }
+    const finalizedCrc32 = (actualCrc32 ^ 0xffffffff) >>> 0;
+    if (finalizedCrc32 !== entry.crc32) {
+      throw new Error("قيمة CRC لمكون XLSX لا تطابق محتواه بعد فك الضغط؛ تم رفض الملف لمنع استيراد بيانات تالفة.");
     }
     expandedBytes += actualBytes;
     return onTextChunk ? null : parts.join("");
