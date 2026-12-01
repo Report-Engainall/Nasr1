@@ -1424,6 +1424,10 @@ export async function runIncrementalReadOnlySync(input: {
           scope: scope,
           expectedVersion: checkpoint.version,
         }));
+        // A reset starts a new provider cursor chain from the completed watermark.
+        // Reusing the same opaque token in that new chain is valid and must not be
+        // mistaken for a loop from the expired traversal.
+        seenCursors.clear();
         cursorRecoveryUsed = true;
         continue;
       }
