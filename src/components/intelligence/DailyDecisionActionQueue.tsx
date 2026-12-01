@@ -84,13 +84,39 @@ export function DailyDecisionActionQueue({
     const outcome = savedOutcomes?.get(action.payload.candidateId);
     return lifecycle === "UNSAVED" ? !outcome : outcome?.state === lifecycle;
   }), [actions, savedOutcomes, lifecycle]);
+  const searchableMetadata = useMemo(() => new Map(actions.map(action => {
+    const outcome = savedOutcomes?.get(action.payload.candidateId);
+    if (!outcome) return [action.decision.id, ""] as const;
+    const history = outcome.history.flatMap(event => [
+      event.type, event.at, event.reason ?? "", event.owner ?? "",
+      ...(event.measuredOutcome ? [
+        event.measuredOutcome.metricKey, event.measuredOutcome.value,
+        event.measuredOutcome.unit, event.measuredOutcome.currency ?? "",
+        event.measuredOutcome.asOf, event.measuredOutcome.measuredAt,
+        ...event.measuredOutcome.evidenceIds,
+      ] : []),
+    ]);
+    const measured = outcome.measuredOutcome ? [
+      outcome.measuredOutcome.metricKey, outcome.measuredOutcome.value,
+      outcome.measuredOutcome.unit, outcome.measuredOutcome.currency ?? "",
+      outcome.measuredOutcome.asOf, outcome.measuredOutcome.measuredAt,
+      ...outcome.measuredOutcome.evidenceIds,
+    ] : [];
+    return [action.decision.id, [
+      outcome.id, savedDecisionStateLabels[outcome.state], outcome.ownerLabel,
+      outcome.expectedOutcome, outcome.reason ?? "", outcome.createdAt,
+      outcome.updatedAt, outcome.approvedAt ?? "", outcome.assignedAt ?? "",
+      outcome.executedAt ?? "", ...measured, ...history,
+    ].join(" ")] as const;
+  })), [actions, savedOutcomes]);
   const page = useMemo(() => filterAndPaginateDailyDecisionActions(lifecycleActions, {
     searchText,
     priority,
     domain,
     requestedPage,
     pageSize: 10,
-  }), [lifecycleActions, searchText, priority, domain, requestedPage]);
+    searchableMetadata,
+  }), [lifecycleActions, searchText, priority, domain, requestedPage, searchableMetadata]);
 
   function exportFilteredActions() {
     const csv = buildDailyDecisionActionQueueCsv(
@@ -126,7 +152,7 @@ export function DailyDecisionActionQueue({
             className="w-full rounded-lg border bg-background px-3 py-2"
             value={searchText}
             onChange={event => { setSearchText(event.target.value); setRequestedPage(0); }}
-            placeholder="اسم الصنف أو سبب الإجراء أو مرجع الدليل أو يوم لقطة المصدر..."
+            placeholder="نص الإجراء أو الدليل أو مسؤول القرار أو سبب آخر تحديث..."
           />
         </label>
         <label className="space-y-1 text-sm">
