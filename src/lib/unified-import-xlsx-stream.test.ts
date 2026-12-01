@@ -112,6 +112,37 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("خاصية XML مكررة: name");
   });
 
+  it("reports hidden and veryHidden worksheets without silently treating them as imported sheets", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets>" +
+      "<sheet name='Products' sheetId='1' state='visible' r:id='rId1'/>" +
+      "<sheet name='Archive' sheetId='2' state='hidden' r:id='rId2'/>" +
+      "<sheet name='Internal' sheetId='3' state='veryHidden' r:id='rId3'/>" +
+      "</sheets></workbook>";
+    const relationships = "<Relationships>" +
+      "<Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/>" +
+      "<Relationship Id='rId2' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet2.xml'/>" +
+      "<Relationship Id='rId3' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet3.xml'/>" +
+      "</Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c></row></sheetData></worksheet>";
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+      ["xl/worksheets/sheet2.xml", worksheet],
+      ["xl/worksheets/sheet3.xml", worksheet],
+    ]);
+    let callbackHiddenNames: string[] = [];
+    const result = await parseXlsxFirstWorksheet(file, () => undefined, {
+      onWorksheetSelected: (_selected, visible, hidden) => {
+        expect(visible).toEqual(["Products"]);
+        callbackHiddenNames = hidden;
+      },
+    });
+    expect(result.worksheetNames).toEqual(["Products"]);
+    expect(result.hiddenWorksheetNames).toEqual(["Archive", "Internal"]);
+    expect(callbackHiddenNames).toEqual(["Archive", "Internal"]);
+  });
+
   it("rejects duplicate visible worksheet names regardless of case and missing relationship IDs", async () => {
     const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/><Relationship Id='rId2' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet2.xml'/></Relationships>";
     const duplicateNames = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/><sheet name='products' sheetId='2' r:id='rId2'/></sheets></workbook>";

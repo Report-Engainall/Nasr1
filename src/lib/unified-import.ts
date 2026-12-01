@@ -1821,8 +1821,12 @@ function parseXlsxCellValue(
 export type XlsxWorksheetSelectionOptions = {
   /** Exact, case-insensitive worksheet names to prefer, in priority order. */
   preferredWorksheetNames?: readonly string[];
-  /** Called once after visible worksheet names have been read and the target selected. */
-  onWorksheetSelected?: (worksheetName: string, visibleWorksheetNames: string[]) => void;
+  /** Called once after sheet names have been read and the visible target selected. */
+  onWorksheetSelected?: (
+    worksheetName: string,
+    visibleWorksheetNames: string[],
+    hiddenWorksheetNames: string[],
+  ) => void;
 };
 
 /** Reads one selected visible XLSX worksheet. Preferred names make multi-tab exports deterministic. */
@@ -1830,7 +1834,7 @@ export async function parseXlsxFirstWorksheet(
   file: Blob,
   onRow: (values: string[], sourceRowNumber?: number) => void | Promise<void>,
   options: XlsxWorksheetSelectionOptions = {},
-): Promise<{ rowCount: number; worksheetName: string; worksheetNames: string[] }> {
+): Promise<{ rowCount: number; worksheetName: string; worksheetNames: string[]; hiddenWorksheetNames: string[] }> {
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error('حجم ملف XLSX يجب أن يكون بين 1 بايت و100MB.');
   }
@@ -2007,29 +2011,38 @@ export async function parseXlsxFirstWorksheet(
   const sheetsXml = /<sheets\b[^>]*>([\s\S]*?)<\/sheets\s*>/i.exec(workbookXml)?.[1] ?? '';
   const sheetPattern = /<sheet\b([^>]*?)\/?\s*>/g;
   const visibleSheets: Array<{ name: string; relationshipId: string }> = [];
-  const visibleSheetNames = new Set<string>();
+  const allWorksheetNames = new Set<string>();
+  const hiddenWorksheetNames: string[] = [];
   const visibleRelationshipIds = new Set<string>();
   let match: RegExpExecArray | null;
   while ((match = sheetPattern.exec(sheetsXml))) {
     const attributes = match[1];
-    const state = xlsxAttribute(attributes, 'state') ?? 'visible';
-    if (state === 'hidden' || state === 'veryHidden') continue;
     const name = xlsxAttribute(attributes, 'name');
-    const relationshipId = xlsxAttribute(attributes, 'r:id');
     if (!name?.trim() || Array.from(name).length > 31) {
-      throw new Error('اسم ورقة XLSX المرئية مفقود أو يتجاوز حد 31 حرفًا.');
+      throw new Error('اسم ورقة XLSX مفقود أو يتجاوز حد 31 حرفًا.');
     }
     const normalizedName = name.trim().toLocaleLowerCase('en');
-    if (visibleSheetNames.has(normalizedName)) {
-      throw new Error('ملف XLSX يحتوي على أسماء أوراق مرئية مكررة أو متطابقة دون اعتبار حالة الأحرف: ' + name);
+    if (allWorksheetNames.has(normalizedName)) {
+      throw new Error('ملف XLSX يحتوي على أسماء أوراق مكررة أو متطابقة دون اعتبار حالة الأحرف: ' + name);
     }
+    allWorksheetNames.add(normalizedName);
+
+    const state = xlsxAttribute(attributes, 'state') ?? 'visible';
+    if (!['visible', 'hidden', 'veryHidden'].includes(state)) {
+      throw new Error('ملف XLSX يحتوي على حالة ورقة غير مدعومة: ' + state);
+    }
+    if (state === 'hidden' || state === 'veryHidden') {
+      hiddenWorksheetNames.push(name);
+      continue;
+    }
+
+    const relationshipId = xlsxAttribute(attributes, 'r:id');
     if (!relationshipId?.trim() || visibleRelationshipIds.has(relationshipId)) {
       throw new Error('معرّف علاقة ورقة XLSX المرئية مفقود أو مكرر؛ تم رفض المصنف لمنع خلط بيانات الأوراق.');
     }
     if (visibleSheets.length >= 128) {
       throw new Error('يتجاوز مصنف XLSX الحد الآمن البالغ 128 ورقة مرئية.');
     }
-    visibleSheetNames.add(normalizedName);
     visibleRelationshipIds.add(relationshipId);
     visibleSheets.push({ name, relationshipId });
   }
@@ -2041,7 +2054,7 @@ export async function parseXlsxFirstWorksheet(
       ?? visibleSheets[0]
     : visibleSheets[0];
   const worksheetNames = visibleSheets.map((item) => item.name);
-  options.onWorksheetSelected?.(sheet.name, worksheetNames);
+  options.onWorksheetSelected?.(sheet.name, worksheetNames, hiddenWorksheetNames);
   const relationshipPattern = /<Relationship\b([^>]*?)\/?\s*>/g;
   const relationshipsById = new Map<string, { type: string; target: string | null; external: boolean }>();
   while ((match = relationshipPattern.exec(relsXml))) {
@@ -2194,5 +2207,5 @@ export async function parseXlsxFirstWorksheet(
   if (finalWorksheetChunk) await consumeWorksheetXmlChunk(finalWorksheetChunk);
   if (insideRow) throw new Error("ورقة XLSX انتهت داخل صف غير مكتمل؛ تم رفض الملف.");
   if (rowCount === 0) throw new Error("ورقة XLSX المحددة فارغة أو لا تحتوي على صفوف جدولية.");
-  return { rowCount, worksheetName: sheet.name, worksheetNames };
+  return { rowCount, worksheetName: sheet.name, worksheetNames, hiddenWorksheetNames };
 }

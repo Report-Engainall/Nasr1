@@ -128,11 +128,13 @@ async function readImportFileHeaders(
   headers: string[];
   worksheetName: string | null;
   worksheetNames: string[];
+  hiddenWorksheetNames: string[];
 }> {
   const capturedHeaderRows: string[][] = [];
   const headerCaptured = Symbol("first-import-header-row");
   let worksheetName: string | null = null;
   let worksheetNames: string[] = [];
+  let hiddenWorksheetNames: string[] = [];
   const captureFirstRow = (values: string[]) => {
     if (capturedHeaderRows.length === 0) {
       capturedHeaderRows.push(values);
@@ -159,9 +161,10 @@ async function readImportFileHeaders(
     try {
       await parseXlsxFirstWorksheet(file, captureFirstRow, {
         preferredWorksheetNames,
-        onWorksheetSelected: (selectedName, visibleNames) => {
+        onWorksheetSelected: (selectedName, visibleNames, hiddenNames) => {
           worksheetName = selectedName;
           worksheetNames = visibleNames;
+          hiddenWorksheetNames = hiddenNames;
         },
       });
     } catch (cause) {
@@ -177,10 +180,14 @@ async function readImportFileHeaders(
     headers: headers.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value),
     worksheetName,
     worksheetNames,
+    hiddenWorksheetNames,
   };
 }
 
-async function readImportWorkbookSheets(file: File): Promise<Array<{ worksheetName: string; headers: string[] }>> {
+async function readImportWorkbookSheets(file: File): Promise<{
+  sheets: Array<{ worksheetName: string; headers: string[] }>;
+  hiddenWorksheetNames: string[];
+}> {
   const first = await readImportFileHeaders(file, "xlsx", ["Products"]);
   const worksheetNames = first.worksheetNames;
   if (worksheetNames.length === 0 || worksheetNames.length > 12) {
@@ -196,7 +203,7 @@ async function readImportWorkbookSheets(file: File): Promise<Array<{ worksheetNa
     }
     sheets.push({ worksheetName, headers: selected.headers });
   }
-  return sheets;
+  return { sheets, hiddenWorksheetNames: first.hiddenWorksheetNames };
 }
 
 
@@ -206,11 +213,12 @@ async function readImportFilePreview(
   file: File,
   extension: "csv" | "xlsx",
   preferredWorksheetName?: string | null,
-): Promise<{ headers: string[]; sampleRows: string[][]; worksheetName: string | null; worksheetNames: string[] }> {
+): Promise<{ headers: string[]; sampleRows: string[][]; worksheetName: string | null; worksheetNames: string[]; hiddenWorksheetNames: string[] }> {
   const parsedHeaders: { value: string[] | null } = { value: null };
   const sampleRows: string[][] = [];
   let worksheetName: string | null = null;
   let worksheetNames: string[] = [];
+  let hiddenWorksheetNames: string[] = [];
   const previewComplete = Symbol("import-preview-complete");
   const capture = (values: string[]) => {
     if (parsedHeaders.value === null) {
@@ -245,9 +253,10 @@ async function readImportFilePreview(
     try {
       await parseXlsxFirstWorksheet(file, capture, {
         preferredWorksheetNames: preferredWorksheetName ? [preferredWorksheetName] : undefined,
-        onWorksheetSelected: (selectedName, visibleNames) => {
+        onWorksheetSelected: (selectedName, visibleNames, hiddenNames) => {
           worksheetName = selectedName;
           worksheetNames = visibleNames;
+          hiddenWorksheetNames = hiddenNames;
         },
       });
     } catch (cause) {
@@ -259,7 +268,7 @@ async function readImportFilePreview(
   if (!headers || headers.length === 0 || headers.every((header) => !String(header ?? "").trim())) {
     throw new Error("لم يعثر القارئ على صف عناوين صالح في الورقة المختارة.");
   }
-  return { headers, sampleRows, worksheetName, worksheetNames };
+  return { headers, sampleRows, worksheetName, worksheetNames, hiddenWorksheetNames };
 }
 
 function unsupportedImportFormatDetails(extension: string): {
@@ -376,6 +385,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [qualityPreview, setQualityPreview] = useState<QualityResult | null>(null);
   const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
   const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
+  const [hiddenWorksheetNames, setHiddenWorksheetNames] = useState<string[]>([]);
   const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
   const [workbookQueueStorageOwnerKey, setWorkbookQueueStorageOwnerKey] = useState<string | null>(null);
   const workbookQueueStorageKey = getImportWorkbookQueueStorageKey(user?.id, user?.profileId);
@@ -1381,6 +1391,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file || runningRef.current || mappingBusy) return;
+    setHiddenWorksheetNames([]);
     if (file.size === 0) { setErrorMessage("الملف فارغ. اختر ملفًا يحتوي على بيانات."); return; }
     if (file.size > MAX_IMPORT_FILE_BYTES) {
       setErrorMessage("حجم الملف يتجاوز الحد المسموح 100MB.");
@@ -1410,12 +1421,15 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       });
       setStage("detecting");
       let worksheets: ImportWizardSheet[] = [];
+      let hiddenSheetNames: string[] = [];
       let preview: Awaited<ReturnType<typeof readImportFilePreview>>;
       let selectedQueueSheet: ReturnType<typeof getNextReviewableImportWorkbookSheet> = null;
       let nextQueue: ImportWorkbookQueue | null = null;
       if (extension === "xlsx") {
         const workbookSheets = await readImportWorkbookSheets(file);
-        worksheets = workbookSheets.map((sheet) => ({
+        hiddenSheetNames = workbookSheets.hiddenWorksheetNames;
+        setHiddenWorksheetNames(hiddenSheetNames);
+        worksheets = workbookSheets.sheets.map((sheet) => ({
           worksheetName: sheet.worksheetName,
           headers: sheet.headers,
           detectedKind: detectImportDatasetKind(sheet.headers, synonymMap).kind,
@@ -1485,7 +1499,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       setProcessed(0);
       setStatusMessage(
         "اكتملت قراءة بنية الملف. اكتشف النظام النوع: " + detectedKind +
-        ". راجع كل عمود وعدّل التعيين قبل الانتقال؛ لم تُنشأ دفعة ولم تتغير بيانات الكتالوج أو المخزون."
+        ". راجع كل عمود وعدّل التعيين قبل الانتقال؛ لم تُنشأ دفعة ولم تتغير بيانات الكتالوج أو المخزون." +
+        (hiddenSheetNames.length
+          ? " تنبيه: لم تُقرأ الأوراق المخفية التالية: " + hiddenSheetNames.join("، ") +
+            ". أظهرها في Excel وأعد اختيار الملف إن كانت تحتوي بيانات مطلوبة؛ لا تُستورد الأوراق المخفية تلقائيًا."
+          : "")
       );
     } catch (cause) {
       setStage(null);
@@ -1856,6 +1874,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           {errorMessage && <div className="form-error"><XCircle size={15} /> {errorMessage}</div>}
           {statusMessage && <div className="privacy-note" role="status"><ShieldCheck size={17} /><span>{statusMessage}</span></div>}
           <div className="privacy-note"><ShieldCheck size={17} /><span>الملف الخام لا يُخزن. لا تُحذف سجلات تشغيلية بسبب غيابها من ملف الاستيراد.</span></div>
+          {hiddenWorksheetNames.length > 0 && <div className="form-error" role="alert">
+            يحتوي المصنف على أوراق مخفية لم يقرأها المركز: <strong>{hiddenWorksheetNames.join("، ")}</strong>.
+            أظهر هذه الأوراق في Excel وأعد اختيار الملف إذا كانت تحتوي بيانات مطلوبة؛ الأوراق المخفية لا تُستورد ضمن قائمة الأوراق المرئية.
+          </div>}
         </section>
 
         {workbookQueue && <section className="panel" style={{ gridColumn: "1 / -1" }} aria-labelledby="import-workbook-queue-title">
