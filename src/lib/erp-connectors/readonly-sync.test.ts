@@ -546,18 +546,22 @@ describe("server-side ERP read connector contract", () => {
     expect(page.responseSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("drops overlong optional ERP request IDs instead of failing receipt persistence", async () => {
-    const fetcher = vi.fn(async () => jsonResponse(
-      { data: { items: [sourceProduct("126")] }, meta: { next_cursor: null } },
-      200,
-      { "x-request-id": "R".repeat(129) },
-    ));
-    const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
-    const page = await connector.readPage({ cursor: null, modifiedSince: null });
+  it("keeps database-sized ERP request IDs and drops overlong optional receipt metadata", async () => {
+    const readRequestId = async (requestId: string) => {
+      const fetcher = vi.fn(async () => jsonResponse(
+        { data: { items: [sourceProduct("126")] }, meta: { next_cursor: null } },
+        200,
+        { "x-request-id": requestId },
+      ));
+      const connector = new OfficialJsonErpReadConnector(connection, productContract, { fetcher });
+      const page = await connector.readPage({ cursor: null, modifiedSince: null });
+      expect(page.records).toHaveLength(1);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      return page.externalRequestId;
+    };
 
-    expect(page.records).toHaveLength(1);
-    expect(page.externalRequestId).toBeNull();
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(await readRequestId("R".repeat(128))).toBe("R".repeat(128));
+    expect(await readRequestId("R".repeat(129))).toBeNull();
   });
 
   it("rejects whitespace-padded opaque cursors before checkpoint persistence", async () => {
