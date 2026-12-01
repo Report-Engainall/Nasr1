@@ -496,7 +496,9 @@ DECLARE
   v_balance record;
   v_balance_currency_count integer;
   v_balance_field_count integer;
+  v_source_reference text;
 BEGIN
+  v_source_reference:=nullif(btrim(coalesce(p_source_reference,'')),'');
   IF auth.uid() IS NOT NULL OR coalesce(auth.role(),'')<>'service_role' THEN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='service-role ERP reconciliation evidence writer required';
   END IF;
@@ -517,9 +519,10 @@ BEGIN
      OR p_balances_by_currency IS NULL
      OR jsonb_typeof(p_balances_by_currency) IS DISTINCT FROM 'object'
      OR (p_source_reference IS NOT NULL AND (
-          length(btrim(p_source_reference)) NOT BETWEEN 1 AND 200
-          OR p_source_reference ~ '://'
-          OR position('@' in p_source_reference)>0
+          v_source_reference IS NULL
+          OR length(v_source_reference) NOT BETWEEN 1 AND 200
+          OR v_source_reference ~ '://'
+          OR position('@' in v_source_reference)>0
         ))
   THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='valid provider reconciliation evidence metadata is required';
@@ -612,7 +615,7 @@ BEGIN
        OR v_existing.currency_codes<>p_currency_codes
        OR v_existing.record_counts<>p_record_counts
        OR v_existing.balances_by_currency<>p_balances_by_currency
-       OR v_existing.source_reference IS DISTINCT FROM p_source_reference
+       OR v_existing.source_reference IS DISTINCT FROM v_source_reference
        OR v_existing.company_external_ref IS DISTINCT FROM v_request.target_company_external_ref
        OR v_existing.branch_external_ref IS DISTINCT FROM v_request.target_branch_external_ref THEN
       RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='reconciliation evidence hash was replayed with different metadata';
@@ -627,7 +630,7 @@ BEGIN
     v_request.organization_id,v_request.customer_id,v_request.id,v_request.current_source_mode,v_request.target_source_mode,
     v_request.target_company_external_ref,v_request.target_branch_external_ref,
     p_reconciliation_result,p_source_as_of,p_evidence_sha256,p_currency_codes,p_record_counts,p_balances_by_currency,
-    nullif(btrim(coalesce(p_source_reference,'')),'')
+    v_source_reference
   ) RETURNING * INTO v_evidence;
   UPDATE public.customer_financial_source_change_requests
      SET latest_evidence_id=v_evidence.id,
@@ -790,7 +793,9 @@ DECLARE
   v_binding public.customer_financial_source_bindings%ROWTYPE;
   v_existing public.customer_financial_source_sync_evidence%ROWTYPE;
   v_sync public.customer_financial_source_sync_evidence%ROWTYPE;
+  v_source_reference text;
 BEGIN
+  v_source_reference:=nullif(btrim(coalesce(p_source_reference,'')),'');
   IF auth.uid() IS NOT NULL OR coalesce(auth.role(),'')<>'service_role' THEN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='service-role ERP financial sync writer required';
   END IF;
@@ -809,8 +814,9 @@ BEGIN
      OR array_position(p_currency_codes,NULL) IS NOT NULL
      OR EXISTS(SELECT 1 FROM unnest(p_currency_codes) AS u(currency_code) WHERE u.currency_code !~ '^[A-Z]{3}$')
      OR cardinality(p_currency_codes)<>(SELECT count(DISTINCT u.currency_code) FROM unnest(p_currency_codes) AS u(currency_code))
-     OR (p_source_reference IS NOT NULL AND (length(btrim(p_source_reference)) NOT BETWEEN 1 AND 200
-        OR p_source_reference ~ '://' OR position('@' in p_source_reference)>0)) THEN
+     OR (p_source_reference IS NOT NULL AND (v_source_reference IS NULL
+        OR length(v_source_reference) NOT BETWEEN 1 AND 200
+        OR v_source_reference ~ '://' OR position('@' in v_source_reference)>0)) THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='valid ERP source sync evidence metadata is required';
   END IF;
   SELECT b.* INTO v_binding
@@ -834,7 +840,7 @@ BEGIN
        OR v_existing.company_external_ref<>btrim(p_company_external_ref)
        OR v_existing.branch_external_ref<>btrim(p_branch_external_ref)
        OR v_existing.record_count<>p_record_count OR v_existing.currency_codes<>p_currency_codes
-       OR v_existing.source_reference IS DISTINCT FROM p_source_reference THEN
+       OR v_existing.source_reference IS DISTINCT FROM v_source_reference THEN
       RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='ERP sync evidence hash was replayed with different metadata';
     END IF;
     RETURN pg_catalog.jsonb_build_object('sync_id',v_existing.id,'replayed',true,'source_as_of',v_existing.source_as_of);
@@ -848,7 +854,7 @@ BEGIN
   ) VALUES (
     p_organization_id,p_customer_id,p_source_mode,btrim(p_external_account_ref),
     btrim(p_company_external_ref),btrim(p_branch_external_ref),p_source_as_of,
-    p_evidence_sha256,p_record_count,p_currency_codes,nullif(btrim(coalesce(p_source_reference,'')),'')
+    p_evidence_sha256,p_record_count,p_currency_codes,v_source_reference
   ) RETURNING * INTO v_sync;
   UPDATE public.customer_financial_source_bindings
      SET source_as_of=p_source_as_of,last_synced_at=statement_timestamp(),
