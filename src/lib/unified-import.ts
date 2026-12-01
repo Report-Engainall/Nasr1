@@ -1831,7 +1831,7 @@ export async function parseXlsxFirstWorksheet(
     : visibleSheets[0];
   const worksheetNames = visibleSheets.map((item) => item.name);
   options.onWorksheetSelected?.(sheet.name, worksheetNames);
-  const relationshipPattern = /<Relationship\\b([^>]*?)\\/?\\s*>/g;
+  const relationshipPattern = /<Relationship\b([^>]*?)\/?\s*>/g;
   const relationshipsById = new Map<string, { type: string; target: string | null; external: boolean }>();
   while ((match = relationshipPattern.exec(relsXml))) {
     const attributes = match[1];
