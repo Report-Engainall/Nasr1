@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DailyDecisionActionQueue } from "./DailyDecisionActionQueue";
+import * as intelligenceCsv from "@/lib/intelligence/intelligence-csv";
 import type { DailyDecisionActionEnvelope } from "@/lib/intelligence/daily-decisions";
 import type { DecisionCandidate, DecisionPriority } from "@/lib/intelligence/types";
 import type { DecisionOutcomeView } from "@/lib/intelligence/decision-outcome-client";
@@ -58,7 +59,7 @@ function makeSavedOutcome(candidateId: string, state: DecisionOutcomeView["state
   };
 }
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
 
 describe("DailyDecisionActionQueue", () => {
   it("paginates beyond the first ten actions and preserves the complete loaded population", () => {
@@ -70,6 +71,25 @@ describe("DailyDecisionActionQueue", () => {
     expect(screen.getByText("إجراء رقم 11")).toBeInTheDocument();
     expect(screen.getByText("إجراء رقم 12")).toBeInTheDocument();
     expect(screen.getByText("صفحة 2 من 2")).toBeInTheDocument();
+  });
+
+  it("exports all matching loaded decisions rather than only the current ten-card page", () => {
+    const actions = Array.from({ length: 12 }, (_, index) =>
+      makeAction("csv-action-" + (index + 1), "P1", "inventory.dead-stock", "إجراء رقم " + (index + 1))
+    );
+    const download = vi.spyOn(intelligenceCsv, "downloadIntelligenceCsv").mockImplementation(() => undefined);
+    render(<DailyDecisionActionQueue actions={actions} sourceOmittedCount={3} onPersist={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "التالي" }));
+    expect(screen.getByText("صفحة 2 من 2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "تصدير النتائج المطابقة CSV (12)" }));
+
+    expect(download).toHaveBeenCalledOnce();
+    const [contents, filename] = download.mock.calls[0];
+    expect(filename).toBe("daily-decision-actions.csv");
+    expect(contents).toContain("إجراء رقم 1");
+    expect(contents).toContain("إجراء رقم 12");
+    expect(contents).toContain(",3\\r\\n");
   });
 
   it("searches Arabic narratives and reveals only matching candidates", () => {
