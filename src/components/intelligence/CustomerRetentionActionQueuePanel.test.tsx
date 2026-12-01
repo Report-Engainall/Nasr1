@@ -118,6 +118,7 @@ describe("customer retention action triage", () => {
     };
     const csv = buildCustomerRetentionActionsCsv({
       actions: [action],
+      asOf: verifiedQueue.asOf,
       loadedCount: 1,
       totalActionable: 4,
       omittedCount: 3,
@@ -131,11 +132,14 @@ describe("customer retention action triage", () => {
     expect(csv).toContain("'=SUM(1,2)");
     expect(csv).toContain(",112,0,2,2,");
     expect(csv).toContain("evidence_ids");
+    expect(csv).toContain("source_as_of");
     expect(csv).toContain("orders-current;orders-previous");
+    expect(csv).toContain("2026-11-26T12:00:00.000Z");
     expect(csv).toContain("خارج حد المصدر 3");
     expect(csv).not.toContain("customer full name");
     expect(() => buildCustomerRetentionActionsCsv({
       actions: [action],
+      asOf: verifiedQueue.asOf,
       loadedCount: 5,
       totalActionable: 4,
       omittedCount: 0,
