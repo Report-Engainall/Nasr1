@@ -343,7 +343,7 @@ BEGIN
      ORDER BY page.source_updated_at DESC,page.external_id),'[]'::jsonb)
   INTO v_records
   FROM (
-    SELECT preview_row.external_id,preview_row.source_updated_at,preview_row.fields,preview_row.disposition
+    SELECT preview_row.external_id,preview_row.source_updated_at,preview_row.fields,preview_row.disposition,preview_row.disposition_reason
       FROM preview_rows preview_row
      ORDER BY preview_row.source_updated_at DESC,preview_row.external_id
      LIMIT p_limit OFFSET p_offset

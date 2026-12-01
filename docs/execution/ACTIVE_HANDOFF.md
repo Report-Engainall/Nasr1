@@ -114,17 +114,17 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P4 — ERP connector/synchronization**
-- State: #686 remains Draft/open and unmerged. This P4 slice repairs the dedicated PostgreSQL acceptance harness; no ERP transport behavior or provider configuration was changed.
-- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`. Base main at branch sync: `3ced110a6fe7520454a0853f403eb44a509dc3ea`; newest known unrelated main commit at observation `e3c10532e899bda50006c060645a9d3ac9beab47`. P1 owns any further main sync and merge.
-- Root-cause repair: P2 exact-head run [46554191626](https://github.com/Report-Engainall/Nasr1/actions/runs/46554191626), local job [142325697807], applied repository migrations to disposable PostgreSQL 17 and seeded two tenants successfully. The ERP test step then failed before executing assertions: Node.js reported `SyntaxError: Identifier 'statementScope' has already been declared` at script line 977. A second top-level `const statementScope` was already declared at line 394. This is a test-harness parse defect, not an ERP SQL/domain failure.
-- Fix in this slice: renamed the later financial-customer statement variable and its uses to `financeStatementScope`, preserving the earlier currency-scope variable. No assertions were removed and no database implementation was weakened.
-- Files/blobs: `scripts/test-erp-sync-checkpoint-store.mjs` old blob `d8bcdb4824a4f796d9d8fb7fbbb037906a509899`, fixed blob to be recorded by this commit; P4 workflow `.github/workflows/p4-erp-checkpoint-postgres17.yml` added in preceding commit `2ecc36834ac131523c3e9da05d474cf6e22a69a7`.
-- Existing P4 unit coverage: exact P4 connector Vitest and `tsconfig.p4-typecheck.json` both passed in P4 run [46554700975](https://github.com/Report-Engainall/Nasr1/actions/runs/46554700975) on prior head `2ecc368...`; local PostgreSQL startup was still in progress at last observation. Those tests do not cover the JS parse defect in the standalone PG17 script.
-- Dedicated P4 PG17 run [46554700975](https://github.com/Report-Engainall/Nasr1/actions/runs/46554700975) is separate from P2 Playwright and uses `cancel-in-progress: false`. No ERP checkpoint PASS is claimed before the renamed script is executed on the new exact head.
-- Timestamp review: `validateTimestamp` strict Gregorian/timezone validation remains valid on its recorded blobs; reviewer `CHANGES_REQUESTED` remains uncleared pending P1 re-review. Existing Integration Hub action binding is also P1-owned and outstanding.
-- Remaining blockers: run the repaired P4 PG17 job to terminal success, P1 review the timestamp correction and finish the protected action binding, verify the exact installed Onyx/Al-Mutakamel edition/module/API/licence and approved sandbox. Live ERP transport stays disabled.
-- Next action: verify the new exact-head P4 workflow executes the renamed script and inspect any real SQL assertion failure once; repair only the root cause in the P4 harness/source.
-- Safety: only disposable local PostgreSQL 17 acceptance was used; no vendor requests, hosted/production DB action, deployment, inventory mutation, financial posting or secret change occurred.
+- State: #686 remains Draft/open and unmerged. P4 repaired two exact acceptance defects in its own harness/migration; no provider transport or production configuration was changed.
+- PR/branch: [#686](https://github.com/Report-Engainall/Nasr1/pull/686), `p4/erp-read-only-incremental-core-20261127`; last accepted P1 Admin Context run on prior code SHA `4d8faec132d918150564b9e4980e0541c6b39dbd` succeeded. P1 owns further sync/merge decisions.
+- Harness defect 1 (fixed): duplicate top-level `const statementScope` in `scripts/test-erp-sync-checkpoint-store.mjs` at lines 394/977 caused Node SyntaxError before assertions. Renamed the second finance-specific binding and its later uses to `financeStatementScope`; no assertions were removed.
+- Database projection defect 2 (fixed in this slice): P4 run [46555076304](https://github.com/Report-Engainall/Nasr1/actions/runs/46555076304), job [142327984329], started local PostgreSQL 17, applied all repository migrations and seeded the two tenant fixtures successfully. The RPC then failed with SQLSTATE `42703`: `column page.disposition_reason does not exist` in `public.list_erp_sync_staged_records`. The CTE exposed `preview_row.disposition_reason`, but the final derived table `page` projected only external_id/time/fields/disposition. Corrected that projection to include `preview_row.disposition_reason`, preserving JSON `last_disposition_reason`.
+- P4 test harness already asserts both rejected reason `source_timestamp_older` (script lines 643–645) and conflicted reason `same_timestamp_payload_mismatch` (lines 657–660); no weakened or duplicated test was added.
+- Exact source evidence: fixed harness blob `7575e8b9987398af4cb62729489abd6c3f0094d2`; migration prior blob `09993ea45798d99dc717157e0b54e4ede76d0a22`; this commit creates the corrected migration blob. Migration includes checkpoint, staged rows, page receipts/outcomes, service-role RPCs and their scoped projections.
+- Exact previous-head acceptance: P4 focused Vitest and P4 strict TypeScript **SUCCESS** on `4d8faec...`; P1 run [46555076318](https://github.com/Report-Engainall/Nasr1/actions/runs/46555076318) **SUCCESS** on that SHA. P4 PostgreSQL 17 run [46555076304](https://github.com/Report-Engainall/Nasr1/actions/runs/46555076304): local Supabase startup, full migration replay, and ephemeral tenant fixtures **SUCCESS**; ERP step 17 **FAIL** on the projection defect above; proof step skipped. These results are not PASS for the new migration SHA.
+- Timestamp correction: P1 has recorded **APPROVED** for the unchanged strict timestamp validator on exact head `4d8faec...` (source blob `86ab464c2d2c291f7cd0ec43ed5e6f42e1f03b36`, test blob `778794a88190361a3d17eb859e9fad7d3a9fa878`). Approval is limited to that review scope, not PR merge.
+- Remaining blockers: run the repaired migration + harness through the dedicated P4 PG17 workflow on the new exact SHA; P2/P1 remaining exact-head gates and P1 Integration Hub release acceptance. Installed Onyx/Al-Mutakamel edition/module/license/official API/sandbox remains unverified; real provider transport remains disabled.
+- Next action: inspect the new exact-head P4 PostgreSQL 17 run. If a real assertion fails, diagnose the first failure and patch only its owning P4/P2 code; do not transfer older PASS.
+- Safety: disposable local PostgreSQL 17 only; no vendor requests, hosted/production DB, deployment, stock/financial mutation or secret change.
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
 
 هذا هو سجل المراجعات الموحد داخل نقطة الاستئناف الوحيدة. لا تُنشأ سجلات أو ملفات مراجعة موازية. يحدّث كل مالك قسمه فقط؛ P1 يملك بنية السجل والفهرس العام وقرار الدمج.
@@ -213,16 +213,16 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - لا توجد مراجعة جديدة مسجلة من P3 في هذا التحديث.
 
 ### مراجعات P4
-- المجال: قبول مخزن ERP الدائم، عزل نطاق المؤسسة، التكرار، قفل الإصدار والتراجع الذري على PostgreSQL 17.
-- الملفات والبصمات: `scripts/test-erp-sync-checkpoint-store.mjs` old blob `d8bcdb4824a4f796d9d8fb7fbbb037906a509899`؛ سيتم تثبيت blob الإصلاح في هذا الالتزام؛ migration staging `09993ea45798d99dc717157e0b54e4ede76d0a22`؛ function RPC `fbbd4140bf7a26a5a0d60425201bbe126c202f52`.
-- المالك/الفرع/PR وSHA: P4 / `p4/erp-read-only-incremental-core-20261127` / #686؛ رأس الأساس قبل إصلاح الاختبار `2ecc36834ac131523c3e9da05d474cf6e22a69a7`.
-- التبعيات: P2 durable RPCs `load_erp_sync_checkpoint`, `persist_erp_sync_page_atomically`, `reset_erp_sync_expired_cursor`؛ مخططات checkpoint/staging/page receipts/outcomes؛ trigger attach والـACL service_role.
-- نطاق التحقق: تشغيل حقيقي لسكربت PG17 بعد replay، tenant isolation، mixed SQL/JWT role denial، immutable page receipts، exact replay، row outcomes، compare-and-set/concurrency، rollback عند فشل receipt، currency scoping، cursor reset مع watermark preservation.
-- السبب الجذري المثبت: سكربت ESM احتوى تعريفين على مستوى الوحدة للمتغير `statementScope`، في السطرين 394 و977؛ Node رفض parse قبل أي assertion. على job [142325697807] نجح migration replay والfixtures، ثم فشل test step عند تحميل module. لا يُنسب الفشل إلى SQL.
-- المعالجة: إعادة تسمية نطاق كشف الحساب المالي المتأخر إلى `financeStatementScope` بجميع استخداماته، مع الحفاظ على `statementScope` الأول لاختبار عدم تطابق العملة. عدد مراجع الأول بعد الإصلاح 6، ومراجع الثاني 16؛ لم تُحذف تأكيدات.
-- نتائج/أرقام: job P2 السابق على SHA `a88f242...` — local services/replay/seed **SUCCESS**؛ ERP harness step **FAIL** بسبب SyntaxError أعلاه، لا نتيجة اختبار منطق. P4 workflow [46554700975] على `2ecc368...`: focused Vitest **SUCCESS** وP4 strict TypeScript **SUCCESS**؛ local Supabase startup كان جارياً. لا PASS للمخزن بعد.
-- النتيجة: **NEEDS_FIX → FIXED IN SOURCE / ACCEPTANCE PENDING**؛ لا يُسجّل VALID لقبول PostgreSQL حتى ينفذ السكربت المعدل بنجاح على SHA الجديد.
-- الإجراء التالي: فحص job المستقل P4 بعد التحديث، وإصلاح أي assertion SQL حقيقي إن ظهر. لا تفعيل نقل حي.
+- المجال: قبول checkpoint وstaged preview وpage receipts، بما يشمل إعادة عرض سبب الرفض/التعارض.
+- الملفات: `scripts/test-erp-sync-checkpoint-store.mjs` `7575e8b9987398af4cb62729489abd6c3f0094d2`; `supabase/migrations/20261128010000_erp_sync_durable_checkpoint_staging.sql` السابق `09993ea45798d99dc717157e0b54e4ede76d0a22`، وتحديثه في هذا الالتزام؛ function migration `20261128010100_erp_sync_durable_checkpoint_persist_fn.sql` `fbbd4140bf7a26a5a0d60425201bbe126c202f52`.
+- المالك/الفرع/PR وSHA: P4 / `p4/erp-read-only-incremental-core-20261127` / #686؛ source head قبل الإصلاح `4d8faec132d918150564b9e4980e0541c6b39dbd`.
+- التبعيات: جداول `erp_sync_checkpoints`, `erp_sync_staged_records`, `erp_sync_page_receipts`, `erp_sync_page_record_outcomes`؛ RPC `list_erp_sync_staged_records` وACL/RLS service_role؛ عقد P2 للحدود والتكرار والعزل.
+- نطاق الاختبار: خدمة PostgreSQL 17 المحلية؛ scope/tenant isolation؛ mixed SQL/JWT role denial؛ checkpoint CAS؛ idempotent page replay؛ rollback؛ preview of created/updated/rejected/conflicted; receipt history؛ financial currency/object scope.
+- العيوب والمعالجة: (1) duplicate ESM binding `statementScope` أصلح بإعادة تسمية النطاق المالي إلى `financeStatementScope`; (2) SQLSTATE `42703` في outer projection لـ`list_erp_sync_staged_records`: أضيف `preview_row.disposition_reason` إلى alias `page`، ما يحافظ على حقل JSON `last_disposition_reason`.
+- الاختبارات المرتبطة: على SHA `4d8faec...` نجحت P4 Vitest وStrict TypeScript ونجح migration replay والfixtures؛ فشل step 17 عند RPC preview قبل اختبار الـbusiness assertions التالية. السكربت يتوقع بالفعل `source_timestamp_older` و`same_timestamp_payload_mismatch`. لا PASS للقبول الكامل.
+- النتيجة: **NEEDS_FIX → SOURCE FIXED / ACCEPTANCE PENDING**؛ ينتظر تشغيل P4 PG17 على SHA التصحيح.
+- الإجراء التالي: فحص أول فشل في الوظيفة المستقلة الجديدة؛ إن مرّ الاختبار، حدّث نتيجة exact-head فقط. لا تفعيل النقل الحي.
+
 
 ---
 
