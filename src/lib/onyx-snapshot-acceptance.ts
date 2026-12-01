@@ -14,7 +14,7 @@ export function isOnyxSnapshotReadyForApplication(
   if (status === "completed") return true;
   return kind === "product_units" && status === "completed_with_warnings";
 }
- 
+
 // Product application remains fail-closed until P2 supplies a server-authoritative
 // tenant-scoped, idempotent and audited upsert that preserves unknown prices.
 export const PRODUCT_SNAPSHOT_APPLICATION_ENABLED = false;
