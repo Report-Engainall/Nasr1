@@ -1778,14 +1778,31 @@ export async function parseXlsxFirstWorksheet(
   const sheetsXml = /<sheets\b[^>]*>([\s\S]*?)<\/sheets\s*>/i.exec(workbookXml)?.[1] ?? '';
   const sheetPattern = /<sheet\b([^>]*?)\/?\s*>/g;
   const visibleSheets: Array<{ name: string; relationshipId: string }> = [];
+  const visibleSheetNames = new Set<string>();
+  const visibleRelationshipIds = new Set<string>();
   let match: RegExpExecArray | null;
   while ((match = sheetPattern.exec(sheetsXml))) {
     const attributes = match[1];
     const state = xlsxAttribute(attributes, 'state') ?? 'visible';
     if (state === 'hidden' || state === 'veryHidden') continue;
-    const name = xlsxAttribute(attributes, 'name') ?? 'Sheet';
+    const name = xlsxAttribute(attributes, 'name');
     const relationshipId = xlsxAttribute(attributes, 'r:id');
-    if (relationshipId) visibleSheets.push({ name, relationshipId });
+    if (!name?.trim() || name.length > 31) {
+      throw new Error('اسم ورقة XLSX المرئية مفقود أو يتجاوز حد 31 حرفًا.');
+    }
+    const normalizedName = name.trim().toLocaleLowerCase('en');
+    if (visibleSheetNames.has(normalizedName)) {
+      throw new Error('ملف XLSX يحتوي على أسماء أوراق مرئية مكررة أو متطابقة دون اعتبار حالة الأحرف: ' + name);
+    }
+    if (!relationshipId?.trim() || visibleRelationshipIds.has(relationshipId)) {
+      throw new Error('معرّف علاقة ورقة XLSX المرئية مفقود أو مكرر؛ تم رفض المصنف لمنع خلط بيانات الأوراق.');
+    }
+    if (visibleSheets.length >= 128) {
+      throw new Error('يتجاوز مصنف XLSX الحد الآمن البالغ 128 ورقة مرئية.');
+    }
+    visibleSheetNames.add(normalizedName);
+    visibleRelationshipIds.add(relationshipId);
+    visibleSheets.push({ name, relationshipId });
   }
   if (visibleSheets.length === 0) throw new Error('لم يعثر ملف XLSX على ورقة عمل مرئية قابلة للقراءة.');
   const preferredNames = (options.preferredWorksheetNames ?? []).map((name) => name.trim().toLocaleLowerCase('en')).filter(Boolean);
@@ -1801,11 +1818,14 @@ export async function parseXlsxFirstWorksheet(
   while ((match = relationshipPattern.exec(relsXml))) {
     const attributes = match[1];
     if (xlsxAttribute(attributes, 'Id') !== sheet.relationshipId) continue;
+    if (target !== null) throw new Error('ملف XLSX يحتوي على معرّف علاقة مكرر للورقة المحددة.');
     if (!(xlsxAttribute(attributes, 'Type') ?? '').endsWith('/worksheet')) throw new Error('الورقة المحددة لا تشير إلى مكون جدول XLSX.');
+    if ((xlsxAttribute(attributes, 'TargetMode') ?? '').toLowerCase() === 'external') {
+      throw new Error('روابط أوراق XLSX الخارجية غير مسموح بها.');
+    }
     target = xlsxAttribute(attributes, 'Target');
-    break;
   }
-  if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX الأولى.');
+  if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX المحددة.');
   let rowCount = 0;
   let lastSourceRowNumber = 0;
   let emittedWorksheetRows = 0;
