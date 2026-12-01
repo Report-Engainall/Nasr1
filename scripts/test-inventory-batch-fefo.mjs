@@ -790,7 +790,10 @@ async function main(){
     "update public.inventory_batches b set quantity_on_hand=snapshot.quantity_on_hand " +
     "from jsonb_to_recordset($1::jsonb) as snapshot(id uuid,quantity_on_hand numeric) " +
     "where b.id=snapshot.id",
-    [JSON.stringify(fallbackBatchSnapshots)],
+    [db.json(Array.from(fallbackBatchSnapshots,row=>({
+     id:row.id,
+     quantity_on_hand:row.quantity_on_hand,
+    })))],
    );
   }
   if(fallbackBalanceSnapshots.length){
