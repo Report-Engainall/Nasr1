@@ -142,7 +142,7 @@ async function persistPage(input, client = db) {
   })();
   const validation = {
     organization_uuid: typeof scope.organizationId === "string" &&
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(scope.organizationId),
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(scope.organizationId),
     scope_key_sha256: typeof scopeKeyValue === "string" && /^[0-9a-f]{64}$/.test(scopeKeyValue),
     provider: scope.provider === "onyx_pro" || scope.provider === "al_mutakamel",
     company_id: isBoundedText(scope.companyExternalId, 1, 256),
