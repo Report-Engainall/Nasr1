@@ -79,6 +79,18 @@ export function DailyDecisionActionQueue({
   const [domain, setDomain] = useState<DailyDecisionActionDomain>("ALL");
   const [lifecycle, setLifecycle] = useState<DailyDecisionActionLifecycle>("ALL");
   const [requestedPage, setRequestedPage] = useState(0);
+  const lifecycleCounts = useMemo<Record<DailyDecisionActionLifecycle, number>>(() => {
+    const counts: Record<DailyDecisionActionLifecycle, number> = {
+      ALL: actions.length, UNSAVED: 0, PROPOSED: 0, IN_REVIEW: 0,
+      APPROVED: 0, REJECTED: 0, DEFERRED: 0, ASSIGNED: 0,
+      EXECUTING: 0, EXECUTED: 0, MEASURED: 0,
+    };
+    for (const action of actions) {
+      const outcome = savedOutcomes?.get(action.payload.candidateId);
+      counts[outcome?.state ?? "UNSAVED"] += 1;
+    }
+    return counts;
+  }, [actions, savedOutcomes]);
   const lifecycleActions = useMemo(() => actions.filter(action => {
     if (lifecycle === "ALL") return true;
     const outcome = savedOutcomes?.get(action.payload.candidateId);
@@ -180,7 +192,7 @@ export function DailyDecisionActionQueue({
             value={lifecycle}
             onChange={event => { setLifecycle(event.target.value as DailyDecisionActionLifecycle); setRequestedPage(0); }}
           >
-            {lifecycleOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            {lifecycleOptions.map(option => <option key={option.value} value={option.value}>{option.label} ({lifecycleCounts[option.value]})</option>)}
           </select>
         </label>
       </div>
