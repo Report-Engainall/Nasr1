@@ -109,12 +109,12 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Next concrete file/action:
 
 **P4 — ERP connector/synchronization**
-- State: active
-- Current PR: #686
-- Last completed slice / exact SHA:
-- Focused acceptance actually run:
-- Blocker (if any):
-- Next concrete file/action:
+- State: #686 remains Draft. Branch synchronized to current `main` `d6607c5c2fb2d94158c5e67e98f15cd4839e93d4` through normal two-parent merge `5963c20aabea589b2ab0b400e897f69b885058f8`; compare at that point was 235 ahead / 0 behind. Non-owner global handoff/archive and dated checkpoints were removed from the PR diff; only the connector slice, its focused tests, the P2 durable-store dependency/acceptance wiring, and the required server function config remain.
+- Current PR: #686 — `p4/erp-read-only-incremental-core-20261127`; latest code/test commits: `7345b4cb1d77eb06f2d6a57695270c1cea81ddfe` (P4 stock validation) and `a40a62aaec0b926a993c905bb6b0e1c0ef2797a9` (regression coverage); synchronized branch commit: `5963c20aabea589b2ab0b400e897f69b885058f8`.
+- Last completed slice: unified ERP stock-balance validation at both provider projection and canonical pre-persistence boundaries. Removed the `+0.001` overdraw tolerance; accepted quantities are constrained to three decimal places and compared as integer milli-units. Added equal-total acceptance, exact 0.001 overdraw rejection, excess precision rejection, and proof that an invalid canonical page is not persisted.
+- Focused acceptance actually run: **none on the synchronized code SHA yet**. Regression tests are authored; no PASS is claimed. Latest exact branch workflow lookup for sync commit `5963c20...` returned no runs at observation time. Earlier runs/queued results are not transferable.
+- Blocker (if any): P2 owns final PostgreSQL 17 replay/concurrency/isolation/rollback proof for the durable staging store; P1 owns protected Integration Hub action binding. Installed Onyx/Al-Mutakamel editions, licences, official API contracts, credentials and sandbox remain unverified, so live transport stays disabled. No vendor call, production database action, deployment, financial posting or inventory mutation occurred.
+- Next concrete file/action: run the focused Vitest suite `src/lib/erp-connectors/readonly-sync.test.ts`, P4 strict TypeScript (`tsconfig.p4-typecheck.json`) and P2 PostgreSQL 17 checkpoint-store acceptance on the final PR head; repair any exact-SHA failure in the owned connector files only. Keep the PR Draft until P1/P2/P4 hard gates pass.
 
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
 
