@@ -386,7 +386,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
   const [selectedImportFiles, setSelectedImportFiles] = useState<File[]>([]);
   const [selectedImportFileIndex, setSelectedImportFileIndex] = useState(0);
-  const [workbookQueue, setWorkbookQueue = useState<ImportWorkbookQueue | null>(null);
+  const [activeImportFile, setActiveImportFile] = useState<File | null>(null);
+  const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
   const [hiddenWorksheetNames, setHiddenWorksheetNames] = useState<string[]>([]);
   const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
   const [workbookQueueStorageOwnerKey, setWorkbookQueueStorageOwnerKey] = useState<string | null>(null);
@@ -1419,7 +1420,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt || errorMessage ||
         (stage !== null && stage !== "complete")) return;
     if (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) {
-      setStatusMessage("أكمل أو تجاوز كل أوراق المصنف الحالي صراحةً قبل الانتقال إلى الملف التالي؛ لم تُسقط أي ورقة.");
+      if (!activeImportFile) {
+        setErrorMessage("تعذر استعادة الملف الحالي من الذاكرة. أعد اختيار المصنف نفسه لمتابعة أوراقه المعلقة.");
+        return;
+      }
+      await prepareImportFile(activeImportFile);
       return;
     }
     const nextIndex = selectedImportFileIndex + 1;
@@ -1446,6 +1451,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
 
   async function prepareImportFile(file: File) {
     if (runningRef.current || mappingBusy) return;
+    setActiveImportFile(file);
     setHiddenWorksheetNames([]);
     if (file.size === 0) { setErrorMessage("الملف فارغ. اختر ملفًا يحتوي على بيانات."); return; }
     if (file.size > MAX_IMPORT_FILE_BYTES) {
@@ -1934,13 +1940,18 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
             <FileDown size={22} /><strong>اختر ملفًا أو عدة ملفات CSV / Excel XLSX</strong>
             <span>حتى 20 ملفًا • 100MB لكل ملف • معالجة متتابعة مستقلة مع معاينة واعتماد لكل ملف</span>
           </label>
-          {selectedImportFiles.length > 1 && <div className="privacy-note" role="status">
+          {(selectedImportFiles.length > 1 ||
+            Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)) && <div className="privacy-note" role="status">
             <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات لا تُرفع دفعة واحدة ولا تُعتمد تلقائيًا؛ يجب إنهاء أو تجاوز أوراق المصنف الحالي قبل فتح الملف التالي. القائمة في ذاكرة الصفحة فقط؛ بعد إعادة التحميل أعد اختيار الملفات غير المكتملة.</span>
-            {selectedImportFileIndex + 1 < selectedImportFiles.length
+            {(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) ||
+              selectedImportFileIndex + 1 < selectedImportFiles.length
               ? <Button variant="outline" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
-                  Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current ||
-                  Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
-                  onClick={() => void loadNextSelectedImportFile()}>قراءة الملف التالي</Button>
+                  Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current}
+                  onClick={() => void loadNextSelectedImportFile()}>
+                  {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0
+                    ? "قراءة الورقة التالية"
+                    : "قراءة الملف التالي"}
+                </Button>
               : <strong>اكتملت قراءة جميع الملفات المحددة.</strong>}
             <Button variant="ghost" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
               Boolean(stage && stage !== "complete") || runningRef.current ||
@@ -1962,7 +1973,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <h2 id="import-workbook-queue-title">قائمة أوراق المصنف</h2>
               <p><strong>{workbookQueue.fileName}</strong> • SHA-256 {workbookQueue.fileHash.slice(0, 14)}…</p>
             </div>
-            <Button variant="outline" disabled={mappingBusy || Boolean(stage) || runningRef.current}
+            <Button variant="outline" disabled={mappingBusy || Boolean(stage) || runningRef.current ||
+              summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0}
               onClick={() => setWorkbookQueue(null)}>إغلاق القائمة</Button>
           </div>
           <div className="privacy-note" role="status">
