@@ -106,7 +106,7 @@ describe("DailyDecisionActionQueue", () => {
     expect(screen.getByText("المسؤول: مسؤول المشتريات")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "حفظ الإجراء في دورة القرارات" })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "حفظ الإجراء في دورة القرارات" })).toHaveLength(1);
-    expect(screen.queryByTestId("daily-saved-action")).toBeInTheDocument();
+    expect(screen.queryByTestId("daily-saved-decision")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "حفظ الإجراء في دورة القرارات" }));
     expect(onPersist).toHaveBeenCalledWith(fresh.decision, fresh.payload.candidateId);
   });

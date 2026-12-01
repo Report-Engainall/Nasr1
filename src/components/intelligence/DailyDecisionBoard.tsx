@@ -35,8 +35,13 @@ const steps: Array<{ state: DecisionMemoryRecord["state"]; label: string }> = [
 
 function metricSearchText(metric: DecisionMemoryMetricResult | null): string {
   if (!metric) return "";
+  const amountAndCurrency = [
+    metric.value,
+    metric.currency ?? metric.unit,
+    metric.unitOfMeasure ?? "",
+  ].filter(value => value !== null && value !== undefined && value !== "").join(" ");
   return [
-    metric.metricKey, metric.value, metric.unit, metric.currency ?? "",
+    amountAndCurrency, metric.metricKey, metric.value, metric.unit, metric.currency ?? "",
     metric.unitOfMeasure ?? "", metric.period.from, metric.period.to, metric.asOf,
     metric.formulaId, metric.formulaVersion, metric.evidenceIds.join(" "),
   ].join(" ");
@@ -230,7 +235,7 @@ export function selectDailyDecisionBoardRows(
     records: visible,
     matchingRecords: matching,
     matchedCount: matching.length,
-    omittedCount: Math.max(0, matching.length - visible.length),
+    omittedCount: Math.max(0, matching.length - (start + visible.length)),
     pageIndex,
     pageCount,
   };

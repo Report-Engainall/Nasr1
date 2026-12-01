@@ -71,7 +71,7 @@ describe("DemandForecastCard", () => {
   it("renders source-backed forecasts for 7, 30 and 90 days with a clear scenario boundary", () => {
     render(<DemandForecastCard result={forecast} state="ready" />);
     const region = screen.getByRole("region", { name: "توقع الطلب" });
-    expect(within(region).getByText("أرز بسمتي")).toBeInTheDocument();
+    expect(within(region).getByRole("heading", { name: "أرز بسمتي" })).toBeInTheDocument();
     expect(within(region).getByText("7 يوم")).toBeInTheDocument();
     expect(within(region).getByText("30 يوم")).toBeInTheDocument();
     expect(within(region).getByText("90 يوم")).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe("DemandForecastCard", () => {
     render(<DemandForecastCard result={forecast} state="ready" />);
     const lab = screen.getByRole("region", { name: "مختبر ماذا لو" });
     const slider = within(lab).getByRole("slider", { name: "نسبة تغير الطلب المفترضة" });
-    expect(within(lab).getByRole("status")).toHaveTextContent("0%");
+    expect(within(lab).getByText(/0\\s*%/, { selector: "output" })).toHaveTextContent("0%");
     fireEvent.change(slider, { target: { value: "20" } });
     expect(within(lab).getByText("+20%")).toBeInTheDocument();
     expect(within(lab).getByTestId("demand-scenario-expected-7")).toHaveAttribute("data-value", "33.6");

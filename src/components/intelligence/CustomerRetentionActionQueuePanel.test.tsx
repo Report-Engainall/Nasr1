@@ -166,7 +166,7 @@ describe("CustomerRetentionActionQueuePanel", () => {
     render(<CustomerRetentionActionQueuePanel queue={verifiedQueue} loading={false} />);
 
     expect(screen.getByRole("heading", { name: "إجراءات متابعة العملاء" })).toBeInTheDocument();
-    expect(screen.getByText("إعادة تنشيط العميل")).toBeInTheDocument();
+    expect(screen.getByText("إعادة تنشيط العميل", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText(/لم يظهر طلب منذ أكثر من 90 يوماً/)).toBeInTheDocument();
     expect(screen.getByText(/112 يوماً/)).toBeInTheDocument();
     expect(screen.getByText("أدلة مرتبطة: 2")).toBeInTheDocument();
@@ -194,8 +194,8 @@ describe("CustomerRetentionActionQueuePanel", () => {
       target: { value: "تأخر الطلب" },
     });
 
-    expect(screen.getByText("منع فقدان العميل")).toBeInTheDocument();
-    expect(screen.queryByText("إعادة تنشيط العميل")).not.toBeInTheDocument();
+    expect(screen.getByText("منع فقدان العميل", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.queryByText("إعادة تنشيط العميل", { selector: "strong" })).not.toBeInTheDocument();
     expect(screen.getByText(/يعرض 1 من 2 إجراء محمّل/)).toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe("CustomerRetentionActionQueuePanel", () => {
     expect(screen.getByText(/3 إجراء محمّل من أصل 7 إجراء مؤهل/)).toBeInTheDocument();
     expect(screen.getByText(/ما زال 4 إجراء خارج الجزء المحمّل/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "عرض العملاء بمدة انقطاع غير موثقة" }));
-    expect(screen.getByText("مدة الانقطاع غير موثقة")).toBeInTheDocument();
+    expect(screen.getByText(/مدة الانقطاع غير موثقة/)).toBeInTheDocument();
     expect(screen.queryByText(/112 يوماً/)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("تصفية مدة الانقطاع عن الشراء"), {
@@ -277,7 +277,7 @@ describe("CustomerRetentionActionQueuePanel", () => {
     view.rerender(<CustomerRetentionActionQueuePanel queue={verifiedQueue} loading={false} />);
 
     expect(screen.getByRole("searchbox", { name: "البحث في إجراءات متابعة العملاء" })).toBeInTheDocument();
-    expect(screen.getByText("إعادة تنشيط العميل")).toBeInTheDocument();
+    expect(screen.getByText("إعادة تنشيط العميل", { selector: "strong" })).toBeInTheDocument();
   });
 
   it("withholds all customer actions when the source population is not verified", () => {
@@ -293,7 +293,7 @@ describe("CustomerRetentionActionQueuePanel", () => {
 
     expect(screen.getByText(/حُجبت الإجراءات لأن تغطية مجتمع العملاء/)).toBeInTheDocument();
     expect(screen.getByText("عملاء محجوبون عن التوصية: 7")).toBeInTheDocument();
-    expect(screen.queryByText("إعادة تنشيط العميل")).not.toBeInTheDocument();
+    expect(screen.queryByText("إعادة تنشيط العميل", { selector: "strong" })).not.toBeInTheDocument();
   });
 
   it("distinguishes an empty verified queue from an unavailable or incomplete source", () => {

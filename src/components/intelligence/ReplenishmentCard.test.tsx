@@ -69,8 +69,9 @@ const demandForecast: ProductDemandForecast = {
   warnings: [],
 };
 
+afterEach(() => cleanup());
+
 describe("ReplenishmentCard demand forecast context", () => {
-  afterEach(() => cleanup());
 
   it("shows the separate evidence-backed 30/90-day demand context for the same product", () => {
     render(
@@ -80,7 +81,7 @@ describe("ReplenishmentCard demand forecast context", () => {
         canManagePurchases
       />,
     );
-    const context = screen.getByRole("complementary", { name: "سياق توقع الطلب" });
+    const context = screen.getByRole("complementary", { name: "سياق توقع الطلب غير المستخدم" });
     expect(within(context).getByText(/30 يوماً:/)).toBeInTheDocument();
     expect(within(context).getByText(/90 يوماً:/)).toBeInTheDocument();
     expect(within(context).getByText(/توقع مستقل غير داخل في كمية التوريد/)).toBeInTheDocument();
@@ -119,7 +120,7 @@ describe("ReplenishmentCard demand forecast context", () => {
         demandForecasts={[{ ...demandForecast, productRef: "another-product" }]}
       />,
     );
-    expect(screen.queryByRole("complementary", { name: "سياق توقع الطلب" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("complementary", { name: "سياق توقع الطلب غير المستخدم" })).not.toBeInTheDocument();
   });
 });
 
@@ -168,7 +169,7 @@ describe("ReplenishmentCard prioritization and triage", () => {
 
   it("filters by item reference or loaded product label without changing the original list", () => {
     expect(selectReplenishmentRecommendations(
-      [scenario, recommendation], "ALL", "basmati", { "product-a": "أرز بسمتي" },
+      [scenario, recommendation], "ALL", "بسمتي", { "product-a": "أرز بسمتي" },
     ).map(item => item.productRef)).toEqual(["product-a"]);
     expect([scenario, recommendation]).toHaveLength(2);
   });

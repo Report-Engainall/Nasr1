@@ -630,6 +630,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
           <select aria-label="أفق متابعة المراجعات" className="rounded-lg border bg-background p-2" value={reviewHorizon} onChange={event=>setReviewHorizon(Number(event.target.value) as 7|30|90)}>
             <option value={7}>7 أيام</option><option value={30}>30 يوماً</option><option value={90}>90 يوماً</option>
           </select>
+          <span className="block text-[11px] text-muted-foreground">الأفق: {reviewHorizon} أيام</span>
         </label>
       </div>
       <div className="grid gap-2 grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -781,7 +782,7 @@ export function DecisionMemoryBook({result=null,state="ready",onRetry}:DecisionM
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="text-sm font-semibold">دورة Candidate v2 — المراجعة والاعتماد</h4>
           <span className="text-xs text-muted-foreground">
-            {learningTotal===0?"لا توجد مرشحات محفوظة": "عرض "+(learningPage*DECISION_POLICY_LEARNING_PAGE_SIZE+1)+"–"+(learningPage*DECISION_POLICY_LEARNING_PAGE_SIZE+learningCandidates.length)+" من "+learningTotal+" مرشحاً"}
+            {learningTotal===0?"لا توجد مرشحات محفوظة": "عرض "+(learningPage*DECISION_POLICY_LEARNING_PAGE_SIZE+1)+"–"+(learningPage*DECISION_POLICY_LEARNING_PAGE_SIZE+learningCandidates.length)+" من "+learningTotal+" مرشحاً · الصفحة "+(learningPage+1)+" من "+decisionPolicyLearningPageCount(learningTotal)}
           </span>
         </div>
         <p className="text-xs text-muted-foreground">

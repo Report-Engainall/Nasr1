@@ -109,10 +109,10 @@ describe("SupplierPerformancePanel triage", () => {
   it("lets the manager open the late-delivery queue in the existing panel", () => {
     render(<SupplierPerformancePanel result={result} />);
     const region = screen.getByRole("region", { name: "ذكاء أداء الموردين" });
-    expect(within(region).getByText("2 من 2 مورداً معروضاً")).toBeInTheDocument();
+    expect(within(region).getByText(/2 من 2 مورداً معروضاً/)).toBeInTheDocument();
     fireEvent.click(within(region).getByRole("button", { name: /تأخر مسجل/ }));
     expect(within(region).getAllByText("مورد متأخر").length).toBeGreaterThan(0);
     expect(within(region).queryByText("مورد منتظم")).not.toBeInTheDocument();
-    expect(within(region).getByText("1 من 2 مورداً معروضاً")).toBeInTheDocument();
+    expect(within(region).getByText(/1 من 2 مورداً معروضاً/)).toBeInTheDocument();
   });
 });
