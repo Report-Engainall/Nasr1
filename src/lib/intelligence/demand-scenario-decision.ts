@@ -68,6 +68,76 @@ function validDemandBand(value: unknown): boolean {
     (band.expected as number) <= (band.high as number);
 }
 
+function scaledDemandMinorUnits(value: number, changePercent: number): bigint | null {
+  const units = decimalToMinorUnits(value, 6);
+  if (units === null || units < 0n || !Number.isInteger(changePercent) ||
+      changePercent < -100 || changePercent > 300) return null;
+  return (units * BigInt(100 + changePercent) + 50n) / 100n;
+}
+
+/** Revalidate the exact source scenario instead of trusting a UI-shaped payload. */
+function validScenarioDemandHorizon(value: unknown, changePercent: number): boolean {
+  if (!value || typeof value !== "object") return false;
+  const horizon = value as {
+    baselineLowQuantity?: unknown;
+    baselineExpectedQuantity?: unknown;
+    baselineHighQuantity?: unknown;
+    scenarioLowQuantity?: unknown;
+    scenarioExpectedQuantity?: unknown;
+    scenarioHighQuantity?: unknown;
+    expectedDeltaQuantity?: unknown;
+  };
+  const baseline = [
+    horizon.baselineLowQuantity,
+    horizon.baselineExpectedQuantity,
+    horizon.baselineHighQuantity,
+  ].map(item => decimalToMinorUnits(item, 6));
+  const projected = [
+    horizon.scenarioLowQuantity,
+    horizon.scenarioExpectedQuantity,
+    horizon.scenarioHighQuantity,
+  ].map(item => decimalToMinorUnits(item, 6));
+  const delta = decimalToMinorUnits(horizon.expectedDeltaQuantity, 6, true);
+  if (baseline.some(item => item === null || item < 0n) ||
+      projected.some(item => item === null || item < 0n) || delta === null ||
+      baseline[0]! > baseline[1]! || baseline[1]! > baseline[2]! ||
+      projected[0]! > projected[1]! || projected[1]! > projected[2]!) return false;
+  const expectedProjection = baseline.map(item => scaledDemandMinorUnits(
+    Number(item) / 1_000_000,
+    changePercent,
+  ));
+  return expectedProjection.every((item, index) => item !== null && item === projected[index]) &&
+    delta === projected[1]! - baseline[1]!;
+}
+
+function matchesDemandBand(
+  actual: { low: number; expected: number; high: number },
+  low: number,
+  expected: number,
+  high: number,
+): boolean {
+  const actualUnits = [actual.low, actual.expected, actual.high].map(item => decimalToMinorUnits(item, 6));
+  const expectedUnits = [low, expected, high].map(item => decimalToMinorUnits(item, 6));
+  return actualUnits.every((item, index) => item !== null && item === expectedUnits[index]);
+}
+
+function matchesScaledDemandBand(
+  actual: { low: number; expected: number; high: number },
+  baseline: { low: number; expected: number; high: number },
+  changePercent: number,
+): boolean {
+  const actualUnits = [actual.low, actual.expected, actual.high].map(item => decimalToMinorUnits(item, 6));
+  const expectedUnits = [baseline.low, baseline.expected, baseline.high]
+    .map(item => scaledDemandMinorUnits(item, changePercent));
+  return actualUnits.every((item, index) => item !== null && item === expectedUnits[index]);
+}
+
+function isBelowReorderPoint(remaining: number, reorderPoint: number): boolean | null {
+  const remainingUnits = decimalToMinorUnits(remaining, 6, true);
+  const reorderUnits = decimalToMinorUnits(reorderPoint, 6);
+  return remainingUnits === null || reorderUnits === null ? null : remainingUnits < reorderUnits;
+}
+
 function validStockHorizon(value: unknown, days: 7 | 30 | 90): value is DemandScenarioStockHorizon {
   if (!value || typeof value !== "object") return false;
   const horizon = value as DemandScenarioStockHorizon;
@@ -129,23 +199,43 @@ function validStockImpactForScenario(
     return false;
   }
 
+  const changePercent = scenario.changePercent;
+  if (typeof changePercent !== "number" || !Number.isInteger(changePercent) ||
+      changePercent < -100 || changePercent > 300) return false;
   const horizonsMatchScenario = [7, 30, 90].every(days => {
     const scenarioHorizon = scenario.horizons.find(item => item.days === days);
     const impactHorizon = impact.horizons.find(item => item.days === days);
     return Boolean(scenarioHorizon && impactHorizon &&
-      impactHorizon.scenarioDemand.expected === scenarioHorizon.scenarioExpectedQuantity);
+      matchesDemandBand(
+        impactHorizon.baselineDemand,
+        scenarioHorizon.baselineLowQuantity,
+        scenarioHorizon.baselineExpectedQuantity,
+        scenarioHorizon.baselineHighQuantity,
+      ) &&
+      matchesDemandBand(
+        impactHorizon.scenarioDemand,
+        scenarioHorizon.scenarioLowQuantity,
+        scenarioHorizon.scenarioExpectedQuantity,
+        scenarioHorizon.scenarioHighQuantity,
+      ));
   });
-  const horizonBalancesAreCoherent = impact.horizons.every(item =>
-    matchesBalance(item.baselineRemainingAtp, impact.availableToPromise!, item.baselineDemand.expected) &&
-    matchesBalance(item.scenarioRemainingAtp, impact.availableToPromise!, item.scenarioDemand.expected) &&
-    matchesShortfall(item.scenarioPotentialShortfall, item.scenarioDemand.expected, impact.availableToPromise!) &&
-    item.belowReorderPoint === (item.scenarioRemainingAtp < impact.reorderPoint!)
+  const horizonBalancesAreCoherent = impact.horizons.every(item => {
+    const below = isBelowReorderPoint(item.scenarioRemainingAtp, impact.reorderPoint!);
+    return matchesBalance(item.baselineRemainingAtp, impact.availableToPromise!, item.baselineDemand.expected) &&
+      matchesBalance(item.scenarioRemainingAtp, impact.availableToPromise!, item.scenarioDemand.expected) &&
+      matchesShortfall(item.scenarioPotentialShortfall, item.scenarioDemand.expected, impact.availableToPromise!) &&
+      below !== null && item.belowReorderPoint === below;
+  });
+  const leadBelowReorder = isBelowReorderPoint(
+    impact.leadTime.scenarioRemainingAtp,
+    impact.reorderPoint,
   );
   const leadTimeBalancesAreCoherent =
+    matchesScaledDemandBand(impact.leadTime.scenarioDemand, impact.leadTime.baselineDemand, changePercent) &&
     matchesBalance(impact.leadTime.baselineRemainingAtp, impact.availableToPromise, impact.leadTime.baselineDemand.expected) &&
     matchesBalance(impact.leadTime.scenarioRemainingAtp, impact.availableToPromise, impact.leadTime.scenarioDemand.expected) &&
     matchesShortfall(impact.leadTime.scenarioPotentialShortfall, impact.leadTime.scenarioDemand.expected, impact.availableToPromise) &&
-    impact.leadTime.belowReorderPoint === (impact.leadTime.scenarioRemainingAtp < impact.reorderPoint);
+    leadBelowReorder !== null && impact.leadTime.belowReorderPoint === leadBelowReorder;
   return horizonsMatchScenario && horizonBalancesAreCoherent && leadTimeBalancesAreCoherent;
 }
 
@@ -195,11 +285,7 @@ export function buildDemandScenarioDecisionCandidate(
   const orderedHorizons = [...scenario.horizons].sort((left, right) => left.days - right.days);
   if (orderedHorizons.some((horizon, index) =>
     horizon.days !== expectedHorizons[index] ||
-    !Number.isFinite(horizon.baselineExpectedQuantity) ||
-    !Number.isFinite(horizon.scenarioExpectedQuantity) ||
-    !Number.isFinite(horizon.expectedDeltaQuantity) ||
-    horizon.baselineExpectedQuantity < 0 ||
-    horizon.scenarioExpectedQuantity < 0
+    !validScenarioDemandHorizon(horizon, scenario.changePercent!)
   )) return null;
 
   const assumption = scenario.changePercent > 0 ? "+" + scenario.changePercent : String(scenario.changePercent);
