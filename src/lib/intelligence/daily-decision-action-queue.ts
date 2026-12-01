@@ -121,10 +121,13 @@ export function buildDailyDecisionActionQueueCsv<T>(
   sourceOmittedCount = 0,
   filters: Pick<DailyDecisionActionQueueFilters, "searchText" | "priority" | "domain"> & {
     lifecycle?: "ALL" | "UNSAVED" | DecisionOutcomeView["state"];
+    loadedCount?: number;
   } = { searchText: "", priority: "ALL", domain: "ALL", lifecycle: "ALL" },
 ): string {
   const safeOmittedCount = Number.isSafeInteger(sourceOmittedCount) && sourceOmittedCount >= 0
     ? sourceOmittedCount : 0;
+  const safeLoadedCount = Number.isSafeInteger(filters.loadedCount) && Number(filters.loadedCount) >= actions.length
+    ? Number(filters.loadedCount) : actions.length;
   const stateLabel = (state: DecisionOutcomeView["state"] | "UNSAVED" | null): string => {
     if (state === null || state === "UNSAVED") return "غير محفوظ";
     const labels: Record<DecisionOutcomeView["state"], string> = {
@@ -148,13 +151,28 @@ export function buildDailyDecisionActionQueueCsv<T>(
       decision.owner, decision.expectedOutcome, decision.createdAt, decision.expiresAt ?? "",
       decision.proof.asOf, decision.proof.evidenceIds.join(" | "),
       decision.proof.metricKeys.join(" | "), decision.proof.formulaVersions.join(" | "),
-      outcome?.reason ?? "",
+      outcome?.reason ?? "", outcome?.eventCount ?? null,
+      outcome?.history.map(event => [
+        event.type, event.at, event.actor.role, event.reason ?? "", event.owner ?? "",
+      ].join(" / ")).join(" | ") ?? "",
+      outcome?.measuredOutcome?.metricKey ?? "",
+      outcome?.measuredOutcome?.value ?? null,
+      outcome?.measuredOutcome?.unit ?? "",
+      outcome?.measuredOutcome?.currency ?? "",
+      outcome?.measuredOutcome?.status ?? "",
+      outcome?.measuredOutcome?.period?.from ?? "",
+      outcome?.measuredOutcome?.period?.to ?? "",
+      outcome?.measuredOutcome?.asOf ?? "",
+      outcome?.measuredOutcome?.measuredAt ?? "",
+      outcome?.measuredOutcome?.formulaId ?? "",
+      outcome?.measuredOutcome?.formulaVersion ?? "",
+      outcome?.measuredOutcome?.evidenceIds.join(" | ") ?? "",
     ] satisfies IntelligenceCsvCell[];
   });
   return serializeIntelligenceCsv([
     ["تقرير", "طابور إجراءات القرار اليومية"],
     ["عدد النتائج المصدرة بعد المرشحات", actions.length],
-    ["عدد الإجراءات المحملة من المصادر", "يشمل هذا الملف الصفوف المحملة التي تطابق المرشحات فقط."],
+    ["عدد الإجراءات المحملة من المصادر", safeLoadedCount],
     ["إجراءات متابعة العملاء غير المحملة", safeOmittedCount],
     ["نص البحث", filters.searchText],
     ["الأولوية", filters.priority],
@@ -170,7 +188,10 @@ export function buildDailyDecisionActionQueueCsv<T>(
       "وحدة الأثر", "عملة الأثر", "معادلة الأثر", "إصدار معادلة الأثر",
       "مؤشرات مصدر الأثر", "مالك الإجراء المقترح", "النتيجة المتوقعة", "وقت الإنشاء",
       "وقت الانتهاء", "وقت لقطة الدليل", "معرفات الأدلة", "مفاتيح المؤشرات",
-      "إصدارات المعادلات", "سبب آخر تحديث محفوظ",
+      "إصدارات المعادلات", "سبب آخر تحديث محفوظ", "عدد أحداث دورة القرار", "ملخص سجل الأحداث",
+      "مفتاح مؤشر القياس الفعلي", "قيمة القياس الفعلي", "وحدة القياس الفعلي", "عملة القياس الفعلي",
+      "حالة إثبات القياس الفعلي", "فترة القياس من", "فترة القياس إلى", "وقت لقطة القياس",
+      "وقت تسجيل القياس", "معادلة القياس", "إصدار معادلة القياس", "أدلة القياس الفعلي",
     ],
     ...rows,
   ]);
