@@ -1673,7 +1673,7 @@ async function main(){
   assert.equal(restoredBatch.length,1,
    "restore the extra physical unit and over-reported batch reservation together");
   const restoredAggregate=await fixtureQuery(
-   "update public.inventory_balances set quantity_reserved=quantity_reserved-1,quantity_on_hand=quantity_on_hand-1,"+
+   "update public.inventory_balances set quantity_on_hand=quantity_on_hand-1,"+
    "last_movement_at=now(),updated_at=now() "+
    "where product_id=$1::uuid and warehouse_id=$2::uuid "+
    "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
