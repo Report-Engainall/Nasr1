@@ -27,6 +27,10 @@ export type SupabaseErpCheckpointStoreOptions = {
   /** Exactly 32 random bytes encoded as 64 lowercase/uppercase hexadecimal characters. */
   cursorEncryptionKey: string;
   fetcher?: typeof fetch;
+  /** Upper bound for one server-side PostgreSQL RPC, including reading its response. */
+  rpcTimeoutMs?: number;
+  /** Maximum UTF-8 response size accepted from the server-side checkpoint RPC. */
+  maxRpcResponseBytes?: number;
 };
 
 type RpcScope = {
@@ -52,6 +56,10 @@ const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_CURSOR_BYTES = 2048;
 const AES_GCM_IV_BYTES = 12;
 const AES_GCM_TAG_BYTES = 16;
+const DEFAULT_RPC_TIMEOUT_MS = 15_000;
+const MAX_RPC_TIMEOUT_MS = 60_000;
+const DEFAULT_RPC_RESPONSE_BYTES = 8 * 1024 * 1024;
+const MAX_RPC_RESPONSE_BYTES = 16 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -103,6 +111,64 @@ function base64ToBytes(value: string): Uint8Array {
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes;
+}
+
+async function readBoundedRpcBody(response: Response, maxBytes: number): Promise<string> {
+  const declaredLength = response.headers.get("content-length");
+  if (declaredLength && /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new ErpConnectorError(
+      "ERP_STORE_RESPONSE_TOO_LARGE",
+      "استجابة مخزن مزامنة ERP تجاوزت حد الحجم الآمن.",
+      { httpStatus: response.status },
+    );
+  }
+  if (!response.body) return "";
+
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw new ErpConnectorError(
+          "ERP_STORE_RESPONSE_TOO_LARGE",
+          "استجابة مخزن مزامنة ERP تجاوزت حد الحجم الآمن.",
+          { httpStatus: response.status },
+        );
+      }
+      chunks.push(part.value);
+    }
+  } catch (error) {
+    if (error instanceof ErpConnectorError) throw error;
+    throw new ErpConnectorError(
+      "ERP_STORE_RESPONSE_READ_FAILED",
+      "تعذرت قراءة استجابة مخزن مزامنة ERP.",
+      { httpStatus: response.status, retryable: true },
+    );
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new ErpConnectorError(
+      "ERP_STORE_RESPONSE_INVALID",
+      "استجابة مخزن مزامنة ERP ليست UTF-8 صالحًا.",
+      { httpStatus: response.status },
+    );
+  }
 }
 
 async function sha256Hex(value: string): Promise<string> {
@@ -303,6 +369,8 @@ export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, E
   private readonly fetcher: typeof fetch;
   private readonly serviceRoleKey: string;
   private readonly encryptionKey: Promise<CryptoKey>;
+  private readonly rpcTimeoutMs: number;
+  private readonly maxRpcResponseBytes: number;
 
   constructor(options: SupabaseErpCheckpointStoreOptions) {
     let baseUrl: URL;
@@ -327,6 +395,13 @@ export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, E
     this.baseUrl = baseUrl;
     this.fetcher = options.fetcher ?? fetch;
     this.serviceRoleKey = options.serviceRoleKey;
+    this.rpcTimeoutMs = options.rpcTimeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+    this.maxRpcResponseBytes = options.maxRpcResponseBytes ?? DEFAULT_RPC_RESPONSE_BYTES;
+    if (!Number.isInteger(this.rpcTimeoutMs) || this.rpcTimeoutMs < 100 || this.rpcTimeoutMs > MAX_RPC_TIMEOUT_MS ||
+        !Number.isInteger(this.maxRpcResponseBytes) || this.maxRpcResponseBytes < 1024 ||
+        this.maxRpcResponseBytes > MAX_RPC_RESPONSE_BYTES) {
+      throw new ErpConnectorError("INVALID_ERP_STORE_LIMITS", "حدود اتصال مخزن ERP خارج النطاق الآمن.");
+    }
     this.encryptionKey = subtle.importKey("raw", keyMaterial, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   }
 
@@ -367,56 +442,77 @@ export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, E
 
   private async rpc(name: string, arguments_: Record<string, unknown>): Promise<unknown> {
     const url = new URL("/rest/v1/rpc/" + name, this.baseUrl);
-    let response: Response;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.rpcTimeoutMs);
     try {
-      response = await this.fetcher(url, {
-        method: "POST",
-        redirect: "error",
-        headers: {
-          apikey: this.serviceRoleKey,
-          Authorization: "Bearer " + this.serviceRoleKey,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(arguments_),
-      });
-    } catch {
-      throw new ErpConnectorError("ERP_STORE_UNAVAILABLE", "تعذر الوصول إلى مخزن مزامنة ERP.", { retryable: true });
-    }
-
-    const raw = await response.text().catch(() => "");
-    let payload: unknown = null;
-    if (raw) {
+      let response: Response;
       try {
-        payload = JSON.parse(raw);
+        response = await this.fetcher(url, {
+          method: "POST",
+          redirect: "error",
+          headers: {
+            apikey: this.serviceRoleKey,
+            Authorization: "Bearer " + this.serviceRoleKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(arguments_),
+          signal: controller.signal,
+        });
       } catch {
-        throw new ErpConnectorError("ERP_STORE_RESPONSE_INVALID", "أعاد مخزن ERP استجابة غير قابلة للقراءة.", {
+        if (controller.signal.aborted) {
+          throw new ErpConnectorError("ERP_STORE_TIMEOUT", "انتهت مهلة الاتصال بمخزن مزامنة ERP.", { retryable: true });
+        }
+        throw new ErpConnectorError("ERP_STORE_UNAVAILABLE", "تعذر الوصول إلى مخزن مزامنة ERP.", { retryable: true });
+      }
+
+      let raw: string;
+      try {
+        raw = await readBoundedRpcBody(response, this.maxRpcResponseBytes);
+      } catch (error) {
+        if (controller.signal.aborted) {
+          throw new ErpConnectorError("ERP_STORE_TIMEOUT", "انتهت مهلة قراءة استجابة مخزن مزامنة ERP.", {
+            httpStatus: response.status,
+            retryable: true,
+          });
+        }
+        throw error;
+      }
+      let payload: unknown = null;
+      if (raw) {
+        try {
+          payload = JSON.parse(raw);
+        } catch {
+          throw new ErpConnectorError("ERP_STORE_RESPONSE_INVALID", "أعاد مخزن ERP استجابة غير قابلة للقراءة.", {
+            httpStatus: response.status,
+            retryable: response.status >= 500,
+          });
+        }
+      }
+      if (!response.ok) {
+        const sqlState = isRecord(payload) && typeof payload.code === "string" && /^[0-9A-Z]{5}$/.test(payload.code)
+          ? payload.code
+          : null;
+        const mappedCode = sqlState === "40001"
+          ? "ERP_CHECKPOINT_CONFLICT"
+          : sqlState === "42501"
+            ? "ERP_STORE_FORBIDDEN"
+            : sqlState === "22023"
+              ? "ERP_STORE_INVALID_INPUT"
+              : sqlState === "23505"
+                ? "ERP_STORE_IDEMPOTENCY_CONFLICT"
+                : response.status === 429
+                  ? "ERP_STORE_RATE_LIMITED"
+                  : "ERP_STORE_REQUEST_FAILED";
+        throw new ErpConnectorError(mappedCode, "رفض مخزن مزامنة ERP العملية المطلوبة.", {
           httpStatus: response.status,
-          retryable: response.status >= 500,
+          retryable: sqlState === "40001" || response.status === 429 || response.status >= 500,
         });
       }
+      return Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
+    } finally {
+      clearTimeout(timeout);
     }
-    if (!response.ok) {
-      const sqlState = isRecord(payload) && typeof payload.code === "string" && /^[0-9A-Z]{5}$/.test(payload.code)
-        ? payload.code
-        : null;
-      const mappedCode = sqlState === "40001"
-        ? "ERP_CHECKPOINT_CONFLICT"
-        : sqlState === "42501"
-          ? "ERP_STORE_FORBIDDEN"
-          : sqlState === "22023"
-            ? "ERP_STORE_INVALID_INPUT"
-            : sqlState === "23505"
-              ? "ERP_STORE_IDEMPOTENCY_CONFLICT"
-              : response.status === 429
-                ? "ERP_STORE_RATE_LIMITED"
-                : "ERP_STORE_REQUEST_FAILED";
-      throw new ErpConnectorError(mappedCode, "رفض مخزن مزامنة ERP العملية المطلوبة.", {
-        httpStatus: response.status,
-        retryable: sqlState === "40001" || response.status === 429 || response.status >= 500,
-      });
-    }
-    return Array.isArray(payload) && payload.length === 1 ? payload[0] : payload;
   }
 
   private async encryptCursor(cursor: string | null, scopeKey: string): Promise<string | null> {
