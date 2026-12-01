@@ -110,6 +110,10 @@ export function filterCustomerRetentionActions(
       item.priority,
       item.lastOrderAt ?? "",
       validDaysSinceLastOrder(item.daysSinceLastOrder) ?? "",
+      item.evidenceIds.join(" "),
+      item.metricIds.join(" "),
+      item.metricKeys.join(" "),
+      item.formulaVersions.join(" "),
     ].join(" ")).includes(normalizedQuery))
     .sort((left, right) =>
       rank[left.priority] - rank[right.priority] ||
