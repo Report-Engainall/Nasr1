@@ -125,6 +125,37 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("معرّف علاقة ورقة XLSX المرئية مفقود أو مكرر");
   });
 
+  it("rejects reused relationship IDs and counts worksheet-name Unicode characters correctly", async () => {
+    const duplicatedIds = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/><sheet name='Customers' sheetId='2' r:id='rId1'/></sheets></workbook>";
+    const duplicateIdFile = createStoredZip([
+      ["xl/workbook.xml", duplicatedIds],
+      ["xl/_rels/workbook.xml.rels", "<Relationships/>"],
+    ]);
+    await expect(parseXlsxFirstWorksheet(duplicateIdFile, () => undefined))
+      .rejects.toThrow("معرّف علاقة ورقة XLSX المرئية مفقود أو مكرر");
+
+    const validUnicodeName = "😀".repeat(16);
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='" + validUnicodeName + "' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c></row></sheetData></worksheet>";
+    const unicodeFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    const parsed = await parseXlsxFirstWorksheet(unicodeFile, () => undefined);
+    expect(parsed.worksheetName).toBe(validUnicodeName);
+
+    const tooLongName = "😀".repeat(32);
+    const oversizedNameWorkbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='" + tooLongName + "' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const oversizedNameFile = createStoredZip([
+      ["xl/workbook.xml", oversizedNameWorkbook],
+      ["xl/_rels/workbook.xml.rels", "<Relationships/>"],
+    ]);
+    await expect(parseXlsxFirstWorksheet(oversizedNameFile, () => undefined))
+      .rejects.toThrow("يتجاوز حد 31 حرفًا");
+  });
+
   it("rejects external worksheet relationships and workbook catalogs above the 128-sheet queue limit", async () => {
     const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
     const externalRelationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='https://example.invalid/sheet.xml' TargetMode='External'/></Relationships>";
