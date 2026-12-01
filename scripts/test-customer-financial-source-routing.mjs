@@ -1553,8 +1553,8 @@ async function main() {
   );
   const mismatchEnvelope = await serviceDb.unsafe(
     "select " +
-      "$1::timestamptz is null as as_of_null, " +
-      "$1::timestamptz > statement_timestamp() as as_of_future, " +
+      "$1::timestamptz is not null as as_of_present, " +
+      "$1::timestamptz <= statement_timestamp() as as_of_not_future, " +
       "length($2::text)=64 as hash_length_ok, " +
       "$2::text ~ $8::text as hash_pattern_ok, " +
       "$3::text in ('matched','mismatch') as result_ok, " +
@@ -1576,7 +1576,7 @@ async function main() {
     ],
   );
   const mismatchEnvelopeFlags = Object.entries(mismatchEnvelope[0])
-    .filter(([, value]) => value === false || value === null)
+    .filter(([, valid]) => valid !== true)
     .map(([field]) => field);
   process.stderr.write("P2_RECONCILIATION_ENVELOPE_INVALID=" +
     JSON.stringify(mismatchEnvelopeFlags) + "\\n");
