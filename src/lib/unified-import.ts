@@ -1356,20 +1356,37 @@ const MAX_XLSX_ENTRY_COUNT = 10_000;
 const MAX_XLSX_EXPANDED_BYTES = MAX_IMPORT_FILE_BYTES;
 
 function decodeXlsxXmlText(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_whole, hex: string) => {
-      const point = Number.parseInt(hex, 16);
-      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '\uFFFD';
-    })
-    .replace(/&#([0-9]+);/g, (_whole, decimal: string) => {
-      const point = Number.parseInt(decimal, 10);
-      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '\uFFFD';
-    })
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
+  const decoded = value.replace(/&([^;]*);/g, (_whole, entity: string) => {
+    switch (entity) {
+      case "lt": return "<";
+      case "gt": return ">";
+      case "quot": return '"';
+      case "apos": return "'";
+      case "amp": return "&";
+      default: {
+        let codePoint: number;
+        if (/^#x[0-9a-f]+$/i.test(entity)) {
+          codePoint = Number.parseInt(entity.slice(2), 16);
+        } else if (/^#[0-9]+$/.test(entity)) {
+          codePoint = Number.parseInt(entity.slice(1), 10);
+        } else {
+          throw new Error("ملف XLSX يحتوي على كيان XML غير معروف أو غير مدعوم.");
+        }
+        const isXml10Character = codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+          (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+          (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+          (codePoint >= 0x10000 && codePoint <= 0x10ffff);
+        if (!Number.isInteger(codePoint) || !isXml10Character) {
+          throw new Error("ملف XLSX يحتوي على مرجع محرف خارج نطاق XML 1.0.");
+        }
+        return String.fromCodePoint(codePoint);
+      }
+    }
+  });
+  if (decoded.includes("&")) {
+    throw new Error("ملف XLSX يحتوي على علامة كيان XML غير مكتملة أو غير مهروبة.");
+  }
+  return decoded;
 }
 
 function xlsxAttribute(attributes: string, name: string): string | null {
