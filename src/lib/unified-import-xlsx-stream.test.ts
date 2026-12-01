@@ -380,4 +380,47 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("أسماء مسارات مكونات XLSX غير صالحة أو مكررة");
   });
 
+
+  it("parses bounded shared strings while preserving Arabic values and leading-zero codes", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const sharedStrings = '<sst><si><t>رقم الصنف</t></si><si><t>اسم الصنف</t></si><si><t>000125</t></si><si><t>دقيق فاخر</t></si></sst>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2" t="s"><v>3</v></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/sharedStrings.xml", sharedStrings],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    const rows: string[][] = [];
+    await parseXlsxFirstWorksheet(file, (values) => rows.push(values));
+    expect(rows).toEqual([["رقم الصنف", "اسم الصنف"], ["000125", "دقيق فاخر"]]);
+  });
+
+  it("rejects shared-string tables that exceed the item-count or character-memory budgets", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>';
+    const prefix = '<sst>';
+    const suffix = '</sst>';
+
+    const tooManyStrings = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/sharedStrings.xml", prefix + "<si><t>x</t></si>".repeat(250_001) + suffix],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    await expect(parseXlsxFirstWorksheet(tooManyStrings, () => undefined))
+      .rejects.toThrow("يتجاوز حد 250,000 قيمة");
+
+    const tooManyCharacters = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/sharedStrings.xml", prefix + "<si><t>" + "x".repeat(4_000_001) + "</t></si>" + suffix],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    await expect(parseXlsxFirstWorksheet(tooManyCharacters, () => undefined))
+      .rejects.toThrow("يتجاوز حد الذاكرة الآمن");
+  });
+
 });
