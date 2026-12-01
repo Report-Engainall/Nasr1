@@ -384,7 +384,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [externalSourceReference, setExternalSourceReference] = useState("");
   const [qualityPreview, setQualityPreview] = useState<QualityResult | null>(null);
   const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
-  const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
+  const [selectedImportFiles, setSelectedImportFiles] = useState<File[]>([]);
+  const [selectedImportFileIndex, setSelectedImportFileIndex] = useState(0);
+  const [workbookQueue, setWorkbookQueue = useState<ImportWorkbookQueue | null>(null);
   const [hiddenWorksheetNames, setHiddenWorksheetNames] = useState<string[]>([]);
   const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
   const [workbookQueueStorageOwnerKey, setWorkbookQueueStorageOwnerKey] = useState<string | null>(null);
@@ -1388,9 +1390,62 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   }
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file || runningRef.current || mappingBusy) return;
+    if (files.length === 0 || runningRef.current || mappingBusy) return;
+    if (files.length > 20) {
+      setErrorMessage("الحد الأعلى لقائمة الاستيراد الواحدة هو 20 ملفًا. قسّم الملفات إلى دفعات أصغر.");
+      return;
+    }
+    if (sourceSystem !== "manual" && !externalSourceReference.trim()) {
+      setErrorMessage("مرجع المصدر الخارجي/رقم الدفعة مطلوب عند الاستيراد من Onyx Pro أو ERP أو ملف مورد؛ لم يتم إنشاء دفعة.");
+      return;
+    }
+    const invalidFiles = files.filter((file) => {
+      const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+      return file.size === 0 || file.size > MAX_IMPORT_FILE_BYTES || (extension !== "csv" && extension !== "xlsx");
+    });
+    if (invalidFiles.length) {
+      setErrorMessage("لم تبدأ قائمة الملفات لأن الملفات التالية فارغة أو تتجاوز 100MB أو ليست CSV/XLSX: " +
+        invalidFiles.map((file) => file.name).join("، ") + ". صحح القائمة كاملة ثم أعد الاختيار؛ لم يتم إسقاط أي ملف بصمت.");
+      return;
+    }
+    setSelectedImportFiles(files);
+    setSelectedImportFileIndex(0);
+    await prepareImportFile(files[0]);
+  }
+
+  async function loadNextSelectedImportFile() {
+    if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt || errorMessage ||
+        (stage !== null && stage !== "complete")) return;
+    if (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) {
+      setStatusMessage("أكمل أو تجاوز كل أوراق المصنف الحالي صراحةً قبل الانتقال إلى الملف التالي؛ لم تُسقط أي ورقة.");
+      return;
+    }
+    const nextIndex = selectedImportFileIndex + 1;
+    const nextFile = selectedImportFiles[nextIndex];
+    if (!nextFile) return;
+    setSelectedImportFileIndex(nextIndex);
+    await prepareImportFile(nextFile);
+  }
+
+  function cancelRemainingSelectedImportFiles() {
+    if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt ||
+        (stage !== null && stage !== "complete")) return;
+    if (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) {
+      setStatusMessage("لا يمكن إغلاق قائمة الملفات مع وجود أوراق غير محسومة. أكملها أو تجاوزها صراحةً أولًا.");
+      return;
+    }
+    const remaining = Math.max(0, selectedImportFiles.length - selectedImportFileIndex - 1);
+    setSelectedImportFiles([]);
+    setSelectedImportFileIndex(0);
+    setStatusMessage(remaining
+      ? "أُلغيت " + remaining + " ملفات لم تبدأ بعد. لا يتغير سجل أي ملف سبق استيراده."
+      : "أُغلقت قائمة الملفات؛ لم تُحذف أي دفعة أو لقطة سابقة.");
+  }
+
+  async function prepareImportFile(file: File) {
+    if (runningRef.current || mappingBusy) return;
     setHiddenWorksheetNames([]);
     if (file.size === 0) { setErrorMessage("الملف فارغ. اختر ملفًا يحتوي على بيانات."); return; }
     if (file.size > MAX_IMPORT_FILE_BYTES) {
@@ -1867,10 +1922,31 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
             </label>
           </div>
           <label className="import-dropzone">
-            <input type="file" accept=".csv,.xlsx" onChange={handleFile} disabled={Boolean(stage && stage !== "complete") || mappingBusy} />
-            <FileDown size={22} /><strong>اختر ملف CSV أو Excel XLSX</strong>
-            <span>100MB كحد أقصى • شرائح 4MB • دفعات معالجة 1,000 صف</span>
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              multiple
+              onChange={handleFile}
+              disabled={Boolean(stage && stage !== "complete") || mappingBusy || Boolean(mappingDraft) ||
+                Boolean(duplicatePrompt) || selectedImportFiles.length > selectedImportFileIndex + 1 ||
+                Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
+            />
+            <FileDown size={22} /><strong>اختر ملفًا أو عدة ملفات CSV / Excel XLSX</strong>
+            <span>حتى 20 ملفًا • 100MB لكل ملف • معالجة متتابعة مستقلة مع معاينة واعتماد لكل ملف</span>
           </label>
+          {selectedImportFiles.length > 1 && <div className="privacy-note" role="status">
+            <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات لا تُرفع دفعة واحدة ولا تُعتمد تلقائيًا؛ يجب إنهاء أو تجاوز أوراق المصنف الحالي قبل فتح الملف التالي. القائمة في ذاكرة الصفحة فقط؛ بعد إعادة التحميل أعد اختيار الملفات غير المكتملة.</span>
+            {selectedImportFileIndex + 1 < selectedImportFiles.length
+              ? <Button variant="outline" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
+                  Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current ||
+                  Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
+                  onClick={() => void loadNextSelectedImportFile()}>قراءة الملف التالي</Button>
+              : <strong>اكتملت قراءة جميع الملفات المحددة.</strong>}
+            <Button variant="ghost" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
+              Boolean(stage && stage !== "complete") || runningRef.current ||
+              Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
+              onClick={cancelRemainingSelectedImportFiles}>إغلاق قائمة الملفات</Button>
+          </div>}
           {errorMessage && <div className="form-error"><XCircle size={15} /> {errorMessage}</div>}
           {statusMessage && <div className="privacy-note" role="status"><ShieldCheck size={17} /><span>{statusMessage}</span></div>}
           <div className="privacy-note"><ShieldCheck size={17} /><span>الملف الخام لا يُخزن. لا تُحذف سجلات تشغيلية بسبب غيابها من ملف الاستيراد.</span></div>
