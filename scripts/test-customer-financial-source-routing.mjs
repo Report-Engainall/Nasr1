@@ -1601,7 +1601,7 @@ async function main() {
     "append-only",
   );
   const reconciliationEvidenceAfter = await db.unsafe(
-    "select id::text,evidence_sha256,reconciliation_result,recorded_at " +
+    "select id::text,evidence_sha256,reconciliation_result,source_reference,recorded_at " +
     "from public.customer_financial_source_reconciliation_evidence " +
     "where request_id=$1::uuid and evidence_sha256=$2::text",
     [requestId, matchedHash],
