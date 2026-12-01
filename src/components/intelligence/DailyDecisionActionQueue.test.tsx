@@ -33,6 +33,31 @@ function makeAction(id: string, priority: DecisionPriority = "P1", domain = "inv
   return { decision, payload: { candidateId: id } };
 }
 
+function makeSavedOutcome(candidateId: string, state: DecisionOutcomeView["state"]): DecisionOutcomeView {
+  return {
+    id: "saved-" + candidateId,
+    candidateId,
+    ruleId: "test.decision",
+    ruleVersion: "1.0.0",
+    state,
+    version: 1,
+    ownerProfileId: null,
+    ownerLabel: "مسؤول المتابعة",
+    expectedOutcome: "توثيق نتيجة المراجعة",
+    reason: "تمت المراجعة",
+    createdAt: "2026-11-28T00:00:00.000Z",
+    updatedAt: "2026-11-28T00:00:00.000Z",
+    approvedAt: null,
+    assignedAt: null,
+    executedAt: null,
+    measuredOutcome: null,
+    memorySnapshot: null,
+    candidateSnapshot: null,
+    eventCount: 1,
+    history: [],
+  };
+}
+
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe("DailyDecisionActionQueue", () => {
@@ -71,6 +96,36 @@ describe("DailyDecisionActionQueue", () => {
     expect(screen.getByText("متابعة العميل")).toBeInTheDocument();
     expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
     expect(screen.queryByText("متابعة التحصيل")).not.toBeInTheDocument();
+  });
+
+  it("filters the queue by unsaved, proposed and approved lifecycle states", () => {
+    const unsaved = makeAction("unreviewed", "P1", "customer.retention", "إجراء غير محفوظ");
+    const proposed = makeAction("proposed", "P2", "customer.retention", "إجراء مقترح");
+    const approved = makeAction("approved", "P1", "inventory.replenishment", "إجراء معتمد");
+    const savedOutcomes = new Map<string, DecisionOutcomeView>([
+      ["proposed", makeSavedOutcome("proposed", "PROPOSED")],
+      ["approved", makeSavedOutcome("approved", "APPROVED")],
+    ]);
+    render(<DailyDecisionActionQueue
+      actions={[unsaved, proposed, approved]}
+      savedOutcomes={savedOutcomes}
+      onPersist={vi.fn()}
+    />);
+
+    const lifecycle = screen.getByLabelText("حالة دورة القرار");
+    expect(screen.getByText("إجراء غير محفوظ")).toBeInTheDocument();
+    expect(screen.getByText("إجراء مقترح")).toBeInTheDocument();
+    expect(screen.getByText("إجراء معتمد")).toBeInTheDocument();
+
+    fireEvent.change(lifecycle, { target: { value: "UNSAVED" } });
+    expect(screen.getByText("إجراء غير محفوظ")).toBeInTheDocument();
+    expect(screen.queryByText("إجراء مقترح")).not.toBeInTheDocument();
+    expect(screen.queryByText("إجراء معتمد")).not.toBeInTheDocument();
+
+    fireEvent.change(lifecycle, { target: { value: "APPROVED" } });
+    expect(screen.getByText("إجراء معتمد")).toBeInTheDocument();
+    expect(screen.queryByText("إجراء غير محفوظ")).not.toBeInTheDocument();
+    expect(screen.queryByText("إجراء مقترح")).not.toBeInTheDocument();
   });
 
   it("marks server-saved candidates and prevents a second proposal action", () => {
