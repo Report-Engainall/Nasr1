@@ -157,7 +157,7 @@ export function DailyDecisionActionQueue({
                   <div
                     role="status"
                     aria-label={"الإجراء محفوظ " + savedOutcome.id}
-                    data-testid="daily-saved-action"
+                    data-testid="daily-saved-decision"
                     className="rounded-lg border p-3 text-sm"
                   >
                     <p className="font-semibold">الإجراء محفوظ بالفعل في دورة القرارات</p>
