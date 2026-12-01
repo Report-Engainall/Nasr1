@@ -123,12 +123,35 @@ describe("daily decision action queue", () => {
       updatedAt: "2026-11-28T13:00:00.000Z",
       ownerLabel: "مسؤول المشتريات",
       reason: "اعتماد بعد مراجعة الإثبات",
+      eventCount: 2,
+      history: [{
+        type: "APPROVED",
+        at: "2026-11-28T13:00:00.000Z",
+        actor: { id: "reviewer-1", role: "manager" },
+        reason: "اعتماد بعد مراجعة الإثبات",
+        owner: "مسؤول المشتريات",
+        measuredOutcome: null,
+      }],
+      measuredOutcome: {
+        metricKey: "customer.repeat_purchase_count",
+        value: 18,
+        unit: "COUNT",
+        status: "VERIFIED",
+        completeness: "COMPLETE",
+        quality: "ACCEPTABLE",
+        period: { from: "2026-11-01", to: "2026-11-28" },
+        asOf: "2026-11-28T13:00:00.000Z",
+        formulaId: "customer.repeat_purchase",
+        formulaVersion: "1.0.0",
+        measuredAt: "2026-11-28T13:00:00.000Z",
+        evidenceIds: ["measurement-evidence-1"],
+      },
     } as unknown as DecisionOutcomeView;
     const csv = buildDailyDecisionActionQueueCsv(
       [injected, ordinary],
       new Map([["export-ordinary", saved]]),
       7,
-      { searchText: "عميل", priority: "ALL", domain: "ALL", lifecycle: "ALL" },
+      { searchText: "عميل", priority: "ALL", domain: "ALL", lifecycle: "ALL", loadedCount: 19 },
     );
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
@@ -142,6 +165,11 @@ describe("daily decision action queue", () => {
     expect(csv).toContain("معتمد");
     expect(csv).toContain("مسؤول المشتريات");
     expect(csv).toContain("اعتماد بعد مراجعة الإثبات");
+    expect(csv).toContain('"عدد الإجراءات المحملة من المصادر",19');
+    expect(csv).toContain("customer.repeat_purchase_count");
+    expect(csv).toContain(",18,COUNT,");
+    expect(csv).toContain("measurement-evidence-1");
+    expect(csv).toContain("APPROVED / 2026-11-28T13:00:00.000Z / manager");
     expect(csv).toContain("حدود التنفيذ");
     expect(csv).toContain("وقت لقطة الدليل");
   });
