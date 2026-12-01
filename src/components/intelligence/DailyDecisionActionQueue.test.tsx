@@ -118,4 +118,24 @@ describe("DailyDecisionActionQueue", () => {
     fireEvent.click(screen.getByRole("button", { name: "حفظ الإجراء في دورة القرارات" }));
     expect(onPersist).toHaveBeenCalledWith(selected.decision, "inventory-decision-1");
   });
+
+  it("finds an action by the source evidence snapshot day in the mounted queue", () => {
+    const base = makeAction("snapshot-action", "P1", "customer.retention", "متابعة العميل من لقطة المصدر");
+    const snapshot = {
+      ...base,
+      decision: {
+        ...base.decision,
+        proof: { ...base.decision.proof, asOf: "2026-11-15T09:30:00.000Z" },
+      },
+    };
+    const other = makeAction("other-action", "P2", "inventory.dead-stock", "مراجعة المخزون");
+    render(<DailyDecisionActionQueue actions={[snapshot, other]} onPersist={vi.fn()} />);
+
+    const search = screen.getByLabelText("بحث في الإجراءات");
+    expect(search).toHaveAttribute("placeholder", expect.stringContaining("يوم لقطة المصدر"));
+    fireEvent.change(search, { target: { value: "2026-11-15" } });
+
+    expect(screen.getByText("متابعة العميل من لقطة المصدر")).toBeInTheDocument();
+    expect(screen.queryByText("مراجعة المخزون")).not.toBeInTheDocument();
+  });
 });

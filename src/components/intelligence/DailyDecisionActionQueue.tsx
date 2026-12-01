@@ -91,7 +91,7 @@ export function DailyDecisionActionQueue({
             className="w-full rounded-lg border bg-background px-3 py-2"
             value={searchText}
             onChange={event => { setSearchText(event.target.value); setRequestedPage(0); }}
-            placeholder="اسم الصنف أو سبب الإجراء أو مرجع الدليل..."
+            placeholder="اسم الصنف أو سبب الإجراء أو مرجع الدليل أو يوم لقطة المصدر..."
           />
         </label>
         <label className="space-y-1 text-sm">
