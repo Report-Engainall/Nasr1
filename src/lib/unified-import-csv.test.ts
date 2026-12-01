@@ -32,6 +32,20 @@ describe("ERP CSV dialect detection", () => {
     expect(detectCsvDialect(bytes)).toMatchObject({ encoding: "windows-1256", delimiter: ";", bomBytes: 0 });
   });
 
+
+  it("does not stage Excel's sep directive when delimiter detection already selected that separator", async () => {
+    const source = 'sep=;\r\nرقم الصنف;الوصف\r\n001;أرز\r\n';
+    const dialect = detectCsvDialect(new TextEncoder().encode(source));
+    expect(dialect.delimiter).toBe(";");
+    const parser = new StreamingCsvParser(dialect.delimiter);
+    const rows: string[][] = [];
+    await parser.push(source, (row) => rows.push(row), true);
+    expect(rows).toEqual([
+      ["رقم الصنف", "الوصف"],
+      ["001", "أرز"],
+    ]);
+  });
+
   it("honors Excel's sep directive and parses the following rows with the declared delimiter", async () => {
     const parser = new StreamingCsvParser(",");
     const rows: string[][] = [];

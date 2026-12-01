@@ -1142,7 +1142,11 @@ export class StreamingCsvParser {
     if (!values.some((part) => part.trim() !== "")) return;
     if (this.firstNonEmptyRow) {
       this.firstNonEmptyRow = false;
-      const directive = values.length === 1 ? /^sep=(,|;|\t|\|)$/i.exec(values[0].trim()) : null;
+      // The delimiter sniffer may already have selected the declared separator,
+      // which splits Excel's sep directive into ["sep=", ""]. Reassemble this
+      // one preamble row before deciding whether to suppress it.
+      const directiveText = (values.length === 1 ? values[0] : values.join(this.delimiter)).trim();
+      const directive = /^sep=(,|;|\t|\|)$/i.exec(directiveText);
       if (directive) {
         this.delimiter = directive[1];
         return;
