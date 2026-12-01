@@ -192,15 +192,15 @@ async function readImportFilePreview(
   extension: "csv" | "xlsx",
   preferredWorksheetName?: string | null,
 ): Promise<{ headers: string[]; sampleRows: string[][]; worksheetName: string | null; worksheetNames: string[] }> {
-  let headers: string[] | null = null;
+  const parsedHeaders: { value: string[] | null } = { value: null };
   const sampleRows: string[][] = [];
   let worksheetName: string | null = null;
   let worksheetNames: string[] = [];
   const previewComplete = Symbol("import-preview-complete");
   const capture = (values: string[]) => {
-    if (headers === null) {
+    if (parsedHeaders.value === null) {
       if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد أعمدة الملف يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS + ".");
-      headers = values.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value);
+      parsedHeaders.value = values.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value);
       return;
     }
     if (sampleRows.length < IMPORT_PREVIEW_SAMPLE_ROWS) sampleRows.push([...values]);
@@ -238,6 +238,7 @@ async function readImportFilePreview(
     }
   }
 
+  const headers = parsedHeaders.value;
   if (!headers || headers.length === 0 || headers.every((header) => !String(header ?? "").trim())) {
     throw new Error("لم يعثر القارئ على صف عناوين صالح في الورقة المختارة.");
   }
