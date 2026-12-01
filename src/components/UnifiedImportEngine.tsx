@@ -17,7 +17,7 @@ import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from "@/components/AdminPages";
 import {
-  DataQualityAccumulator, detectImportDatasetKind, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
+  DataQualityAccumulator, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
   applyImportProfileRules, normalizeHeader, parseXlsxFirstWorksheet, resolveImportProfileMapping, shouldPersistParsedImportRow, stableJsonStringify, validateCsvRow, validateImportProfileRules, validateVerifiedImportChunkPrefix,
   suggestImportColumnMapping, validateImportColumnMapping,
@@ -106,6 +106,11 @@ type DuplicatePrompt = {
   unsupportedWorksheetNames: string[];
 };
 
+async function readCsvDialect(file: Blob): Promise<ReturnType<typeof detectCsvDialect>> {
+  const sniffBytes = new Uint8Array(await file.slice(0, Math.min(file.size, 128 * 1024)).arrayBuffer());
+  return detectCsvDialect(sniffBytes);
+}
+
 async function readImportFileHeaders(
   file: File,
   extension: "csv" | "xlsx",
@@ -128,12 +133,13 @@ async function readImportFileHeaders(
 
   if (extension === "csv") {
     // The import limits are 100 columns x 4,000 chars per cell; 1 MiB bounds header sniffing.
-    const prefix = await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer();
-    const parser = new StreamingCsvParser();
-    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const dialect = await readCsvDialect(file);
+    const prefix = new Uint8Array(await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer());
+    const parser = new StreamingCsvParser(dialect.delimiter);
+    const decoder = new TextDecoder(dialect.encoding, { fatal: dialect.encoding === "utf-8" || dialect.encoding.startsWith("utf-16") });
     try {
       await parser.push(
-        decoder.decode(prefix, { stream: file.size > prefix.byteLength }),
+        decoder.decode(prefix.subarray(dialect.bomBytes), { stream: file.size > prefix.byteLength }),
         captureFirstRow,
         file.size <= prefix.byteLength,
       );
@@ -208,14 +214,16 @@ async function readImportFilePreview(
   };
 
   if (extension === "csv") {
-    const parser = new StreamingCsvParser();
-    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const dialect = await readCsvDialect(file);
+    const parser = new StreamingCsvParser(dialect.delimiter);
+    const decoder = new TextDecoder(dialect.encoding, { fatal: dialect.encoding === "utf-8" || dialect.encoding.startsWith("utf-16") });
     try {
       for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
         const bytes = new Uint8Array(await file.slice(offset, Math.min(file.size, offset + UPLOAD_CHUNK_BYTES)).arrayBuffer());
         const finalChunk = offset + bytes.byteLength >= file.size;
+        const contentBytes = offset === 0 ? bytes.subarray(dialect.bomBytes) : bytes;
         try {
-          await parser.push(decoder.decode(bytes, { stream: !finalChunk }), capture, finalChunk);
+          await parser.push(decoder.decode(contentBytes, { stream: !finalChunk }), capture, finalChunk);
         } catch (cause) {
           if (cause === previewComplete) break;
           throw cause;
@@ -593,6 +601,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       selectedProfile = job.profile_id ?? selectedProfile ?? activeProfileId;
 
       const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+      const csvDialect = extension === "csv" ? await readCsvDialect(file) : null;
       if (extension !== "csv" && extension !== "xlsx") {
         const unsupported = unsupportedImportFormatDetails(extension);
         await updateImportJob(job.id, {
@@ -662,6 +671,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         synonyms: Object.entries(profileSynonyms).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         transformations,
         validations,
+        csvDialect,
       };
       processingConfigFingerprint = new IncrementalSha256()
         .update(new TextEncoder().encode(stableJsonStringify(processingConfig)))
@@ -708,6 +718,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           profile_version: profile?.version ?? null,
           source_file_hash: fileHash,
           column_mapping: effectiveColumnMapping,
+          csv_dialect: csvDialect,
           no_raw_file_retained: true,
         },
       });
@@ -718,8 +729,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           ? "استئناف XLSX آمن: ستعاد قراءة الورقة كاملة من الملف المطابق، وتُحدّث الصفوف بمفتاح الدفعة ورقم الصف دون إنشاء صفوف مكررة، ثم تُراجع بصمات الشرائح المحفوظة."
           : "استئناف آمن: سيعاد بناء حالة قراءة CSV محليًا، وتُتجاوز كتابة الشرائح المؤكدة، ويستمر الحفظ من أول شريحة غير مؤكدة.");
       }
-      const parser = new StreamingCsvParser();
-      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const parser = new StreamingCsvParser(csvDialect?.delimiter ?? ",");
+      const decoder = new TextDecoder(csvDialect?.encoding ?? "utf-8", { fatal: !csvDialect || csvDialect.encoding === "utf-8" || csvDialect.encoding.startsWith("utf-16") });
       let headers: string[] | null = null;
       let sourceHeaders: string[] | null = null;
       let quality: DataQualityAccumulator | null = null;
@@ -849,7 +860,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           const byteOffset = chunkNumber * UPLOAD_CHUNK_BYTES;
           const bytes = new Uint8Array(await file.slice(byteOffset, Math.min(file.size, byteOffset + UPLOAD_CHUNK_BYTES)).arrayBuffer());
           const chunkHash = new IncrementalSha256().update(bytes).digestHex();
-          await parser.push(decoder.decode(bytes, { stream: byteOffset + bytes.length < file.size }), consumeRow, false);
+          const contentBytes = byteOffset === 0 ? bytes.subarray(csvDialect?.bomBytes ?? 0) : bytes;
+          await parser.push(decoder.decode(contentBytes, { stream: byteOffset + bytes.length < file.size }), consumeRow, false);
           await flushBatch();
           // A cancellation during row parsing must not certify a partially processed chunk.
           // Its rows are upserted by row number on retry, so leaving the chunk unverified is safe.
