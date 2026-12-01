@@ -16,12 +16,16 @@ const scope: ErpSyncScope = {
   objectType: "products",
 };
 
-function store(fetcher: typeof fetch) {
+function store(
+  fetcher: typeof fetch,
+  limits: { rpcTimeoutMs?: number; maxRpcResponseBytes?: number } = {},
+) {
   return new SupabaseErpSyncCheckpointStore({
     supabaseUrl: SUPABASE_URL,
     serviceRoleKey: SERVICE_ROLE_KEY,
     cursorEncryptionKey: CURSOR_KEY,
     fetcher,
+    ...limits,
   });
 }
 
@@ -290,6 +294,35 @@ describe("SupabaseErpSyncCheckpointStore", () => {
     expect(new URL(String(fetcher.mock.calls[0][0])).pathname).toBe("/rest/v1/rpc/reset_erp_sync_expired_cursor");
     expect(body.p_expected_version).toBe(4);
     expect(body).not.toHaveProperty("p_cursor");
+  });
+
+  it("fails a stalled checkpoint RPC at its configured timeout and remains safely retryable", async () => {
+    const fetcher = vi.fn((_input: string | URL | Request, init?: RequestInit) => {
+      const signal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new Error("aborted"));
+          return;
+        }
+        signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      });
+    });
+    const caught = await store(fetcher, { rpcTimeoutMs: 100 }).loadCheckpoint(scope)
+      .catch((error: unknown) => error);
+
+    expect(caught).toMatchObject({ code: "ERP_STORE_TIMEOUT", retryable: true });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects an oversized checkpoint RPC response before parsing its payload", async () => {
+    const fetcher = vi.fn(async () => new Response("x".repeat(1025), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    }));
+
+    await expect(store(fetcher, { maxRpcResponseBytes: 1024 }).loadCheckpoint(scope))
+      .rejects.toMatchObject({ code: "ERP_STORE_RESPONSE_TOO_LARGE" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it("maps transaction conflicts to retryable safe errors without returning provider or database messages", async () => {
