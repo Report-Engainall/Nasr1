@@ -235,7 +235,7 @@ export function selectDailyDecisionBoardRows(
     records: visible,
     matchingRecords: matching,
     matchedCount: matching.length,
-    omittedCount: Math.max(0, matching.length - visible.length),
+    omittedCount: Math.max(0, matching.length - start - visible.length),
     pageIndex,
     pageCount,
   };
