@@ -262,3 +262,14 @@ Remaining blockers:
 
 بعد تحديث الرأس والحالة، اذكر الفرع والطلب وآخر SHA وحالة CI في ملخص التنفيذ، ثم استمر تلقائيًا في أعلى مهمة مستقلة ضمن ملكية P5. لا تتوقف عند تحديث الذاكرة أو التقرير، ولا تنتظر أمر بدء مكررًا. الدمج والنشر وكتابة الإنتاج تبقى خارج صلاحية P5.
 ```
+
+## 10. P1 review fix — XLSX worksheet relationship paths (2026-12-01)
+
+- P1 identified a narrow escaping mismatch in comment 7298435541: the previous guard matched two consecutive backslashes and the literal two-character sequence backslash+zero, not one Windows separator and an actual NUL.
+- P5 corrected the guard to test one backslash (source literal `target.includes("\\\\")`) and an actual NUL (source literal `target.includes("\\0")`), while retaining URI, query/fragment, and package-root traversal checks.
+- The resolver is now directly testable. Regression coverage proves that a valid relative path resolves, a single Windows backslash is rejected, and an actual NUL character is rejected. The integration fixture now uses one runtime backslash rather than two.
+- Source/test commits: `29dce0619cb38aa68328d88f49efc5f76bcadd95` (parser fix), then `4e5b5895a1de2f81259f54b594f102e92530ecdb` (regressions).
+- On SHA `4e5b5895...`, exact-head P1 run `46560172967` and P2 run `46560172857` were **QUEUED**. Vitest and TypeScript were not run locally in this session; no PASS is claimed. After this checkpoint commit, only checks tied to the final new PR head can establish current acceptance.
+- Before this checkpoint update the branch was `105 ahead / 0 behind`, with merge base `9f64b4579624e4b8c436fcfe1f94bf4abe6301a3`. This documentation commit is separate; read the live PR head for the final comparison.
+- The original 436-row Onyx workbook is still unavailable as a binary fixture; no authenticated admin import/apply test is proven. Product snapshot application remains fail-closed pending P2's secure server upsert. Supplier/order/independent-price-list/movement application remains blocked pending owner-approved server contracts.
+- Next action: P1 re-reviews this exact fix and accepts the PR only after exact-final-head CI completes. P5 does not merge, deploy, or write to production.
