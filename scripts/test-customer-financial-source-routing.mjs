@@ -1536,6 +1536,38 @@ async function main() {
   await setServiceRole(serviceDb);
 
   const mismatchTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
+  const mismatchEvidenceHash = hash("false-match");
+  const mismatchEnvelope = await serviceDb.unsafe(
+    "select " +
+      "$1::timestamptz is null as as_of_null, " +
+      "$1::timestamptz > statement_timestamp() as as_of_future, " +
+      "length($2::text)=64 as hash_length_ok, " +
+      "$2::text ~ $8::text as hash_pattern_ok, " +
+      "$3::text in ('matched','mismatch') as result_ok, " +
+      "cardinality($4::text[]) between 1 and 10 as currencies_ok, " +
+      "jsonb_typeof($5::jsonb)='object' as record_counts_object, " +
+      "jsonb_typeof($6::jsonb)='object' as balances_object, " +
+      "length(btrim($7::text)) between 1 and 200 as source_reference_length_ok, " +
+      "strpos($7::text,'://')=0 as source_reference_no_scheme, " +
+      "strpos($7::text,'@')=0 as source_reference_no_at",
+    [
+      mismatchTime[0].as_of,
+      mismatchEvidenceHash,
+      "matched",
+      ["YER", "USD"],
+      JSON.stringify({ invoices: 2, payments: 1, credits: 0 }),
+      JSON.stringify(mismatchingCurrencyBalances),
+      "ONYX-REF-001",
+      "^[0-9a-f]{64}$",
+    ],
+  );
+  const mismatchEnvelopeFlags = Object.entries(mismatchEnvelope[0])
+    .filter(([, value]) => value === false || value === null)
+    .map(([field]) => field);
+  process.stderr.write("P2_RECONCILIATION_ENVELOPE_INVALID=" +
+    JSON.stringify(mismatchEnvelopeFlags) + "\\n");
+  assert.deepEqual(mismatchEnvelopeFlags, [],
+    "false-match fixture must satisfy every scalar metadata envelope");
   await expectFailure(
     "reconciliation source reference rejects whitespace-only metadata",
     recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("blank-source-reference"), "   ", matchingCurrencyBalances),
@@ -1550,7 +1582,7 @@ async function main() {
   );
   await expectFailure(
     "matched evidence cannot claim equality when any currency balance differs",
-    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, hash("false-match"), "ONYX-REF-001", mismatchingCurrencyBalances),
+    recordReconciliation(requestId, "matched", mismatchTime[0].as_of, mismatchEvidenceHash, "ONYX-REF-001", mismatchingCurrencyBalances),
     "22023",
     "matched reconciliation requires equal source and target balances",
   );
