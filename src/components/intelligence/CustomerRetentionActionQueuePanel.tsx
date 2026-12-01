@@ -454,6 +454,9 @@ export function CustomerRetentionActionQueuePanel({
                 <span className="rounded-full border px-2 py-1 text-xs">{priorityLabels[action.priority]}</span>
               </div>
               <p className="mt-2 text-sm">{action.reason}</p>
+              <p className="mt-2 text-xs text-muted-foreground" role="note">
+                الأثر غير متاح؛ لم تثبت معادلته أو مدخلاته
+              </p>
               <div className="mt-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
                 <span>مرجع العميل: <bdi dir="ltr">{customerReferenceLabel(pageView.page * 10 + index + 1)}</bdi></span>
                 <span>آخر طلب: {dateLabel(action.lastOrderAt)} · {daysSinceLastOrderLabel(action.daysSinceLastOrder)}</span>
@@ -461,6 +464,25 @@ export function CustomerRetentionActionQueuePanel({
                 <span>طلبات الفترة السابقة: {action.orderCountPrevious}</span>
                 <span>أدلة مرتبطة: {action.evidenceIds.length}</span>
               </div>
+              {canCreateDecision ? (
+                <details className="mt-2 rounded-lg border border-dashed p-2 text-xs">
+                  <summary className="cursor-pointer font-medium">تفاصيل الأدلة ومفاتيح القياس</summary>
+                  <dl className="mt-2 grid gap-2">
+                    <div>
+                      <dt className="text-muted-foreground">معرّفات الأدلة</dt>
+                      <dd className="break-all">{action.evidenceIds.length ? action.evidenceIds.join(" · ") : "غير متاحة"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">مفاتيح القياس</dt>
+                      <dd className="break-all">{action.metricKeys.length ? action.metricKeys.join(" · ") : "غير متاحة"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-muted-foreground">إصدارات المعادلات</dt>
+                      <dd className="break-all">{action.formulaVersions.length ? action.formulaVersions.join(" · ") : "غير متاحة"}</dd>
+                    </div>
+                  </dl>
+                </details>
+              ) : null}
               {canCreateDecision && onCreateDecisionProposal ? (
                 <div className="mt-3 border-t pt-3">
                   <button
