@@ -1,4 +1,5 @@
 import type { DemandScenarioResult } from "./demand-forecast";
+import { timestampMicroseconds } from "./timestamp-precision";
 import type { DemandScenarioStockHorizon, DemandScenarioStockImpact } from "./demand-scenario-stock-impact";
 import type { DecisionCandidate } from "./types";
 
@@ -24,6 +25,37 @@ function sameSet(left: string[], right: string[]): boolean {
   if (left.length !== right.length) return false;
   const sortedRight = [...right].sort();
   return [...left].sort().every((value, index) => value === sortedRight[index]);
+}
+
+const DAY_MS = 86_400_000;
+
+function validCalendarDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const millis = Date.parse(value + "T00:00:00.000Z");
+  return Number.isFinite(millis) && new Date(millis).toISOString().slice(0, 10) === value;
+}
+
+/** Keep the persisted scenario inside the same complete, adjacent source window as its forecast. */
+function validScenarioEvidencePeriods(scenario: DemandScenarioResult): boolean {
+  const current = scenario.period;
+  const baseline = scenario.baselinePeriod;
+  if (!current || !baseline ||
+      !validCalendarDay(current.from) || !validCalendarDay(current.to) ||
+      !validCalendarDay(baseline.from) || !validCalendarDay(baseline.to)) {
+    return false;
+  }
+
+  const currentStart = Date.parse(current.from + "T00:00:00.000Z");
+  const currentEnd = Date.parse(current.to + "T00:00:00.000Z");
+  const baselineStart = Date.parse(baseline.from + "T00:00:00.000Z");
+  const baselineEnd = Date.parse(baseline.to + "T00:00:00.000Z");
+  const currentDays = (currentEnd - currentStart) / DAY_MS + 1;
+  const baselineDays = (baselineEnd - baselineStart) / DAY_MS + 1;
+  const snapshotDay = new Date(Date.parse(scenario.asOf)).toISOString().slice(0, 10);
+
+  return currentDays > 0 && currentDays === baselineDays &&
+    baselineEnd + DAY_MS === currentStart &&
+    current.to === snapshotDay;
 }
 
 function validDemandBand(value: unknown): boolean {
@@ -128,9 +160,8 @@ export function buildDemandScenarioDecisionCandidate(
     typeof scenario.formulaId !== "string" || !scenario.formulaId.trim() ||
     typeof scenario.formulaVersion !== "string" || !scenario.formulaVersion.trim() ||
     !scenario.asOf ||
-    !Number.isFinite(Date.parse(scenario.asOf)) ||
-    !scenario.period ||
-    !scenario.baselinePeriod ||
+    timestampMicroseconds(scenario.asOf) === null ||
+    !validScenarioEvidencePeriods(scenario) ||
     !Array.isArray(scenario.horizons) ||
     scenario.horizons.length !== 3 ||
     scenario.horizons.some(horizon => !horizon || typeof horizon !== "object") ||
