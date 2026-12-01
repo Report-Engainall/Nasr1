@@ -1,20 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { isOnyxSnapshotReadyForApplication } from "./onyx-snapshot-acceptance";
+import {
+  getOnyxSnapshotApplicationBlockedMessage,
+  isOnyxSnapshotApplicationEnabled,
+  PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
+} from "./onyx-snapshot-acceptance";
 
-describe("Onyx staged snapshot application readiness", () => {
-  it("allows completed ProductUnits snapshots with a persisted snapshot id", () => {
-    expect(isOnyxSnapshotReadyForApplication("product_units", "completed", "snapshot-1")).toBe(true);
+describe("Onyx snapshot application gates", () => {
+  it("fails closed for product snapshots until the safe server upsert exists", () => {
+    expect(isOnyxSnapshotApplicationEnabled("products")).toBe(false);
+    expect(getOnyxSnapshotApplicationBlockedMessage("products")).toBe(
+      PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
+    );
   });
 
-  it("allows ProductUnits warning snapshots for the server review/apply workflow", () => {
-    expect(isOnyxSnapshotReadyForApplication("product_units", "completed_with_warnings", "snapshot-1")).toBe(true);
+  it("keeps approved customer and product-unit application paths available", () => {
+    expect(isOnyxSnapshotApplicationEnabled("customers")).toBe(true);
+    expect(isOnyxSnapshotApplicationEnabled("product_units")).toBe(true);
+    expect(getOnyxSnapshotApplicationBlockedMessage("customers")).toBeNull();
+    expect(getOnyxSnapshotApplicationBlockedMessage("product_units")).toBeNull();
   });
 
-  it("keeps StockBalances warning snapshots out of the reconciliation path", () => {
-    expect(isOnyxSnapshotReadyForApplication("inventory", "completed_with_warnings", "snapshot-1")).toBe(false);
-  });
-
-  it("rejects a completion status without a persisted snapshot id", () => {
-    expect(isOnyxSnapshotReadyForApplication("product_units", "completed_with_warnings", null)).toBe(false);
+  it("does not block the inventory snapshot reconciliation kind", () => {
+    expect(isOnyxSnapshotApplicationEnabled("inventory")).toBe(true);
   });
 });
