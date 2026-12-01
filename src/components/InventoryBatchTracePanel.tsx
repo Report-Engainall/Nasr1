@@ -12,6 +12,7 @@ import {
   reallocateExpiredOrderReservations,
   reconcileIncompleteOrderReservations,
   releaseExcessOrderReservations,
+  type ExpiredFefoLot,
   type ExpiredFefoOrder,
   type FefoPage,
   type IncompleteReservationOrder,
