@@ -52,6 +52,7 @@ function validScenarioEvidencePeriods(scenario: DemandScenarioResult): boolean {
   const baselineEnd = Date.parse(baseline.to + "T00:00:00.000Z");
   const currentDays = (currentEnd - currentStart) / DAY_MS + 1;
   const baselineDays = (baselineEnd - baselineStart) / DAY_MS + 1;
+  if (typeof scenario.asOf !== "string") return false;
   const snapshotDay = new Date(Date.parse(scenario.asOf)).toISOString().slice(0, 10);
 
   return currentDays > 0 && currentDays === baselineDays &&
@@ -266,6 +267,7 @@ export function buildDemandScenarioDecisionCandidate(
     typeof scenario.formulaVersion !== "string" || !scenario.formulaVersion.trim() ||
     !scenario.asOf ||
     timestampMicroseconds(scenario.asOf) === null ||
+    !scenario.period || !scenario.baselinePeriod ||
     !validScenarioEvidencePeriods(scenario) ||
     !Array.isArray(scenario.horizons) ||
     scenario.horizons.length !== 3 ||
