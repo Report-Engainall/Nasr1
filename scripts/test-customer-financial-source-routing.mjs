@@ -139,7 +139,14 @@ async function expectFailure(label, promise, code, messagePart) {
   }
   assert.ok(error, label + " must be rejected");
   assert.equal(String(error.code), code, label + " SQLSTATE");
-  if (messagePart) assert.ok(String(error.message).includes(messagePart), label + " must explain the rejected condition");
+  if (messagePart) {
+    const actualMessage = String(error.message ?? "");
+    assert.ok(
+      actualMessage.includes(messagePart),
+      label + " must explain the rejected condition; expected message containing " +
+        JSON.stringify(messagePart) + ", received " + JSON.stringify(actualMessage),
+    );
+  }
   return error;
 }
 async function rpc(client, sql, params = []) {
