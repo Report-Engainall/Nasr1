@@ -11,11 +11,29 @@ import {
   summarizeDecisionMemoryPrecedents,
 } from "./decision-memory";
 import type { DecisionMemoryMetricResult, DecisionMemorySnapshot } from "./decision-memory";
-import type { DecisionOutcomeView } from "./decision-outcome-client";
+import type { DecisionOutcomeMeasuredView, DecisionOutcomeView } from "./decision-outcome-client";
 import type { EvidenceRecord, MetricSnapshot } from "./types";
 
 const generatedAt = "2026-10-06T00:00:00.000Z";
 const measurementPeriod = { from: "2026-10-01", to: "2026-10-05" };
+
+function measuredCurrency(value: number, currency: string, asOf: string): DecisionOutcomeMeasuredView {
+  return {
+    metricKey: "cashflow.actual_collections",
+    value,
+    unit: "CURRENCY",
+    currency,
+    period: measurementPeriod,
+    asOf,
+    measuredAt: asOf,
+    formulaId: "nasr1.cashflow.actual-collections",
+    formulaVersion: "1",
+    evidenceIds: ["evidence:actual-collections"],
+    status: "VERIFIED",
+    completeness: "COMPLETE",
+    quality: "ACCEPTABLE",
+  };
+}
 
 function makeOutcome(
   id: string,
@@ -183,7 +201,7 @@ function measuredBookWithExpectedMetric(expectedMetric: MetricSnapshot) {
     outcomes: [
       makeOutcome(id, {
         state: "MEASURED",
-        measuredOutcome: { value: 80, currency: "YER", asOf: actualAt },
+        measuredOutcome: measuredCurrency(80, "YER", actualAt),
       }),
     ],
     snapshots: [
@@ -211,7 +229,7 @@ function measuredBook(currencyMismatch = false) {
     outcomes: [
       makeOutcome(id, {
         state: "MEASURED",
-        measuredOutcome: { value: 80, currency: actualCurrency, asOf: actualAt },
+        measuredOutcome: measuredCurrency(80, actualCurrency, actualAt),
         executedAt: "2026-10-03T00:00:00.000Z",
       }),
     ],
@@ -292,7 +310,7 @@ describe("decision memory evidence engine", () => {
       generatedAt,
       outcomes: [makeOutcome(id, {
         state: "MEASURED",
-        measuredOutcome: { value: 80, currency: "YER", asOf: actualAt },
+        measuredOutcome: measuredCurrency(80, "YER", actualAt),
       })],
       snapshots: [makeSnapshot(id, {
         lessonsReviewed: true,
@@ -459,7 +477,7 @@ describe("decision memory evidence engine", () => {
       generatedAt,
       outcomes: [makeOutcome("decision-unverified-measurement", {
         state: "MEASURED",
-        measuredOutcome: { value: 80, currency: "YER", asOf: "2026-10-04T00:00:00.000Z" },
+        measuredOutcome: measuredCurrency(80, "YER", "2026-10-04T00:00:00.000Z"),
       })],
       snapshots: [
         makeSnapshot("decision-unverified-measurement", {
