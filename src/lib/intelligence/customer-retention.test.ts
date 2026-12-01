@@ -456,6 +456,29 @@ describe("customer retention daily decision integration", () => {
     })).toEqual([]);
   });
 
+  it("rejects inconsistent loaded-versus-total retention queue coverage counts", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("coverage-a", 0, 1, "2026-07-01T12:00:00.000Z"),
+      customer("coverage-b", 0, 1, "2026-07-02T12:00:00.000Z"),
+      customer("coverage-c", 0, 1, "2026-07-03T12:00:00.000Z"),
+    ], []), 1);
+
+    expect(queue).toMatchObject({ status: "VERIFIED", totalActionable: 3, omittedCount: 2 });
+    expect(buildCustomerRetentionDecisionCandidates({ asOf, queue })).toHaveLength(1);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, omittedCount: 1 },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, totalActionable: 2 },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, totalActionable: Number.MAX_SAFE_INTEGER + 1 },
+    })).toEqual([]);
+  });
+
   it("revalidates last-order age using the UTC day after applying its source offset", () => {
     const queue = buildCustomerRetentionActionQueue(build([
       customer("offset-crossing-customer", 0, 1, "2026-07-01T23:30:00.000-02:00"),
