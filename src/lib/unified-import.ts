@@ -1358,6 +1358,15 @@ const MAX_XLSX_SHARED_STRINGS_XML_BYTES = 16 * 1024 * 1024;
 const MAX_XLSX_SHARED_STRING_COUNT = 250_000;
 const MAX_XLSX_SHARED_STRING_CHARS = 4_000_000;
 
+function isValidXlsxXml10Character(codePoint: number): boolean {
+  return Number.isInteger(codePoint) && (
+    codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+    (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+    (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+    (codePoint >= 0x10000 && codePoint <= 0x10ffff)
+  );
+}
+
 function decodeXlsxXmlText(value: string): string {
   const decoded = value.replace(/&([^;]*);/g, (_whole, entity: string) => {
     switch (entity) {
@@ -1375,11 +1384,7 @@ function decodeXlsxXmlText(value: string): string {
         } else {
           throw new Error("ملف XLSX يحتوي على كيان XML غير معروف أو غير مدعوم.");
         }
-        const isXml10Character = codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
-          (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
-          (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
-          (codePoint >= 0x10000 && codePoint <= 0x10ffff);
-        if (!Number.isInteger(codePoint) || !isXml10Character) {
+        if (!isValidXlsxXml10Character(codePoint)) {
           throw new Error("ملف XLSX يحتوي على مرجع محرف خارج نطاق XML 1.0.");
         }
         return String.fromCodePoint(codePoint);
@@ -1389,6 +1394,13 @@ function decodeXlsxXmlText(value: string): string {
   const unparsedText = value.replace(/&([^;]*);/g, "");
   if (unparsedText.includes("&")) {
     throw new Error("ملف XLSX يحتوي على علامة كيان XML غير مكتملة أو غير مهروبة.");
+  }
+  // XML 1.0 forbids literal control characters as well as invalid numeric references.
+  // Validate the decoded stream so raw characters in text nodes and attribute values fail closed.
+  for (const character of decoded) {
+    if (!isValidXlsxXml10Character(character.codePointAt(0) ?? -1)) {
+      throw new Error("ملف XLSX يحتوي على محرف خارج نطاق XML 1.0.");
+    }
   }
   return decoded;
 }

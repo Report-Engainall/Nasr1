@@ -179,6 +179,30 @@ describe("XLSX worksheet streaming", () => {
       .rejects.toThrow("الحد الآمن البالغ 128 ورقة مرئية");
   });
 
+  it("rejects literal XML 1.0 control characters in worksheet attributes and cell text", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c></row></sheetData></worksheet>";
+
+    const invalidAttributeWorkbook = workbook.replace("Products", "Products\\u0001");
+    const invalidAttributeFile = createStoredZip([
+      ["xl/workbook.xml", invalidAttributeWorkbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ]);
+    await expect(parseXlsxFirstWorksheet(invalidAttributeFile, () => undefined))
+      .rejects.toThrow("محرف خارج نطاق XML 1.0");
+
+    const invalidCellText = worksheet.replace("000125", "000125\\u0001");
+    const invalidCellFile = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", invalidCellText],
+    ]);
+    await expect(parseXlsxFirstWorksheet(invalidCellFile, () => undefined))
+      .rejects.toThrow("محرف خارج نطاق XML 1.0");
+  });
+
   it("decodes standard XML entities and rejects unknown or invalid character references", async () => {
     const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products &amp; Stock' sheetId='1' r:id='rId1'/></sheets></workbook>";
     const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
