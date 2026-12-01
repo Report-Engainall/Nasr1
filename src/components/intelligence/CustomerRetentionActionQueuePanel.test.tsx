@@ -166,6 +166,7 @@ describe("CustomerRetentionActionQueuePanel", () => {
     render(<CustomerRetentionActionQueuePanel queue={verifiedQueue} loading={false} />);
 
     expect(screen.getByRole("heading", { name: "إجراءات متابعة العملاء" })).toBeInTheDocument();
+    expect(screen.getByText("وقت لقطة المصدر: 2026-11-26T12:00:00.000Z")).toBeInTheDocument();
     expect(screen.getByText("إعادة تنشيط العميل", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getByText(/لم يظهر طلب منذ أكثر من 90 يوماً/)).toBeInTheDocument();
     expect(screen.getByText(/112 يوماً/)).toBeInTheDocument();
