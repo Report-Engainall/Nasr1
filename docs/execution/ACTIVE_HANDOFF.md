@@ -5,7 +5,7 @@
 **This is the only live session handoff.** Read this file first; do not start from old reports.
 
 ## 1. Start here — maximum 30 seconds
-1. Read this file only. Fetch the current `main` head once and record the SHA. Latest verified application/integration merges: `4a25e70f4608da6f10be7e7b154ea982823adb8e` (P3 PR #700, evidence-integrity intelligence base) and `07f28b3a0c7ca53fefbf461d49e8d383153a7a29` (P1 PR #709, inventory-transfer endpoint replay/FEFO PostgreSQL 17 acceptance). Current `main` at this refresh: `4a25e70f4608da6f10be7e7b154ea982823adb8e`. Execution-control PRs #706 and #708 remain merged. P1 alone maintains this handoff. Fetch `main` once at the next launch and record its live SHA.
+1. Read this file only. Fetch the current `main` head once and record the SHA. Latest verified application/integration merges: `4a25e70f4608da6f10be7e7b154ea982823adb8e` (P3 PR #700, evidence-integrity intelligence base) and `07f28b3a0c7ca53fefbf461d49e8d383153a7a29` (P1 PR #709, inventory-transfer endpoint replay/FEFO PostgreSQL 17 acceptance). Current `main` at this refresh: `1955180fd4b48c528a01a03f16474a96440af2b1` (live commit inspected at this P1 launch; this handoff refresh follows it). Execution-control PRs #706 and #708 remain merged. P1 alone maintains this handoff. Fetch `main` once at the next launch and record its live SHA.
 2. Refresh the state/head of the PRs listed below. A PR being open, mergeable, or having an old PASS does not mean it is accepted. Use the current PR head and exact-head checks.
 3. Take the next unblocked implementation item from your owner lane and start editing. Do not repeat repository discovery, full architecture scans, old audits, or reread the master specification. Read only the task's code, direct callers, server contract and focused tests.
 4. Do not redo anything already merged into main. Do not open a second PR for an outcome already covered below.
@@ -84,16 +84,13 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 ## 6. Owner checkpoints — update your block, do not append a new report
 
 **P1 — Product/UI/integration**
-- State: #709 and #700 merged; #602 superseded/closed with unique test preserved. P1 remains sole merger and owns this handoff.
-- Current main: `4a25e70f4608da6f10be7e7b154ea982823adb8e` (merge #700, parent `22caeb6beffc59f481992fd1397c38951300aa8d`). #709 remains merged at `07f28b3a0c7ca53fefbf461d49e8d383153a7a29`.
-- #700 — [merged](https://github.com/Report-Engainall/Nasr1/pull/700), exact head `f641bfebedd7d9c9375f5961ddc8526b37bda855`; P1 [46538883117] SUCCESS; P2 [46538883110] infra/public/local authenticated Supabase+Chromium SUCCESS; dedicated PostgreSQL 17 [46538883184] SUCCESS. Broad local P2 covered finance/operational-task printing, customer-manager privacy/audit, device-session immediate revocation, product pricing/image upload, category permissions/archive, AI prompt lifecycle/four-eyes/tenant isolation/audit, and order/return/stock/ERP critical paths. Hosted customer-order tenant E2E remained SKIPPED. Merge commit `4a25e70f4608da6f10be7e7b154ea982823adb8e` is current main; #700 is CLOSED/MERGED.
-- #709 — [merged](https://github.com/Report-Engainall/Nasr1/pull/709), head `0895b8cdba2c1f12fc5dfcfcb140756a1a1e7c18`; exact P1/P2/PG17 SUCCESS. Unique 705-line endpoint replay/FEFO SQL preserved byte-identically from #602. Hosted tenant E2E SKIPPED.
-- #699 — [PR](https://github.com/Report-Engainall/Nasr1/pull/699), head `e695fad869935c8ba5d0e1040e6d7ba7ca016301`, Draft, base `c2186eed...`. P1 and dedicated shopping-list PG17 succeeded; P2 exact-head failed because synthetic customer `P2 Local E2E Customer A` lacks a server-resolved approved financial-source binding. UI correctly fails closed for receipt and Customer 360 financial printing. P1 comment [7295241322](https://github.com/Report-Engainall/Nasr1/pull/699#issuecomment-7295241322) requests an explicit tenant/customer-scoped audited source binding for the synthetic fixture only, with no fallback or production backfill. This PR remains downstream of accepted #697/#686.
-- **P2 #697** current head `b6638b43531d2d58030d1431139c703b428da2db`, Draft, base `12b0db37...`. Fixes prior 42501 test predicate by relying on RLS and adding a foreign-customer denial; fixes later JavaScript syntax error by parameterizing reconciliation-evidence JSONB. Latest P1 [46540543189] and P2 [46540543322] are still IN_PROGRESS; infra gate and public Chromium passed, local authenticated Supabase is still running; hosted customer E2E SKIPPED. Must sync current main normally, remove non-owner docs/registry edits where unnecessary, rerun exact-head P1/P2/PG17, and seed an explicit authorized source for #699's synthetic fixture.
-- **P2 #701** current head `43125d19992522eb9d20011621b45bf6ea665d9b`, Draft, base `7180720d...`. Existing fixes introduce typed arrays, FEFO aggregate preflight under locks, and exact negative-case diagnostics. Prior-head failures exposed trigger/order-of-check and test-fixture issues; none transfer to the latest head. P2 [46540796734] QUEUED, P1 [46540796727] and PG17 [46540796704] IN_PROGRESS at last check. Diff still contains `docs/execution/ACTIVE_HANDOFF.md` and a dated P2 checkpoint; remove both before acceptance. Sync current main `4a25e70f` normally, rerun exact-head P1/P2/PG17, and preserve all rollback/idempotency/tenant-scope assertions.
-- **P4 #686** head `231535a6a4f1141304ae955590c1b95f775314ee`, Draft, base `12b0db37...`, mergeable false, no exact-head runs. Diff includes P1 global handoff/archive/API register and date-stamped checkpoint files plus shared workflows. P4 must normal-sync `4a25e70f`, narrow to connector code/migration/tests and minimum workflow wiring, then run local PostgreSQL 17 migration replay + `node scripts/test-erp-sync-checkpoint-store.mjs` and exact-head P1/P2/P4. No real ERP transport.
-- **P3 #703** current head `aa91111a77c84b0bc3b1fb1bc3a66d1ffc5b324e`, open, base `12b0db37...`, mergeable false; exact-head P1/P2/PG17 runs [46540871502], [46540871551], [46540871750] were QUEUED at last check. Latest diff is code/config/test only (no global handoff/date-stamped checkpoint). #700 is merged; P3 must normal-sync current main `4a25e70f`, verify no duplicate #700 behavior remains in the diff, preserve unique demand-scenario BigInt, growth-radar lineage, withheld/source-quality CSV, Arabic search and decision-board regression behavior, then obtain exact-head checks. #702 remains superseded/closed; do not revive it or create a parallel intelligence PR.
-- Next P1 actions: verify #700 post-merge main and handoff (this update); continue exact-head acceptance on #697/#701; coordinate #703 sync after #700; require #686 narrowed sync before #699; merge only a current-main-based PR with terminal required checks. No production DB, deployment, live ERP, or Vercel action has been performed.
+- State: active; #699 remains Draft/open and unmerged. P1 delivered a scoped customer ERP financial-view correctness fix on the existing P1 branch; current exact-head acceptance is running.
+- Main inspected at launch: `1955180fd4b48c528a01a03f16474a96440af2b1`. Latest verified application merges remain #700 `4a25e70f4608da6f10be7e7b154ea982823adb8e` and #709 `07f28b3a0c7ca53fefbf461d49e8d383153a7a29`.
+- #699 — [PR](https://github.com/Report-Engainall/Nasr1/pull/699), branch `p1/customer-financial-source-ui-guard-20261127-r2`, current head `1bcab228cad013960e604841ad695d14ce61ef69`, still based on `c2186eed849052703efebaf002c7c3065df65d94`; do not merge before normal synchronization and exact-head acceptance. New commits: component `f1d2caf168674e29ad37d77484524ff7d4f9e4bd`; regression tests/final head `1bcab228cad013960e604841ad695d14ce61ef69`. Changed only `src/components/CustomerExternalAccountStatement.tsx` and its test. Root cause fixed: filtered invoice/payment views previously claimed “none exist” when the API had only returned the newest 500 rows; the view now states that older matching rows may exist when `details_partial=true`. Also relabelled `source_as_of` as a source snapshot time, not a synchronization-completion time. Both blobs verified on the live branch: component `de8118093db40b9907b27374f463d9b5dddfe5cf`; test `da64c6b72e174408b3e5572ef5b3f650fbb86154`.
+- Exact-head checks for #699 head `1bcab228...`: P1 run [46546118699] IN_PROGRESS (Vitest/strict TypeScript job [142297178499] IN_PROGRESS); P2 run [46546118673] QUEUED; shopping-list PostgreSQL 17 run [46546118724] QUEUED. These are not PASS. Earlier #699 P1 PASS/P2 FAIL belongs to old head `e695fad8...` and is not transferable.
+- Dependency #697 (P2) latest observed head `ac178d55355d8d1b64ec37c3265c63139028fa33`: P1 run [46546101995] SUCCESS; P2 run [46545101821] IN_PROGRESS. P2 owns the SQL/RPC repair and PostgreSQL 17 acceptance; P1 does not modify its migrations.
+- Dependency #686 (P4) remains at `231535a6a4f1141304ae955590c1b95f775314ee`, Draft, mergeable=false, with no exact-head workflow runs. P4 must sync current main, repair the known durable-checkpoint migration syntax defect, remove P1-owned global-control-file edits, and prove local PostgreSQL 17 replay before #699 can consume its connector contract. No live ERP transport is enabled.
+- Next P1 action: verify the current #699 exact-head P1 run; then synchronize #699 normally with the accepted P2/P4 contracts and live main, rerun exact-head P1/P2/PG17 checks, and keep the PR Draft until every required gate is terminal SUCCESS. No production database write, deployment, live ERP call, or Vercel operation performed.
 
 **P2 — Database/transactions/inventory**
 - State: active
@@ -118,6 +115,39 @@ Also preserve all previously accepted work already named in AGENTS.md: customer 
 - Focused acceptance actually run:
 - Blocker (if any):
 - Next concrete file/action:
+
+## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
+
+هذا هو سجل المراجعات الموحد داخل نقطة الاستئناف الوحيدة. لا تُنشأ سجلات أو ملفات مراجعة موازية. يحدّث كل مالك قسمه فقط؛ P1 يملك بنية السجل والفهرس العام وقرار الدمج.
+
+**الحالات:** `CLAIMED` حُجز النطاق؛ `IN_PROGRESS` جارٍ؛ `VALID` نتيجة صالحة للبصمات المسجلة؛ `NEEDS_FIX` عيب مثبت؛ `BLOCKED` تبعية محددة؛ `STALE` تغيّر نطاق أو اعتماد مؤثر؛ `SUPERSEDED` استُبدل بتنفيذ أحدث.
+
+**الحقول الإلزامية لكل سجل:** المجال والملفات؛ المالك؛ الفرع/PR؛ SHA المراجع؛ Git blob SHA لكل ملف؛ المستدعون والعقود والصلاحيات المؤثرة؛ نطاق الفحص؛ الحالة والعيب/السبب الجذري؛ المعالجة؛ الاختبارات ونتائجها ورقم التشغيل وSHA؛ الخطوة التالية. لا يُنقل PASS إلى SHA مختلف.
+
+### مراجعات P1
+- المجال: عرض فواتير ومدفوعات ERP للعميل في نافذة التفاصيل الجزئية.
+- الملفات: `src/components/CustomerExternalAccountStatement.tsx`, `src/components/CustomerExternalAccountStatement.test.tsx`.
+- الفرع/PR: `p1/customer-financial-source-ui-guard-20261127-r2` / #699.
+- SHA: `1bcab228cad013960e604841ad695d14ce61ef69`.
+- البصمات: المكوّن `de8118093db40b9907b27374f463d9b5dddfe5cf`؛ الاختبار `da64c6b72e174408b3e5572ef5b3f650fbb86154`.
+- العقد/النطاق: `CustomerExternalStatement.details_partial` و`source_as_of`؛ اختبار عدم ادعاء غياب الحركات خارج أحدث 500 سجل، والتمييز بين وقت لقطة المصدر ووقت اكتمال المزامنة.
+- النتيجة: `IN_PROGRESS` حتى ينتهي تشغيل P1 [46546118699] على SHA المسجل؛ P2 [46546118673] وPostgreSQL 17 [46546118724] في QUEUED وقت التحديث.
+- العيب والمعالجة: رسالة نفي وجود الحركات كانت تتجاهل `details_partial`؛ أضيفت رسالة حذرة واختبارا partial/full.
+- الإجراء التالي: قبول نتائج CI على الرأس نفسه، ثم مزامنة #699 مع عقود P2/P4 وmain قبل أي قرار دمج.
+
+### مراجعات P2
+- يحدّث P2 هذا القسم فقط عند مراجعة SQL/RPC/RLS/المعاملات؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
+- لا توجد مراجعة جديدة مسجلة من P2 في هذا التحديث.
+
+### مراجعات P3
+- يحدّث P3 هذا القسم فقط عند مراجعة محركات القرار والتحليلات والأدلة؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
+- لا توجد مراجعة جديدة مسجلة من P3 في هذا التحديث.
+
+### مراجعات P4
+- يحدّث P4 هذا القسم فقط عند مراجعة موصلات ERP والنقل والمزامنة؛ لا يُسجل PASS دون SHA ورقم تشغيل فعلي.
+- لا توجد مراجعة جديدة مسجلة من P4 في هذا التحديث.
+
+---
 
 ---
 **Historical record policy:** `docs/bolt-source-reconciliation/CURRENT_EXECUTION_STATE.md` (837 KB, last live header 2026-11-28) is legacy evidence only. Never read it at session start and never copy its old queue/status into a new launch. Consult a narrow historical section only when a current source change or failing test explicitly requires it. The canonical screen matrix is also historical acceptance evidence; fetch only the directly affected row(s), never scan the full 530 KB file at every launch.
