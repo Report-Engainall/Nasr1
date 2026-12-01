@@ -73,12 +73,19 @@ export function projectOnyxSnapshotPreviewRow(
     ? [
         ["الوحدة", firstValue(data, "unit")],
         ["الباركود", firstValue(data, "barcode")],
+        ["الوصف", firstValue(data, "description")],
         ["التصنيف", firstValue(data, "category_name", "category")],
         ["جملة الجملة", firstValue(data, "price_wholesale_of_wholesale")],
         ["الجملة", firstValue(data, "price_wholesale")],
         ["التجزئة", firstValue(data, "price_retail")],
-        ["المخزن المصدر", firstValue(data, "warehouse_name", "warehouse_code")],
-        ["رصيد المصدر — غير معتمد", firstValue(data, "quantity", "available_quantity")],
+        ["اسم المخزن", firstValue(data, "warehouse_name")],
+        ["كود المخزن", firstValue(data, "warehouse_code")],
+        ["رصيد المصدر — غير معتمد", firstValue(data, "quantity")],
+        ["الكمية المتاحة — مصدر", firstValue(data, "available_quantity")],
+        ["الكمية المحجوزة — مصدر", firstValue(data, "reserved_quantity")],
+        ["تاريخ الرصيد", firstValue(data, "as_of_date")],
+        ["رقم التشغيلة", firstValue(data, "batch_number")],
+        ["تاريخ الانتهاء", firstValue(data, "expiry_date")],
       ]
     : kind === "product_units"
       ? [
@@ -92,6 +99,7 @@ export function projectOnyxSnapshotPreviewRow(
           ["الهاتف", firstValue(data, "phone")],
           ["البريد الإلكتروني", firstValue(data, "email")],
           ["العنوان", firstValue(data, "address")],
+        ["الرقم الضريبي", firstValue(data, "tax_number")],
         ];
 
   const status: OnyxSnapshotPreviewStatus =
