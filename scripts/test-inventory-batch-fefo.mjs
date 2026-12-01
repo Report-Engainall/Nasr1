@@ -1665,25 +1665,23 @@ async function main(){
  assert.equal(batchOverMovementsAfter,batchOverMovementsBefore);
  await withReservationLedgerDriftFixture(async()=>{
   const restoredBatch=await fixtureQuery(
-   "update public.inventory_batches set quantity_reserved=quantity_reserved-1,quantity_on_hand=quantity_on_hand-1 "+
+   "update public.inventory_batches set quantity_reserved=quantity_reserved-1 "+
    "where id=$1::uuid and quantity_reserved>=1 and quantity_on_hand>=quantity_reserved "+
    "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
    [ledgerBatchId],
   );
   assert.equal(restoredBatch.length,1,
-   "restore the extra physical unit and over-reported batch reservation together");
-  const restoredAggregate=await fixtureQuery(
-   "update public.inventory_balances set quantity_on_hand=quantity_on_hand-1,"+
-   "last_movement_at=now(),updated_at=now() "+
-   "where product_id=$1::uuid and warehouse_id=$2::uuid "+
-   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   "restore only the over-reported batch counter; retain the temporary physical unit for the independent aggregate test");
+  const retainedAggregate=await fixtureQuery(
+   "select quantity_on_hand::text on_hand,quantity_reserved::text reserved "+
+   "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
    [product,warehouse],
   );
-  assert.equal(restoredAggregate.length,1);
-  assert.equal(restoredAggregate[0].on_hand,restoredBatch[0].on_hand,
-   "the over-reported fixture restore must recover physical batch/aggregate parity");
-  assert.equal(restoredAggregate[0].reserved,restoredBatch[0].reserved,
-   "the over-reported fixture restore must recover reserved batch/aggregate parity");
+  assert.equal(retainedAggregate.length,1);
+  assert.equal(retainedAggregate[0].on_hand,restoredBatch[0].on_hand,
+   "batch-only over-report recovery must retain physical batch/aggregate parity");
+  assert.equal(retainedAggregate[0].reserved,restoredBatch[0].reserved,
+   "batch-only over-report recovery must retain aggregate reservation parity");
  });
 
  // Now test an over-reported warehouse aggregate independently of the batch ledger.
@@ -1733,11 +1731,27 @@ async function main(){
  assert.equal(balanceOverAfter.reserved,balanceOverBefore.reserved);
  assert.equal(balanceOverMovementsAfter,balanceOverMovementsBefore);
  await withReservationLedgerDriftFixture(async()=>{
-  await fixtureQuery(
-   "update public.inventory_balances set quantity_reserved=quantity_reserved-1,last_movement_at=now(),updated_at=now() "+
-   "where product_id=$1::uuid and warehouse_id=$2::uuid",
+  const restoredAggregate=await fixtureQuery(
+   "update public.inventory_balances set quantity_reserved=quantity_reserved-1,"+
+   "quantity_on_hand=quantity_on_hand-1,last_movement_at=now(),updated_at=now() "+
+   "where product_id=$1::uuid and warehouse_id=$2::uuid "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
    [product,warehouse]
   );
+  assert.equal(restoredAggregate.length,1,
+   "restore the aggregate-only over-report and remove the temporary physical unit");
+  const restoredBatch=await fixtureQuery(
+   "update public.inventory_batches set quantity_on_hand=quantity_on_hand-1 "+
+   "where id=$1::uuid and quantity_on_hand>quantity_reserved "+
+   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   [ledgerBatchId]
+  );
+  assert.equal(restoredBatch.length,1,
+   "restore the test-only batch physical quantity after aggregate over-report acceptance");
+  assert.equal(restoredBatch[0].on_hand,restoredAggregate[0].on_hand,
+   "final over-report cleanup must restore physical batch/aggregate parity");
+  assert.equal(restoredBatch[0].reserved,restoredAggregate[0].reserved,
+   "final over-report cleanup must restore reserved batch/aggregate parity");
  });
  await fixtureQuery("update public.order_items set quantity=1 where id=$1::uuid",[ledgerOrderAItem.id]);
 
