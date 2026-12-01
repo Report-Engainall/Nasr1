@@ -211,7 +211,7 @@ describe('InventoryBatchTracePanel FEFO operator workflow', () => {
   it('allows the shortage repair action through the existing worklist and refreshes after confirmation', async () => {
     mocks.listIncomplete.mockResolvedValue(page([incompleteOrder]));
     render(<InventoryBatchTracePanel warehouseId={warehouse} warehouseName="الرئيسي" canManage />);
-    expect(await screen.findByText('SO-1001')).toBeTruthy();
+    expect(await screen.findByText(/SO-1001/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText(/سبب المعالجة/), {
       target: { value: 'استكمال الكمية بعد مراجعة الحجز' },
     });
