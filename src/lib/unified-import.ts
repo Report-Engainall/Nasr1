@@ -1373,12 +1373,17 @@ function decodeXlsxXmlText(value: string): string {
 }
 
 function xlsxAttribute(attributes: string, name: string): string | null {
-  const pattern = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*"([^"]*)"/g;
+  // XML permits either quote style for attribute values. ERP-generated OOXML
+  // files are not required to serialize every attribute with double quotes.
+  const pattern = /(?:^|\\s)([A-Za-z_][A-Za-z0-9_.:-]*)\\s*=\\s*(?:"([^"]*)"|'([^']*)')/g;
   let match: RegExpExecArray | null;
+  let value: string | null = null;
   while ((match = pattern.exec(attributes))) {
-    if (match[1] === name) return decodeXlsxXmlText(match[2]);
+    if (match[1] !== name) continue;
+    if (value !== null) throw new Error("ملف XLSX يحتوي على خاصية XML مكررة: " + name);
+    value = decodeXlsxXmlText(match[2] ?? match[3] ?? "");
   }
-  return null;
+  return value;
 }
 
 function xlsxElementText(xml: string, tagName: string): string | null {
