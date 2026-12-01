@@ -89,7 +89,7 @@ describe("DailyDecisionActionQueue", () => {
     expect(filename).toBe("daily-decision-actions.csv");
     expect(contents).toContain("إجراء رقم 1");
     expect(contents).toContain("إجراء رقم 12");
-    expect(contents).toContain(",3\\r\\n");
+    expect(contents).toContain(",3\r\n");
   });
 
   it("searches Arabic narratives and reveals only matching candidates", () => {
