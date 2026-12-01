@@ -307,6 +307,10 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "الرصيد الحالي": "quantity",
   "الرصيد الافتتاحي": "quantity",
   "رصيد أول المدة": "quantity",
+  "رصيد المستودع": "quantity",
+  "الرصيد بالمخزن": "quantity",
+  "رصيد الكمية": "quantity",
+  "الكمية المتبقية": "quantity",
   "الكمية الفعلية": "quantity",
   "المخزون": "quantity",
   "qty": "quantity",
@@ -367,10 +371,19 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "السعر الأساسي": "base_price",
   "base_price": "base_price",
   "سعر جملة الجملة": "price_wholesale_of_wholesale",
+  "جملة الجملة": "price_wholesale_of_wholesale",
+  "سعر البيع جملة الجملة": "price_wholesale_of_wholesale",
+  "سعر الجملة جملة": "price_wholesale_of_wholesale",
   "price_wholesale_of_wholesale": "price_wholesale_of_wholesale",
   "سعر الجملة": "price_wholesale",
+  "سعر البيع جملة": "price_wholesale",
+  "سعر البيع بالجملة": "price_wholesale",
+  "البيع جملة": "price_wholesale",
   "price_wholesale": "price_wholesale",
   "سعر التجزئة": "price_retail",
+  "سعر البيع تجزئة": "price_retail",
+  "سعر البيع بالتجزئة": "price_retail",
+  "البيع تجزئة": "price_retail",
   "price_retail": "price_retail",
   "التكلفة": "cost",
   "cost": "cost",
@@ -460,6 +473,68 @@ export type ImportDatasetDetection = {
   kind: ImportDatasetDetectionKind;
   matchedFields: string[];
 };
+
+export type MappedImportKind = "products" | "customers" | "inventory" | "product_units";
+
+const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
+  products: [
+    "item_code", "product_name", "unit", "barcode", "category_name", "description",
+    "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+    "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity",
+  ],
+  customers: [
+    "customer_code", "business_name", "customer_name", "contact_name", "phone", "email",
+    "address", "tax_number",
+  ],
+  inventory: [
+    "item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity",
+    "reserved_quantity", "as_of_date", "batch_number", "expiry_date",
+  ],
+  product_units: ["item_code", "unit_code", "unit_name", "conversion_factor", "is_base_unit"],
+};
+
+const REQUIRED_IMPORT_FIELDS: Record<MappedImportKind, readonly string[]> = {
+  products: ["item_code", "product_name", "unit"],
+  customers: ["customer_code"],
+  inventory: ["item_code", "quantity", "warehouse_code", "as_of_date"],
+  product_units: ["item_code", "unit_code", "unit_name", "conversion_factor"],
+};
+
+/** Suggests only unambiguous canonical columns. A generic "price" is deliberately left unmapped. */
+export function suggestImportColumnMapping(headers: readonly string[], kind: MappedImportKind): string[] {
+  const allowed = new Set(IMPORT_MAPPING_FIELDS[kind]);
+  return headers.map((header) => {
+    const canonical = normalizeHeader(header);
+    return allowed.has(canonical) ? canonical : "";
+  });
+}
+
+/** Rejects duplicate targets and incomplete keys before a staged import job can be created. */
+export function validateImportColumnMapping(
+  headers: readonly string[],
+  mapping: readonly string[],
+  kind: MappedImportKind,
+): string[] {
+  const errors: string[] = [];
+  if (!headers.length || headers.length !== mapping.length) {
+    return ["عدد تعيينات الأعمدة لا يطابق عدد أعمدة الملف."];
+  }
+  const allowed = new Set(IMPORT_MAPPING_FIELDS[kind]);
+  const assigned = mapping.filter((field) => field !== "");
+  for (const field of assigned) {
+    if (!allowed.has(field)) errors.push("الحقل غير مسموح لهذا النوع: " + field);
+  }
+  const duplicates = [...new Set(assigned.filter((field, index) => assigned.indexOf(field) !== index))];
+  for (const field of duplicates) errors.push("تم ربط أكثر من عمود بالحقل نفسه: " + field + "؛ اترك عمودًا واحدًا أو تجاهل الآخر.");
+  const missing = REQUIRED_IMPORT_FIELDS[kind].filter((field) => !assigned.includes(field));
+  if (kind === "customers" && !assigned.includes("business_name") && !assigned.includes("customer_name")) {
+    missing.push("business_name أو customer_name");
+  }
+  if (kind === "inventory" && !assigned.includes("as_of_date")) missing.push("as_of_date");
+  if (missing.length) errors.push("حقول إلزامية غير معيّنة: " + missing.join("، ") + ".");
+  return [...new Set(errors)];
+}
+
 
 /** Routes complete exchange files before staging so unsupported entities cannot be misapplied. */
 export function detectImportDatasetKind(headers: readonly string[]): ImportDatasetDetection {
