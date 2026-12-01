@@ -1935,24 +1935,28 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               onChange={handleFile}
               disabled={Boolean(stage && stage !== "complete") || mappingBusy || Boolean(mappingDraft) ||
                 Boolean(duplicatePrompt) || selectedImportFiles.length > selectedImportFileIndex + 1 ||
-                Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
+                Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && activeImportFile)}
             />
             <FileDown size={22} /><strong>اختر ملفًا أو عدة ملفات CSV / Excel XLSX</strong>
             <span>حتى 20 ملفًا • 100MB لكل ملف • معالجة متتابعة مستقلة مع معاينة واعتماد لكل ملف</span>
           </label>
           {(selectedImportFiles.length > 1 ||
             Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)) && <div className="privacy-note" role="status">
-            <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات لا تُرفع دفعة واحدة ولا تُعتمد تلقائيًا؛ يجب إنهاء أو تجاوز أوراق المصنف الحالي قبل فتح الملف التالي. القائمة في ذاكرة الصفحة فقط؛ بعد إعادة التحميل أعد اختيار الملفات غير المكتملة.</span>
-            {(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) ||
-              selectedImportFileIndex + 1 < selectedImportFiles.length
-              ? <Button variant="outline" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
-                  Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current}
-                  onClick={() => void loadNextSelectedImportFile()}>
-                  {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0
-                    ? "قراءة الورقة التالية"
-                    : "قراءة الملف التالي"}
-                </Button>
-              : <strong>اكتملت قراءة جميع الملفات المحددة.</strong>}
+            {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && !activeImportFile
+              ? <span>توجد أوراق معلقة في المصنف {workbookQueue.fileName}. أعد اختيار الملف نفسه من الحقل أعلاه لاستئنافها؛ لا يلزم رفع بيانات الملف إلى تخزين دائم.</span>
+              : <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات لا تُرفع دفعة واحدة ولا تُعتمد تلقائيًا؛ يجب إنهاء أو تجاوز أوراق المصنف الحالي قبل فتح الملف التالي. القائمة في ذاكرة الصفحة فقط؛ بعد إعادة التحميل أعد اختيار الملفات غير المكتملة.</span>}
+            {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && !activeImportFile
+              ? <strong>إعادة اختيار المصنف مطلوبة للمتابعة.</strong>
+              : (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) ||
+                  selectedImportFileIndex + 1 < selectedImportFiles.length
+                ? <Button variant="outline" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
+                    Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current}
+                    onClick={() => void loadNextSelectedImportFile()}>
+                    {workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0
+                      ? "قراءة الورقة التالية"
+                      : "قراءة الملف التالي"}
+                  </Button>
+                : <strong>اكتملت قراءة جميع الملفات المحددة.</strong>}
             <Button variant="ghost" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
               Boolean(stage && stage !== "complete") || runningRef.current ||
               Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
