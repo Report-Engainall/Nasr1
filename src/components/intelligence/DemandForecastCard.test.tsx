@@ -136,7 +136,10 @@ describe("DemandForecastCard", () => {
     const impact = within(lab).getByRole("region", { name: "أثر السيناريو على تغطية المخزون" });
     expect(impact).toHaveTextContent("حُجب إسقاط المخزون");
     expect(impact).toHaveTextContent("لحظة لقطة المخزون أو فترة قياسها لا تطابق لقطة توقع الطلب");
-    expect(impact).not.toHaveTextContent("المتاح للتخصيص");
+    // The shared ATP label remains explanatory copy; withheld state must not render stock values.
+    expect(within(impact).queryByRole("table")).not.toBeInTheDocument();
+    expect(impact).not.toHaveTextContent("١٠٠ EA");
+    expect(impact).not.toHaveTextContent("٢٠ EA");
   });
 
   it("explains withheld stock evidence in Arabic without exposing internal status codes", () => {
