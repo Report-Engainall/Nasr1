@@ -1787,7 +1787,7 @@ export async function parseXlsxFirstWorksheet(
     if (state === 'hidden' || state === 'veryHidden') continue;
     const name = xlsxAttribute(attributes, 'name');
     const relationshipId = xlsxAttribute(attributes, 'r:id');
-    if (!name?.trim() || name.length > 31) {
+    if (!name?.trim() || Array.from(name).length > 31) {
       throw new Error('اسم ورقة XLSX المرئية مفقود أو يتجاوز حد 31 حرفًا.');
     }
     const normalizedName = name.trim().toLocaleLowerCase('en');
