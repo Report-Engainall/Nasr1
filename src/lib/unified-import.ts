@@ -1732,7 +1732,7 @@ export async function parseXlsxFirstWorksheet(
   const emitWorksheetRow = async (rowXml: string, sourceRowNumber: number): Promise<void> => {
     const values: string[] = [];
     const seenColumns = new Set<number>();
-    const cellPattern = /<c\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/c\\s*>)/g;
+    const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c\s*>)/g;
     let cell: RegExpExecArray | null;
     while ((cell = cellPattern.exec(rowXml))) {
       const attributes = cell[1];
@@ -1750,7 +1750,7 @@ export async function parseXlsxFirstWorksheet(
       const kind = xlsxAttribute(attributes, "t") ?? "n";
       const styleIndex = Number(xlsxAttribute(attributes, "s") ?? 0);
       const inner = cell[2] ?? "";
-      values[column] = /<f\\b/i.test(inner)
+      values[column] = /<f\b/i.test(inner)
         ? xlsxFormulaCellMarker(cellReference)
         : parseXlsxCellValue(kind, inner, styleIndex, sharedStrings, styles, date1904);
     }
