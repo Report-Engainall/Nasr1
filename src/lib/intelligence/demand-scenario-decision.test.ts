@@ -167,6 +167,7 @@ describe("demand scenario decision candidate", () => {
       ...scenario,
       baselinePeriod: { ...scenario.baselinePeriod, from: "2026-09-27" },
     })).toBeNull();
+    expect(buildDemandScenarioDecisionCandidate(scenario)).not.toBeNull();
   });
 
   it("uses the same id for an exact replay and a different id for a changed assumption", () => {
@@ -185,24 +186,6 @@ describe("demand scenario decision candidate", () => {
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, evidenceIds: ["same", "same"] })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, horizons: scenario.horizons.slice(0, 2) })).toBeNull();
     expect(buildDemandScenarioDecisionCandidate({ ...scenario, changePercent: 301 })).toBeNull();
-  });
-
-  it("withholds proposals when the snapshot clock or adjacent evidence periods are invalid", () => {
-    const invalidScenarios: DemandScenarioResult[] = [
-      { ...scenario, asOf: "2026-11-26T12:00:00" },
-      { ...scenario, asOf: "2026-02-30T12:00:00.000Z" },
-      { ...scenario, asOf: "2026-11-26T12:00:00+14:01" },
-      { ...scenario, period: { ...scenario.period, to: "2026-11-27" } },
-      { ...scenario, period: { ...scenario.period, from: "2026-10-29" } },
-      { ...scenario, period: { ...scenario.period, from: "2026-02-30" } },
-      { ...scenario, baselinePeriod: { ...scenario.baselinePeriod, to: "2026-10-26" } },
-      { ...scenario, baselinePeriod: { ...scenario.baselinePeriod, from: "2026-09-29" } },
-    ];
-
-    for (const invalidScenario of invalidScenarios) {
-      expect(buildDemandScenarioDecisionCandidate(invalidScenario)).toBeNull();
-    }
-    expect(buildDemandScenarioDecisionCandidate(scenario)).not.toBeNull();
   });
 
   it("matches exact micro-unit balances without floating-point subtraction drift", () => {
