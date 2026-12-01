@@ -9,11 +9,11 @@
 - P5 branch: p5/unified-import-wizard
 - Current PR: #710 — automatic/manual unified import mapping wizard: https://github.com/Report-Engainall/Nasr1/pull/710
 - PR base SHA at creation: 1955180fd4b48c528a01a03f16474a96440af2b1
-- Latest P5 implementation/code head: `db9edeb52cee8b384a76b1bdcd35c4b9224f3740` (includes strict XML entity validation); latest-main sync remains `543e514961560794e8488fd34df359c081815f9b`.
+- Latest P5 implementation/code head: `73e99babf6d21ce7b65e80084f5aa1472d18828c` (includes worksheet relationship validation, duplicate ZIP-member coverage, and bounded shared strings); latest-main sync remains `543e514961560794e8488fd34df359c081815f9b`.
 - Latest main: `cf292c3ff91652212388f163223fa9757db43997`.
 - Latest normal synchronization commit: `543e514961560794e8488fd34df359c081815f9b`, parents P5 `a1f57bfe09b47dd932348535f48a91defebe3bf3` and main `cf292c3ff91652212388f163223fa9757db43997`. This sync carries only the latest main-side acceptance test fixes in `src/lib/intelligence/task-quality-insights.test.ts` and `src/test/storefront-price-visibility-harness.tsx`; P5 did not change their contents.
 - P5 comparison: **ahead / 0 behind**; merge base equals current main. PR #710 is open, Ready for review, mergeable, and unmerged.
-- Exact code-head checks on `db9edeb...`: P1 run `46556931021` and P2 run `46556931044` were **QUEUED** at the latest check. No current-head PASS is claimed.
+- Exact code-head checks on `73e99ba...`: P1 run `46557625851` and P2 run `46557625497` were **QUEUED** at the latest check. No current-head PASS is claimed.
 - Proven prior-head CI: P1 run `46553279379` on `5148d61edb2a1180c7aefb8810fc9977394daf05` completed **SUCCESS** for Vitest, P1 strict TypeScript, P4 observability strict TypeScript, and production build. This validates the ZIP central-directory-offset fix and initial per-sheet queue only; it predates duplicate-action hardening, blocked-sheet review, queue summaries, and sessionStorage persistence. It is not current-head acceptance.
 - Do not use another repository/account. Do not merge this PR.
 
@@ -151,7 +151,22 @@ Remaining blockers:
 - src/lib/unified-import.ts: decodeXlsxXmlText now decodes only XML predefined entities and valid decimal/hex character references. It rejects unknown named entities, incomplete/unescaped ampersands, and code points outside XML 1.0's permitted character ranges.
 - src/lib/unified-import-xlsx-stream.test.ts: verifies valid Arabic text with &amp; in both sheet names and cell values, rejects unknown entities, rejects &#0;, and rejects raw unescaped ampersands.
 - Commits: dc7c463f73f21934855b5bf90a0544a5a044d4f5 (strict entity validation), f49e257f0e6bb51128f829d46035f75cfc99e6ff (preserve valid &amp;), db9edeb52cee8b384a76b1bdcd35c4b9224f3740 (regression tests).
-- Exact code-head checks on db9edeb: P1 46556931021 and P2 46556931044 queued at last poll; no PASS claimed.
+- Exact code-head checks on 73e99ba: P1 46557625851 and P2 46557625497 queued at last poll; no PASS claimed.
+
+### 7.4 Worksheet relationship and duplicate ZIP-member review — 2026-12-01
+
+- P1's focused follow-up added validation across every visible worksheet relationship before reading the selected sheet: relationship IDs must resolve, targets must be internal worksheet XML, two visible sheets may not alias one XML member, and every visible sheet target must exist in the ZIP archive.
+- P5 corrected the relationship XML regex after checking the exact pushed source; the regex now matches standard `<Relationship>` elements rather than a literal backslash sequence.
+- Added a duplicate ZIP archive member regression using two central-directory entries with the same `xl/worksheets/sheet1.xml` path; parser must reject with the duplicate/path error before reading worksheet data.
+- Relevant commits: P1 relationship validation/tests `409ab9c50559dc8afb48da21c867f44bf1210618`; P5 duplicate-member test `8f9634c1d3f48973c8629293f26174a0402cec16`; P5 regex correction `4ead7f1f3d3c3a7126f0e8a6d1fbaa33589ec2c1`.
+
+### 7.5 Shared-string memory limits — 2026-12-01
+
+- XLSX shared-string XML is capped at 16 MiB before it is loaded into a JavaScript string.
+- Parsed shared-string tables are capped at 250,000 values and 4,000,000 accumulated UTF-16 code units; overflow is rejected before a row snapshot is emitted.
+- Tests cover normal Arabic shared strings and leading-zero item codes, plus count-budget and character-budget rejection.
+- Commits: `d16dc11bbafccc58b68fb889a6d8ecf9ed02b588` (memory limits), `2aae885d06641d0dc6cf7ddd949a628d7db57887` (shared-string regex correction), `73e99babf6d21ce7b65e80084f5aa1472d18828c` (regressions).
+- Exact code-head CI: P1 `46557625851` and P2 `46557625497` on `73e99ba...` were queued at the latest poll; no PASS claimed.
 ## 8. P5 execution policy — authoritative operating rules
 
 ### 8.1 Session discipline and control
