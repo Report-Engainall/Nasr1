@@ -14,6 +14,7 @@ import {
 } from "@/lib/onyx-snapshot-acceptance";
 import {
   createOrResumeImportWorkbookQueue, getNextReviewableImportWorkbookSheet, isWorkbookDuplicateAmbiguous,
+  IMPORT_WORKBOOK_QUEUE_STORAGE_KEY, parseImportWorkbookQueueStorage,
   summarizeImportWorkbookQueue, updateImportWorkbookQueueSheet, type ImportWorkbookQueue,
 } from "@/lib/import-workbook-queue";
 import { buildOnyxWarehouseItemKey, validateOnyxStockBalanceRow } from "@/lib/onyx-stock-balance-import";
@@ -375,6 +376,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [qualityPreview, setQualityPreview] = useState<QualityResult | null>(null);
   const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
   const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
+  const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
   const [mappingBusy, setMappingBusy] = useState(false);
   const [mappingError, setMappingError] = useState("");
   const [applicationKind, setApplicationKind] = useState<"products" | "customers">("products");
@@ -386,6 +388,32 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [rowErrorState, setRowErrorState] = useState<{ jobId: string; rows: ImportRowErrorDetail[]; loading: boolean; error: string; offset: number; hasMore: boolean } | null>(null);
   const rowErrorRequestId = useRef(0);
   const pausedRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      const storedQueue = parseImportWorkbookQueueStorage(
+        window.sessionStorage.getItem(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY),
+      );
+      if (storedQueue) setWorkbookQueue(storedQueue);
+    } catch {
+      // Private browsing or browser policy may disable sessionStorage; import still works in memory.
+    } finally {
+      setWorkbookQueueRestored(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!workbookQueueRestored) return;
+    try {
+      if (workbookQueue) {
+        window.sessionStorage.setItem(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY, JSON.stringify(workbookQueue));
+      } else {
+        window.sessionStorage.removeItem(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY);
+      }
+    } catch {
+      // Storage quota/permission failures do not block importing.
+    }
+  }, [workbookQueue, workbookQueueRestored]);
   useEffect(() => {
     if (!initialJobId || loading || !jobs?.some((job) => job.id === initialJobId)) return;
     const timer = window.setTimeout(() => {
@@ -1831,7 +1859,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               onClick={() => setWorkbookQueue(null)}>إغلاق القائمة</Button>
           </div>
           <div className="privacy-note" role="status">
-            تُحفظ هذه القائمة وتعيينات الأوراق داخل جلسة المتصفح الحالية فقط. تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة معلقة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
+            تُحفظ قائمة الأوراق وتعييناتها وقراراتها في sessionStorage الخاص بعلامة التبويب، وتُستعاد بعد تحديث الصفحة؛ لا يُحفظ الملف الخام ولا صفوفه. قد تحتاج إلى إعادة اختيار الملف نفسه بعد إعادة التحميل. تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة للمراجعة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
           </div>
           <TableWrap><table>
             <thead><tr><th>الورقة</th><th>النوع المكتشف</th><th>العناوين</th><th>عينة الصفوف</th><th>الحالة</th></tr></thead>

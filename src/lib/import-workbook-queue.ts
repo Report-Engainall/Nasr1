@@ -92,3 +92,93 @@ export function summarizeImportWorkbookQueue(queue: ImportWorkbookQueue) {
 export function isWorkbookDuplicateAmbiguous(worksheetCount: number): boolean {
   return Number.isSafeInteger(worksheetCount) && worksheetCount > 1;
 }
+
+export const IMPORT_WORKBOOK_QUEUE_STORAGE_KEY = "nasr1:unified-import-workbook-queue:v1";
+
+const WORKBOOK_QUEUE_KINDS = new Set([
+  "products", "customers", "suppliers", "inventory", "product_units",
+  "orders", "pricing", "ambiguous", "unknown",
+]);
+const WORKBOOK_QUEUE_IMPORT_KINDS = new Set(["products", "customers", "inventory", "product_units"]);
+const WORKBOOK_QUEUE_STATUSES = new Set(["pending", "processed", "skipped", "blocked"]);
+const WORKBOOK_QUEUE_MAX_BYTES = 256 * 1024;
+
+/** Restore bounded worksheet metadata only; never persist the source workbook or row contents. */
+export function parseImportWorkbookQueueStorage(raw: string | null): ImportWorkbookQueue | null {
+  if (!raw || raw.length > WORKBOOK_QUEUE_MAX_BYTES) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const candidate = value as Record<string, unknown>;
+  if (
+    typeof candidate.fileHash !== "string" ||
+    !/^[a-f0-9]{64}$/i.test(candidate.fileHash) ||
+    typeof candidate.fileName !== "string" ||
+    !candidate.fileName.trim() ||
+    candidate.fileName.length > 512 ||
+    !Array.isArray(candidate.sheets) ||
+    candidate.sheets.length < 1 ||
+    candidate.sheets.length > 128
+  ) return null;
+
+  const seenNames = new Set<string>();
+  const sheets: ImportWorkbookQueueSheet[] = [];
+  for (const rawSheet of candidate.sheets) {
+    if (!rawSheet || typeof rawSheet !== "object" || Array.isArray(rawSheet)) return null;
+    const sheet = rawSheet as Record<string, unknown>;
+    if (
+      typeof sheet.worksheetName !== "string" ||
+      !sheet.worksheetName.trim() ||
+      sheet.worksheetName.length > 256 ||
+      seenNames.has(sheet.worksheetName) ||
+      typeof sheet.detectedKind !== "string" ||
+      !WORKBOOK_QUEUE_KINDS.has(sheet.detectedKind) ||
+      !Number.isSafeInteger(sheet.headerCount) ||
+      (sheet.headerCount as number) < 0 ||
+      (sheet.headerCount as number) > 100 ||
+      typeof sheet.status !== "string" ||
+      !WORKBOOK_QUEUE_STATUSES.has(sheet.status) ||
+      !(sheet.sampleRowCount === null ||
+        (Number.isSafeInteger(sheet.sampleRowCount) &&
+          (sheet.sampleRowCount as number) >= 0 &&
+          (sheet.sampleRowCount as number) <= 1000))
+    ) return null;
+
+    let mapping: ImportWorkbookSheetMapping | null = null;
+    if (sheet.mapping !== null) {
+      if (!sheet.mapping || typeof sheet.mapping !== "object" || Array.isArray(sheet.mapping)) return null;
+      const rawMapping = sheet.mapping as Record<string, unknown>;
+      if (
+        typeof rawMapping.applicationKind !== "string" ||
+        !WORKBOOK_QUEUE_IMPORT_KINDS.has(rawMapping.applicationKind) ||
+        !Array.isArray(rawMapping.columnMapping) ||
+        rawMapping.columnMapping.length > 100 ||
+        !rawMapping.columnMapping.every((item) => typeof item === "string" && item.length <= 128) ||
+        typeof rawMapping.kindConfirmed !== "boolean"
+      ) return null;
+      mapping = {
+        applicationKind: rawMapping.applicationKind as MappedImportKind,
+        columnMapping: [...rawMapping.columnMapping] as string[],
+        kindConfirmed: rawMapping.kindConfirmed,
+      };
+    }
+    seenNames.add(sheet.worksheetName);
+    sheets.push({
+      worksheetName: sheet.worksheetName,
+      detectedKind: sheet.detectedKind,
+      headerCount: sheet.headerCount as number,
+      status: sheet.status as ImportWorkbookSheetQueueStatus,
+      sampleRowCount: sheet.sampleRowCount as number | null,
+      mapping,
+    });
+  }
+  return {
+    fileHash: candidate.fileHash,
+    fileName: candidate.fileName,
+    sheets,
+  };
+}

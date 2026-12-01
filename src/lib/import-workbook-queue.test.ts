@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   createOrResumeImportWorkbookQueue,
   getNextReviewableImportWorkbookSheet,
+  IMPORT_WORKBOOK_QUEUE_STORAGE_KEY,
+  parseImportWorkbookQueueStorage,
   summarizeImportWorkbookQueue,
   updateImportWorkbookQueueSheet,
   isWorkbookDuplicateAmbiguous,
@@ -66,5 +68,45 @@ describe("multi-sheet import queue", () => {
     expect(isWorkbookDuplicateAmbiguous(1)).toBe(false);
     expect(isWorkbookDuplicateAmbiguous(2)).toBe(true);
     expect(isWorkbookDuplicateAmbiguous(12)).toBe(true);
+  });
+
+  it("round-trips only bounded workbook metadata through session storage", () => {
+    const queue = createOrResumeImportWorkbookQueue(null, "a".repeat(64), "onyx.xlsx", sheets);
+    const restored = parseImportWorkbookQueueStorage(JSON.stringify(queue));
+    expect(restored).toEqual(queue);
+    expect(IMPORT_WORKBOOK_QUEUE_STORAGE_KEY).toContain("v1");
+  });
+
+  it("fails closed on malformed, oversized, or structurally unsafe session state", () => {
+    expect(parseImportWorkbookQueueStorage(null)).toBeNull();
+    expect(parseImportWorkbookQueueStorage("{broken")).toBeNull();
+    expect(parseImportWorkbookQueueStorage("x".repeat(256 * 1024 + 1))).toBeNull();
+    expect(parseImportWorkbookQueueStorage(JSON.stringify({
+      fileHash: "not-a-sha256",
+      fileName: "bad.xlsx",
+      sheets: [],
+    }))).toBeNull();
+
+    const invalidStatus = createOrResumeImportWorkbookQueue(null, "b".repeat(64), "bad.xlsx", sheets);
+    invalidStatus.sheets[0].status = "applied" as never;
+    expect(parseImportWorkbookQueueStorage(JSON.stringify(invalidStatus))).toBeNull();
+  });
+
+  it("rejects unknown import kinds and oversized column mappings", () => {
+    const unknownKind = createOrResumeImportWorkbookQueue(null, "c".repeat(64), "onyx.xlsx", sheets);
+    unknownKind.sheets[0].mapping = {
+      applicationKind: "supplier" as never,
+      columnMapping: [],
+      kindConfirmed: true,
+    };
+    expect(parseImportWorkbookQueueStorage(JSON.stringify(unknownKind))).toBeNull();
+
+    const oversizedMapping = createOrResumeImportWorkbookQueue(null, "d".repeat(64), "onyx.xlsx", sheets);
+    oversizedMapping.sheets[0].mapping = {
+      applicationKind: "products",
+      columnMapping: Array.from({ length: 101 }, () => "item_code"),
+      kindConfirmed: true,
+    };
+    expect(parseImportWorkbookQueueStorage(JSON.stringify(oversizedMapping))).toBeNull();
   });
 });
