@@ -75,6 +75,7 @@ function makeQuery(table: string) {
     columns: undefined as string | undefined,
     filters: [] as Array<{ column: string; value: unknown }>,
     orderBy: undefined as string | undefined,
+    range: undefined as { from: number; to: number } | undefined,
   };
 
   const query = {
@@ -291,9 +292,9 @@ describe("customer quote workspace tenant boundary", () => {
     const expectedProductColumns = "id,name,item_code,barcode,unit,status,min_order_quantity,order_quantity_multiple";
     const products = mocks.queries.find((entry) => entry.table === "products" && entry.columns === expectedProductColumns);
     expect(products).toBeDefined();
-    expect(products.columns).not.toMatch(/base_price|retail_price|wholesale_price|purchase_cost/i);
-    expect(products.filters).toContainEqual({ column: "organization_id", value: ORGANIZATION_ID });
-    expect(products.filters).toContainEqual({ column: "status", value: "active" });
+    expect(products?.columns).not.toMatch(/base_price|retail_price|wholesale_price|purchase_cost/i);
+    expect(products?.filters).toContainEqual({ column: "organization_id", value: ORGANIZATION_ID });
+    expect(products?.filters).toContainEqual({ column: "status", value: "active" });
   });
 
   it("resolves the barcode result price through the server helper", async () => {
