@@ -955,8 +955,8 @@ describe("server-side ERP read connector contract", () => {
     const invalidCanonicalConnector: ErpReadConnector = {
       readPage: vi.fn(async () => ({
         records: [{
-          provider: "onyx_pro",
-          objectType: "stock_balances",
+          provider: "onyx_pro" as const,
+          objectType: "stock_balances" as const,
           companyExternalId: "",
           branchExternalId: "",
           warehouseExternalId: null,
