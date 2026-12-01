@@ -19,6 +19,25 @@ import {
 } from '@/lib/inventory-fefo-reservations';
 
 const PAGE_SIZE = 20;
+const toMilliUnits = (value: string): bigint => {
+  const [whole, fraction = ''] = value.split('.');
+  return BigInt(whole) * 1000n + BigInt((fraction + '000').slice(0, 3));
+};
+const hasCompleteReplacementCoverage = (lots: ExpiredFefoLot[]) => {
+  const byProduct = new Map<string, { demand: bigint; available: bigint }>();
+  for (const lot of lots) {
+    const available = toMilliUnits(lot.replacement_available_quantity);
+    const demand = toMilliUnits(lot.reserved_quantity);
+    const current = byProduct.get(lot.product_id);
+    if (current) {
+      if (current.available !== available) return false;
+      current.demand += demand;
+    } else {
+      byProduct.set(lot.product_id, { demand, available });
+    }
+  }
+  return [...byProduct.values()].every((entry) => entry.available >= entry.demand);
+};
 const qty = (value: string | number) => new Intl.NumberFormat('ar-YE', { maximumFractionDigits: 3 }).format(Number(value));
 const source = (kind: InventoryBatchStockSnapshot['lots'][number]['source_type']) => ({
   purchase_receipt: 'استلام شراء',
@@ -305,7 +324,7 @@ export function InventoryBatchTracePanel({
             <h4 style={{ margin: 0 }}>حجوزات دفعات منتهية {expiredPage ? '(' + expiredPage.total + ')' : ''}</h4>
             {!worklistLoading && expiredPage?.orders.map((order) => {
               const integrityOk = order.expired_lots.every((lot) => lot.reservation_matches_batch && lot.reservation_matches_balance);
-              const replacementAvailable = order.expired_lots.every((lot) => Number(lot.replacement_available_quantity) >= Number(lot.reserved_quantity));
+              const replacementAvailable = hasCompleteReplacementCoverage(order.expired_lots);
               const busy = actionBusy === JSON.stringify([order.order_id, 'reallocate', reason.trim()]);
               return (
                 <article key={order.order_id} className="panel" style={{ display: 'grid', gap: 8, padding: 12 }}>
@@ -337,7 +356,7 @@ export function InventoryBatchTracePanel({
           <section aria-label="أوامر ذات حجوزات غير متطابقة" style={{ display: 'grid', gap: 8 }}>
             <h4 style={{ margin: 0 }}>حجوزات ناقصة أو زائدة {incompletePage ? '(' + incompletePage.total + ')' : ''}</h4>
             {!worklistLoading && incompletePage?.orders.map((order) => {
-              const integrityOk = order.lines.every((line) => line.reservation_batch_ledger_matches);
+              const integrityOk = order.lines.every((line) => line.reservation_batch_ledger_matches && line.reservation_balance_ledger_matches);
               const blockedByExpired = order.requires_expired_reallocation;
               const hasShortage = order.has_shortage && order.lines.some((line) => line.missing_quantity !== '0' && Number(line.missing_quantity) > 0);
               const hasExcess = order.has_excess && order.lines.some((line) => line.excess_quantity !== '0' && Number(line.excess_quantity) > 0);
