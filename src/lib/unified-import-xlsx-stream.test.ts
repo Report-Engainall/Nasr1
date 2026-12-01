@@ -23,7 +23,7 @@ function crc32(bytes: Uint8Array): number {
   return (value ^ 0xffffffff) >>> 0;
 }
 
-function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: string): Blob {
+function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: string, oversizedUncompressedSizeFor?: string): Blob {
   const encoder = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -40,9 +40,10 @@ function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: strin
     localView.setUint16(8, 0, true);
     localView.setUint16(10, 0, true);
     const declaredCrc32 = name === corruptCrcFor ? (crc32(dataBytes) ^ 0xffffffff) >>> 0 : crc32(dataBytes);
+    const declaredUncompressedSize = name === oversizedUncompressedSizeFor ? 16 * 1024 * 1024 + 1 : dataBytes.length;
     localView.setUint32(14, declaredCrc32, true);
     localView.setUint32(18, dataBytes.length, true);
-    localView.setUint32(22, dataBytes.length, true);
+    localView.setUint32(22, declaredUncompressedSize, true);
     localView.setUint16(26, nameBytes.length, true);
     localView.setUint16(28, 0, true);
     localParts.push(localHeader, nameBytes, dataBytes);
@@ -57,7 +58,7 @@ function createStoredZip(entries: Array<[string, string]>, corruptCrcFor?: strin
     centralView.setUint16(10, 0, true);
     centralView.setUint32(16, declaredCrc32, true);
     centralView.setUint32(20, dataBytes.length, true);
-    centralView.setUint32(24, dataBytes.length, true);
+    centralView.setUint32(24, declaredUncompressedSize, true);
     centralView.setUint16(28, nameBytes.length, true);
     centralView.setUint16(30, 0, true);
     centralView.setUint16(32, 0, true);
@@ -395,6 +396,23 @@ describe("XLSX worksheet streaming", () => {
     const rows: string[][] = [];
     await parseXlsxFirstWorksheet(file, (values) => rows.push(values));
     expect(rows).toEqual([["رقم الصنف", "اسم الصنف"], ["000125", "دقيق فاخر"]]);
+  });
+
+
+  it("rejects a shared-string member whose declared inflated size exceeds the 16 MiB cap", async () => {
+    const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+    const sharedStrings = '<sst><si><t>small fixture</t></si></sst>';
+    const worksheet = '<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c></row></sheetData></worksheet>';
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/sharedStrings.xml", sharedStrings],
+      ["xl/worksheets/sheet1.xml", worksheet],
+    ], undefined, "xl/sharedStrings.xml");
+
+    await expect(parseXlsxFirstWorksheet(file, () => undefined))
+      .rejects.toThrow("يتجاوز حد الحجم الآمن البالغ 16MB");
   });
 
   it("rejects shared-string tables that exceed the item-count or character-memory budgets", async () => {
