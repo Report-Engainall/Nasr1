@@ -1788,15 +1788,23 @@ async function main(){
   const restoredBatch=await fixtureQuery(
    "update public.inventory_batches set quantity_on_hand=quantity_on_hand-1 "+
    "where id=$1::uuid and quantity_on_hand>quantity_reserved "+
-   "returning quantity_on_hand::text on_hand,quantity_reserved::text reserved",
+   "returning id::text",
    [ledgerBatchId]
   );
   assert.equal(restoredBatch.length,1,
    "restore the test-only batch physical quantity after aggregate over-report acceptance");
-  assert.equal(restoredBatch[0].on_hand,restoredAggregate[0].on_hand,
-   "final over-report cleanup must restore physical batch/aggregate parity");
-  assert.equal(restoredBatch[0].reserved,restoredAggregate[0].reserved,
-   "final over-report cleanup must restore reserved batch/aggregate parity");
+  const restoredBatchTotals=await fixtureQuery(
+   "select coalesce(pg_catalog.sum(b.quantity_on_hand),0)::text on_hand,"+
+   "coalesce(pg_catalog.sum(b.quantity_reserved),0)::text reserved "+
+   "from public.inventory_batches b where b.organization_id=$1::uuid "+
+   "and b.product_id=$2::uuid and b.warehouse_id=$3::uuid",
+   [org,product,warehouse],
+  );
+  assert.equal(restoredBatchTotals.length,1);
+  assert.equal(restoredBatchTotals[0].on_hand,restoredAggregate[0].on_hand,
+   "final over-report cleanup must restore total physical batch/aggregate parity for the product and warehouse");
+  assert.equal(restoredBatchTotals[0].reserved,restoredAggregate[0].reserved,
+   "final over-report cleanup must restore total reserved batch/aggregate parity for the product and warehouse");
  });
  await fixtureQuery("update public.order_items set quantity=1 where id=$1::uuid",[ledgerOrderAItem.id]);
 
