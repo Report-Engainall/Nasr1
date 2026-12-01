@@ -1,4 +1,6 @@
 import type { DailyDecisionActionEnvelope } from "./daily-decisions";
+import type { DecisionOutcomeView } from "./decision-outcome-client";
+import { serializeIntelligenceCsv, type IntelligenceCsvCell } from "./intelligence-csv";
 import type { DecisionPriority } from "./types";
 
 export type DailyDecisionActionPriority = "ALL" | DecisionPriority;
@@ -14,6 +16,7 @@ export interface DailyDecisionActionQueueFilters {
 
 export interface DailyDecisionActionQueuePage<T> {
   items: DailyDecisionActionEnvelope<T>[];
+  filteredItems: DailyDecisionActionEnvelope<T>[];
   page: number;
   pageCount: number;
   pageSize: number;
@@ -94,6 +97,7 @@ export function filterAndPaginateDailyDecisionActions<T>(
 
   return {
     items,
+    filteredItems: filtered,
     page,
     pageCount,
     pageSize,
@@ -103,4 +107,67 @@ export function filterAndPaginateDailyDecisionActions<T>(
     lastItemNumber: start + items.length,
     countsByPriority,
   };
+}
+
+
+/** Export every loaded row matching the active queue filters, not only the visible page. */
+export function buildDailyDecisionActionQueueCsv<T>(
+  actions: readonly DailyDecisionActionEnvelope<T>[],
+  savedOutcomes: ReadonlyMap<string, DecisionOutcomeView> = new Map(),
+  sourceOmittedCount = 0,
+  filters: Pick<DailyDecisionActionQueueFilters, "searchText" | "priority" | "domain"> & {
+    lifecycle?: "ALL" | "UNSAVED" | DecisionOutcomeView["state"];
+  } = { searchText: "", priority: "ALL", domain: "ALL", lifecycle: "ALL" },
+): string {
+  const safeOmittedCount = Number.isSafeInteger(sourceOmittedCount) && sourceOmittedCount >= 0
+    ? sourceOmittedCount : 0;
+  const stateLabel = (state: DecisionOutcomeView["state"] | "UNSAVED" | null): string => {
+    if (state === null || state === "UNSAVED") return "غير محفوظ";
+    const labels: Record<DecisionOutcomeView["state"], string> = {
+      PROPOSED: "مقترح", IN_REVIEW: "قيد المراجعة", APPROVED: "معتمد",
+      REJECTED: "مرفوض", DEFERRED: "مؤجل", ASSIGNED: "مسند",
+      EXECUTING: "قيد التنفيذ", EXECUTED: "بانتظار القياس", MEASURED: "مقاس",
+    };
+    return labels[state];
+  };
+  const rows = actions.map(action => {
+    const decision = action.decision;
+    const outcome = savedOutcomes.get(action.payload.candidateId);
+    return [
+      decision.id, action.payload.candidateId, stateLabel(outcome?.state ?? null),
+      outcome?.version ?? null, outcome?.updatedAt ?? "", outcome?.ownerLabel ?? "",
+      decision.priority, decision.priorityScore, decision.ruleId, decision.ruleVersion,
+      decision.what, decision.why, decision.soWhat, decision.whatNext,
+      decision.impactStatus, decision.impact?.value ?? null, decision.impact?.unit ?? "",
+      decision.impact?.currency ?? "", decision.impact?.formulaId ?? "",
+      decision.impact?.formulaVersion ?? "", decision.impact?.sourceMetricIds.join(" | ") ?? "",
+      decision.owner, decision.expectedOutcome, decision.createdAt, decision.expiresAt ?? "",
+      decision.proof.asOf, decision.proof.evidenceIds.join(" | "),
+      decision.proof.metricKeys.join(" | "), decision.proof.formulaVersions.join(" | "),
+      outcome?.reason ?? "",
+    ] satisfies IntelligenceCsvCell[];
+  });
+  return serializeIntelligenceCsv([
+    ["تقرير", "طابور إجراءات القرار اليومية"],
+    ["عدد النتائج المصدرة بعد المرشحات", actions.length],
+    ["عدد الإجراءات المحملة من المصادر", "يشمل هذا الملف الصفوف المحملة التي تطابق المرشحات فقط."],
+    ["إجراءات متابعة العملاء غير المحملة", safeOmittedCount],
+    ["نص البحث", filters.searchText],
+    ["الأولوية", filters.priority],
+    ["المجال", filters.domain],
+    ["حالة دورة القرار", filters.lifecycle ?? "ALL"],
+    ["حدود التغطية", "الملف يضم الصفوف المحملة المطابقة فقط؛ لا يعني اكتمال المصدر عند وجود سجلات غير محملة."],
+    ["حدود التنفيذ", "التصدير للمتابعة والتدقيق فقط؛ لا ينفذ أوامر أو يغير حالات القرارات."],
+    [],
+    [
+      "معرف القرار", "معرف المرشح", "الحالة", "إصدار الحالة المحفوظة", "آخر تحديث محفوظ",
+      "المسؤول المحفوظ", "الأولوية", "درجة الأولوية", "قاعدة القرار", "إصدار القاعدة",
+      "الإجراء", "السبب", "الأهمية", "الخطوة التالية", "حالة الأثر", "قيمة الأثر",
+      "وحدة الأثر", "عملة الأثر", "معادلة الأثر", "إصدار معادلة الأثر",
+      "مؤشرات مصدر الأثر", "مالك الإجراء المقترح", "النتيجة المتوقعة", "وقت الإنشاء",
+      "وقت الانتهاء", "وقت لقطة الدليل", "معرفات الأدلة", "مفاتيح المؤشرات",
+      "إصدارات المعادلات", "سبب آخر تحديث محفوظ",
+    ],
+    ...rows,
+  ]);
 }
