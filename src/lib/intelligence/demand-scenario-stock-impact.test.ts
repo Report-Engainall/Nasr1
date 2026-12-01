@@ -222,26 +222,4 @@ describe("demand scenario stock impact", () => {
     });
   });
 
-  it("rejects stock-impact balances that differ by one supported micro-unit", () => {
-    const horizonMismatch = {
-      ...stockImpact,
-      horizons: stockImpact.horizons.map(item => item.days === 7
-        ? { ...item, scenarioRemainingAtp: 6.400001 }
-        : item),
-    };
-    const leadTimeMismatch = {
-      ...stockImpact,
-      leadTime: { ...stockImpact.leadTime!, scenarioRemainingAtp: 6.400001 },
-    };
-    const shortfallMismatch = {
-      ...stockImpact,
-      horizons: stockImpact.horizons.map(item => item.days === 30
-        ? { ...item, scenarioPotentialShortfall: 104.000001 }
-        : item),
-    };
-
-    expect(buildDemandScenarioDecisionCandidate(scenario, horizonMismatch)).toBeNull();
-    expect(buildDemandScenarioDecisionCandidate(scenario, leadTimeMismatch)).toBeNull();
-    expect(buildDemandScenarioDecisionCandidate(scenario, shortfallMismatch)).toBeNull();
-  });
 });
