@@ -559,6 +559,39 @@ function normalizeFieldValue(value: unknown, field: ErpCanonicalField): ErpScala
   throw new ErpConnectorError("INVALID_SOURCE_FIELD", "نوع الحقل " + field + " غير مدعوم؛ لا تقبل كائنات المصدر الخام.");
 }
 
+function validateStockBalanceFields(fields: Partial<Record<ErpCanonicalField, ErpScalar>>): void {
+  const onHand = fields.quantity_on_hand;
+  const reserved = fields.quantity_reserved;
+  const available = fields.quantity_available;
+  const quantities = [onHand, reserved, available];
+  if (quantities.some((value) =>
+    typeof value !== "number" ||
+    !Number.isFinite(value) ||
+    value < 0 ||
+    Math.round(value * 1000) / 1000 !== value
+  )) {
+    throw new ErpConnectorError(
+      "INVALID_ERP_STOCK_BALANCE",
+      "كميات مخزون ERP يجب أن تكون غير سالبة وبدقة لا تتجاوز ثلاثة منازل عشرية.",
+    );
+  }
+
+  // All accepted quantities have three decimal places and are bounded to 1e12.
+  // Scaling to integer milli-units avoids floating-point epsilon accepting an overdraw.
+  const onHandMilli = Math.round((onHand as number) * 1000);
+  const reservedMilli = Math.round((reserved as number) * 1000);
+  const availableMilli = Math.round((available as number) * 1000);
+  if (
+    ![onHandMilli, reservedMilli, availableMilli].every(Number.isSafeInteger) ||
+    reservedMilli + availableMilli > onHandMilli
+  ) {
+    throw new ErpConnectorError(
+      "INVALID_ERP_STOCK_BALANCE",
+      "المحجوز والمتاح في ERP يتجاوزان الرصيد الفعلي.",
+    );
+  }
+}
+
 function validateBaseUrl(connection: ErpConnection): URL {
   let url: URL;
   try {
@@ -959,13 +992,7 @@ export class OfficialJsonErpReadConnector implements ErpReadConnector {
       }
     }
     if (this.contract.objectType === "stock_balances") {
-      const onHand = fields.quantity_on_hand;
-      const reserved = fields.quantity_reserved;
-      const available = fields.quantity_available;
-      if ([onHand, reserved, available].some((value) => typeof value !== "number" || value < 0) ||
-          (reserved as number) + (available as number) > (onHand as number) + 0.001) {
-        throw new ErpConnectorError("INVALID_ERP_STOCK_BALANCE", "المحجوز والمتاح يتجاوزان الرصيد الفعلي في ERP.");
-      }
+      validateStockBalanceFields(fields);
     }
     if (this.contract.objectType === "product_units") {
       const factor = fields.conversion_factor;
@@ -1208,14 +1235,7 @@ function validateCanonicalCandidate(record: ErpCanonicalRecord, scope: ErpSyncSc
     );
   }
   if (scope.objectType === "stock_balances") {
-    const onHand = fields.quantity_on_hand;
-    const reserved = fields.quantity_reserved;
-    const available = fields.quantity_available;
-    if ([onHand, reserved, available].some((value) =>
-      typeof value !== "number" || value < 0 || Math.round(value * 1000) / 1000 !== value
-    ) || (reserved as number) + (available as number) > (onHand as number) + 0.001) {
-      throw new ErpConnectorError("INVALID_ERP_STOCK_BALANCE", "المحجوز والمتاح يتجاوزان الرصيد الفعلي في ERP.");
-    }
+    validateStockBalanceFields(fields);
   }
   if (scope.objectType === "product_units") {
     const factor = fields.conversion_factor;
