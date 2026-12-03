@@ -830,6 +830,28 @@ function toIsoDate(value: string): string | null {
 
 
 
+/**
+ * Normalize numeric text without guessing whether a comma is a decimal or grouping mark.
+ * Plain decimals and explicitly grouped values are accepted; ambiguous comma-only values fail closed.
+ * Arabic-Indic/Persian digits and the Arabic decimal/thousands marks are normalized losslessly.
+ */
+function normalizeImportNumericValue(value: string): string | null {
+  const hasArabicGroupingSeparator = value.includes("\u066c");
+  const normalized = value.trim()
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/\u2212/g, "-")
+    .replace(/\u066b/g, ".")
+    .replace(/\u066c/g, ",");
+
+  if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(normalized)) return normalized;
+
+  const grouped = /^(-?)([0-9]{1,3}(?:,[0-9]{3})+)(\.[0-9]+)?$/.exec(normalized);
+  if (!grouped || (!grouped[3] && !hasArabicGroupingSeparator)) return null;
+
+  return grouped[1] + grouped[2].replace(/,/g, "") + (grouped[3] ?? "");
+}
+
 function applyImportTransformation(data: Record<string, unknown>, errors: string[], rule: ImportTransformation): void {
   if (!(rule.field in data) || data[rule.field] == null || data[rule.field] === '') return;
   const value = String(data[rule.field]);
@@ -853,9 +875,9 @@ function applyImportTransformation(data: Record<string, unknown>, errors: string
       data[rule.field] = value.split(rule.from ?? '').join(rule.to ?? '');
       return;
     case 'to_number': {
-      const normalized = value.replace(/,/g, '').trim();
-      if (!/^-?[0-9]+(?:\.[0-9]+)?$/.test(normalized)) {
-        errors.push('تعذر تحويل الحقل ' + rule.field + ' إلى رقم صالح');
+      const normalized = normalizeImportNumericValue(value);
+      if (normalized === null) {
+        errors.push('تعذر تحويل الحقل ' + rule.field + ' إلى رقم صالح؛ راجع الفاصل العشري وفواصل الآلاف.');
         return;
       }
       data[rule.field] = normalized;
@@ -874,18 +896,19 @@ function applyImportTransformation(data: Record<string, unknown>, errors: string
 }
 
 function importValidationFailed(value: string, rule: ImportValidationRule): boolean {
-  const numeric = value !== '' ? Number(value) : Number.NaN;
+  const normalizedNumeric = value !== '' ? normalizeImportNumericValue(value) : null;
+  const numeric = normalizedNumeric === null ? Number.NaN : Number(normalizedNumeric);
   switch (rule.rule) {
     case 'required':
       return value.length === 0;
     case 'numeric':
-      return value !== '' && (!Number.isFinite(numeric) || !/^-?[0-9]+(?:\.[0-9]+)?$/.test(value));
+      return value !== '' && normalizedNumeric === null;
     case 'integer':
-      return value !== '' && (!Number.isInteger(numeric) || !Number.isFinite(numeric));
+      return value !== '' && (normalizedNumeric === null || !Number.isInteger(numeric));
     case 'min':
-      return value !== '' && (!Number.isFinite(numeric) || numeric < Number(rule.value));
+      return value !== '' && (normalizedNumeric === null || numeric < Number(rule.value));
     case 'max':
-      return value !== '' && (!Number.isFinite(numeric) || numeric > Number(rule.value));
+      return value !== '' && (normalizedNumeric === null || numeric > Number(rule.value));
     case 'enum':
       return value !== '' && !(rule.values ?? []).includes(value);
     case 'min_length':
@@ -980,8 +1003,9 @@ export function validateCsvRow(
   }
   for (const field of ['quantity','revenue','price','cost']) {
     const value = data[field];
-    if (value !== undefined && value !== '' && (typeof value !== 'string' || !/^-?[0-9]+(?:\.[0-9]+)?$/.test(value))) {
-      errors.push(`الحقل ${field} يجب أن يكون رقماً صالحاً`);
+    if (value !== undefined && value !== '' &&
+        (typeof value !== 'string' || normalizeImportNumericValue(value) === null)) {
+      errors.push(`الحقل ${field} يجب أن يكون رقماً صالحاً أو استخدم فاصلًا عشريًا واضحًا`);
     }
   }
   return { row_number: rowNumber, data, status: errors.length ? 'rejected' : 'valid', errors };
