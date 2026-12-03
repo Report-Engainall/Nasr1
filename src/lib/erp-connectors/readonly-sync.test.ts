@@ -1153,6 +1153,7 @@ describe("ERP customer financial projections", () => {
     objectType: ErpSyncScope["objectType"],
     fields: Record<string, string | number | boolean | null>,
     scopeCurrencyCode: string | null = typeof fields.currency_code === "string" ? fields.currency_code : null,
+    rawOnlyFields: Record<string, unknown> = {},
   ) {
     const contract: ErpReadContract = {
       ...productContract,
@@ -1166,6 +1167,7 @@ describe("ERP customer financial projections", () => {
             id: "ERP-FINANCE-ROW-001",
             updated_at: "2026-11-28T00:30:00Z",
             ...fields,
+            ...rawOnlyFields,
           }],
         },
         meta: { next_cursor: null },
@@ -1273,6 +1275,35 @@ describe("ERP customer financial projections", () => {
     expect(store.committed[0].records[0].fields.amount).toBe("50.0000");
   });
 
+
+  it("accepts a valid ERP customer statement entry and persists only allowlisted fields", async () => {
+    const canonicalFields = {
+      external_customer_id: "ONYX-CUSTOMER-001",
+      entry_reference: "ENTRY-STATEMENT-1001",
+      entry_date: "2026-11-27",
+      due_date: "2026-12-10",
+      currency_code: "YER",
+      entry_type: "invoice",
+      debit_amount: "1250.7500",
+      credit_amount: "0.0000",
+      source_document_number: "INV-ERP-1001",
+      description: "Approved customer statement entry",
+    };
+    const { result, store } = await readFinancialProjection(
+      "customer_statement_entries",
+      canonicalFields,
+      "YER",
+      { cost: "not-for-customer", margin: "not-for-customer", authorization: "must-not-be-staged" },
+    );
+    expect(result.status).toBe("complete");
+    expect(store.committed).toHaveLength(1);
+    expect(store.committed[0].records).toHaveLength(1);
+    expect(store.committed[0].records[0].fields).toEqual(canonicalFields);
+    expect(store.committed[0].records[0].fields).not.toHaveProperty("cost");
+    expect(store.committed[0].records[0].fields).not.toHaveProperty("margin");
+    expect(store.committed[0].records[0].fields).not.toHaveProperty("authorization");
+    expect(store.committed[0].records[0].currencyCode).toBe("YER");
+  });
 
   it("rejects a financial record whose currency differs from its checkpoint scope", async () => {
     await expect(readFinancialProjection("customer_statement_entries", {
