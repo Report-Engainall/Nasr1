@@ -37,7 +37,8 @@ export type ErpReadSyncHandlerDependencies = {
     supabaseUrl: string;
     serviceRoleKey: string;
     cursorEncryptionKey: string;
-  }): ErpSyncCheckpointStore & ErpStagedRecordReader & ErpSyncPageReceiptReader;
+  }): ErpSyncCheckpointStore & ErpStagedRecordReader & ErpSyncPageReceiptReader &
+    ErpSyncScopeStatusReader & ErpSyncFailureWriter;
   createConnector(connection: ErpConnection, contract: ErpReadContract): ErpReadConnector;
   logError(message: string, context: Record<string, unknown>): void;
 };

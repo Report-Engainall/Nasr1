@@ -9,6 +9,8 @@ import type {
   ErpSyncScope,
   ErpStagedRecordReader,
   ErpSyncPageReceiptReader,
+  ErpSyncScopeStatusReader,
+  ErpSyncFailureWriter,
 } from "../../../supabase/functions/_shared/erp-connectors/readonly-sync";
 
 const organizationId = "c87c10f5-2e7d-4d67-95f6-e15b37a2e6b0";
@@ -93,7 +95,8 @@ function buildDependencies(overrides: Partial<ErpReadSyncHandlerDependencies> = 
   const createConnector = vi.fn((_connection: ErpConnection, _contract: ErpReadContract) => ({
     readPage,
   }));
-  const store: ErpSyncCheckpointStore & ErpStagedRecordReader & ErpSyncPageReceiptReader = {
+  const store: ErpSyncCheckpointStore & ErpStagedRecordReader & ErpSyncPageReceiptReader &
+    ErpSyncScopeStatusReader & ErpSyncFailureWriter = {
     loadCheckpoint: vi.fn(async (scope: ErpSyncScope) => {
       loadedScopes.push(scope);
       return {
