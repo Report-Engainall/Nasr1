@@ -633,3 +633,51 @@ describe("XLSX worksheet streaming", () => {
   });
 
 });
+
+
+describe("XLSX cell type and style integrity", () => {
+  const workbook = '<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Products" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  const relationships = '<Relationships><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>';
+
+  function createWorkbookWithCell(cellXml: string, stylesXml?: string): Blob {
+    const entries: Array<[string, string]> = [
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+    ];
+    if (stylesXml !== undefined) entries.push(["xl/styles.xml", stylesXml]);
+    entries.push([
+      "xl/worksheets/sheet1.xml",
+      '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>item_code</t></is></c></row><row r="2">' +
+        cellXml + "</row></sheetData></worksheet>",
+    ]);
+    return createStoredZip(entries);
+  }
+
+  it("preserves string cells even when their style is a date format", async () => {
+    const styles = '<styleSheet><cellXfs><xf numFmtId="14"/></cellXfs></styleSheet>';
+    const file = createWorkbookWithCell('<c r="A2" t="str" s="0"><v>000125</v></c>', styles);
+    const rows: string[][] = [];
+
+    await parseXlsxFirstWorksheet(file, (row) => rows.push(row));
+
+    expect(rows).toEqual([["item_code"], ["000125"]]);
+  });
+
+  it("rejects unsupported cell types instead of interpreting them as numeric cells", async () => {
+    const file = createWorkbookWithCell('<c r="A2" t="unexpected"><v>123</v></c>');
+    await expect(parseXlsxFirstWorksheet(file, () => undefined))
+      .rejects.toThrow("نوع خلية XLSX غير مدعوم");
+  });
+
+  it("rejects malformed and out-of-range cell style indexes", async () => {
+    const styles = '<styleSheet><cellXfs><xf numFmtId="0"/></cellXfs></styleSheet>';
+    for (const styleIndex of ["abc", "-1", "1", "1.5"]) {
+      const file = createWorkbookWithCell(
+        '<c r="A2" t="n" s="' + styleIndex + '"><v>125</v></c>',
+        styles,
+      );
+      await expect(parseXlsxFirstWorksheet(file, () => undefined))
+        .rejects.toThrow("فهرس تنسيق");
+    }
+  });
+});
