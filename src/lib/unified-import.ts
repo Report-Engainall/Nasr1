@@ -1749,9 +1749,9 @@ type XlsxStyleSection = {
 
 /** Read one bounded style-table section without silently accepting duplicate or truncated sections. */
 function readUniqueXlsxStyleSection(xml: string, name: XlsxStyleSectionName): XlsxStyleSection | null {
-  const openingPattern = new RegExp(\`<\${name}\\b([^>]*)>\`, "gi");
+  const openingPattern = new RegExp("<" + name + "\\b([^>]*)>", "gi");
   const opening = openingPattern.exec(xml);
-  const closingPattern = new RegExp(\`</\${name}\\s*>\`, "gi");
+  const closingPattern = new RegExp("</" + name + "\\s*>", "gi");
   const closing = closingPattern.exec(xml);
 
   if (!opening) {
