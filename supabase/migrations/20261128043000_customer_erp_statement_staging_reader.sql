@@ -501,7 +501,12 @@ BEGIN
            OR jsonb_typeof(latest.fields->'credit_amount') IS DISTINCT FROM 'string'
            OR coalesce(latest.fields->>'credit_amount','') !~ '^(0|[1-9][0-9]{0,15})([.][0-9]{1,4})?$'
            OR (
-                CASE WHEN coalesce(latest.fields->>'debit_amount','') ~ '^(0|[1-9][0-9]{0,15})([.][0-9]{1,4})?
+                (CASE WHEN coalesce(latest.fields->>'debit_amount','') ~ '^(0|[1-9][0-9]{0,15})([.][0-9]{1,4})?$'
+                      THEN (latest.fields->>'debit_amount')::numeric>0 ELSE false END)
+                =
+                (CASE WHEN coalesce(latest.fields->>'credit_amount','') ~ '^(0|[1-9][0-9]{0,15})([.][0-9]{1,4})?$'
+                      THEN (latest.fields->>'credit_amount')::numeric>0 ELSE false END)
+           )
            OR (latest.fields ? 'due_date' AND jsonb_typeof(latest.fields->'due_date')<>'null'
                AND (jsonb_typeof(latest.fields->'due_date') IS DISTINCT FROM 'string'
                     OR (latest.fields->>'due_date') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
