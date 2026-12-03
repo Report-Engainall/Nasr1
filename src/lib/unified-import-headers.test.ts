@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ONYX_ORDER_COLUMNS } from "@/lib/onyx-export";
-import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportProfileMapping } from "@/lib/unified-import";
+import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
 
 describe("default Onyx and bulk business import headers", () => {
   it("maps every one of the 27 official Onyx order-template column labels", () => {
@@ -99,6 +99,10 @@ describe("default Onyx and bulk business import headers", () => {
     expect(detectImportDatasetKind(["customer_code", "warehouse_name", "quantity"]).kind).toBe("ambiguous");
   });
 
+
+  it("detects supplier directories instead of misclassifying them as products", () => {
+    expect(detectImportDatasetKind(["كود المورد", "اسم المورد", "رقم الهاتف"]).kind).toBe("suppliers");
+  });
   it("requires a manual type selection when headers do not establish a known dataset", () => {
     expect(detectImportDatasetKind(["document_date", "amount", "notes"]).kind).toBe("unknown");
   });
@@ -131,5 +135,46 @@ describe("default Onyx and bulk business import headers", () => {
   it("preserves the active product profile rules for product files", () => {
     expect(resolveImportProfileMapping("products", ["item_code", "unit"], "item_code"))
       .toEqual({ requiredColumns: ["item_code", "unit"], matchingKey: "item_code" });
+  });
+});
+
+
+describe("editable import column mapping", () => {
+  it("auto-maps Arabic Onyx product code, name, unit and the three explicit price tiers", () => {
+    expect(suggestImportColumnMapping([
+      "رقم الصنف", "اسم الصنف", "الوحدة", "سعر جملة الجملة", "سعر الجملة", "سعر التجزئة", "ملاحظات",
+    ], "products")).toEqual([
+      "item_code", "product_name", "unit", "price_wholesale_of_wholesale", "price_wholesale", "price_retail", "",
+    ]);
+  });
+
+  it("does not guess which tier a generic sale-price column belongs to", () => {
+    expect(suggestImportColumnMapping(["رقم الصنف", "اسم الصنف", "الوحدة", "سعر البيع"], "products"))
+      .toEqual(["item_code", "product_name", "unit", ""]);
+  });
+
+  it("normalizes common stock balance synonyms without silently mapping an inventory-only sheet as products", () => {
+    expect(suggestImportColumnMapping(["رقم الصنف", "رصيد المستودع"], "products"))
+      .toEqual(["item_code", "quantity"]);
+    expect(suggestImportColumnMapping(["كود المخزن", "الرصيد", "تاريخ الرصيد", "رقم الصنف"], "inventory"))
+      .toEqual(["warehouse_code", "quantity", "as_of_date", "item_code"]);
+  });
+
+  it("requires a product match key, name and unit before staging", () => {
+    expect(validateImportColumnMapping(["الكود", "الاسم", "الوحدة"],
+      ["item_code", "product_name", "unit"], "products")).toEqual([]);
+    expect(validateImportColumnMapping(["الكود", "الاسم"], ["item_code", ""], "products"))
+      .toEqual(expect.arrayContaining([expect.stringContaining("product_name"), expect.stringContaining("unit")]));
+  });
+
+  it("rejects duplicate target mappings and requires a warehouse/date for stock snapshots", () => {
+    expect(validateImportColumnMapping(["كود", "رقم الصنف", "الرصيد", "المخزن"],
+      ["item_code", "item_code", "quantity", "warehouse_code"], "inventory"))
+      .toEqual(expect.arrayContaining([expect.stringContaining("أكثر من عمود"), expect.stringContaining("as_of_date")]));
+  });
+
+  it("allows manual customer-name choice while retaining a mandatory customer code", () => {
+    expect(validateImportColumnMapping(["رقم العميل", "اسم العميل", "الجوال"],
+      ["customer_code", "customer_name", "phone"], "customers")).toEqual([]);
   });
 });
