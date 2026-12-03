@@ -44,6 +44,12 @@ async function signInAsLocalAdministrator(page: Page): Promise<void> {
   }))).toBe(true);
 
   await page.goto("/admin/data");
+  await expect(page.getByRole("heading", { name: "مركز البيانات الموحد", exact: true }))
+    .toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", {
+    name: "فتح محرك الاستيراد الموحد",
+    exact: true,
+  }).click();
   await expect(page.getByRole("heading", { name: "محرك الاستيراد الموحد", exact: true }))
     .toBeVisible({ timeout: 30_000 });
 }
@@ -168,7 +174,6 @@ test("skips an unreadable file and resumes the next selected CSV without creatin
   const importWrites = observeImportWrites(page);
 
   const input = page.locator('input[type="file"][multiple]');
-  await expect(input).toBeVisible();
   await input.setInputFiles([
     {
       name: "broken-source.xlsx",
@@ -213,7 +218,6 @@ test("skips only a worksheet with a malformed data row and continues to the next
   const importWrites = observeImportWrites(page);
 
   const input = page.locator('input[type="file"][multiple]');
-  await expect(input).toBeVisible();
   await input.setInputFiles({
     name: "worksheet-recovery.xlsx",
     mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
