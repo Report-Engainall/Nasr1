@@ -41,6 +41,8 @@ on:
       - "scripts/test-decision-outcome-snapshot-required.mjs"
       - "scripts/test-task-quality-review-authorization.mjs"
       - "scripts/test-decision-policy-learning-candidate.mjs"
+      - "scripts/test-erp-sync-checkpoint-store.mjs"
+      - "tsconfig.p4-typecheck.json"
       - "e2e/**"
       - "playwright.config.ts"
       - "tsconfig.p2-e2e-typecheck.json"
@@ -66,8 +68,8 @@ permissions:
   packages: read
 
 concurrency:
-  group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   e2e-infrastructure-gate:
@@ -475,6 +477,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pw-local" --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.63.0
           mkdir -p node_modules/@playwright
           ln -s "$RUNNER_TEMP/pw-local/node_modules/@playwright/test" node_modules/@playwright/test
+      - name: Strict TypeScript check for ERP connector, Edge handler and staged preview contracts
+        run: bunx tsc --noEmit -p tsconfig.p4-typecheck.json
       - name: Strict TypeScript check for isolated Playwright acceptance
         run: bunx tsc --noEmit -p tsconfig.p2-e2e-typecheck.json
       - name: Cache pinned Playwright Chromium
@@ -611,6 +615,8 @@ jobs:
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/seed-p2-local-playwright.mjs
+      - name: Test durable ERP cursor, tenant-scoped staging and page replay on PostgreSQL 17
+        run: node scripts/test-erp-sync-checkpoint-store.mjs
       - name: Test tenant-safe claim evidence raw drill-down on local PostgreSQL 17
         run: node scripts/test-claim-evidence-drilldown.mjs
       - name: Test customer amendment exact replay and financial-field rejection on local PostgreSQL 17
