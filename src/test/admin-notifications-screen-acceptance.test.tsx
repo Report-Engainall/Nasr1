@@ -68,13 +68,13 @@ describe("admin notifications live screen acceptance", () => {
 
   it("does not report an unknown notification count as zero during loading or error", () => {
     showState(null, { loading: true });
-    const { rerender } = render(<Notifications onNotice={vi.fn()} />);
+    const { rerender } = render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
     expect(screen.getByText("جار تحميل البيانات...")).toBeInTheDocument();
     expect(screen.getByText("عدد التنبيهات غير متاح")).toBeInTheDocument();
     expect(screen.queryByText(/0 تنبيه/)).not.toBeInTheDocument();
 
     showState(null, { error: "تعذر الوصول إلى الخدمة" });
-    rerender(<Notifications onNotice={vi.fn()} />);
+    rerender(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
     expect(screen.getByText(/تعذر تحميل البيانات\. تعذر الوصول إلى الخدمة/)).toBeInTheDocument();
     expect(screen.getByText("عدد التنبيهات غير متاح")).toBeInTheDocument();
     expect(screen.queryByText(/0 تنبيه/)).not.toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("admin notifications live screen acceptance", () => {
 
   it("renders a first-class empty state when the server confirms there are no notifications", () => {
     showState([]);
-    render(<Notifications onNotice={vi.fn()} />);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
     expect(screen.getByText("لا توجد تنبيهات حالياً.")).toBeInTheDocument();
     expect(screen.getByText("0 تنبيه — 0 غير مقروء")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "تعليم الكل كمقروء" })).not.toBeInTheDocument();
@@ -90,7 +90,7 @@ describe("admin notifications live screen acceptance", () => {
 
   it("does not convert a missing notification response into an empty list", () => {
     showState(null);
-    render(<Notifications onNotice={vi.fn()} />);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
     expect(screen.getByText("تعذر التحقق من التنبيهات؛ حدّث البيانات.")).toBeInTheDocument();
     expect(screen.getByText("عدد التنبيهات غير متاح")).toBeInTheDocument();
     expect(screen.queryByText("لا توجد تنبيهات حالياً.")).not.toBeInTheDocument();
@@ -99,7 +99,8 @@ describe("admin notifications live screen acceptance", () => {
   it("marks a single unread notification as read with mouse or keyboard and reports failures", async () => {
     showState([unreadNotice, readNotice]);
     const onNotice = vi.fn();
-    render(<Notifications onNotice={onNotice} />);
+    const onOpenTask = vi.fn();
+    render(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
 
     const unread = screen.getByRole("button", { name: "تعليم التنبيه كمقروء: طلب يحتاج متابعة" });
     unread.focus();
@@ -117,7 +118,8 @@ describe("admin notifications live screen acceptance", () => {
   it("marks all notifications read only after the mutation succeeds and reports server errors", async () => {
     showState([unreadNotice, readNotice]);
     const onNotice = vi.fn();
-    render(<Notifications onNotice={onNotice} />);
+    const onOpenTask = vi.fn();
+    render(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
 
     fireEvent.click(screen.getByRole("button", { name: "تعليم الكل كمقروء" }));
     await waitFor(() => expect(mocks.markAllNotificationsRead).toHaveBeenCalledTimes(1));

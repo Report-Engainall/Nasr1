@@ -11,7 +11,7 @@ export type StorefrontPricePresentation =
   | { visible: false }
   | { visible: true; amount: number };
 
-type ServerPricedLine = {
+export type ServerPricedLine = {
   product_id: string;
   name: string;
   quantity: number;

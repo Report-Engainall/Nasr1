@@ -55,13 +55,25 @@ function StorefrontPricePolicyHarness() {
       <section aria-label="تفاصيل المنتج">
         <ProductDetail
           product={product}
+          isStaff={false}
+          promotions={null}
+          promotionsLoading={false}
+          promotionsError={null}
+          onRetryPromotions={noop}
+          relatedProducts={[]}
           priceVisibilityPolicy={policy}
           inWishlist={false}
           inCompare={false}
+          initialQuantity={null}
+          canBuyNow={false}
+          buyNowDisabledMessage={null}
           onBack={noop}
           onAdd={noop}
+          onBuyNow={noop}
           onWishlist={noop}
           onCompare={noop}
+          onOpenRelated={noop}
+          onOpenRecommendation={noop}
         />
       </section>
       <section aria-label="معاينة أسعار السلة" data-testid="cart-preview">

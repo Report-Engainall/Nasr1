@@ -1,6 +1,8 @@
-# LIVE EXECUTION RESUME — 2026-11-28 (RESULT-FIRST FOUR-WORKSTREAM COMMAND)
+# ARCHIVED EXECUTION LOG — 2026-11-28
 
-> **The only live execution cursor.** Read this top section and execute it. The long content below the history boundary is retained evidence, not a checklist to repeat. Fetch live `main` once at the next launch.
+> **Superseded on 2026-12-01. Do not use this file as a live command, session start point, backlog, or source of current SHA/CI status.** The only live execution handoff is `docs/execution/ACTIVE_HANDOFF.md`. This 837 KB file is retained as historical evidence; retrieve only the narrow section required by a current code issue. Do not scan or reread the full log.
+
+---
 
 ## Verified repository state
 

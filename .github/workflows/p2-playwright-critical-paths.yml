@@ -67,8 +67,8 @@ permissions:
   packages: read
 
 concurrency:
-  group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
 
 jobs:
   e2e-infrastructure-gate:
@@ -416,6 +416,7 @@ jobs:
 
   browser-local-tenant-paths:
     name: Playwright local Supabase order persistence and tenant isolation
+    # Independent local PG17 acceptance must not wait for or be skipped by public UI smoke.
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -611,7 +612,6 @@ jobs:
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/seed-p2-local-playwright.mjs
-
       - name: Test APP_ONLY, ONYX and MUTAKAMEL customer financial source cutovers, Maker/Checker and no-ledger-fallback on PostgreSQL 17
         run: node scripts/test-customer-financial-source-routing.mjs
       - name: Test tenant-safe claim evidence raw drill-down on local PostgreSQL 17
@@ -652,10 +652,13 @@ jobs:
 
       - name: Test supplier invoice three-way matching, independent variance review and accounting handoff
         run: node scripts/test-supplier-invoice-three-way-accounting.mjs
+
+      # Keep P2's reservation/lot acceptance ahead of the independent gross-margin
+      # projection test so a failure in that later suite cannot skip FEFO proof.
+      - name: Test FEFO reservation expiry, reallocation, shortage/excess repair and shipment settlement
+        run: node scripts/test-inventory-batch-fefo.mjs
       - name: Test product gross margin from exact receipt-rooted FEFO sale batches on PostgreSQL 17
         run: node scripts/test-product-gross-margin-batch-cogs.mjs
-      - name: Test FEFO receipt lots, shipment consumption and cancellation release
-        run: node scripts/test-inventory-batch-fefo.mjs
       - name: Test Onyx reconciliation restores exact FEFO batch lots after positive and negative adjustments
         run: node scripts/test-onyx-inventory-reconciliation-batch-manifest.mjs
       - name: Test verified business-health supplier payable activity authorization, reconciliation and read-only behavior on PostgreSQL 17

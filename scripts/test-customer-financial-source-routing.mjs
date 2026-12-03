@@ -163,14 +163,15 @@ const mismatchingCurrencyBalances = {
   USD: { current_source_balance: "25.50", target_source_balance: "25.50" },
 };
 
+// Pass JSONB parameters as explicit JSON text; postgres.js does not infer JSONB from plain objects in unsafe() bind arrays.
 async function recordReconciliation(requestId, result, asOf, evidenceHash, reference, balancesByCurrency, recordCounts = { invoices: 2, payments: 1, credits: 0 }) {
   return rpc(
     serviceDb,
     "select public.record_customer_financial_source_reconciliation_evidence(" +
       "$1::uuid,$2::timestamptz,$3::text,$4::text,$5::text[],$6::jsonb,$7::jsonb,$8::text) as result",
     [requestId, asOf, evidenceHash, result, ["YER", "USD"],
-      recordCounts,
-      balancesByCurrency, reference],
+      JSON.stringify(recordCounts),
+      JSON.stringify(balancesByCurrency), reference],
   );
 }
 async function requestSource(client, customerId, mode, externalRef, reason, key, revision, companyRef = null, branchRef = null) {
@@ -1535,8 +1536,9 @@ async function main() {
   );
   await setServiceRole(serviceDb);
 
-  const mismatchTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
+  const mismatchTime = await serviceDb.unsafe("select (statement_timestamp()-interval '2 minutes')::text as as_of");
   const mismatchAsOf = mismatchTime[0]?.as_of;
+  assert.equal(typeof mismatchAsOf, "string", "reconciliation as-of fixture must be returned as a timestamp string");
   const mismatchEvidenceHash = hash("false-match");
   const mismatchRecordCounts = { invoices: 2, payments: 1, credits: 0 };
   const mismatchBalances = mismatchingCurrencyBalances;
@@ -1572,8 +1574,8 @@ async function main() {
       mismatchEvidenceHash,
       "matched",
       ["YER", "USD"],
-      mismatchRecordCounts,
-      mismatchBalances,
+      JSON.stringify(mismatchRecordCounts),
+      JSON.stringify(mismatchBalances),
       "ONYX-REF-001",
       "^[0-9a-f]{64}$",
       requestId,
@@ -1650,7 +1652,8 @@ async function main() {
     "a matched provider reconciliation is required before source activation",
   );
 
-  const matchedTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
+  const matchedTime = await serviceDb.unsafe("select (statement_timestamp()-interval '2 minutes')::text as as_of");
+  assert.equal(typeof matchedTime[0]?.as_of, "string", "matched reconciliation as-of fixture must be a timestamp string");
   const matchedHash = hash("matched-onyx");
   const matchedEvidence = await recordReconciliation(
     requestId, "matched", matchedTime[0].as_of, matchedHash, "ONYX-REF-001", matchingCurrencyBalances,
@@ -2683,7 +2686,7 @@ async function main() {
     "MUT-COMPANY-01", "MUT-BRANCH-01",
   );
   assert.equal(mutakamelRequest.status, "pending_reconciliation");
-  const mutakamelTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
+  const mutakamelTime = await serviceDb.unsafe("select (statement_timestamp()-interval '2 minutes')::text as as_of");
   await recordReconciliation(
     mutakamelRequest.request_id, "matched", mutakamelTime[0].as_of,
     hash("matched-mutakamel"), "MUT-REF-001", matchingCurrencyBalances,
@@ -2793,7 +2796,7 @@ async function main() {
     "return to app-only after closing and matching external balances", randomUUID() + randomUUID(), 3,
   );
   assert.equal(appOnlyRequest.status, "pending_reconciliation");
-  const appOnlyTime = await serviceDb.unsafe("select statement_timestamp()-interval '2 minutes' as as_of");
+  const appOnlyTime = await serviceDb.unsafe("select (statement_timestamp()-interval '2 minutes')::text as as_of");
   await recordReconciliation(
     appOnlyRequest.request_id, "matched", appOnlyTime[0].as_of,
     hash("matched-app-only"), "APP-LEDGER-CUTOVER-001", matchingCurrencyBalances,

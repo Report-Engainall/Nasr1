@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildTaskQualityInsights } from "./task-quality-insights";
 import type { TaskQualityMetrics } from "./task-quality-reviews";
 
-type ReadyMetrics = Extract<TaskQualityMetrics, { status: "READY" }>;
+type ReadyMetrics = Extract<TaskQualityMetrics, { status: "READY" | "EMPTY" }>;
 
 function makeReady(overrides: Partial<ReadyMetrics> = {}): ReadyMetrics {
   return {
@@ -49,7 +49,7 @@ function makeReady(overrides: Partial<ReadyMetrics> = {}): ReadyMetrics {
   };
 }
 
-function makeEmpty(): Extract<TaskQualityMetrics, { status: "EMPTY" }> {
+function makeEmpty(): ReadyMetrics {
   return {
     status: "EMPTY",
     scope: { visibleTaskCount: 3, reviewedTaskCount: 0 },
