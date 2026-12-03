@@ -8,7 +8,16 @@ import {
 } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { projectOnyxSnapshotPreviewRow } from "@/lib/onyx-snapshot-preview";
-import { isOnyxSnapshotReadyForApplication } from "@/lib/onyx-snapshot-acceptance";
+import { getImportFileBatchNextAction, getImportFileBatchSkipAction, validateImportFileBatch, type ImportFileBatchFailureKind } from "@/lib/import-file-batch";
+import {
+  getOnyxSnapshotApplicationBlockedMessage, isOnyxSnapshotApplicationEnabled,
+  isOnyxSnapshotReadyForApplication, PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
+} from "@/lib/onyx-snapshot-acceptance";
+import {
+  createOrResumeImportWorkbookQueue, getNextReviewableImportWorkbookSheet, isWorkbookDuplicateAmbiguous,
+  getImportWorkbookQueueStorageKey, parseImportWorkbookQueueStorage,
+  summarizeImportWorkbookQueue, updateImportWorkbookQueueSheet, type ImportWorkbookQueue,
+} from "@/lib/import-workbook-queue";
 import { buildOnyxWarehouseItemKey, validateOnyxStockBalanceRow } from "@/lib/onyx-stock-balance-import";
 import { buildOnyxProductUnitKey, validateOnyxProductUnitRow } from "@/lib/onyx-product-unit-import";
 import { completeImportRequestKey, getOrCreateImportRequestKey } from "@/lib/import-request-key";
@@ -17,10 +26,11 @@ import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from "@/components/AdminPages";
 import {
-  DataQualityAccumulator, detectImportDatasetKind, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
+  DataQualityAccumulator, assertImportFileSignature, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
   applyImportProfileRules, normalizeHeader, parseXlsxFirstWorksheet, resolveImportProfileMapping, shouldPersistParsedImportRow, stableJsonStringify, validateCsvRow, validateImportProfileRules, validateVerifiedImportChunkPrefix,
-  type ParsedImportRow, type QualityResult,
+  suggestImportColumnMapping, validateImportColumnMapping,
+  type MappedImportKind, type ImportDatasetDetectionKind, type ParsedImportRow, type QualityResult,
 } from "@/lib/unified-import";
 import type { ImportJob, ImportProfile } from "@/lib/types";
 
@@ -44,7 +54,51 @@ type DuplicateResult = {
 };
 type ImportWorkbookSheet = {
   worksheetName: string;
-  applicationKind: "products" | "customers" | "inventory" | "product_units";
+  applicationKind: MappedImportKind;
+};
+type ImportWizardSheet = {
+  worksheetName: string;
+  headers: string[];
+  detectedKind: ImportDatasetDetectionKind;
+};
+type ImportWizardDraft = {
+  file: File;
+  fileHash: string;
+  extension: "csv" | "xlsx";
+  headers: string[];
+  sampleRows: string[][];
+  worksheetName: string | null;
+  worksheets: ImportWizardSheet[];
+  detectedKind: ImportDatasetDetectionKind;
+  applicationKind: MappedImportKind;
+  columnMapping: string[];
+  kindConfirmed: boolean;
+  step: "mapping" | "review";
+};
+const IMPORT_DETECTION_LABELS: Record<ImportDatasetDetectionKind, string> = {
+  products: "أصناف", customers: "عملاء", suppliers: "موردون", inventory: "أرصدة مخزون",
+  product_units: "وحدات أصناف", orders: "طلبات", pricing: "قائمة أسعار مستقلة", ambiguous: "ملف مختلط", unknown: "غير معروف",
+};
+const UNSUPPORTED_IMPORT_DETECTIONS = new Set<ImportDatasetDetectionKind>(["suppliers", "orders", "pricing"]);
+const IMPORT_KIND_LABELS: Record<MappedImportKind, string> = {
+  products: "الأصناف والمنتجات", customers: "العملاء", inventory: "أرصدة المخزون (بانتظار التسوية)", product_units: "وحدات الأصناف",
+};
+const IMPORT_FIELD_LABELS: Record<string, string> = {
+  item_code: "رقم الصنف / كود المطابقة", product_name: "اسم الصنف", unit: "الوحدة الأساسية", barcode: "الباركود",
+  category_name: "التصنيف", description: "الوصف", base_price: "السعر الأساسي (للمدير)",
+  price_wholesale_of_wholesale: "سعر جملة الجملة", price_wholesale: "سعر الجملة", price_retail: "سعر التجزئة",
+  warehouse_code: "كود المخزن", warehouse_name: "اسم المخزن", quantity: "رصيد المصدر (غير مرحّل)",
+  available_quantity: "الكمية المتاحة (مصدر)", reserved_quantity: "الكمية المحجوزة (مصدر)",
+  customer_code: "رقم العميل", business_name: "اسم المؤسسة", customer_name: "اسم العميل", contact_name: "اسم المسؤول",
+  phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", tax_number: "الرقم الضريبي",
+  as_of_date: "تاريخ الرصيد / الجرد", batch_number: "رقم التشغيلة", expiry_date: "تاريخ الانتهاء",
+  unit_code: "كود الوحدة", unit_name: "اسم الوحدة", conversion_factor: "معامل التحويل", is_base_unit: "وحدة أساسية",
+};
+const IMPORT_FIELD_OPTIONS: Record<MappedImportKind, string[]> = {
+  products: ["item_code", "product_name", "unit", "barcode", "category_name", "description", "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity"],
+  customers: ["customer_code", "business_name", "customer_name", "contact_name", "phone", "email", "address", "tax_number"],
+  inventory: ["item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity", "as_of_date", "batch_number", "expiry_date"],
+  product_units: ["item_code", "unit_code", "unit_name", "conversion_factor", "is_base_unit"],
 };
 type DuplicatePrompt = {
   file: File;
@@ -56,9 +110,16 @@ type DuplicatePrompt = {
   duplicate: DuplicateResult;
   applicationKind: "products" | "customers" | "inventory" | "product_units";
   worksheetName: string | null;
+  columnMapping: string[] | null;
   remainingWorksheets: ImportWorkbookSheet[];
   unsupportedWorksheetNames: string[];
+  worksheetCollisionSafeMode: boolean;
 };
+
+async function readCsvDialect(file: Blob): Promise<ReturnType<typeof detectCsvDialect>> {
+  const sniffBytes = new Uint8Array(await file.slice(0, Math.min(file.size, 128 * 1024)).arrayBuffer());
+  return detectCsvDialect(sniffBytes);
+}
 
 async function readImportFileHeaders(
   file: File,
@@ -68,11 +129,13 @@ async function readImportFileHeaders(
   headers: string[];
   worksheetName: string | null;
   worksheetNames: string[];
+  hiddenWorksheetNames: string[];
 }> {
   const capturedHeaderRows: string[][] = [];
   const headerCaptured = Symbol("first-import-header-row");
   let worksheetName: string | null = null;
   let worksheetNames: string[] = [];
+  let hiddenWorksheetNames: string[] = [];
   const captureFirstRow = (values: string[]) => {
     if (capturedHeaderRows.length === 0) {
       capturedHeaderRows.push(values);
@@ -82,12 +145,13 @@ async function readImportFileHeaders(
 
   if (extension === "csv") {
     // The import limits are 100 columns x 4,000 chars per cell; 1 MiB bounds header sniffing.
-    const prefix = await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer();
-    const parser = new StreamingCsvParser();
-    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const dialect = await readCsvDialect(file);
+    const prefix = new Uint8Array(await file.slice(0, Math.min(file.size, 1024 * 1024)).arrayBuffer());
+    const parser = new StreamingCsvParser(dialect.delimiter);
+    const decoder = new TextDecoder(dialect.encoding, { fatal: dialect.encoding === "utf-8" || dialect.encoding.startsWith("utf-16") });
     try {
       await parser.push(
-        decoder.decode(prefix, { stream: file.size > prefix.byteLength }),
+        decoder.decode(prefix.subarray(dialect.bomBytes), { stream: file.size > prefix.byteLength }),
         captureFirstRow,
         file.size <= prefix.byteLength,
       );
@@ -98,9 +162,10 @@ async function readImportFileHeaders(
     try {
       await parseXlsxFirstWorksheet(file, captureFirstRow, {
         preferredWorksheetNames,
-        onWorksheetSelected: (selectedName, visibleNames) => {
+        onWorksheetSelected: (selectedName, visibleNames, hiddenNames) => {
           worksheetName = selectedName;
           worksheetNames = visibleNames;
+          hiddenWorksheetNames = hiddenNames;
         },
       });
     } catch (cause) {
@@ -116,10 +181,14 @@ async function readImportFileHeaders(
     headers: headers.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value),
     worksheetName,
     worksheetNames,
+    hiddenWorksheetNames,
   };
 }
 
-async function readImportWorkbookSheets(file: File): Promise<Array<{ worksheetName: string; headers: string[] }>> {
+async function readImportWorkbookSheets(file: File): Promise<{
+  sheets: Array<{ worksheetName: string; headers: string[] }>;
+  hiddenWorksheetNames: string[];
+}> {
   const first = await readImportFileHeaders(file, "xlsx", ["Products"]);
   const worksheetNames = first.worksheetNames;
   if (worksheetNames.length === 0 || worksheetNames.length > 12) {
@@ -135,7 +204,72 @@ async function readImportWorkbookSheets(file: File): Promise<Array<{ worksheetNa
     }
     sheets.push({ worksheetName, headers: selected.headers });
   }
-  return sheets;
+  return { sheets, hiddenWorksheetNames: first.hiddenWorksheetNames };
+}
+
+
+const IMPORT_PREVIEW_SAMPLE_ROWS = 12;
+
+async function readImportFilePreview(
+  file: File,
+  extension: "csv" | "xlsx",
+  preferredWorksheetName?: string | null,
+): Promise<{ headers: string[]; sampleRows: string[][]; worksheetName: string | null; worksheetNames: string[]; hiddenWorksheetNames: string[] }> {
+  const parsedHeaders: { value: string[] | null } = { value: null };
+  const sampleRows: string[][] = [];
+  let worksheetName: string | null = null;
+  let worksheetNames: string[] = [];
+  let hiddenWorksheetNames: string[] = [];
+  const previewComplete = Symbol("import-preview-complete");
+  const capture = (values: string[]) => {
+    if (parsedHeaders.value === null) {
+      if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد أعمدة الملف يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS + ".");
+      parsedHeaders.value = values.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value);
+      return;
+    }
+    if (sampleRows.length < IMPORT_PREVIEW_SAMPLE_ROWS) sampleRows.push([...values]);
+    if (sampleRows.length >= IMPORT_PREVIEW_SAMPLE_ROWS) throw previewComplete;
+  };
+
+  if (extension === "csv") {
+    const dialect = await readCsvDialect(file);
+    const parser = new StreamingCsvParser(dialect.delimiter);
+    const decoder = new TextDecoder(dialect.encoding, { fatal: dialect.encoding === "utf-8" || dialect.encoding.startsWith("utf-16") });
+    try {
+      for (let offset = 0; offset < file.size; offset += UPLOAD_CHUNK_BYTES) {
+        const bytes = new Uint8Array(await file.slice(offset, Math.min(file.size, offset + UPLOAD_CHUNK_BYTES)).arrayBuffer());
+        const finalChunk = offset + bytes.byteLength >= file.size;
+        const contentBytes = offset === 0 ? bytes.subarray(dialect.bomBytes) : bytes;
+        try {
+          await parser.push(decoder.decode(contentBytes, { stream: !finalChunk }), capture, finalChunk);
+        } catch (cause) {
+          if (cause === previewComplete) break;
+          throw cause;
+        }
+      }
+    } catch (cause) {
+      if (cause !== previewComplete) throw cause;
+    }
+  } else {
+    try {
+      await parseXlsxFirstWorksheet(file, capture, {
+        preferredWorksheetNames: preferredWorksheetName ? [preferredWorksheetName] : undefined,
+        onWorksheetSelected: (selectedName, visibleNames, hiddenNames) => {
+          worksheetName = selectedName;
+          worksheetNames = visibleNames;
+          hiddenWorksheetNames = hiddenNames;
+        },
+      });
+    } catch (cause) {
+      if (cause !== previewComplete) throw cause;
+    }
+  }
+
+  const headers = parsedHeaders.value;
+  if (!headers || headers.length === 0 || headers.every((header) => !String(header ?? "").trim())) {
+    throw new Error("لم يعثر القارئ على صف عناوين صالح في الورقة المختارة.");
+  }
+  return { headers, sampleRows, worksheetName, worksheetNames, hiddenWorksheetNames };
 }
 
 function unsupportedImportFormatDetails(extension: string): {
@@ -250,6 +384,22 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [sourceSystem, setSourceSystem] = useState("manual");
   const [externalSourceReference, setExternalSourceReference] = useState("");
   const [qualityPreview, setQualityPreview] = useState<QualityResult | null>(null);
+  const [mappingDraft, setMappingDraft] = useState<ImportWizardDraft | null>(null);
+  const [selectedImportFiles, setSelectedImportFiles] = useState<File[]>([]);
+  const [selectedImportFileIndex, setSelectedImportFileIndex] = useState(0);
+  const [activeImportFile, setActiveImportFile] = useState<File | null>(null);
+  const [failedImportWorkItem, setFailedImportWorkItem] = useState<{
+    kind: ImportFileBatchFailureKind;
+    fileName: string;
+    worksheetName: string | null;
+  } | null>(null);
+  const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
+  const [hiddenWorksheetNames, setHiddenWorksheetNames] = useState<string[]>([]);
+  const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
+  const [workbookQueueStorageOwnerKey, setWorkbookQueueStorageOwnerKey] = useState<string | null>(null);
+  const workbookQueueStorageKey = getImportWorkbookQueueStorageKey(user?.id, user?.profileId);
+  const [mappingBusy, setMappingBusy] = useState(false);
+  const [mappingError, setMappingError] = useState("");
   const [applicationKind, setApplicationKind] = useState<"products" | "customers">("products");
   const [applicationBusyId, setApplicationBusyId] = useState<string | null>(null);
   const [applicationNotice, setApplicationNotice] = useState<{ snapshotId: string; importKind: "products" | "customers"; result: AdminImportApplicationResult } | null>(null);
@@ -259,6 +409,37 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [rowErrorState, setRowErrorState] = useState<{ jobId: string; rows: ImportRowErrorDetail[]; loading: boolean; error: string; offset: number; hasMore: boolean } | null>(null);
   const rowErrorRequestId = useRef(0);
   const pausedRef = useRef(false);
+
+  useEffect(() => {
+    setWorkbookQueueRestored(false);
+    try {
+      const storedQueue = workbookQueueStorageKey
+        ? parseImportWorkbookQueueStorage(window.sessionStorage.getItem(workbookQueueStorageKey))
+        : null;
+      setWorkbookQueue(storedQueue);
+    } catch {
+      // Private browsing or browser policy may disable sessionStorage; import still works in memory.
+      setWorkbookQueue(null);
+    } finally {
+      setWorkbookQueueStorageOwnerKey(workbookQueueStorageKey);
+      setWorkbookQueueRestored(true);
+    }
+  }, [workbookQueueStorageKey]);
+
+  useEffect(() => {
+    if (!workbookQueueRestored ||
+        !workbookQueueStorageKey ||
+        workbookQueueStorageOwnerKey !== workbookQueueStorageKey) return;
+    try {
+      if (workbookQueue) {
+        window.sessionStorage.setItem(workbookQueueStorageKey, JSON.stringify(workbookQueue));
+      } else {
+        window.sessionStorage.removeItem(workbookQueueStorageKey);
+      }
+    } catch {
+      // Storage quota/permission failures do not block importing.
+    }
+  }, [workbookQueue, workbookQueueRestored, workbookQueueStorageKey, workbookQueueStorageOwnerKey]);
   useEffect(() => {
     if (!initialJobId || loading || !jobs?.some((job) => job.id === initialJobId)) return;
     const timer = window.setTimeout(() => {
@@ -363,8 +544,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     selectedExternalSourceReference: string | null = existingJob
       ? (existingJob.external_source_reference ?? null)
       : selectedSource === "manual" ? null : externalSourceReference.trim() || null,
-    requestedImportKind?: "products" | "customers" | "inventory" | "product_units",
+    requestedImportKind?: MappedImportKind,
     requestedWorksheetName?: string | null,
+    requestedColumnMapping?: string[],
   ): Promise<boolean> {
     if (runningRef.current) return false;
     runningRef.current = true;
@@ -402,6 +584,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     const storedWorksheetName = typeof storedImportSummary?.worksheet_name === "string"
       ? storedImportSummary.worksheet_name
       : null;
+    const storedColumnMapping = Array.isArray(storedImportSummary?.column_mapping) &&
+      storedImportSummary.column_mapping.every((value): value is string => typeof value === "string")
+      ? storedImportSummary.column_mapping
+      : null;
+    const effectiveColumnMapping = requestedColumnMapping ?? storedColumnMapping;
     const isXlsxImport = file.name.toLocaleLowerCase("en").endsWith(".xlsx");
     const defaultWorksheetName = isXlsxImport
       ? selectedImportKind === "inventory" ? "StockBalances" : selectedImportKind === "product_units" ? "ProductUnits" : selectedImportKind === "customers" ? "Customers" : "Products"
@@ -477,6 +664,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       selectedProfile = job.profile_id ?? selectedProfile ?? activeProfileId;
 
       const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+      const csvDialect = extension === "csv" ? await readCsvDialect(file) : null;
       if (extension !== "csv" && extension !== "xlsx") {
         const unsupported = unsupportedImportFormatDetails(extension);
         await updateImportJob(job.id, {
@@ -537,6 +725,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         externalSourceReference: selectedExternalSourceReference,
         requiredColumns,
         optionalColumns: profile?.optional_columns ?? [],
+        columnMapping: effectiveColumnMapping,
         ignoredColumns: [...ignoredColumns].sort(),
         matchingKey,
         mergeStrategy: profile?.merge_strategy ?? "manual_review",
@@ -545,6 +734,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         synonyms: Object.entries(profileSynonyms).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
         transformations,
         validations,
+        csvDialect,
       };
       processingConfigFingerprint = new IncrementalSha256()
         .update(new TextEncoder().encode(stableJsonStringify(processingConfig)))
@@ -590,6 +780,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           profile_id: selectedProfile,
           profile_version: profile?.version ?? null,
           source_file_hash: fileHash,
+          column_mapping: effectiveColumnMapping,
+          csv_dialect: csvDialect,
           no_raw_file_retained: true,
         },
       });
@@ -600,9 +792,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           ? "استئناف XLSX آمن: ستعاد قراءة الورقة كاملة من الملف المطابق، وتُحدّث الصفوف بمفتاح الدفعة ورقم الصف دون إنشاء صفوف مكررة، ثم تُراجع بصمات الشرائح المحفوظة."
           : "استئناف آمن: سيعاد بناء حالة قراءة CSV محليًا، وتُتجاوز كتابة الشرائح المؤكدة، ويستمر الحفظ من أول شريحة غير مؤكدة.");
       }
-      const parser = new StreamingCsvParser();
-      const decoder = new TextDecoder("utf-8", { fatal: true });
+      const parser = new StreamingCsvParser(csvDialect?.delimiter ?? ",");
+      const decoder = new TextDecoder(csvDialect?.encoding ?? "utf-8", { fatal: !csvDialect || csvDialect.encoding === "utf-8" || csvDialect.encoding.startsWith("utf-16") });
       let headers: string[] | null = null;
+      let sourceHeaders: string[] | null = null;
       let quality: DataQualityAccumulator | null = null;
       let currentChunkNumber = -1;
       let finalizingCsv = false;
@@ -621,17 +814,29 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const seenStockWarehouseItems = new Set<string>();
       const seenProductUnitKeys = new Set<string>();
       const seenProductUnitNames = new Set<string>();
-      const consumeRow = async (values: string[]) => {
+      const consumeRow = async (values: string[], sourceRowNumber?: number) => {
         if (cancelRef.current) return;
         if (!headers) {
           if (values.length > MAX_IMPORT_COLUMNS) throw new Error("عدد الأعمدة يتجاوز الحد الأقصى " + MAX_IMPORT_COLUMNS);
-          headers = values.map((value) => {
-            const canonical = normalizeHeader(value, profileSynonyms);
+          sourceHeaders = [...values];
+          if (effectiveColumnMapping) {
+            const mappingErrors = validateImportColumnMapping(values, effectiveColumnMapping, selectedImportKind);
+            if (mappingErrors.length) throw new Error(mappingErrors.join(" "));
+          }
+          if (effectiveColumnMapping && effectiveColumnMapping.length !== values.length) {
+            throw new Error("تغيّر عدد أعمدة الملف عن تعيين الأعمدة المحفوظ؛ أوقفنا المعالجة لحماية البيانات.");
+          }
+          headers = values.map((value, index) => {
+            const canonical = effectiveColumnMapping
+              ? effectiveColumnMapping[index] ?? ""
+              : normalizeHeader(value, profileSynonyms);
             const stockCanonical = selectedImportKind === "inventory"
               ? normalizeOnyxStockBalanceHeader(canonical)
               : canonical;
             const rawKey = normalizeSynonymSource(value);
-            return ignoredColumns.has(stockCanonical) || ignoredColumns.has(canonical) || ignoredColumns.has(rawKey) ? "" : stockCanonical;
+            return !canonical || ignoredColumns.has(stockCanonical) || ignoredColumns.has(canonical) || ignoredColumns.has(rawKey)
+              ? ""
+              : stockCanonical;
           });
           if (!headers.length || headers.every((value) => !value)) throw new Error("صف العناوين فارغ؛ يلزم تعيين الأعمدة يدويًا.");
           if (new Set(headers.filter(Boolean)).size !== headers.filter(Boolean).length) {
@@ -651,7 +856,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         if (dataRows >= MAX_IMPORT_ROWS) throw new Error("تجاوز الملف الحد الأقصى " + MAX_IMPORT_ROWS + " صف.");
         dataRows += 1;
         const sourceMatchingKey = selectedImportKind === "inventory" || selectedImportKind === "product_units" ? "item_code" : matchingKey;
-        const baseRow: ParsedImportRow = validateCsvRow(values, headers, dataRows + 1, sourceMatchingKey, requiredColumns);
+        const baseRow: ParsedImportRow = validateCsvRow(values, headers, sourceRowNumber ?? dataRows + 1, sourceMatchingKey, requiredColumns);
         const parsed: ParsedImportRow = applyImportProfileRules(baseRow, transformations, validations);
         if (selectedImportKind === "inventory") {
           const itemCode = String(parsed.data.item_code ?? "").trim();
@@ -718,7 +923,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           const byteOffset = chunkNumber * UPLOAD_CHUNK_BYTES;
           const bytes = new Uint8Array(await file.slice(byteOffset, Math.min(file.size, byteOffset + UPLOAD_CHUNK_BYTES)).arrayBuffer());
           const chunkHash = new IncrementalSha256().update(bytes).digestHex();
-          await parser.push(decoder.decode(bytes, { stream: byteOffset + bytes.length < file.size }), consumeRow, false);
+          const contentBytes = byteOffset === 0 ? bytes.subarray(csvDialect?.bomBytes ?? 0) : bytes;
+          await parser.push(decoder.decode(contentBytes, { stream: byteOffset + bytes.length < file.size }), consumeRow, false);
           await flushBatch();
           // A cancellation during row parsing must not certify a partially processed chunk.
           // Its rows are upserted by row number on retry, so leaving the chunk unverified is safe.
@@ -831,6 +1037,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           parser: extension === "csv" ? "streaming-csv" : "xlsx-selected-worksheet",
           worksheet_name: xlsxWorksheetName,
           worksheet_names: xlsxWorksheetNames,
+          source_headers: sourceHeaders ?? [],
+          column_mapping: headers ?? [],
           processing_chunk_rows: PROCESSING_CHUNK_ROWS,
           upload_chunk_bytes: UPLOAD_CHUNK_BYTES,
         },
@@ -898,7 +1106,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           file, fileHash, profileId: selectedProfileForFile, periodKey: periodKey.trim() || null,
           sourceSystem, externalSourceReference: sourceSystem === "manual" ? null : externalSourceReference.trim() || null,
           duplicate, applicationKind: worksheet.applicationKind, worksheetName: worksheet.worksheetName,
-          remainingWorksheets: worksheets.slice(index + 1), unsupportedWorksheetNames,
+          columnMapping: null, remainingWorksheets: worksheets.slice(index + 1), unsupportedWorksheetNames,
+          worksheetCollisionSafeMode: isWorkbookDuplicateAmbiguous(worksheets.length),
         });
         setStage(null);
         setStatusMessage("توقف المصنف عند ورقة " + worksheet.worksheetName + " لاكتشاف نسخة سابقة؛ لم تُستكمل الأوراق التالية قبل قرارك.");
@@ -927,11 +1136,402 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       " لا تُعدّل الأرصدة أو التحويلات عند رفع الملف؛ كل نوع ينتظر أمر اعتماده الخاص.");
   }
 
+  async function selectImportWorksheet(worksheetName: string) {
+    const current = mappingDraft;
+    if (!current || current.extension !== "xlsx" || mappingBusy) return;
+    let queue = workbookQueue;
+    if (queue?.fileHash === current.fileHash && current.worksheetName) {
+      queue = updateImportWorkbookQueueSheet(queue, current.worksheetName, {
+        mapping: {
+          applicationKind: current.applicationKind,
+          columnMapping: current.columnMapping,
+          kindConfirmed: current.kindConfirmed,
+        },
+        sampleRowCount: current.sampleRows.length,
+      });
+      setWorkbookQueue(queue);
+    }
+    const targetSheet = queue?.sheets.find((sheet) => sheet.worksheetName === worksheetName);
+    if (targetSheet && (targetSheet.status === "processed" || targetSheet.status === "skipped")) {
+      setMappingError("تم اتخاذ قرار سابق لهذه الورقة (" + targetSheet.status + ")؛ لا نعيد معالجتها ضمن نفس قائمة المصنف.");
+      return;
+    }
+    setMappingBusy(true);
+    setMappingError("");
+    try {
+      const preview = await readImportFilePreview(current.file, "xlsx", worksheetName);
+      const detection = detectImportDatasetKind(preview.headers, synonymMap);
+      const supported = ["products", "customers", "inventory", "product_units"].includes(detection.kind);
+      const nextKind = targetSheet?.mapping?.applicationKind ??
+        (supported ? detection.kind as MappedImportKind : current.applicationKind);
+      const savedMapping = targetSheet?.mapping?.columnMapping;
+      const nextMapping = savedMapping?.length === preview.headers.length
+        ? [...savedMapping]
+        : suggestImportColumnMapping(preview.headers, nextKind, synonymMap);
+      if (queue && targetSheet) {
+        queue = updateImportWorkbookQueueSheet(queue, worksheetName, {
+          sampleRowCount: preview.sampleRows.length,
+          mapping: {
+            applicationKind: nextKind,
+            columnMapping: nextMapping,
+            kindConfirmed: targetSheet.mapping?.kindConfirmed ?? supported,
+          },
+        });
+        setWorkbookQueue(queue);
+      }
+      setMappingDraft({
+        ...current,
+        headers: preview.headers,
+        sampleRows: preview.sampleRows,
+        worksheetName: preview.worksheetName,
+        detectedKind: detection.kind,
+        applicationKind: nextKind,
+        columnMapping: nextMapping,
+        kindConfirmed: targetSheet?.mapping?.kindConfirmed ?? supported,
+        step: "mapping",
+      });
+    } catch (cause) {
+      setMappingError(cause instanceof Error ? cause.message : "تعذرت قراءة الورقة المختارة.");
+    } finally {
+      setMappingBusy(false);
+    }
+  }
+
+  function skipCurrentWorkbookSheet() {
+    const draft = mappingDraft;
+    if (!draft || draft.extension !== "xlsx" || !draft.worksheetName ||
+        !workbookQueue || workbookQueue.fileHash !== draft.fileHash) return;
+    const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, draft.worksheetName, {
+      status: "skipped",
+      mapping: {
+        applicationKind: draft.applicationKind,
+        columnMapping: draft.columnMapping,
+        kindConfirmed: draft.kindConfirmed,
+      },
+      sampleRowCount: draft.sampleRows.length,
+    });
+    setWorkbookQueue(nextQueue);
+    setMappingDraft(null);
+    setMappingError("");
+    const summary = summarizeImportWorkbookQueue(nextQueue);
+    setStatusMessage("تجاوزت الورقة " + draft.worksheetName + " بقرارك دون معالجتها. الأوراق التي ما زالت بانتظار المعاينة أو القرار: " +
+      (summary.reviewableSheetNames.join("، ") || "لا توجد") +
+      ". أعد اختيار المصنف نفسه لمتابعة الورقة التالية؛ لن تُعتمد أي ورقة تلقائيًا.");
+  }
+
+  function changeMappedImportKind(kind: MappedImportKind) {
+    const current = mappingDraft;
+    if (!current) return;
+    const columnMapping = suggestImportColumnMapping(current.headers, kind, synonymMap);
+    setMappingDraft({ ...current, applicationKind: kind, columnMapping, kindConfirmed: true, step: "mapping" });
+    if (current.extension === "xlsx" && current.worksheetName) {
+      setWorkbookQueue((queue) => queue && queue.fileHash === current.fileHash
+        ? updateImportWorkbookQueueSheet(queue, current.worksheetName!, {
+            mapping: { applicationKind: kind, columnMapping, kindConfirmed: true },
+          })
+        : queue);
+    }
+    setMappingError("");
+  }
+
+  function changeMappedColumn(index: number, target: string) {
+    const current = mappingDraft;
+    if (!current) return;
+    const columnMapping = [...current.columnMapping];
+    columnMapping[index] = target;
+    setMappingDraft({ ...current, columnMapping, step: "mapping" });
+    if (current.extension === "xlsx" && current.worksheetName) {
+      setWorkbookQueue((queue) => queue && queue.fileHash === current.fileHash
+        ? updateImportWorkbookQueueSheet(queue, current.worksheetName!, {
+            mapping: {
+              applicationKind: current.applicationKind,
+              columnMapping,
+              kindConfirmed: current.kindConfirmed,
+            },
+          })
+        : queue);
+    }
+    setMappingError("");
+  }
+
+  function advanceMappedImportToReview() {
+    if (!mappingDraft) return;
+    if (UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind)) {
+      setMappingError("تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، لكن لا يوجد حتى الآن مسار اعتماد خادمي آمن لهذا النوع. أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
+      return;
+    }
+    if (!mappingDraft.kindConfirmed) {
+      setMappingError("لم يُحسم نوع الملف تلقائيًا. اختر نوع السجلات يدويًا من القائمة أولًا ثم راجع التعيين.");
+      return;
+    }
+    const issues = validateImportColumnMapping(mappingDraft.headers, mappingDraft.columnMapping, mappingDraft.applicationKind);
+    if (issues.length) {
+      setMappingError(issues.join(" "));
+      return;
+    }
+    if (mappingDraft.applicationKind !== "products" && !canRollbackImport) {
+      setMappingError("هذا النوع من الاستيراد يتطلب صلاحية المدير أو مدير النظام.");
+      return;
+    }
+    if (mappingDraft.extension === "xlsx" && mappingDraft.worksheetName) {
+      setWorkbookQueue((queue) => queue && queue.fileHash === mappingDraft.fileHash
+        ? updateImportWorkbookQueueSheet(queue, mappingDraft.worksheetName!, {
+            mapping: {
+              applicationKind: mappingDraft.applicationKind,
+              columnMapping: mappingDraft.columnMapping,
+              kindConfirmed: mappingDraft.kindConfirmed,
+            },
+            sampleRowCount: mappingDraft.sampleRows.length,
+          })
+        : queue);
+    }
+    setMappingError("");
+    setMappingDraft({ ...mappingDraft, step: "review" });
+  }
+
+  async function startMappedImport() {
+    const draft = mappingDraft;
+    if (!draft || mappingBusy) return;
+    if (UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind) || !draft.kindConfirmed) {
+      setMappingError(UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind)
+        ? "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
+        : "يجب اختيار نوع السجلات يدويًا قبل تشغيل الاستيراد.");
+      setMappingDraft({ ...draft, step: "mapping" });
+      return;
+    }
+    const issues = validateImportColumnMapping(draft.headers, draft.columnMapping, draft.applicationKind);
+    if (issues.length) {
+      setMappingError(issues.join(" "));
+      setMappingDraft({ ...draft, step: "mapping" });
+      return;
+    }
+    if (draft.applicationKind !== "products" && !canRollbackImport) {
+      setMappingError("هذا النوع من الاستيراد يتطلب صلاحية المدير أو مدير النظام.");
+      return;
+    }
+    if (draft.extension === "xlsx" && draft.worksheetName) {
+      setWorkbookQueue((queue) => queue && queue.fileHash === draft.fileHash
+        ? updateImportWorkbookQueueSheet(queue, draft.worksheetName!, {
+            mapping: {
+              applicationKind: draft.applicationKind,
+              columnMapping: draft.columnMapping,
+              kindConfirmed: draft.kindConfirmed,
+            },
+            sampleRowCount: draft.sampleRows.length,
+          })
+        : queue);
+    }
+    setMappingBusy(true);
+    setMappingError("");
+    setErrorMessage("");
+    setStage("detecting");
+    setStatusMessage("تم تثبيت تعيين الورقة الحالية. سيُحفظ لكل ورقة قرار وربط مستقل، ولن تُعالج بقية الأوراق تلقائيًا.");
+    try {
+      const selectedProfileForFile = draft.applicationKind === "customers"
+        ? await ensureCustomerImportProfile()
+        : draft.applicationKind === "inventory"
+          ? await ensureOnyxStockBalanceImportProfile()
+          : draft.applicationKind === "product_units"
+            ? await ensureOnyxProductUnitImportProfile()
+            : activeProfileId;
+      const duplicate = await findImportDuplicate(draft.fileHash, selectedProfileForFile, periodKey.trim() || null) as DuplicateResult;
+      if (duplicate.duplicate) {
+        setDuplicatePrompt({
+          file: draft.file,
+          fileHash: draft.fileHash,
+          profileId: selectedProfileForFile,
+          periodKey: periodKey.trim() || null,
+          sourceSystem,
+          externalSourceReference: sourceSystem === "manual" ? null : externalSourceReference.trim() || null,
+          duplicate,
+          applicationKind: draft.applicationKind,
+          worksheetName: draft.worksheetName,
+          columnMapping: [...draft.columnMapping],
+          remainingWorksheets: [],
+          unsupportedWorksheetNames: [],
+          worksheetCollisionSafeMode: draft.extension === "xlsx" && isWorkbookDuplicateAmbiguous(draft.worksheets.length),
+        });
+        setMappingDraft(null);
+        setStage(null);
+        setStatusMessage("وجد المحرك دفعة أو لقطة سابقة ببصمة الملف نفسها. اختر الإجراء، وسيُحفظ تعيين الأعمدة مع القرار.");
+        return;
+      }
+      setMappingDraft(null);
+      const staged = await processFile(
+        draft.file,
+        draft.fileHash,
+        "new_version",
+        undefined,
+        selectedProfileForFile,
+        periodKey.trim() || null,
+        sourceSystem,
+        sourceSystem === "manual" ? null : externalSourceReference.trim() || null,
+        draft.applicationKind,
+        draft.worksheetName,
+        [...draft.columnMapping],
+      );
+      if (staged && draft.extension === "xlsx" && draft.worksheetName) {
+        const nextQueue = workbookQueue?.fileHash === draft.fileHash
+          ? updateImportWorkbookQueueSheet(workbookQueue, draft.worksheetName, { status: "processed" })
+          : null;
+        if (nextQueue) {
+          setWorkbookQueue(nextQueue);
+          const summary = summarizeImportWorkbookQueue(nextQueue);
+          setStatusMessage("تم تجهيز ورقة " + draft.worksheetName + ". الأوراق المنجزة " +
+            summary.processed + "، المعلقة " + summary.pending + "، المتجاوزة " + summary.skipped +
+            "، والمحظورة " + summary.blocked + ". للمعاينة أو القرار: " +
+            (summary.reviewableSheetNames.join("، ") || "لا توجد") +
+            ". أعد اختيار المصنف نفسه لمتابعة ورقة أخرى؛ لا يحدث استيراد متعدد الأوراق تلقائيًا.");
+        }
+      } else if (!staged) {
+        // Keep the user's column map visible for correction or a deliberate retry.
+        setMappingDraft(draft);
+      }
+    } catch (cause) {
+      setStage(null);
+      setErrorMessage(cause instanceof Error ? cause.message : "تعذر بدء استيراد الملف بعد مراجعة التعيين.");
+      setMappingDraft(draft);
+    } finally {
+      setMappingBusy(false);
+    }
+  }
+
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = "";
-    if (!file || runningRef.current) return;
-    if (file.size === 0) { setErrorMessage('الملف فارغ. اختر ملفًا يحتوي على بيانات.'); return; }
+    if (files.length === 0 || runningRef.current || mappingBusy) return;
+    if (sourceSystem !== "manual" && !externalSourceReference.trim()) {
+      setErrorMessage("مرجع المصدر الخارجي/رقم الدفعة مطلوب عند الاستيراد من Onyx Pro أو ERP أو ملف مورد؛ لم يتم إنشاء دفعة.");
+      return;
+    }
+    const batchErrors = validateImportFileBatch(files);
+    if (batchErrors.length) {
+      setErrorMessage(batchErrors.join(" "));
+      return;
+    }
+    setSelectedImportFiles(files);
+    setSelectedImportFileIndex(0);
+    await prepareImportFile(files[0]);
+  }
+
+  async function loadNextSelectedImportFile() {
+    if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt || errorMessage ||
+        (stage !== null && stage !== "complete")) return;
+    const nextAction = getImportFileBatchNextAction({
+      fileCount: selectedImportFiles.length,
+      currentIndex: selectedImportFileIndex,
+      hasReviewableWorksheets: Boolean(
+        workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+      ),
+      activeFileAvailable: Boolean(activeImportFile),
+    });
+    if (nextAction === "reselect-workbook") {
+      setErrorMessage("تعذر استعادة الملف الحالي من الذاكرة. أعد اختيار المصنف نفسه لمتابعة أوراقه المعلقة.");
+      return;
+    }
+    if (nextAction === "next-worksheet") {
+      await prepareImportFile(activeImportFile!);
+      return;
+    }
+    if (nextAction !== "next-file") return;
+    const nextIndex = selectedImportFileIndex + 1;
+    const nextFile = selectedImportFiles[nextIndex];
+    if (!nextFile) return;
+    setSelectedImportFileIndex(nextIndex);
+    await prepareImportFile(nextFile);
+  }
+
+  async function skipFailedImportWorkItem() {
+    const failure = failedImportWorkItem;
+    if (!failure || !activeImportFile || runningRef.current || mappingBusy || mappingDraft || duplicatePrompt ||
+        (stage !== null && stage !== "complete")) return;
+
+    const hasReviewableWorksheets = Boolean(
+      workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+    );
+    const skipAction = getImportFileBatchSkipAction({
+      failureKind: failure.kind,
+      fileCount: selectedImportFiles.length,
+      currentIndex: selectedImportFileIndex,
+      hasReviewableWorksheets,
+      activeFileAvailable: Boolean(activeImportFile),
+    });
+
+    if (skipAction === "skip-worksheet") {
+      const failedSheet = failure.worksheetName
+        ? workbookQueue?.sheets.find((sheet) =>
+            sheet.worksheetName === failure.worksheetName &&
+            (sheet.status === "pending" || sheet.status === "blocked"))
+        : undefined;
+      if (!workbookQueue || !failedSheet) return;
+
+      const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, failedSheet.worksheetName, {
+        status: "skipped",
+      });
+      setWorkbookQueue(nextQueue);
+      setFailedImportWorkItem(null);
+      setErrorMessage("");
+      setMappingError("");
+      setStage(null);
+      setProgress(0);
+      const summary = summarizeImportWorkbookQueue(nextQueue);
+      setStatusMessage(
+        "بقرارك: تم تجاوز الورقة المتعذرة " + failedSheet.worksheetName +
+        " دون إنشاء دفعة أو اعتماد بياناتها. الأوراق المتبقية للمراجعة: " +
+        (summary.reviewableSheetNames.join("، ") || "لا توجد") +
+        ". يمكنك متابعة الورقة التالية أو إنهاء المصنف.",
+      );
+      return;
+    }
+
+    if (skipAction !== "skip-file") return;
+    const skippedFileName = failure.fileName;
+    const nextIndex = selectedImportFileIndex + 1;
+    const nextFile = selectedImportFiles[nextIndex];
+
+    setFailedImportWorkItem(null);
+    setErrorMessage("");
+    setMappingError("");
+    setMappingDraft(null);
+    setWorkbookQueue(null);
+    setHiddenWorksheetNames([]);
+
+    if (nextFile) {
+      setSelectedImportFileIndex(nextIndex);
+      await prepareImportFile(nextFile);
+      setStatusMessage("بقرارك: تم تجاوز الملف " + skippedFileName +
+        " دون إنشاء دفعة له. انتقلت القائمة إلى الملف التالي؛ راجع معاينته قبل المتابعة.");
+      return;
+    }
+
+    setSelectedImportFiles([]);
+    setSelectedImportFileIndex(0);
+    setActiveImportFile(null);
+    setStatusMessage("بقرارك: تم تجاوز الملف " + skippedFileName +
+      " دون إنشاء دفعة له. انتهت قائمة الملفات؛ لم تتأثر الملفات التي عولجت سابقًا.");
+  }
+
+  function cancelRemainingSelectedImportFiles() {
+    if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt ||
+        (stage !== null && stage !== "complete")) return;
+    if (workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0) {
+      setStatusMessage("لا يمكن إغلاق قائمة الملفات مع وجود أوراق غير محسومة. أكملها أو تجاوزها صراحةً أولًا.");
+      return;
+    }
+    const remaining = Math.max(0, selectedImportFiles.length - selectedImportFileIndex - 1);
+    setSelectedImportFiles([]);
+    setSelectedImportFileIndex(0);
+    setStatusMessage(remaining
+      ? "أُلغيت " + remaining + " ملفات لم تبدأ بعد. لا يتغير سجل أي ملف سبق استيراده."
+      : "أُغلقت قائمة الملفات؛ لم تُحذف أي دفعة أو لقطة سابقة.");
+  }
+
+  async function prepareImportFile(file: File) {
+    if (runningRef.current || mappingBusy) return;
+    setFailedImportWorkItem(null);
+    setActiveImportFile(file);
+    setHiddenWorksheetNames([]);
+    if (file.size === 0) { setErrorMessage("الملف فارغ. اختر ملفًا يحتوي على بيانات."); return; }
     if (file.size > MAX_IMPORT_FILE_BYTES) {
       setErrorMessage("حجم الملف يتجاوز الحد المسموح 100MB.");
       return;
@@ -940,117 +1540,144 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       setErrorMessage("مرجع المصدر الخارجي/رقم الدفعة مطلوب عند الاستيراد من Onyx Pro أو ERP أو ملف مورد؛ لم يتم إنشاء دفعة.");
       return;
     }
+    const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+    if (extension !== "csv" && extension !== "xlsx") {
+      setErrorMessage("القراءة البنيوية المدعومة حاليًا هي CSV وXLSX فقط. صيغة XLS الثنائية وPDF لا تُقرأ كجداول في هذا المسار، ولن ننشئ منها صفوفًا مفترضة.");
+      return;
+    }
     setErrorMessage("");
+    setMappingError("");
+    setMappingDraft(null);
     setStatusMessage("");
     setStage("reading");
     setProgress(0);
+    setMappingBusy(true);
+    let preparingWorksheetName: string | null = null;
     try {
+      const signaturePrefix = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+      assertImportFileSignature(extension, signaturePrefix);
       const fileHash = await hashFileSha256(file, (bytes) => {
         setProgress(Math.round((bytes / Math.max(file.size, 1)) * 10));
       });
       setStage("detecting");
-      const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+      let worksheets: ImportWizardSheet[] = [];
+      let hiddenSheetNames: string[] = [];
+      let preview: Awaited<ReturnType<typeof readImportFilePreview>>;
+      let selectedQueueSheet: ReturnType<typeof getNextReviewableImportWorkbookSheet> = null;
+      let nextQueue: ImportWorkbookQueue | null = null;
       if (extension === "xlsx") {
         const workbookSheets = await readImportWorkbookSheets(file);
-        const supportedWorksheets: ImportWorkbookSheet[] = [];
-        const unsupportedWorksheetNames: string[] = [];
-        const supportedKinds = new Map<"products" | "customers" | "inventory" | "product_units", string[]>();
-        for (const sheet of workbookSheets) {
-          const detection = detectImportDatasetKind(sheet.headers);
-          const normalizedStockHeaders = sheet.headers.map(normalizeOnyxStockBalanceHeader);
-          const isStockBalancesSheet = sheet.worksheetName.trim().toLocaleLowerCase("en") === "stockbalances" &&
-            ["item_code", "warehouse_code", "quantity", "as_of_date"].every((field) => normalizedStockHeaders.includes(field));
-          const applicationKind = detection.kind === "inventory" && isStockBalancesSheet ? "inventory" : detection.kind;
-          if (applicationKind === "products" || applicationKind === "customers" || applicationKind === "inventory" || applicationKind === "product_units") {
-            supportedWorksheets.push({ worksheetName: sheet.worksheetName, applicationKind });
-            const names = supportedKinds.get(applicationKind) ?? [];
-            names.push(sheet.worksheetName);
-            supportedKinds.set(applicationKind, names);
-          } else {
-            unsupportedWorksheetNames.push(sheet.worksheetName + " (" + detection.kind + ")");
-          }
-        }
-        const sheetOrder: Record<ImportWorkbookSheet["applicationKind"], number> = {
-          products: 0, customers: 1, product_units: 2, inventory: 3,
-        };
-        supportedWorksheets.sort((left, right) => sheetOrder[left.applicationKind] - sheetOrder[right.applicationKind]);
-        for (const [kind, names] of supportedKinds) {
-          if (names.length > 1) {
-            const kindLabel = kind === "products" ? "أصناف" : kind === "customers" ? "عملاء" : kind === "product_units" ? "وحدات أصناف" : "أرصدة مخزون";
-            throw new Error("يحتوي المصنف على أكثر من ورقة " + kindLabel +
-              " (" + names.join("، ") + "). اجمع كل مجموعة في ورقة واحدة بمفتاحها الفريد قبل الاستيراد؛ لم تُنشأ أي دفعة.");
-          }
-        }
-        if (supportedWorksheets.length === 0) {
-          throw new Error("لم يعثر المصنف على ورقة أصناف أو عملاء قابلة للاستيراد. الأوراق المكتشفة: " +
-            unsupportedWorksheetNames.join("، ") + ". لم تُنشأ أي دفعة أو تتغير بيانات.");
-        }
-        if (supportedWorksheets.some((sheet) => sheet.applicationKind !== "products") && !canRollbackImport) {
-          throw new Error("يحتوي المصنف على ورقة غير الأصناف؛ يلزم حساب مدير/مدير عام لاعتماد الوحدات والعملاء والمخزون. لم يبدأ أي استيراد.");
-        }
-        await processWorkbookSheets(file, fileHash, supportedWorksheets, unsupportedWorksheetNames);
-        return;
-      }
-
-      let detectedImportKind: "products" | "customers" | "product_units" = applicationKind;
-      let selectedWorksheetName: string | null = null;
-      if (extension === "csv") {
-        const headerRead = await readImportFileHeaders(file, extension);
-        const detection = detectImportDatasetKind(headerRead.headers);
-        if (detection.kind === "orders" || detection.kind === "pricing" || detection.kind === "inventory" || detection.kind === "ambiguous") {
-          throw new Error("هذا الملف من نوع " + detection.kind + " ولا يملك مسار اعتماد من نوع " + applicationKind +
-            ". لم تُنشأ دفعة ولم تتغير بيانات التشغيل.");
-        }
-        if (detection.kind === "products" || detection.kind === "customers" || detection.kind === "product_units") {
-          detectedImportKind = detection.kind;
-          if (detectedImportKind === "products" || detectedImportKind === "customers") setApplicationKind(detectedImportKind);
-        }
-      }
-      if (detectedImportKind !== "products" && !canRollbackImport) {
-        throw new Error(detectedImportKind === "product_units"
-          ? "استيراد وحدات الأصناف متاح للمدير أو المدير العام فقط."
-          : "استيراد دليل العملاء متاح للمدير أو المدير العام فقط.");
-      }
-      const selectedProfileForFile = detectedImportKind === "customers"
-        ? await ensureCustomerImportProfile()
-        : detectedImportKind === "product_units"
-          ? await ensureOnyxProductUnitImportProfile()
-          : activeProfileId;
-      const duplicate = await findImportDuplicate(fileHash, selectedProfileForFile, periodKey.trim() || null) as DuplicateResult;
-      if (duplicate.duplicate) {
-        setDuplicatePrompt({
-          file,
+        hiddenSheetNames = workbookSheets.hiddenWorksheetNames;
+        setHiddenWorksheetNames(hiddenSheetNames);
+        worksheets = workbookSheets.sheets.map((sheet) => ({
+          worksheetName: sheet.worksheetName,
+          headers: sheet.headers,
+          detectedKind: detectImportDatasetKind(sheet.headers, synonymMap).kind,
+        }));
+        nextQueue = createOrResumeImportWorkbookQueue(
+          workbookQueue,
           fileHash,
-          profileId: selectedProfileForFile,
-          periodKey: periodKey.trim() || null,
-          sourceSystem,
-          externalSourceReference: sourceSystem === "manual" ? null : externalSourceReference.trim() || null,
-          duplicate,
-          applicationKind: detectedImportKind,
-          worksheetName: selectedWorksheetName,
-          remainingWorksheets: [],
-          unsupportedWorksheetNames: [],
-        });
-        setStage(null);
-        setStatusMessage("وجد المحرك ملفًا بنفس البصمة للملف التعريفي والفترة المحددين. اختر الإجراء قبل المتابعة.");
-        return;
+          file.name,
+          worksheets.map((sheet) => ({
+            worksheetName: sheet.worksheetName,
+            detectedKind: sheet.detectedKind,
+            headerCount: sheet.headers.length,
+          })),
+        );
+        setWorkbookQueue(nextQueue);
+        selectedQueueSheet = getNextReviewableImportWorkbookSheet(nextQueue);
+        preparingWorksheetName = selectedQueueSheet?.worksheetName ?? null;
+        if (!selectedQueueSheet) {
+          setStage(null);
+          const summary = summarizeImportWorkbookQueue(nextQueue);
+          setStatusMessage("لا توجد أوراق معلقة قابلة للمعالجة. المنجزة " + summary.processed +
+            "، المتجاوزة " + summary.skipped + "، والمحظورة " + summary.blocked +
+            ". لم تُنشأ دفعة أخرى ولم تُكرر أي ورقة.");
+          return;
+        }
+        const selectedSheet = worksheets.find((sheet) => sheet.worksheetName === selectedQueueSheet?.worksheetName);
+        if (!selectedSheet) throw new Error("تعذر العثور على الورقة التالية في المصنف.");
+        preview = await readImportFilePreview(file, "xlsx", selectedSheet.worksheetName);
+      } else {
+        setWorkbookQueue(null);
+        preview = await readImportFilePreview(file, "csv");
       }
-      await processFile(file, fileHash, "new_version", undefined, selectedProfileForFile, periodKey.trim() || null, sourceSystem,
-        sourceSystem === "manual" ? null : externalSourceReference.trim() || null, detectedImportKind,
-        selectedWorksheetName);
+      const detectedKind = detectImportDatasetKind(preview.headers, synonymMap).kind;
+      const supported = ["products", "customers", "inventory", "product_units"].includes(detectedKind);
+      const selectedKind = selectedQueueSheet?.mapping?.applicationKind ??
+        (supported ? detectedKind as MappedImportKind : applicationKind);
+      const savedMapping = selectedQueueSheet?.mapping?.columnMapping;
+      const selectedColumnMapping = savedMapping?.length === preview.headers.length
+        ? [...savedMapping]
+        : suggestImportColumnMapping(preview.headers, selectedKind, synonymMap);
+      if (nextQueue && selectedQueueSheet) {
+        nextQueue = updateImportWorkbookQueueSheet(nextQueue, selectedQueueSheet.worksheetName, {
+          sampleRowCount: preview.sampleRows.length,
+          mapping: {
+            applicationKind: selectedKind,
+            columnMapping: selectedColumnMapping,
+            kindConfirmed: selectedQueueSheet.mapping?.kindConfirmed ?? supported,
+          },
+        });
+        setWorkbookQueue(nextQueue);
+      }
+      setMappingDraft({
+        file,
+        fileHash,
+        extension,
+        headers: preview.headers,
+        sampleRows: preview.sampleRows,
+        worksheetName: preview.worksheetName,
+        worksheets,
+        detectedKind,
+        applicationKind: selectedKind,
+        columnMapping: selectedColumnMapping,
+        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ?? supported,
+        step: "mapping",
+      });
+      setStage(null);
+      setProgress(0);
+      setProcessed(0);
+      setStatusMessage(
+        "اكتملت قراءة بنية الملف. اكتشف النظام النوع: " + detectedKind +
+        ". راجع كل عمود وعدّل التعيين قبل الانتقال؛ لم تُنشأ دفعة ولم تتغير بيانات الكتالوج أو المخزون." +
+        (hiddenSheetNames.length
+          ? " تنبيه: لم تُقرأ الأوراق المخفية التالية: " + hiddenSheetNames.join("، ") +
+            ". أظهرها في Excel وأعد اختيار الملف إن كانت تحتوي بيانات مطلوبة؛ لا تُستورد الأوراق المخفية تلقائيًا."
+          : "")
+      );
     } catch (cause) {
       setStage(null);
-      setErrorMessage(cause instanceof Error ? cause.message : "تعذر قراءة بصمة الملف.");
+      setFailedImportWorkItem({
+        kind: preparingWorksheetName ? "worksheet" : "file",
+        fileName: file.name,
+        worksheetName: preparingWorksheetName,
+      });
+      setErrorMessage(cause instanceof Error ? cause.message : "تعذرت قراءة الملف وبناء معاينة الأعمدة.");
+    } finally {
+      setMappingBusy(false);
     }
   }
 
   async function resolveDuplicate(action: DuplicateAction) {
     if (!duplicatePrompt) return;
     const pending = duplicatePrompt;
+    if (pending.worksheetCollisionSafeMode && !["ignore", "new_version"].includes(action)) {
+      setErrorMessage("فحص التكرار الحالي يعتمد بصمة ملف Excel الكامل ولا يميز الورقة الحالية عن بقية الأوراق. أوقفنا الاستبدال والدمج والاستئناف في هذا المصنف لمنع تعديل لقطة ورقة أخرى؛ اختر إنشاء نسخة جديدة أو تجاهل الورقة.");
+      return;
+    }
     setDuplicatePrompt(null);
     if (action === "ignore") {
-      setStatusMessage("تم تجاوز ورقة " + (pending.worksheetName ?? "CSV") + " دون تعديل النسخة السابقة.");
-      await processWorkbookSheets(pending.file, pending.fileHash, pending.remainingWorksheets, pending.unsupportedWorksheetNames);
+      if (workbookQueue?.fileHash === pending.fileHash && pending.worksheetName) {
+        const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, pending.worksheetName, { status: "skipped" });
+        setWorkbookQueue(nextQueue);
+        const summary = summarizeImportWorkbookQueue(nextQueue);
+        setStatusMessage("تم تجاوز الورقة " + pending.worksheetName + " دون تعديل النسخة السابقة. الأوراق التي ما زالت بانتظار المعاينة أو القرار: " +
+          (summary.reviewableSheetNames.join("، ") || "لا توجد") + ". أعد اختيار المصنف نفسه لمتابعة القائمة.");
+      } else {
+        setStatusMessage("تم تجاوز ورقة " + (pending.worksheetName ?? "CSV") + " دون تعديل النسخة السابقة.");
+        await processWorkbookSheets(pending.file, pending.fileHash, pending.remainingWorksheets, pending.unsupportedWorksheetNames);
+      }
       return;
     }
     let processed = false;
@@ -1066,16 +1693,25 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         pending.file, pending.fileHash, "new_version", openJob, pending.profileId, pending.periodKey,
         openJob.source_system ?? pending.sourceSystem,
         openJob.external_source_reference ?? pending.externalSourceReference,
-        pending.applicationKind, pending.worksheetName,
+        pending.applicationKind, pending.worksheetName, pending.columnMapping ?? undefined,
       );
     } else {
       processed = await processFile(
         pending.file, pending.fileHash, action, undefined, pending.profileId, pending.periodKey,
         pending.sourceSystem, pending.externalSourceReference, pending.applicationKind, pending.worksheetName,
+        pending.columnMapping ?? undefined,
       );
     }
     if (processed) {
-      await processWorkbookSheets(pending.file, pending.fileHash, pending.remainingWorksheets, pending.unsupportedWorksheetNames);
+      if (workbookQueue?.fileHash === pending.fileHash && pending.worksheetName) {
+        const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, pending.worksheetName, { status: "processed" });
+        setWorkbookQueue(nextQueue);
+        const summary = summarizeImportWorkbookQueue(nextQueue);
+        setStatusMessage("تم تجهيز الورقة " + pending.worksheetName + ". الأوراق التي ما زالت بانتظار المعاينة أو القرار: " +
+          (summary.reviewableSheetNames.join("، ") || "لا توجد") + ". أعد اختيار المصنف نفسه لمواصلة المعالجة؛ كل ورقة مستقلة.");
+      } else {
+        await processWorkbookSheets(pending.file, pending.fileHash, pending.remainingWorksheets, pending.unsupportedWorksheetNames);
+      }
     }
   }
 
@@ -1211,6 +1847,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       setErrorMessage("تعذر إثبات نوع دفعة مصدر هذه اللقطة؛ لم يبدأ الاعتماد. عالج الملف من مسار أصناف أو عملاء جديد.");
       return;
     }
+    if (!isOnyxSnapshotApplicationEnabled(importKind)) {
+      setErrorMessage(
+        getOnyxSnapshotApplicationBlockedMessage(importKind) ??
+        PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
+      );
+      return;
+    }
     if (snapshot.data_quality_score < 75) {
       setErrorMessage("جودة اللقطة أقل من الحد الأدنى للاعتماد؛ أعد معالجة الملف بعد تصحيح الصفوف.");
       return;
@@ -1318,16 +1961,35 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     }
   }
 
+  const failedImportSkipAction = getImportFileBatchSkipAction({
+    failureKind: failedImportWorkItem?.kind ?? null,
+    fileCount: selectedImportFiles.length,
+    currentIndex: selectedImportFileIndex,
+    hasReviewableWorksheets: Boolean(
+      workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+    ),
+    activeFileAvailable: Boolean(activeImportFile),
+  });
+
+  const selectedImportBatchAction = getImportFileBatchNextAction({
+    fileCount: selectedImportFiles.length,
+    currentIndex: selectedImportFileIndex,
+    hasReviewableWorksheets: Boolean(
+      workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+    ),
+    activeFileAvailable: Boolean(activeImportFile),
+  });
+
   return (
-    <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="معالجة CSV متدفقة، بصمات SHA-256، ملف تعريفي وإدارة نسخ دون حفظ الملفات الخام." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
+    <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وExcel XLSX، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
       <div className="import-layout">
         <section className="panel import-upload-panel">
           <div className="import-upload-icon"><Upload size={26} /></div>
           <h2>رفع ملف للمعالجة</h2>
-          <p>يدعم CSV وXLSX. يقرأ مصنف Excel متعدد الأوراق ويعالج الأصناف والعملاء، كما يجهّز ورقة StockBalances كلقطة مخزون مستقلة. لقطة المخزون لا تغيّر الأرصدة عند الرفع؛ يجب معاينة كل مخزن ثم تطبيق المصالحة المعتمدة من مركز لقطات أونكس. وحدات الأصناف والدفعات وحركات المخزون وقوائم الأسعار والطلبات تبقى غير مرحّلة حتى تتوفر أوامر اعتمادها المخصصة.</p>
+          <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة حاليًا: الأصناف، العملاء، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الأنواع الأخرى مثل الموردين والطلبات وقوائم الأسعار المستقلة لا تُعتمد حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
-              <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt)}
+              <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
                 onChange={(event) => {
                   setApplicationKind(event.target.value as "products" | "customers");
                   setApplicationNotice(null);
@@ -1370,27 +2032,169 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
             </label>
           </div>
           <label className="import-dropzone">
-            <input type="file" accept=".csv,.xlsx,.xls,.pdf" onChange={handleFile} disabled={Boolean(stage && stage !== "complete")} />
-            <FileDown size={22} /><strong>اختر CSV أو XLSX أو XLS أو PDF</strong>
-            <span>100MB كحد أقصى • شرائح 4MB • دفعات معالجة 1,000 صف</span>
+            <input
+              type="file"
+              accept=".csv,.xlsx"
+              multiple
+              onChange={handleFile}
+              disabled={Boolean(stage && stage !== "complete") || mappingBusy || Boolean(mappingDraft) ||
+                Boolean(duplicatePrompt) || selectedImportFiles.length > selectedImportFileIndex + 1 ||
+                Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && activeImportFile)}
+            />
+            <FileDown size={22} /><strong>اختر ملفًا أو عدة ملفات CSV / Excel XLSX</strong>
+            <span>حتى 20 ملفًا • 100MB لكل ملف • معالجة متتابعة مستقلة مع معاينة واعتماد لكل ملف</span>
           </label>
+          {(selectedImportFiles.length > 1 ||
+            Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)) && <div className="privacy-note" role="status">
+            {selectedImportBatchAction === "reselect-workbook"
+              ? <span>توجد أوراق معلقة في المصنف {workbookQueue?.fileName}. أعد اختيار الملف نفسه من الحقل أعلاه لاستئنافها؛ لا يلزم حفظ محتوى الملف في تخزين دائم.</span>
+              : <span>قائمة الملفات: {selectedImportFileIndex + 1} من {selectedImportFiles.length}. الملفات تُقرأ واحدًا تلو الآخر، ولكل ملف بصمته ومعاينته وقراره المستقل. لا تنتقل القائمة قبل حسم أوراق المصنف الحالي. قائمة الملفات المؤجلة في ذاكرة الصفحة فقط.</span>}
+            {selectedImportBatchAction === "reselect-workbook"
+              ? <strong>إعادة اختيار المصنف مطلوبة للمتابعة.</strong>
+              : selectedImportBatchAction === "next-worksheet" || selectedImportBatchAction === "next-file"
+                ? <Button variant="outline" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
+                    Boolean(errorMessage) || Boolean(stage && stage !== "complete") || runningRef.current}
+                    onClick={() => void loadNextSelectedImportFile()}>
+                    {selectedImportBatchAction === "next-worksheet" ? "قراءة الورقة التالية" : "قراءة الملف التالي"}
+                  </Button>
+                : <strong>اكتملت قراءة جميع الملفات المحددة.</strong>}
+            <Button variant="ghost" disabled={mappingBusy || Boolean(mappingDraft) || Boolean(duplicatePrompt) ||
+              Boolean(stage && stage !== "complete") || runningRef.current ||
+              Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0)}
+              onClick={cancelRemainingSelectedImportFiles}>إغلاق قائمة الملفات</Button>
+          </div>}
           {errorMessage && <div className="form-error"><XCircle size={15} /> {errorMessage}</div>}
+          {failedImportSkipAction !== "none" && <Button variant="outline"
+            disabled={mappingBusy || runningRef.current || Boolean(mappingDraft) || Boolean(duplicatePrompt)}
+            onClick={() => void skipFailedImportWorkItem()}>
+            {failedImportSkipAction === "skip-worksheet"
+              ? "تجاوز الورقة المتعذرة ومتابعة المصنف"
+              : "تجاوز الملف المتعذر ومتابعة القائمة"}
+          </Button>}
           {statusMessage && <div className="privacy-note" role="status"><ShieldCheck size={17} /><span>{statusMessage}</span></div>}
           <div className="privacy-note"><ShieldCheck size={17} /><span>الملف الخام لا يُخزن. لا تُحذف سجلات تشغيلية بسبب غيابها من ملف الاستيراد.</span></div>
+          {hiddenWorksheetNames.length > 0 && <div className="form-error" role="alert">
+            يحتوي المصنف على أوراق مخفية لم يقرأها المركز: <strong>{hiddenWorksheetNames.join("، ")}</strong>.
+            أظهر هذه الأوراق في Excel وأعد اختيار الملف إذا كانت تحتوي بيانات مطلوبة؛ الأوراق المخفية لا تُستورد ضمن قائمة الأوراق المرئية.
+          </div>}
         </section>
+
+        {workbookQueue && <section className="panel" style={{ gridColumn: "1 / -1" }} aria-labelledby="import-workbook-queue-title">
+          <div className="panel-head">
+            <div>
+              <h2 id="import-workbook-queue-title">قائمة أوراق المصنف</h2>
+              <p><strong>{workbookQueue.fileName}</strong> • SHA-256 {workbookQueue.fileHash.slice(0, 14)}…</p>
+            </div>
+            <Button variant="outline" disabled={mappingBusy || Boolean(stage) || runningRef.current ||
+              summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0}
+              onClick={() => setWorkbookQueue(null)}>إغلاق القائمة</Button>
+          </div>
+          <div className="privacy-note" role="status">
+            تُحفظ قائمة الأوراق وتعييناتها وقراراتها في sessionStorage الخاص بعلامة التبويب ومقيد بحساب المستخدم وملفه الوظيفي، وتُستعاد بعد تحديث الصفحة؛ لا يُحفظ الملف الخام ولا صفوفه. إذا تغير الحساب أو الملف الوظيفي لا تُستعاد قائمة الحساب السابق. أعد اختيار الملف نفسه لمتابعة المعالجة. تُعالج كل ورقة في دفعة مستقلة وبربط أعمدة مستقل. لا تُقرأ الأوراق الأخرى أو تُعتمد تلقائيًا. بعد إنهاء الورقة الحالية أعد اختيار الملف نفسه لمتابعة أول ورقة للمراجعة؛ تحمي بصمة الملف وفحص التكرار من إعادة تطبيق ورقة سابقة. العدد الظاهر لعينة الصفوف ليس العدد الإجمالي للبيانات.
+          </div>
+          <TableWrap><table>
+            <thead><tr><th>الورقة</th><th>النوع المكتشف</th><th>العناوين</th><th>عينة الصفوف</th><th>الحالة</th></tr></thead>
+            <tbody>{workbookQueue.sheets.map((sheet) => <tr key={sheet.worksheetName}>
+              <td><strong>{sheet.worksheetName}</strong></td>
+              <td>{IMPORT_DETECTION_LABELS[sheet.detectedKind as ImportDatasetDetectionKind] ?? sheet.detectedKind}</td>
+              <td>{formatNumber(sheet.headerCount)}</td>
+              <td>{sheet.sampleRowCount === null ? "لم تُعاين بعد" : formatNumber(sheet.sampleRowCount) + " (عينة)"}</td>
+              <td>{sheet.status === "processed" ? "تمت المعالجة" : sheet.status === "skipped" ? "تم التجاوز بقرار المستخدم" : sheet.status === "blocked" ? "محظورة — لا توجد معاملة اعتماد" : "معلقة — تنتظر مراجعة مستقلة"}</td>
+            </tr>)}</tbody>
+          </table></TableWrap>
+        </section>}
+
+        {mappingDraft && <section className="panel" style={{ gridColumn: "1 / -1" }} aria-labelledby="import-mapping-title">
+          <div className="panel-head">
+            <div>
+              <h2 id="import-mapping-title">{mappingDraft.step === "mapping" ? "المرحلة 1 — تعيين أعمدة الملف" : "المرحلة 2 — مراجعة التعيين قبل الاستيراد"}</h2>
+              <p><strong>{mappingDraft.file.name}</strong> • {formatNumber(mappingDraft.headers.length)} عمود • {formatNumber(mappingDraft.sampleRows.length)} صفوف عينة • SHA-256 {mappingDraft.fileHash.slice(0, 14)}…</p>
+            </div>
+            <span className="badge success">اكتشاف: {IMPORT_DETECTION_LABELS[mappingDraft.detectedKind]}</span>
+          </div>
+          <div className="form-grid">
+            <label className="form-field"><span>نوع السجلات المراد استيرادها</span>
+              <select value={mappingDraft.applicationKind} disabled={mappingBusy} onChange={(event) => changeMappedImportKind(event.target.value as MappedImportKind)}>
+                {(Object.keys(IMPORT_KIND_LABELS) as MappedImportKind[]).map((kind) => <option key={kind} value={kind}>{IMPORT_KIND_LABELS[kind]}</option>)}
+              </select>
+              <small>التعرف الآلي اقتراح أولي فقط. يمكنك تغيير نوع السجلات يدويًا؛ لا يسمح المحرك بالاعتماد إذا كان مفتاح المطابقة أو الحقول الإلزامية ناقصة.</small>
+            </label>
+            {mappingDraft.extension === "xlsx" && mappingDraft.worksheets.length > 1 && <label className="form-field"><span>ورقة Excel الحالية</span>
+              <select value={mappingDraft.worksheetName ?? ""} disabled={mappingBusy} onChange={(event) => void selectImportWorksheet(event.target.value)}>
+                {mappingDraft.worksheets.map((sheet) => {
+                  const queueSheet = workbookQueue?.fileHash === mappingDraft.fileHash
+                    ? workbookQueue.sheets.find((item) => item.worksheetName === sheet.worksheetName)
+                    : undefined;
+                  return <option key={sheet.worksheetName} value={sheet.worksheetName}
+                    disabled={Boolean(queueSheet && (queueSheet.status === "processed" || queueSheet.status === "skipped"))}>
+                    {sheet.worksheetName} — {IMPORT_DETECTION_LABELS[sheet.detectedKind]} — {queueSheet?.status === "processed" ? "تمت" : queueSheet?.status === "skipped" ? "متجاوزة" : queueSheet?.status === "blocked" ? "محظورة" : "معلقة"}
+                  </option>;
+                })}
+              </select>
+              <small>اختر الورقة المطلوبة. يتم قراءة رأسها وعينة بياناتها من الملف نفسه قبل إنشاء الدفعة.</small>
+            </label>}
+          </div>
+          {UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="form-error" role="alert">تعرف النظام على الملف كـ{IMPORT_DETECTION_LABELS[mappingDraft.detectedKind]}، لكن لا توجد معاملة اعتماد آمنة لهذا النوع حتى الآن. لن يتم توجيه البيانات إلى مسار الأصناف أو العملاء.</div>}
+          {!mappingDraft.kindConfirmed && !UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="privacy-note" role="status">النوع غير محسوم آليًا؛ اختر نوع السجلات من القائمة يدويًا قبل الانتقال.</div>}
+          <div className="privacy-note"><ShieldCheck size={17} /><span>التعيين الآلي يعتمد المرادفات العربية والإنجليزية المعروفة. أي عمود غير مؤكد يبقى «تجاهل» حتى تعيّنه بنفسك. العمود العام «السعر» لا يُنسب تلقائيًا إلى جملة الجملة أو الجملة أو التجزئة. أرصدة المصدر لا تغيّر المخزون الفعلي عند رفع الملف.</span></div>
+          {mappingDraft.step === "mapping" ? <>
+            <p><strong>اربط كل عنوان مصدر بالحقل الصحيح في نصر 1.</strong> يمكنك تعديل أي قائمة يدويًا؛ قيم العينة أسفل كل الأعمدة مأخوذة من الملف نفسه.</p>
+            <TableWrap><table>
+              <thead><tr>{mappingDraft.headers.map((header, index) => <th key={index} style={{ minWidth: 180, verticalAlign: "top" }}>
+                <strong>{header.trim() || "عمود بلا عنوان"}</strong>
+                <select aria-label={"تعيين العمود " + (index + 1) + " " + header} value={mappingDraft.columnMapping[index] ?? ""}
+                  disabled={mappingBusy} onChange={(event) => changeMappedColumn(index, event.target.value)} style={{ display: "block", width: "100%", marginTop: 6 }}>
+                  <option value="">تجاهل هذا العمود</option>
+                  {IMPORT_FIELD_OPTIONS[mappingDraft.applicationKind].map((field) => <option key={field} value={field}>{IMPORT_FIELD_LABELS[field] ?? field}</option>)}
+                </select>
+              </th>)}</tr></thead>
+              <tbody>{mappingDraft.sampleRows.map((row, rowIndex) => <tr key={rowIndex}>
+                {mappingDraft.headers.map((_, columnIndex) => <td key={columnIndex} style={{ minWidth: 150, maxWidth: 260, whiteSpace: "normal", overflowWrap: "anywhere" }}>{row[columnIndex] ?? "—"}</td>)}
+              </tr>)}</tbody>
+            </table></TableWrap>
+            {!mappingDraft.sampleRows.length && <Empty text="تمت قراءة العناوين ولم يعثر القارئ على صفوف بيانات في الورقة المحددة." />}
+            {mappingError && <ErrorBox message={mappingError} />}
+            <div className="toolbar-actions" style={{ justifyContent: "flex-end", marginTop: 12 }}>
+              <Button variant="outline" disabled={mappingBusy} onClick={() => { setMappingDraft(null); setMappingError(""); setStatusMessage("أُغلقت معاينة الورقة الحالية؛ لم تُعالج."); }}>إلغاء المعاينة</Button>
+              {mappingDraft.extension === "xlsx" && workbookQueue?.fileHash === mappingDraft.fileHash && (
+                <Button variant="outline" disabled={mappingBusy} onClick={skipCurrentWorkbookSheet}>تجاوز هذه الورقة</Button>
+              )}
+              <Button disabled={mappingBusy || !mappingDraft.sampleRows.length} onClick={advanceMappedImportToReview}>التالي — مراجعة التعيين</Button>
+            </div>
+          </> : <>
+            <div className="privacy-note"><ShieldCheck size={17} /><span>تم التحقق من وجود الحقول الإلزامية وعدم ربط عمودين بالحقل نفسه. هذه مراجعة أخيرة للتعيين قبل قراءة جميع صفوف الملف؛ لا يوجد اعتماد حتى مراجعة اللقطة والضغط على زر الاعتماد النهائي لاحقًا.</span></div>
+            <TableWrap><table><thead><tr><th>عنوان الملف</th><th>الحقل في نصر 1</th><th>الإجراء</th></tr></thead>
+              <tbody>{mappingDraft.headers.map((header, index) => <tr key={index}>
+                <td>{header || "—"}</td>
+                <td>{mappingDraft.columnMapping[index] ? IMPORT_FIELD_LABELS[mappingDraft.columnMapping[index]] ?? mappingDraft.columnMapping[index] : "—"}</td>
+                <td>{mappingDraft.columnMapping[index] ? "سيتم إدراجه في الصف المنظم" : "تجاهل"}</td>
+              </tr>)}</tbody>
+            </table></TableWrap>
+            {mappingError && <ErrorBox message={mappingError} />}
+            <div className="toolbar-actions" style={{ justifyContent: "flex-end", marginTop: 12 }}>
+              <Button variant="outline" disabled={mappingBusy} onClick={() => { setMappingDraft({ ...mappingDraft, step: "mapping" }); setMappingError(""); }}>تعديل التعيين</Button>
+              <Button disabled={mappingBusy} onClick={() => void startMappedImport()}>تأكيد التعيين وقراءة جميع الصفوف</Button>
+            </div>
+          </>}
+        </section>}
 
         {duplicatePrompt && <section className="panel" role="alert" style={{ gridColumn: "1 / -1", borderColor: "#d8c17a" }}>
           <h2>تم اكتشاف ملف مطابق</h2>
           <p>الاسم: <strong>{duplicatePrompt.file.name}</strong> • SHA-256: <code>{duplicatePrompt.fileHash.slice(0, 20)}…</code> • المصدر: {duplicatePrompt.sourceSystem} • مرجع المصدر: {duplicatePrompt.externalSourceReference ?? "غير محدد"} • دفعات سابقة: {duplicatePrompt.duplicate.jobs.length} • لقطات: {duplicatePrompt.duplicate.snapshots.length}</p>
+          {duplicatePrompt.worksheetCollisionSafeMode && (
+            <div className="privacy-note" role="alert">
+              هذا مصنف متعدد الأوراق. فحص التكرار الخادمي الحالي يعتمد بصمة الملف الكامل ولا يميز الورقة الحالية عن ورقة شقيقة. لذلك أوقفنا الاستبدال والدمج والاستئناف هنا؛ المتاح بأمان هو تجاهل الورقة أو إنشاء نسخة جديدة. لا نغيّر لقطة أي ورقة أخرى.
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <Button variant="outline" onClick={() => void resolveDuplicate("ignore")}>تجاهل</Button>
-            {duplicatePrompt.duplicate.jobs.some((item) => ["staging", "failed"].includes(item.status) && Boolean(item.upload_session_id)) &&
+            {!duplicatePrompt.worksheetCollisionSafeMode && duplicatePrompt.duplicate.jobs.some((item) => ["staging", "failed"].includes(item.status) && Boolean(item.upload_session_id)) &&
               <Button variant="secondary" onClick={() => void resolveDuplicate("resume")}>استئناف دفعة غير مكتملة</Button>}
-            <Button variant="secondary" onClick={() => void resolveDuplicate("replace")}>استبدال النسخة</Button>
-            <Button variant="secondary" onClick={() => void resolveDuplicate("merge")}>دمج وفق سياسة الملف</Button>
+            {!duplicatePrompt.worksheetCollisionSafeMode && <Button variant="secondary" onClick={() => void resolveDuplicate("replace")}>استبدال النسخة</Button>}
+            {!duplicatePrompt.worksheetCollisionSafeMode && <Button variant="secondary" onClick={() => void resolveDuplicate("merge")}>دمج وفق سياسة الملف</Button>}
             <Button onClick={() => void resolveDuplicate("new_version")}>إنشاء نسخة جديدة</Button>
           </div>
-          <small style={{ display: "block", marginTop: 8 }}>الاستبدال يؤرشف اللقطة السابقة ولا يمحو سجلها. التعارضات التي تتطلب قرارًا بشريًا توقف الدمج.</small>
+          {!duplicatePrompt.worksheetCollisionSafeMode && <small style={{ display: "block", marginTop: 8 }}>الاستبدال يؤرشف اللقطة السابقة ولا يمحو سجلها. التعارضات التي تتطلب قرارًا بشريًا توقف الدمج.</small>}
         </section>}
 
         <section className="panel pipeline-panel">
@@ -1444,10 +2248,19 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                     {snapshot.report_type === "inventory_stock" ? (
                       <span className="privacy-note">تُعاين وتُعتمد تسوية هذا الرصيد من مركز لقطات أونكس، لكل مخزن على حدة.</span>
                     ) : (
-                      <Button disabled={!canRollbackImport || Boolean(applicationBusyId) || snapshot.data_quality_score < 75 || !snapshot.import_kind}
-                        onClick={() => void applyReadySnapshot(snapshot)}>
-                        {applicationBusyId === snapshot.id ? "جارٍ الاعتماد…" : snapshot.import_kind === "products" ? "اعتماد الأصناف" : snapshot.import_kind === "customers" ? "اعتماد العملاء" : snapshot.import_kind === "product_units" ? "اعتماد تحويلات الوحدات" : "النوع غير مؤكد"}
-                      </Button>
+                      <>
+                        <Button disabled={!canRollbackImport || Boolean(applicationBusyId) || snapshot.data_quality_score < 75 || !snapshot.import_kind || !isOnyxSnapshotApplicationEnabled(snapshot.import_kind)}
+                          onClick={() => void applyReadySnapshot(snapshot)}>
+                          {applicationBusyId === snapshot.id ? "جارٍ الاعتماد…" :
+                            snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") ? "تطبيق الأصناف متوقف مؤقتًا" :
+                            snapshot.import_kind === "products" ? "اعتماد الأصناف" :
+                            snapshot.import_kind === "customers" ? "اعتماد العملاء" :
+                            snapshot.import_kind === "product_units" ? "اعتماد تحويلات الوحدات" : "النوع غير مؤكد"}
+                        </Button>
+                        {snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") && (
+                          <span className="privacy-note" role="status">{PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE}</span>
+                        )}
+                      </>
                     )}
                   </div></td>
                 </tr>
