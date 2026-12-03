@@ -11,6 +11,9 @@ export type ImportFileBatchNextAction =
   | "next-file"
   | "complete";
 
+export type ImportFileBatchFailureKind = "file" | "worksheet";
+export type ImportFileBatchSkipAction = "skip-worksheet" | "skip-file" | "none";
+
 /** Validate the whole selection before processing any file so a bad item is never skipped silently. */
 export function validateImportFileBatch(
   files: readonly ImportFileBatchDescriptor[],
@@ -51,4 +54,28 @@ export function getImportFileBatchNextAction(input: {
     return "next-file";
   }
   return "complete";
+}
+
+/** Allow an explicit, user-confirmed skip only for the work item that failed to parse. */
+export function getImportFileBatchSkipAction(input: {
+  failureKind: ImportFileBatchFailureKind | null;
+  fileCount: number;
+  currentIndex: number;
+  hasReviewableWorksheets: boolean;
+  activeFileAvailable: boolean;
+}): ImportFileBatchSkipAction {
+  if (
+    !input.failureKind ||
+    !input.activeFileAvailable ||
+    !Number.isSafeInteger(input.fileCount) ||
+    !Number.isSafeInteger(input.currentIndex) ||
+    input.fileCount < 1 ||
+    input.currentIndex < 0 ||
+    input.currentIndex >= input.fileCount
+  ) return "none";
+
+  if (input.failureKind === "worksheet") {
+    return input.hasReviewableWorksheets ? "skip-worksheet" : "none";
+  }
+  return input.hasReviewableWorksheets ? "none" : "skip-file";
 }

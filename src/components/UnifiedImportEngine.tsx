@@ -8,7 +8,7 @@ import {
 } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { projectOnyxSnapshotPreviewRow } from "@/lib/onyx-snapshot-preview";
-import { getImportFileBatchNextAction, validateImportFileBatch } from "@/lib/import-file-batch";
+import { getImportFileBatchNextAction, getImportFileBatchSkipAction, validateImportFileBatch, type ImportFileBatchFailureKind } from "@/lib/import-file-batch";
 import {
   getOnyxSnapshotApplicationBlockedMessage, isOnyxSnapshotApplicationEnabled,
   isOnyxSnapshotReadyForApplication, PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
@@ -388,6 +388,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [selectedImportFiles, setSelectedImportFiles] = useState<File[]>([]);
   const [selectedImportFileIndex, setSelectedImportFileIndex] = useState(0);
   const [activeImportFile, setActiveImportFile] = useState<File | null>(null);
+  const [failedImportWorkItem, setFailedImportWorkItem] = useState<{
+    kind: ImportFileBatchFailureKind;
+    fileName: string;
+    worksheetName: string | null;
+  } | null>(null);
   const [workbookQueue, setWorkbookQueue] = useState<ImportWorkbookQueue | null>(null);
   const [hiddenWorksheetNames, setHiddenWorksheetNames] = useState<string[]>([]);
   const [workbookQueueRestored, setWorkbookQueueRestored] = useState(false);
@@ -1436,6 +1441,76 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     await prepareImportFile(nextFile);
   }
 
+  async function skipFailedImportWorkItem() {
+    const failure = failedImportWorkItem;
+    if (!failure || !activeImportFile || runningRef.current || mappingBusy || mappingDraft || duplicatePrompt ||
+        (stage !== null && stage !== "complete")) return;
+
+    const hasReviewableWorksheets = Boolean(
+      workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+    );
+    const skipAction = getImportFileBatchSkipAction({
+      failureKind: failure.kind,
+      fileCount: selectedImportFiles.length,
+      currentIndex: selectedImportFileIndex,
+      hasReviewableWorksheets,
+      activeFileAvailable: Boolean(activeImportFile),
+    });
+
+    if (skipAction === "skip-worksheet") {
+      const failedSheet = failure.worksheetName
+        ? workbookQueue?.sheets.find((sheet) =>
+            sheet.worksheetName === failure.worksheetName &&
+            (sheet.status === "pending" || sheet.status === "blocked"))
+        : undefined;
+      if (!workbookQueue || !failedSheet) return;
+
+      const nextQueue = updateImportWorkbookQueueSheet(workbookQueue, failedSheet.worksheetName, {
+        status: "skipped",
+      });
+      setWorkbookQueue(nextQueue);
+      setFailedImportWorkItem(null);
+      setErrorMessage("");
+      setMappingError("");
+      setStage(null);
+      setProgress(0);
+      const summary = summarizeImportWorkbookQueue(nextQueue);
+      setStatusMessage(
+        "بقرارك: تم تجاوز الورقة المتعذرة " + failedSheet.worksheetName +
+        " دون إنشاء دفعة أو اعتماد بياناتها. الأوراق المتبقية للمراجعة: " +
+        (summary.reviewableSheetNames.join("، ") || "لا توجد") +
+        ". يمكنك متابعة الورقة التالية أو إنهاء المصنف.",
+      );
+      return;
+    }
+
+    if (skipAction !== "skip-file") return;
+    const skippedFileName = failure.fileName;
+    const nextIndex = selectedImportFileIndex + 1;
+    const nextFile = selectedImportFiles[nextIndex];
+
+    setFailedImportWorkItem(null);
+    setErrorMessage("");
+    setMappingError("");
+    setMappingDraft(null);
+    setWorkbookQueue(null);
+    setHiddenWorksheetNames([]);
+
+    if (nextFile) {
+      setSelectedImportFileIndex(nextIndex);
+      await prepareImportFile(nextFile);
+      setStatusMessage("بقرارك: تم تجاوز الملف " + skippedFileName +
+        " دون إنشاء دفعة له. انتقلت القائمة إلى الملف التالي؛ راجع معاينته قبل المتابعة.");
+      return;
+    }
+
+    setSelectedImportFiles([]);
+    setSelectedImportFileIndex(0);
+    setActiveImportFile(null);
+    setStatusMessage("بقرارك: تم تجاوز الملف " + skippedFileName +
+      " دون إنشاء دفعة له. انتهت قائمة الملفات؛ لم تتأثر الملفات التي عولجت سابقًا.");
+  }
+
   function cancelRemainingSelectedImportFiles() {
     if (runningRef.current || mappingBusy || mappingDraft || duplicatePrompt ||
         (stage !== null && stage !== "complete")) return;
@@ -1453,6 +1528,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
 
   async function prepareImportFile(file: File) {
     if (runningRef.current || mappingBusy) return;
+    setFailedImportWorkItem(null);
     setActiveImportFile(file);
     setHiddenWorksheetNames([]);
     if (file.size === 0) { setErrorMessage("الملف فارغ. اختر ملفًا يحتوي على بيانات."); return; }
@@ -1476,6 +1552,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setStage("reading");
     setProgress(0);
     setMappingBusy(true);
+    let preparingWorksheetName: string | null = null;
     try {
       const signaturePrefix = new Uint8Array(await file.slice(0, 8).arrayBuffer());
       assertImportFileSignature(extension, signaturePrefix);
@@ -1509,6 +1586,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         );
         setWorkbookQueue(nextQueue);
         selectedQueueSheet = getNextReviewableImportWorkbookSheet(nextQueue);
+        preparingWorksheetName = selectedQueueSheet?.worksheetName ?? null;
         if (!selectedQueueSheet) {
           setStage(null);
           const summary = summarizeImportWorkbookQueue(nextQueue);
@@ -1570,6 +1648,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       );
     } catch (cause) {
       setStage(null);
+      setFailedImportWorkItem({
+        kind: preparingWorksheetName ? "worksheet" : "file",
+        fileName: file.name,
+        worksheetName: preparingWorksheetName,
+      });
       setErrorMessage(cause instanceof Error ? cause.message : "تعذرت قراءة الملف وبناء معاينة الأعمدة.");
     } finally {
       setMappingBusy(false);
@@ -1878,6 +1961,16 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     }
   }
 
+  const failedImportSkipAction = getImportFileBatchSkipAction({
+    failureKind: failedImportWorkItem?.kind ?? null,
+    fileCount: selectedImportFiles.length,
+    currentIndex: selectedImportFileIndex,
+    hasReviewableWorksheets: Boolean(
+      workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0,
+    ),
+    activeFileAvailable: Boolean(activeImportFile),
+  });
+
   const selectedImportBatchAction = getImportFileBatchNextAction({
     fileCount: selectedImportFiles.length,
     currentIndex: selectedImportFileIndex,
@@ -1971,6 +2064,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               onClick={cancelRemainingSelectedImportFiles}>إغلاق قائمة الملفات</Button>
           </div>}
           {errorMessage && <div className="form-error"><XCircle size={15} /> {errorMessage}</div>}
+          {failedImportSkipAction !== "none" && <Button variant="outline"
+            disabled={mappingBusy || runningRef.current || Boolean(mappingDraft) || Boolean(duplicatePrompt)}
+            onClick={() => void skipFailedImportWorkItem()}>
+            {failedImportSkipAction === "skip-worksheet"
+              ? "تجاوز الورقة المتعذرة ومتابعة المصنف"
+              : "تجاوز الملف المتعذر ومتابعة القائمة"}
+          </Button>}
           {statusMessage && <div className="privacy-note" role="status"><ShieldCheck size={17} /><span>{statusMessage}</span></div>}
           <div className="privacy-note"><ShieldCheck size={17} /><span>الملف الخام لا يُخزن. لا تُحذف سجلات تشغيلية بسبب غيابها من ملف الاستيراد.</span></div>
           {hiddenWorksheetNames.length > 0 && <div className="form-error" role="alert">

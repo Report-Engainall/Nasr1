@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getImportFileBatchNextAction,
+  getImportFileBatchSkipAction,
   MAX_IMPORT_BATCH_FILES,
   validateImportFileBatch,
 } from "./import-file-batch";
@@ -46,5 +47,49 @@ describe("sequential import file batch", () => {
     expect(getImportFileBatchNextAction({
       fileCount: 3, currentIndex: 2, hasReviewableWorksheets: false, activeFileAvailable: true,
     })).toBe("complete");
+  });
+});
+
+describe("explicit recovery after an import item fails to parse", () => {
+  const validFileBatch = {
+    fileCount: 3,
+    currentIndex: 1,
+    hasReviewableWorksheets: false,
+    activeFileAvailable: true,
+  };
+
+  it("allows skipping only a failed file when no workbook worksheet is pending", () => {
+    expect(getImportFileBatchSkipAction({
+      ...validFileBatch,
+      failureKind: "file",
+    })).toBe("skip-file");
+  });
+
+  it("allows skipping the exact failed worksheet while keeping the workbook queue reviewable", () => {
+    expect(getImportFileBatchSkipAction({
+      ...validFileBatch,
+      failureKind: "worksheet",
+      hasReviewableWorksheets: true,
+    })).toBe("skip-worksheet");
+  });
+
+  it("does not offer skip before a failure, without an active file, or for inconsistent indexes", () => {
+    expect(getImportFileBatchSkipAction({ ...validFileBatch, failureKind: null })).toBe("none");
+    expect(getImportFileBatchSkipAction({ ...validFileBatch, failureKind: "file", activeFileAvailable: false })).toBe("none");
+    expect(getImportFileBatchSkipAction({ ...validFileBatch, failureKind: "file", currentIndex: -1 })).toBe("none");
+    expect(getImportFileBatchSkipAction({ ...validFileBatch, failureKind: "file", currentIndex: 3 })).toBe("none");
+  });
+
+  it("never skips a whole file while unresolved workbook sheets remain", () => {
+    expect(getImportFileBatchSkipAction({
+      ...validFileBatch,
+      failureKind: "file",
+      hasReviewableWorksheets: true,
+    })).toBe("none");
+    expect(getImportFileBatchSkipAction({
+      ...validFileBatch,
+      failureKind: "worksheet",
+      hasReviewableWorksheets: false,
+    })).toBe("none");
   });
 });
