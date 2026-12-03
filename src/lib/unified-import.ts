@@ -1740,9 +1740,67 @@ function parseXlsxSharedStrings(xml: string): string[] {
 
 export type XlsxStyles = { numberFormats: Map<number, string>; cellStyleFormats: number[] };
 
+type XlsxStyleSectionName = "numFmts" | "cellXfs";
+
+type XlsxStyleSection = {
+  attributes: string;
+  content: string;
+};
+
+/** Read one bounded style-table section without silently accepting duplicate or truncated sections. */
+function readUniqueXlsxStyleSection(xml: string, name: XlsxStyleSectionName): XlsxStyleSection | null {
+  const openingPattern = new RegExp(\`<\${name}\\b([^>]*)>\`, "gi");
+  const opening = openingPattern.exec(xml);
+  const closingPattern = new RegExp(\`</\${name}\\s*>\`, "gi");
+  const closing = closingPattern.exec(xml);
+
+  if (!opening) {
+    if (closing) throw new Error("جدول أنماط XLSX يحتوي على قسم " + name + " غير مكتمل.");
+    return null;
+  }
+  if (openingPattern.exec(xml)) {
+    throw new Error("جدول أنماط XLSX يحتوي على قسم " + name + " مكرر.");
+  }
+
+  const rawAttributes = opening[1];
+  const selfClosing = /\/\s*$/.test(rawAttributes);
+  const attributes = selfClosing ? rawAttributes.replace(/\/\s*$/, "") : rawAttributes;
+  if (selfClosing) {
+    if (closing) throw new Error("جدول أنماط XLSX يحتوي على قسم " + name + " غير مكتمل.");
+    return { attributes, content: "" };
+  }
+
+  if (!closing || closing.index < opening.index + opening[0].length || closingPattern.exec(xml)) {
+    throw new Error("جدول أنماط XLSX يحتوي على قسم " + name + " غير مكتمل أو مكرر.");
+  }
+  return {
+    attributes,
+    content: xml.slice(opening.index + opening[0].length, closing.index),
+  };
+}
+
+/** Validate optional SpreadsheetML count attributes against entries actually parsed. */
+function assertXlsxStyleSectionCount(
+  section: XlsxStyleSection,
+  name: XlsxStyleSectionName,
+  actualCount: number,
+): void {
+  const countAttributePresent = /(?:^|\s)count\s*=/.test(section.attributes);
+  if (!countAttributePresent) return;
+  const rawCount = xlsxAttribute(section.attributes, "count");
+  if (rawCount === null || !/^\d+$/.test(rawCount)) {
+    throw new Error("جدول أنماط XLSX يحتوي على عدد عناصر غير صالح في القسم " + name + ".");
+  }
+  const declaredCount = Number(rawCount);
+  if (!Number.isSafeInteger(declaredCount) || declaredCount !== actualCount) {
+    throw new Error("جدول أنماط XLSX لا يطابق عدد العناصر المعلن في القسم " + name + ".");
+  }
+}
+
 function parseXlsxStyles(xml: string): XlsxStyles {
   const numberFormats = new Map<number, string>();
-  const customFormats = /<numFmts\b[^>]*>([\s\S]*?)<\/numFmts\s*>/i.exec(xml)?.[1] ?? '';
+  const customFormatSection = readUniqueXlsxStyleSection(xml, "numFmts");
+  const customFormats = customFormatSection?.content ?? "";
   const formatPattern = /<numFmt\b([^>]*?)\/?\s*>/g;
   let match: RegExpExecArray | null;
   while ((match = formatPattern.exec(customFormats))) {
@@ -1757,7 +1815,12 @@ function parseXlsxStyles(xml: string): XlsxStyles {
     }
     numberFormats.set(id, code);
   }
-  const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs\s*>/i.exec(xml)?.[1] ?? '';
+  if (customFormatSection) {
+    assertXlsxStyleSectionCount(customFormatSection, "numFmts", numberFormats.size);
+  }
+
+  const cellXfsSection = readUniqueXlsxStyleSection(xml, "cellXfs");
+  const xfs = cellXfsSection?.content ?? "";
   const cellStyleFormats: number[] = [];
   const xfPattern = /<xf\b([^>]*?)\/?\s*>/g;
   while ((match = xfPattern.exec(xfs))) {
@@ -1771,9 +1834,12 @@ function parseXlsxStyles(xml: string): XlsxStyles {
     }
     cellStyleFormats.push(id);
   }
+  if (cellXfsSection) {
+    assertXlsxStyleSectionCount(cellXfsSection, "cellXfs", cellStyleFormats.length);
+  }
+
   return { numberFormats, cellStyleFormats };
 }
-
 function excelSerialToIso(value: string, date1904: boolean): string {
   const serial = Number(value);
   if (!Number.isFinite(serial) || serial < 0 || serial > 2_958_465) return value;

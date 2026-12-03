@@ -695,8 +695,24 @@ describe("XLSX cell type and style integrity", () => {
     }
   });
 
+  it("rejects duplicate style sections and inconsistent declared entry counts", async () => {
+    const malformedStyles = [
+      '<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="000000"/></numFmts><numFmts count="1"><numFmt numFmtId="165" formatCode="0"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>',
+      '<styleSheet><numFmts count="2"><numFmt numFmtId="164" formatCode="000000"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>',
+      '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="000000"/></numFmts><cellXfs count="2"><xf numFmtId="164"/></cellXfs></styleSheet>',
+      '<styleSheet><cellXfs><xf numFmtId="164"/></cellXfs><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>',
+      '<styleSheet><numFmts count="invalid"><numFmt numFmtId="164" formatCode="000000"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>',
+    ];
+
+    for (const styles of malformedStyles) {
+      const file = createWorkbookWithCell('<c r="A2" t="n" s="0"><v>125</v></c>', styles);
+      await expect(parseXlsxFirstWorksheet(file, () => undefined))
+        .rejects.toThrow("جدول أنماط XLSX");
+    }
+  });
+
   it("preserves custom zero-padding number formats for numeric item codes", async () => {
-    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="000000"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>';
+    const styles = '<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="000000"/></numFmts><cellXfs count="1"><xf numFmtId="164"/></cellXfs></styleSheet>';
     const file = createWorkbookWithCell('<c r="A2" t="n" s="0"><v>125</v></c>', styles);
     const rows: string[][] = [];
 
