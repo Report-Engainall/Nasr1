@@ -114,7 +114,7 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
     expect(readiness).toHaveTextContent("Onyx Pro");
     expect(readiness).toHaveTextContent("المتكامل المحاسبي");
     expect(readiness).toHaveTextContent("لا يرسلها تلقائيًا إلى خادم Onyx");
-    expect(readiness).toHaveTextContent("لا تُرسل الفواتير أو سندات القبض أو القيود");
+    expect(readiness).toHaveTextContent("لا ينفذ طلبًا إلى ERP ولا يكتب في المبيعات أو المخزون أو الدفتر المالي");
 
     expect(screen.getByRole("region", { name: "تصدير بيانات الأغبري الحالية إلى Onyx" })).toBeInTheDocument();
   });
@@ -136,7 +136,7 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
 
     await waitFor(() => expect(mocks.invokeErpReadSync).toHaveBeenCalledTimes(9));
     const receiptCall = mocks.invokeErpReadSync.mock.calls.find(
-      (call: [string, { body: Record<string, unknown> }]) => call[1].body.object_type === "customer_payment_receipts",
+      (call) => call[1]?.body?.object_type === "customer_payment_receipts",
     );
     expect(receiptCall?.[0]).toBe("erp-read-sync");
     expect(receiptCall?.[1].body).toMatchObject({
@@ -149,7 +149,7 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
       status_only: true,
     });
     expect(screen.getAllByText("آخر قراءة مكتملة").length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/إصدار نقطة الحفظ: 3/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, element) => element?.textContent?.trim() === "إصدار نقطة الحفظ: 3").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/ERP_PROVIDER_NOT_CONFIGURED/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/صفحة 1 · HTTP 200 · 2 سجل/).length).toBeGreaterThan(0);
     expect(screen.getByText(/النقل الخارجي متوقف/)).toBeInTheDocument();
