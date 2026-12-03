@@ -14,24 +14,3 @@ export function isOnyxSnapshotReadyForApplication(
   if (status === "completed") return true;
   return kind === "product_units" && status === "completed_with_warnings";
 }
-
-// Product application remains fail-closed until P2 supplies a server-authoritative
-// tenant-scoped, idempotent and audited upsert that preserves unknown prices.
-export const PRODUCT_SNAPSHOT_APPLICATION_ENABLED = false;
-
-export const PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE =
-  "حُفظت لقطة الأصناف وأصبحت متاحة للمعاينة، لكن تطبيقها إلى الكتالوج متوقف مؤقتًا. لن تُعدّل سجلات الأصناف حتى يتوفر مسار اعتماد آمن يحدّث كود الصنف الموجود ويحافظ على الأسعار غير المحددة دون تحويلها إلى صفر.";
-
-export function isOnyxSnapshotApplicationEnabled(
-  kind: OnyxStagedSnapshotKind,
-): boolean {
-  return kind !== "products" || PRODUCT_SNAPSHOT_APPLICATION_ENABLED;
-}
-
-export function getOnyxSnapshotApplicationBlockedMessage(
-  kind: OnyxStagedSnapshotKind,
-): string | null {
-  return kind === "products" && !PRODUCT_SNAPSHOT_APPLICATION_ENABLED
-    ? PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE
-    : null;
-}

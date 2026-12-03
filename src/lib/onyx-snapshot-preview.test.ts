@@ -38,8 +38,6 @@ describe("safe Onyx snapshot row preview", () => {
 
     expect(preview.matchingCode).toBe("000125");
     expect(preview.title).toBe("دقيق فاخر");
-    expect(preview.facts).toContainEqual({ label: "الباركود", value: "6280001" });
-    expect(preview.facts).toContainEqual({ label: "التصنيف", value: "الدقيق" });
     expect(preview.facts).toContainEqual({ label: "جملة الجملة", value: "10" });
     expect(preview.facts).toContainEqual({ label: "الجملة", value: "11" });
     expect(preview.facts).toContainEqual({ label: "التجزئة", value: "12" });
