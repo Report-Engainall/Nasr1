@@ -1770,6 +1770,23 @@ function excelSerialToIso(value: string, date1904: boolean): string {
   return serial % 1 === 0 ? iso.slice(0, 10) : iso.replace(/\.000Z$/, 'Z');
 }
 
+function resolveXlsxCellStyleIndex(rawStyleIndex: string | null, styles: XlsxStyles): number {
+  if (rawStyleIndex === null) return 0;
+  if (!/^\\d+$/.test(rawStyleIndex)) {
+    throw new Error("خلية XLSX تشير إلى فهرس تنسيق غير صالح؛ تم رفض الملف بدل إسقاط تنسيقها بصمت.");
+  }
+  const styleIndex = Number(rawStyleIndex);
+  const hasImplicitDefaultStyle = styleIndex === 0 && styles.cellStyleFormats.length === 0;
+  if (
+    !Number.isSafeInteger(styleIndex) ||
+    styleIndex < 0 ||
+    (!hasImplicitDefaultStyle && styleIndex >= styles.cellStyleFormats.length)
+  ) {
+    throw new Error("خلية XLSX تشير إلى فهرس تنسيق غير موجود؛ تم رفض الملف بدل تجاهل تنسيقها بصمت.");
+  }
+  return styleIndex;
+}
+
 export function formatXlsxNumber(value: string, styleIndex: number, styles: XlsxStyles, date1904: boolean): string {
   const numFmtId = styles.cellStyleFormats[styleIndex] ?? 0;
   const customCode = styles.numberFormats.get(numFmtId);
@@ -1936,9 +1953,13 @@ function parseXlsxCellValue(
     case "e":
       return raw ? "#ERROR:" + raw : "";
     case "d":
+    case "str":
+      // SpreadsheetML str cells are already strings, not numeric serials.
       return raw;
+    case "n":
+      return formatXlsxNumber(raw, styleIndex, styles, date1904);
     default:
-      return formatXlsxNumber(raw, Number.isInteger(styleIndex) ? styleIndex : 0, styles, date1904);
+      throw new Error("نوع خلية XLSX غير مدعوم (" + kind + ")؛ تم رفض الملف بدل تفسير القيمة بنوع خاطئ.");
   }
 }
 
@@ -2274,7 +2295,7 @@ export async function parseXlsxFirstWorksheet(
       if (seenColumns.has(column)) throw new Error("خلية XLSX مكررة داخل الصف " + sourceRowNumber + ".");
       seenColumns.add(column);
       const kind = xlsxAttribute(attributes, "t") ?? "n";
-      const styleIndex = Number(xlsxAttribute(attributes, "s") ?? 0);
+      const styleIndex = resolveXlsxCellStyleIndex(xlsxAttribute(attributes, "s"), styles);
       const inner = cell[2] ?? "";
       values[column] = /<f\b/i.test(inner)
         ? xlsxFormulaCellMarker(cellReference)
