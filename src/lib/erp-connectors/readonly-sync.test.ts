@@ -521,6 +521,7 @@ describe("server-side ERP read connector contract", () => {
             ...record("price-currency-" + currency, "2026-11-27T10:00:00Z", {
               currencyCode: "YER",
             }),
+            objectType: "product_prices",
             fields: {
               item_code: "000125",
               price_list_code: "WHOLESALE",
@@ -1409,8 +1410,28 @@ describe("incremental ERP sync checkpoint orchestration", () => {
 
     const result = await runIncrementalReadOnlySync({ connector, store, scope, overlapMs: 120_000 });
     expect(inputs).toEqual([
-      { cursor: null, modifiedSince: "2026-11-27T08:58:00.000Z", maxRows: 1000 },
-      { cursor: "page-2", modifiedSince: null, maxRows: 1000 },
+      {
+        cursor: null,
+        modifiedSince: "2026-11-27T08:58:00.000Z",
+        maxRows: 1000,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
+      {
+        cursor: "page-2",
+        modifiedSince: null,
+        maxRows: 1000,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
     ]);
     expect(store.committed).toHaveLength(2);
     expect(store.committed[0].receipt).toEqual({
@@ -1699,8 +1720,10 @@ describe("incremental ERP sync checkpoint orchestration", () => {
 
   it("includes tenant and branch scope in the record idempotency key", async () => {
     const connector: ErpReadConnector = {
-      readPage: async () => ({
-        records: [record("same-external-id", "2026-11-27T10:00:00Z")],
+      readPage: async (input) => ({
+        records: [record("same-external-id", "2026-11-27T10:00:00Z", {
+          branchExternalId: input.scope.branchExternalId,
+        })],
         nextCursor: null,
         httpStatus: 200,
         externalRequestId: null,
@@ -1748,8 +1771,28 @@ describe("incremental ERP sync checkpoint orchestration", () => {
     };
     const result = await runIncrementalReadOnlySync({ connector, store, scope });
     expect(inputs).toEqual([
-      { cursor: "expired-cursor", modifiedSince: null, maxRows: 1000 },
-      { cursor: null, modifiedSince: "2026-11-27T09:58:00.000Z", maxRows: 1000 },
+      {
+        cursor: "expired-cursor",
+        modifiedSince: null,
+        maxRows: 1000,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
+      {
+        cursor: null,
+        modifiedSince: "2026-11-27T09:58:00.000Z",
+        maxRows: 1000,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
     ]);
     expect(result.status).toBe("complete");
     expect(result.checkpoint.pendingWatermark).toBeNull();
@@ -1806,10 +1849,50 @@ describe("incremental ERP sync checkpoint orchestration", () => {
     // The expired-cursor request consumes no additional rows, so the reset
     // request keeps the remaining budget at nine instead of restoring ten.
     expect(inputs).toEqual([
-      { cursor: "cursor-1", modifiedSince: null, maxRows: 10 },
-      { cursor: "cursor-2", modifiedSince: null, maxRows: 9 },
-      { cursor: null, modifiedSince: "2026-11-27T09:58:00.000Z", maxRows: 9 },
-      { cursor: "cursor-2", modifiedSince: null, maxRows: 8 },
+      {
+        cursor: "cursor-1",
+        modifiedSince: null,
+        maxRows: 10,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
+      {
+        cursor: "cursor-2",
+        modifiedSince: null,
+        maxRows: 9,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
+      {
+        cursor: null,
+        modifiedSince: "2026-11-27T09:58:00.000Z",
+        maxRows: 9,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
+      {
+        cursor: "cursor-2",
+        modifiedSince: null,
+        maxRows: 8,
+        scope: {
+          companyExternalId: "company-01",
+          branchExternalId: "branch-01",
+          warehouseExternalId: null,
+          currencyCode: null,
+        },
+      },
     ]);
     expect(result.status).toBe("complete");
     expect(result.pagesCommitted).toBe(3);
