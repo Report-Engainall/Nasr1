@@ -261,7 +261,7 @@ describe("ERP read-only Edge Function handler", () => {
     const payload = await response.json() as Record<string, unknown>;
 
     expect(response.status).toBe(503);
-    expect(payload.code).toBe("ERP_PROVIDER_NOT_CONFIGURED");
+    expect(payload.error).toBe("ERP_PROVIDER_NOT_CONFIGURED");
     expect(context.createConnector).not.toHaveBeenCalled();
     expect(context.readPage).not.toHaveBeenCalled();
   });
