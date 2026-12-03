@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/p4-erp-checkpoint-postgres17.yml"
+      - "docs/execution/ACTIVE_HANDOFF.md"
       - "supabase/config.toml"
       - "supabase/functions/_shared/erp-connectors/**"
       - "supabase/functions/erp-read-sync/**"

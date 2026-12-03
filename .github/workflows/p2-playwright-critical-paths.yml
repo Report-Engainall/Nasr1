@@ -43,12 +43,6 @@ on:
       - "scripts/test-decision-policy-learning-candidate.mjs"
       - "scripts/test-erp-sync-checkpoint-store.mjs"
       - "tsconfig.p4-typecheck.json"
-      - "supabase/functions/_shared/erp-connectors/**"
-      - "supabase/functions/erp-read-sync/**"
-      - "src/lib/erp-connectors/readonly-sync.test.ts"
-      - "src/lib/erp-connectors/supabase-checkpoint-store.test.ts"
-      - "src/lib/erp-connectors/erp-read-sync-handler.test.ts"
-      - "supabase/migrations/20261128010000_erp_sync_durable_checkpoint_staging.sql"
       - "e2e/**"
       - "playwright.config.ts"
       - "tsconfig.p2-e2e-typecheck.json"
@@ -472,8 +466,6 @@ jobs:
             echo "::warning::Package cache returned HTTP 429; retrying after ${delay}s (attempt ${attempt}/3)."
             sleep "$delay"
           done
-      - name: Strict TypeScript check for ERP connector, Edge handler and staged preview contracts
-        run: bunx tsc --noEmit -p tsconfig.p4-typecheck.json
       - name: Install pinned Supabase CLI
         uses: supabase/setup-cli@45a513f8c64c0bc8e0e3dfe572b5c95be85f6359
         with:
@@ -485,6 +477,8 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/pw-local" --no-save --no-package-lock --no-audit --no-fund @playwright/test@1.63.0
           mkdir -p node_modules/@playwright
           ln -s "$RUNNER_TEMP/pw-local/node_modules/@playwright/test" node_modules/@playwright/test
+      - name: Strict TypeScript check for ERP connector, Edge handler and staged preview contracts
+        run: bunx tsc --noEmit -p tsconfig.p4-typecheck.json
       - name: Strict TypeScript check for isolated Playwright acceptance
         run: bunx tsc --noEmit -p tsconfig.p2-e2e-typecheck.json
       - name: Cache pinned Playwright Chromium
@@ -661,10 +655,13 @@ jobs:
 
       - name: Test supplier invoice three-way matching, independent variance review and accounting handoff
         run: node scripts/test-supplier-invoice-three-way-accounting.mjs
+
+      # Keep P2's reservation/lot acceptance ahead of the independent gross-margin
+      # projection test so a failure in that later suite cannot skip FEFO proof.
+      - name: Test FEFO reservation expiry, reallocation, shortage/excess repair and shipment settlement
+        run: node scripts/test-inventory-batch-fefo.mjs
       - name: Test product gross margin from exact receipt-rooted FEFO sale batches on PostgreSQL 17
         run: node scripts/test-product-gross-margin-batch-cogs.mjs
-      - name: Test FEFO receipt lots, shipment consumption and cancellation release
-        run: node scripts/test-inventory-batch-fefo.mjs
       - name: Test Onyx reconciliation restores exact FEFO batch lots after positive and negative adjustments
         run: node scripts/test-onyx-inventory-reconciliation-batch-manifest.mjs
       - name: Test verified business-health supplier payable activity authorization, reconciliation and read-only behavior on PostgreSQL 17
