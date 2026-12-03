@@ -2307,7 +2307,7 @@ async function main() {
     entry_date:statementToday,
     due_date:null,
     entry_type:"adjustment",
-    debit_amount:"0",
+    debit_amount:"0.01",
     credit_amount:"0",
     source_document_number:null,
     description:"P2 isolated customer statement acceptance",
@@ -2482,7 +2482,7 @@ async function main() {
       externalId:"ONYX-YER-UNATTRIBUTABLE-001",
       fields:statementEntryFields({
         entry_reference:"UNATTRIBUTABLE-001",entry_date:statementToday,entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",description:"Corrected customer attribution",
+        debit_amount:"0.01",credit_amount:"0",description:"Corrected customer attribution",
       }),
       disposition:"updated",
     },
@@ -2490,7 +2490,7 @@ async function main() {
       externalId:"ONYX-YER-DESCRIPTION-LIMIT-001",
       fields:statementEntryFields({
         entry_reference:"DESCRIPTION-LIMIT-001",entry_date:statementToday,entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",description:"D".repeat(501),
+        debit_amount:"0.01",credit_amount:"0",description:"D".repeat(501),
       }),
       disposition:"created",
     },
@@ -2506,7 +2506,7 @@ async function main() {
       externalId:"ONYX-YER-DESCRIPTION-LIMIT-001",
       fields:statementEntryFields({
         entry_reference:"DESCRIPTION-LIMIT-001",entry_date:statementToday,entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",description:"D".repeat(500),
+        debit_amount:"0.01",credit_amount:"0",description:"D".repeat(500),
       }),
       disposition:"updated",
     },
@@ -2514,8 +2514,8 @@ async function main() {
   const afterDescriptionRepair = await rpc(customerDb,"select public.get_customer_account_statement() as result");
   const yerAfterDescriptionRepair = afterDescriptionRepair.external_statement.currencies.find(row=>row.currency_code==="YER");
   assert.ok(yerAfterDescriptionRepair);
-  assert.equal(yerAfterDescriptionRepair.entry_count,5);
-  assert.equal(Number(yerAfterDescriptionRepair.closing_balance),81);
+  assert.equal(yerAfterDescriptionRepair.entry_count,6);
+  assert.equal(Number(yerAfterDescriptionRepair.closing_balance),83.02);
   assert.equal(
     yerAfterDescriptionRepair.entries.find(row=>row.entry_reference==="DESCRIPTION-LIMIT-001")?.description.length,
     500,
@@ -2527,7 +2527,7 @@ async function main() {
       externalId:"ONYX-YER-DOCUMENT-LIMIT-001",
       fields:statementEntryFields({
         entry_reference:"DOCUMENT-LIMIT-001",entry_date:statementToday,entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",source_document_number:"D".repeat(161),
+        debit_amount:"0.01",credit_amount:"0",source_document_number:"D".repeat(161),
       }),
       disposition:"created",
     },
@@ -2543,7 +2543,7 @@ async function main() {
       externalId:"ONYX-YER-DOCUMENT-LIMIT-001",
       fields:statementEntryFields({
         entry_reference:"DOCUMENT-LIMIT-001",entry_date:statementToday,entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",source_document_number:"N".repeat(160),
+        debit_amount:"0.01",credit_amount:"0",source_document_number:"N".repeat(160),
       }),
       disposition:"updated",
     },
@@ -2551,7 +2551,7 @@ async function main() {
   const afterDocumentRepair = await rpc(customerDb,"select public.get_customer_account_statement() as result");
   const yerAfterDocumentRepair = afterDocumentRepair.external_statement.currencies.find(row=>row.currency_code==="YER");
   assert.ok(yerAfterDocumentRepair);
-  assert.equal(Number(yerAfterDocumentRepair.closing_balance),81);
+  assert.equal(Number(yerAfterDocumentRepair.closing_balance),83.03);
   assert.equal(
     yerAfterDocumentRepair.entries.find(row=>row.entry_reference==="DOCUMENT-LIMIT-001")?.source_document_number.length,
     160,
@@ -2563,7 +2563,7 @@ async function main() {
       externalId:"ONYX-YER-INVALID-CALENDAR-DATE-001",
       fields:statementEntryFields({
         entry_reference:"INVALID-CALENDAR-DATE-001",entry_date:"2026-02-31",entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",
+        debit_amount:"0.01",credit_amount:"0",
       }),
       disposition:"created",
     },
@@ -2579,7 +2579,7 @@ async function main() {
       externalId:"ONYX-YER-INVALID-CALENDAR-DATE-001",
       fields:statementEntryFields({
         entry_reference:"INVALID-CALENDAR-DATE-001",entry_date:statementToday,entry_type:"adjustment",
-        debit_amount:"0",credit_amount:"0",
+        debit_amount:"0.01",credit_amount:"0",
       }),
       disposition:"updated",
     },
@@ -2587,7 +2587,7 @@ async function main() {
   const afterDateRepair = await rpc(customerDb,"select public.get_customer_account_statement() as result");
   const yerAfterDateRepair = afterDateRepair.external_statement.currencies.find(row=>row.currency_code==="YER");
   assert.ok(yerAfterDateRepair);
-  assert.equal(Number(yerAfterDateRepair.closing_balance),81);
+  assert.equal(Number(yerAfterDateRepair.closing_balance),83.04);
   assert.equal(yerAfterDateRepair.entries.some(row=>row.entry_reference==="INVALID-CALENDAR-DATE-001"),true);
 
   await stageCustomerStatementPage("YER",11,[
@@ -2595,7 +2595,7 @@ async function main() {
       externalId:"ONYX-YER-INVALID-DUE-DATE-001",
       fields:statementEntryFields({
         entry_reference:"INVALID-DUE-DATE-001",entry_date:statementToday,due_date:"2026-02-31",
-        entry_type:"adjustment",debit_amount:"0",credit_amount:"0",
+        entry_type:"adjustment",debit_amount:"0.01",credit_amount:"0",
       }),
       disposition:"created",
     },
@@ -2611,7 +2611,7 @@ async function main() {
       externalId:"ONYX-YER-INVALID-DUE-DATE-001",
       fields:statementEntryFields({
         entry_reference:"INVALID-DUE-DATE-001",entry_date:statementToday,due_date:statementToday,
-        entry_type:"adjustment",debit_amount:"0",credit_amount:"0",
+        entry_type:"adjustment",debit_amount:"0.01",credit_amount:"0",
       }),
       disposition:"updated",
     },
@@ -2619,12 +2619,76 @@ async function main() {
   const afterDueDateRepair = await rpc(customerDb,"select public.get_customer_account_statement() as result");
   const yerAfterDueDateRepair = afterDueDateRepair.external_statement.currencies.find(row=>row.currency_code==="YER");
   assert.ok(yerAfterDueDateRepair);
-  assert.equal(Number(yerAfterDueDateRepair.closing_balance),81);
+  assert.equal(Number(yerAfterDueDateRepair.closing_balance),83.05);
   assert.equal(
     yerAfterDueDateRepair.entries.find(row=>row.entry_reference==="INVALID-DUE-DATE-001")?.due_date,
     statementToday,
     "a corrected due date becomes visible only after its later committed version",
   );
+
+  await stageCustomerStatementPage("YER",13,[
+    {
+      externalId:"ONYX-YER-ZERO-AMOUNT-SIDES-001",
+      fields:statementEntryFields({
+        entry_reference:"ZERO-AMOUNT-SIDES-001",entry_date:statementToday,entry_type:"adjustment",
+        debit_amount:"0",credit_amount:"0",
+      }),
+      disposition:"created",
+    },
+  ]);
+  await expectFailure(
+    "customer statement rejects rows with neither a positive debit nor a positive credit",
+    rpc(customerDb,"select public.get_customer_account_statement() as result"),
+    "55000",
+    "ERP customer statement contains rejected or invalid records",
+  );
+  await stageCustomerStatementPage("YER",14,[
+    {
+      externalId:"ONYX-YER-ZERO-AMOUNT-SIDES-001",
+      fields:statementEntryFields({
+        entry_reference:"ZERO-AMOUNT-SIDES-001",entry_date:statementToday,entry_type:"adjustment",
+        debit_amount:"0.01",credit_amount:"0",
+      }),
+      disposition:"updated",
+    },
+  ]);
+  const afterZeroSideRepair = await rpc(customerDb,"select public.get_customer_account_statement() as result");
+  assert.ok(afterZeroSideRepair.external_statement.currencies
+    .find(row=>row.currency_code==="YER")?.entries
+    .some(row=>row.entry_reference==="ZERO-AMOUNT-SIDES-001"),
+    "later exact-one-side correction must become customer-visible");
+
+  await stageCustomerStatementPage("YER",15,[
+    {
+      externalId:"ONYX-YER-DUAL-AMOUNT-SIDES-001",
+      fields:statementEntryFields({
+        entry_reference:"DUAL-AMOUNT-SIDES-001",entry_date:statementToday,entry_type:"adjustment",
+        debit_amount:"0.01",credit_amount:"0.01",
+      }),
+      disposition:"created",
+    },
+  ]);
+  await expectFailure(
+    "customer statement rejects rows with both a positive debit and positive credit",
+    rpc(customerDb,"select public.get_customer_account_statement() as result"),
+    "55000",
+    "ERP customer statement contains rejected or invalid records",
+  );
+  await stageCustomerStatementPage("YER",16,[
+    {
+      externalId:"ONYX-YER-DUAL-AMOUNT-SIDES-001",
+      fields:statementEntryFields({
+        entry_reference:"DUAL-AMOUNT-SIDES-001",entry_date:statementToday,entry_type:"adjustment",
+        debit_amount:"0",credit_amount:"0.01",
+      }),
+      disposition:"updated",
+    },
+  ]);
+  const afterDualSideRepair = await rpc(customerDb,"select public.get_customer_account_statement() as result");
+  assert.ok(afterDualSideRepair.external_statement.currencies
+    .find(row=>row.currency_code==="YER")?.entries
+    .some(row=>row.entry_reference==="DUAL-AMOUNT-SIDES-001"),
+    "later credit-only correction must become customer-visible");
 
   await db.unsafe(
     "delete from public.customer_financial_source_statement_scopes " +

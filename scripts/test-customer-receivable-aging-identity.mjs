@@ -95,9 +95,18 @@ async function main(){
  const payment=await managerDb.unsafe("select public.record_customer_payment($1::uuid,$2::numeric,'cash',$3::uuid)::text as id",[ids.invoices[0],"10.00",randomUUID()]);
  ids.payments.push(payment[0].id);
 
- // The canonical composite tenant FK must reject an invoice whose customer belongs
- // to another organization. This proves the boundary at write time; the bad row
- // must never be persisted and therefore cannot pollute the finance RPC.
+ // The APP_ONLY write guard rejects direct invoice writes before FK validation.
+ // Assert that the composite tenant FK is also present and validated independently.
+ const invoiceTenantConstraint=await db.unsafe(
+  "select conname,convalidated,pg_get_constraintdef(oid) as definition "+
+  "from pg_catalog.pg_constraint where conrelid='public.customer_invoices'::regclass "+
+  "and conname='tenant_integrity_invoices_customer_org_fk'"
+ );
+ assert.equal(invoiceTenantConstraint.length,1,"customer invoice tenant composite FK must exist");
+ assert.equal(invoiceTenantConstraint[0].convalidated,true,"customer invoice tenant composite FK must be validated");
+ assert.match(invoiceTenantConstraint[0].definition,/FOREIGN KEY \(organization_id, customer_id\)/i);
+ assert.match(invoiceTenantConstraint[0].definition,/REFERENCES .*customers\(organization_id, id\)/i);
+
  let crossTenantInsertError=null;
  try{
   await db.unsafe(
@@ -106,16 +115,9 @@ async function main(){
    [ids.invoices[2],organizationId,ids.foreignCustomer,ids.orders[2],"P2-AGING-INVOICE-X-"+suffix]
   );
  }catch(error){crossTenantInsertError=error;}
- if(crossTenantInsertError){
-  process.stderr.write("P2_CROSS_TENANT_INVOICE_REJECTION="+JSON.stringify({
-   code:crossTenantInsertError.code??null,
-   constraint:crossTenantInsertError.constraint_name??null,
-   message:crossTenantInsertError.message??null,
-  })+"\\n");
- }
  assert.ok(crossTenantInsertError,"cross-tenant invoice/customer ownership must be rejected by PostgreSQL");
- assert.equal(crossTenantInsertError.code,"23503","cross-tenant invoice/customer reference must fail as a foreign-key violation");
- assert.equal(crossTenantInsertError.constraint_name,"tenant_integrity_invoices_customer_org_fk","the tenant composite FK must be the rejecting boundary");
+ assert.equal(crossTenantInsertError.code,"55000","APP_ONLY source write guard rejects the invalid invoice before any ledger insert");
+ assert.match(crossTenantInsertError.message,/active APP_ONLY financial source/i);
  const rejectedInvoice=await db.unsafe("select count(*)::integer as count from public.customer_invoices where id=$1::uuid",[ids.invoices[2]]);
  assert.equal(rejectedInvoice[0].count,0,"rejected cross-tenant invoice must not persist");
  await setIdentity(managerDb,manager.auth_user_id,manager.email);
