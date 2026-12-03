@@ -56,6 +56,31 @@ export function normalizeOnyxStockBalanceHeader(value: string): string {
   return normalized;
 }
 
+
+export type SupportedImportFileExtension = "csv" | "xlsx";
+
+/** Reject renamed binary/workbook files before any import job or upload session is created. */
+export function assertImportFileSignature(
+  extension: SupportedImportFileExtension,
+  prefix: Uint8Array,
+): void {
+  const startsWith = (...signature: number[]) =>
+    signature.every((byte, index) => prefix[index] === byte);
+  const isZip = startsWith(0x50, 0x4b, 0x03, 0x04);
+  const isLegacyOle = startsWith(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+  const isPdf = startsWith(0x25, 0x50, 0x44, 0x46, 0x2d);
+
+  if (extension === "xlsx" && !isZip) {
+    if (isLegacyOle) throw new Error("محتوى الملف XLS ثنائي قديم وليس XLSX؛ لا يدعم مركز الاستيراد تحويله تلقائيًا.");
+    if (isPdf) throw new Error("محتوى الملف PDF وليس مصنف XLSX؛ لا يمكن قراءته كجدول.");
+    throw new Error("امتداد الملف XLSX لا يطابق توقيعه الداخلي؛ تم رفضه قبل إنشاء دفعة الاستيراد.");
+  }
+  if (extension === "csv" && (isZip || isLegacyOle || isPdf)) {
+    const actualFormat = isZip ? "XLSX/ZIP" : isLegacyOle ? "XLS ثنائي" : "PDF";
+    throw new Error("محتوى الملف " + actualFormat + " وليس CSV نصيًا؛ غيّر الصيغة إلى CSV أو اختر الامتداد الصحيح.");
+  }
+}
+
 export const MAX_IMPORT_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 100_000;
 export const MAX_IMPORT_COLUMNS = 100;
@@ -63,6 +88,25 @@ export const MAX_IMPORT_CELL_CHARS = 4_000;
 export const UPLOAD_CHUNK_BYTES = 4 * 1024 * 1024;
 export const PROCESSING_CHUNK_ROWS = 1_000;
 export const MAX_ARCHIVE_EXPANSION_FACTOR = 10;
+
+// Formula cached results are not trusted as fixed source values during import.
+// The visible marker carries the source cell address until row validation rejects the row.
+const XLSX_FORMULA_CELL_VALUE_PREFIX = "⟦صيغة Excel غير معتمدة: ";
+const XLSX_FORMULA_CELL_VALUE_SUFFIX = "⟧";
+
+function xlsxFormulaCellMarker(cellReference: string): string {
+  return XLSX_FORMULA_CELL_VALUE_PREFIX + cellReference.toUpperCase() + XLSX_FORMULA_CELL_VALUE_SUFFIX;
+}
+
+function xlsxFormulaCellAddress(value: string): string | null {
+  if (!value.startsWith(XLSX_FORMULA_CELL_VALUE_PREFIX) || !value.endsWith(XLSX_FORMULA_CELL_VALUE_SUFFIX)) return null;
+  const address = value.slice(XLSX_FORMULA_CELL_VALUE_PREFIX.length, -XLSX_FORMULA_CELL_VALUE_SUFFIX.length);
+  return /^[A-Z]{1,3}[1-9][0-9]*$/i.test(address) ? address.toUpperCase() : null;
+}
+
+export function isXlsxFormulaCellMarker(value: string): boolean {
+  return xlsxFormulaCellAddress(value) !== null;
+}
 
 function sortJsonObjectKeys(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortJsonObjectKeys);
@@ -307,6 +351,15 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "الرصيد الحالي": "quantity",
   "الرصيد الافتتاحي": "quantity",
   "رصيد أول المدة": "quantity",
+  "رصيد المستودع": "quantity",
+  "الرصيد بالمخزن": "quantity",
+  "رصيد الكمية": "quantity",
+  "الكمية المتبقية": "quantity",
+  "تاريخ الرصيد": "as_of_date",
+  "تاريخ المخزون": "as_of_date",
+  "تاريخ الجرد": "as_of_date",
+  "تاريخ التسوية": "as_of_date",
+  "as_of_date": "as_of_date",
   "الكمية الفعلية": "quantity",
   "المخزون": "quantity",
   "qty": "quantity",
@@ -367,10 +420,19 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "السعر الأساسي": "base_price",
   "base_price": "base_price",
   "سعر جملة الجملة": "price_wholesale_of_wholesale",
+  "جملة الجملة": "price_wholesale_of_wholesale",
+  "سعر البيع جملة الجملة": "price_wholesale_of_wholesale",
+  "سعر الجملة جملة": "price_wholesale_of_wholesale",
   "price_wholesale_of_wholesale": "price_wholesale_of_wholesale",
   "سعر الجملة": "price_wholesale",
+  "سعر البيع جملة": "price_wholesale",
+  "سعر البيع بالجملة": "price_wholesale",
+  "البيع جملة": "price_wholesale",
   "price_wholesale": "price_wholesale",
   "سعر التجزئة": "price_retail",
+  "سعر البيع تجزئة": "price_retail",
+  "سعر البيع بالتجزئة": "price_retail",
+  "البيع تجزئة": "price_retail",
   "price_retail": "price_retail",
   "التكلفة": "cost",
   "cost": "cost",
@@ -423,6 +485,9 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
 
   // Supplier identity columns.
   "المورد": "supplier_code",
+  "اسم المورد": "supplier_name",
+  "اسم المورد التجاري": "supplier_name",
+  "supplier_name": "supplier_name",
   "كود المورد": "supplier_code",
   "رقم المورد": "supplier_code",
   "supplier": "supplier_code",
@@ -455,21 +520,91 @@ export function normalizeHeader(value: string, synonyms: Record<string, string> 
 
 
 
-export type ImportDatasetDetectionKind = "products" | "customers" | "inventory" | "product_units" | "orders" | "pricing" | "ambiguous" | "unknown";
+export type ImportDatasetDetectionKind = "products" | "customers" | "suppliers" | "inventory" | "product_units" | "orders" | "pricing" | "ambiguous" | "unknown";
 export type ImportDatasetDetection = {
   kind: ImportDatasetDetectionKind;
   matchedFields: string[];
 };
 
+export type MappedImportKind = "products" | "customers" | "inventory" | "product_units";
+
+const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
+  products: [
+    "item_code", "product_name", "unit", "barcode", "category_name", "description",
+    "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+    "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity",
+  ],
+  customers: [
+    "customer_code", "business_name", "customer_name", "contact_name", "phone", "email",
+    "address", "tax_number",
+  ],
+  inventory: [
+    "item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity",
+    "reserved_quantity", "as_of_date", "batch_number", "expiry_date",
+  ],
+  product_units: ["item_code", "unit_code", "unit_name", "conversion_factor", "is_base_unit"],
+};
+
+const REQUIRED_IMPORT_FIELDS: Record<MappedImportKind, readonly string[]> = {
+  products: ["item_code", "product_name", "unit"],
+  customers: ["customer_code"],
+  inventory: ["item_code", "quantity", "warehouse_code", "as_of_date"],
+  product_units: ["item_code", "unit_code", "unit_name", "conversion_factor"],
+};
+
+/** Suggests only unambiguous canonical columns. A generic "price" is deliberately left unmapped. */
+export function suggestImportColumnMapping(
+  headers: readonly string[],
+  kind: MappedImportKind,
+  synonyms: Record<string, string> = DEFAULT_SYNONYMS,
+): string[] {
+  const allowed = new Set(IMPORT_MAPPING_FIELDS[kind]);
+  return headers.map((header) => {
+    const canonical = normalizeHeader(header, synonyms);
+    return allowed.has(canonical) ? canonical : "";
+  });
+}
+
+/** Rejects duplicate targets and incomplete keys before a staged import job can be created. */
+export function validateImportColumnMapping(
+  headers: readonly string[],
+  mapping: readonly string[],
+  kind: MappedImportKind,
+): string[] {
+  const errors: string[] = [];
+  if (!headers.length || headers.length !== mapping.length) {
+    return ["عدد تعيينات الأعمدة لا يطابق عدد أعمدة الملف."];
+  }
+  const allowed = new Set(IMPORT_MAPPING_FIELDS[kind]);
+  const assigned = mapping.filter((field) => field !== "");
+  for (const field of assigned) {
+    if (!allowed.has(field)) errors.push("الحقل غير مسموح لهذا النوع: " + field);
+  }
+  const duplicates = [...new Set(assigned.filter((field, index) => assigned.indexOf(field) !== index))];
+  for (const field of duplicates) errors.push("تم ربط أكثر من عمود بالحقل نفسه: " + field + "؛ اترك عمودًا واحدًا أو تجاهل الآخر.");
+  const missing = REQUIRED_IMPORT_FIELDS[kind].filter((field) => !assigned.includes(field));
+  if (kind === "customers" && !assigned.includes("business_name") && !assigned.includes("customer_name")) {
+    missing.push("business_name أو customer_name");
+  }
+  if (kind === "inventory" && !assigned.includes("as_of_date")) missing.push("as_of_date");
+  if (missing.length) errors.push("حقول إلزامية غير معيّنة: " + missing.join("، ") + ".");
+  return [...new Set(errors)];
+}
+
+
 /** Routes complete exchange files before staging so unsupported entities cannot be misapplied. */
-export function detectImportDatasetKind(headers: readonly string[]): ImportDatasetDetection {
+export function detectImportDatasetKind(
+  headers: readonly string[],
+  synonyms: Record<string, string> = DEFAULT_SYNONYMS,
+): ImportDatasetDetection {
   const fields = [...new Set(headers
     .filter((header): header is string => typeof header === "string")
-    .map((header) => normalizeHeader(header.replace(/^\uFEFF/, "")))
+    .map((header) => normalizeHeader(header.replace(/^\uFEFF/, ""), synonyms))
     .filter(Boolean))].sort();
   const set = new Set(fields);
   const hasItemCode = set.has("item_code");
   const hasCustomerCode = set.has("customer_code");
+  const hasSupplierIdentity = set.has("supplier_code") || set.has("supplier_name");
   const hasWarehouse = set.has("warehouse_code") || set.has("warehouse_name");
   const hasQuantity = set.has("quantity") || set.has("available_quantity");
   const productDetails = [
@@ -497,6 +632,11 @@ export function detectImportDatasetKind(headers: readonly string[]): ImportDatas
   if (hasOrderNumber && (hasCustomerCode || hasItemCode || set.has("order_date"))) {
     return { kind: "orders", matchedFields: fields.filter((field) =>
       ["order_number", "external_order_number", "order_id", "customer_code", "item_code"].includes(field),
+    ) };
+  }
+  if (hasSupplierIdentity && !hasItemCode && !hasCustomerCode) {
+    return { kind: "suppliers", matchedFields: fields.filter((field) =>
+      ["supplier_code", "supplier_name", "phone", "email", "address", "tax_number"].includes(field),
     ) };
   }
   if (hasItemCode && hasCustomerCode) {
@@ -806,8 +946,14 @@ export function validateCsvRow(
   if (values.length > headers.length) errors.push('عدد خلايا الصف أكبر من عدد أعمدة العناوين');
   for (let index = 0; index < Math.min(headers.length, values.length); index += 1) {
     const header = headers[index];
-    if (!header) continue;
     const value = values[index] ?? '';
+    const formulaAddress = xlsxFormulaCellAddress(value);
+    if (formulaAddress !== null) {
+      const fieldLabel = header?.trim() || `رقم العمود ${index + 1}`;
+      errors.push(`خلية Excel ${formulaAddress} في الحقل "${fieldLabel}" تحتوي على صيغة؛ لم نستخدم نتيجتها المحفوظة. استبدل الصيغة بقيمة ثابتة ثم أعد الاستيراد.`);
+      continue;
+    }
+    if (!header) continue;
     if (value.length > MAX_IMPORT_CELL_CHARS) {
       errors.push(`الخلية ${headers[index]} تتجاوز ${MAX_IMPORT_CELL_CHARS} حرف`);
       continue;
@@ -841,85 +987,270 @@ export function validateCsvRow(
   return { row_number: rowNumber, data, status: errors.length ? 'rejected' : 'valid', errors };
 }
 
-/** Stateful RFC4180-style CSV parser. It handles CRLF and escaped quotes across read boundaries. */
+export type CsvTextEncoding = "utf-8" | "utf-16le" | "utf-16be" | "windows-1256" | "windows-1252";
+export type CsvDialect = {
+  encoding: CsvTextEncoding;
+  delimiter: string;
+  bomBytes: number;
+};
+
+const CSV_DELIMITERS = [",", ";", "\t", "|"] as const;
+
+function detectCsvDelimiter(sample: string): string {
+  const directive = /^\uFEFF?sep=(,|;|\t|\|)\s*(?:\r\n|\r|\n|$)/i.exec(sample);
+  if (directive) return directive[1];
+  const rows: number[][] = [];
+  let counts = [0, 0, 0, 0];
+  let quoted = false;
+  for (let index = 0; index < sample.length && rows.length < 16; index += 1) {
+    const char = sample[index];
+    const next = sample[index + 1];
+    if (char === "\"" && quoted && next === "\"") {
+      index += 1;
+      continue;
+    }
+    if (char === "\"") {
+      quoted = !quoted;
+      continue;
+    }
+    if (!quoted) {
+      const delimiterIndex = CSV_DELIMITERS.indexOf(char as typeof CSV_DELIMITERS[number]);
+      if (delimiterIndex >= 0) counts[delimiterIndex] += 1;
+      if (char === "\r" || char === "\n") {
+        if (char === "\r" && next === "\n") index += 1;
+        if (counts.some((count) => count > 0)) rows.push(counts);
+        counts = [0, 0, 0, 0];
+      }
+    }
+  }
+  if (counts.some((count) => count > 0) && rows.length < 16) rows.push(counts);
+  let bestDelimiter = ",";
+  let bestScore = 0;
+  for (let candidate = 0; candidate < CSV_DELIMITERS.length; candidate += 1) {
+    const frequencies = new Map<number, number>();
+    for (const row of rows) {
+      const count = row[candidate];
+      if (count > 0) frequencies.set(count, (frequencies.get(count) ?? 0) + 1);
+    }
+    let modeCount = 0;
+    let modeFrequency = 0;
+    for (const [count, frequency] of frequencies) {
+      if (frequency > modeFrequency || (frequency === modeFrequency && count > modeCount)) {
+        modeCount = count;
+        modeFrequency = frequency;
+      }
+    }
+    const score = modeFrequency * 100 + modeCount;
+    if (modeCount > 0 && score > bestScore) {
+      bestScore = score;
+      bestDelimiter = CSV_DELIMITERS[candidate];
+    }
+  }
+  return bestDelimiter;
+}
+
+/**
+ * Detects common ERP CSV encodings and delimiters from a bounded file prefix.
+ * UTF-8 is preferred; legacy Arabic exports fall back to Windows-1256 only when strict UTF-8 fails.
+ */
+export function detectCsvDialect(bytes: Uint8Array): CsvDialect {
+  if (bytes.length === 0) throw new Error("ملف CSV فارغ.");
+  let encoding: CsvTextEncoding = "utf-8";
+  let bomBytes = 0;
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    bomBytes = 3;
+  } else if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+    encoding = "utf-16le";
+    bomBytes = 2;
+  } else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+    encoding = "utf-16be";
+    bomBytes = 2;
+  } else {
+    let evenNuls = 0;
+    let oddNuls = 0;
+    for (let index = 0; index < bytes.length; index += 1) {
+      if (bytes[index] !== 0) continue;
+      if (index % 2 === 0) evenNuls += 1;
+      else oddNuls += 1;
+    }
+    const minimumNuls = Math.max(2, Math.floor(bytes.length / 16));
+    if (oddNuls >= minimumNuls && oddNuls > evenNuls * 2) {
+      encoding = "utf-16le";
+    } else if (evenNuls >= minimumNuls && evenNuls > oddNuls * 2) {
+      encoding = "utf-16be";
+    } else {
+      let validUtf8 = false;
+      for (let trim = 0; trim <= Math.min(3, bytes.length); trim += 1) {
+        try {
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, bytes.length - trim));
+          validUtf8 = true;
+          break;
+        } catch {
+          // Ignore only a possible incomplete sequence at the end of this bounded sample.
+        }
+      }
+      if (!validUtf8) {
+        const legacyText = new TextDecoder("windows-1256").decode(bytes);
+        const arabicLetters = (legacyText.match(/[\u0621-\u064a\u0660-\u0669]/g) ?? []).length;
+        encoding = arabicLetters >= 2 ? "windows-1256" : "windows-1252";
+      }
+    }
+  }
+
+  let sampleBytes = bytes.subarray(bomBytes);
+  if ((encoding === "utf-16le" || encoding === "utf-16be") && sampleBytes.length % 2 !== 0) {
+    sampleBytes = sampleBytes.subarray(0, sampleBytes.length - 1);
+  }
+  let decoded: string | null = null;
+  const maximumTrim = encoding === "utf-8" ? Math.min(3, sampleBytes.length) : 0;
+  for (let trim = 0; trim <= maximumTrim; trim += 1) {
+    try {
+      decoded = new TextDecoder(encoding, {
+        fatal: encoding === "utf-8" || encoding.startsWith("utf-16"),
+      }).decode(trim ? sampleBytes.subarray(0, sampleBytes.length - trim) : sampleBytes);
+      break;
+    } catch {
+      // A sniffing prefix may end in the middle of a UTF-8 sequence; the streaming decoder reads the full file.
+    }
+  }
+  if (decoded === null) {
+    throw new Error("تعذر فك ترميز عينة CSV بأمان؛ احفظ الملف بترميز UTF-8 أو CSV عربي Windows-1256.");
+  }
+  return { encoding, delimiter: detectCsvDelimiter(decoded), bomBytes };
+}
+
+/** Stateful CSV parser with bounded cells, RFC4180 quoting, CRLF, and configurable ERP delimiters. */
 export class StreamingCsvParser {
-  private pending = '';
+  private pending = "";
   private currentRow: string[] = [];
-  private currentCell = '';
+  private currentCell = "";
   private quoted = false;
+  private afterQuote = false;
   private currentCellExceeded = false;
   private rowCount = 0;
+  private delimiter: string;
+  private firstNonEmptyRow = true;
+
+  constructor(delimiter = ",") {
+    if (!CSV_DELIMITERS.includes(delimiter as typeof CSV_DELIMITERS[number])) {
+      throw new Error("فاصل CSV غير مدعوم.");
+    }
+    this.delimiter = delimiter;
+  }
+
+  private async emitRow(values: string[], onRow: (values: string[]) => void | Promise<void>): Promise<void> {
+    if (!values.some((part) => part.trim() !== "")) return;
+    if (this.firstNonEmptyRow) {
+      this.firstNonEmptyRow = false;
+      // The delimiter sniffer may already have selected the declared separator,
+      // which splits Excel's sep directive into ["sep=", ""]. Reassemble this
+      // one preamble row before deciding whether to suppress it.
+      const directiveText = (values.length === 1 ? values[0] : values.join(this.delimiter)).trim();
+      const directive = /^sep=(,|;|\t|\|)$/i.exec(directiveText);
+      if (directive) {
+        this.delimiter = directive[1];
+        return;
+      }
+    }
+    this.rowCount += 1;
+    if (this.rowCount > MAX_IMPORT_ROWS + 1) {
+      throw new Error("الملف يتجاوز حد " + MAX_IMPORT_ROWS + " صفاً");
+    }
+    await onRow(values);
+  }
 
   async push(chunk: string, onRow: (values: string[]) => void | Promise<void>, final = false): Promise<void> {
     this.pending += chunk;
     let cursor = 0;
+    const appendCellCharacter = (value: string) => {
+      if (this.currentCellExceeded) return;
+      this.currentCell += value;
+      if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
+        this.currentCell = "";
+        this.currentCellExceeded = true;
+      }
+    };
+    const commitCell = () => {
+      this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
+      this.currentCell = "";
+      this.currentCellExceeded = false;
+      this.afterQuote = false;
+    };
+
     for (; cursor < this.pending.length; cursor += 1) {
       const char = this.pending[cursor];
       const next = this.pending[cursor + 1];
-      // A CR at the end of a non-final chunk may be the first half of CRLF.
-      // Keep it pending until the next chunk so the pair is consumed as one row delimiter.
-      if (char === '\r' && next === undefined && !final && !this.quoted) break;
-      if (char === '"' && cursor + 1 === this.pending.length && !final) break;
-      if (char === '"' && this.quoted && next === '"') {
-        if (!this.currentCellExceeded) {
-          this.currentCell += '"';
-          if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
-            this.currentCell = '';
-            this.currentCellExceeded = true;
+      if (char === "\r" && next === undefined && !final && !this.quoted) break;
+      // A quote at the end of a chunk may be either an escaped quote or a closing quote.
+      // Keep it until the next chunk disambiguates it.
+      if (char === "\"" && cursor + 1 === this.pending.length && !final) break;
+
+      if (this.quoted) {
+        if (char === "\"") {
+          if (next === "\"") {
+            appendCellCharacter("\"");
+            cursor += 1;
+            continue;
           }
+          this.quoted = false;
+          this.afterQuote = true;
+          continue;
         }
-        cursor += 1;
+        appendCellCharacter(char);
         continue;
       }
-      if (char === '"') {
-        this.quoted = !this.quoted;
+
+      if (this.afterQuote) {
+        if (char === this.delimiter) {
+          commitCell();
+          continue;
+        }
+        if (char === "\n" || char === "\r") {
+          if (char === "\r" && next === "\n") cursor += 1;
+          commitCell();
+          const values = this.currentRow;
+          this.currentRow = [];
+          await this.emitRow(values, onRow);
+          continue;
+        }
+        throw new Error("ملف CSV يحتوي على أحرف بعد إغلاق علامة الاقتباس قبل الفاصل أو نهاية الصف.");
+      }
+
+      if (char === "\"") {
+        if (this.currentCell.length > 0 || this.currentCellExceeded) {
+          throw new Error("ملف CSV يحتوي على علامة اقتباس في منتصف خلية غير مقتبسة.");
+        }
+        this.quoted = true;
         continue;
       }
-      if (char === ',' && !this.quoted) {
-        this.currentRow.push(this.currentCellExceeded ? 'x'.repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = '';
-        this.currentCellExceeded = false;
+
+      if (char === this.delimiter) {
+        commitCell();
         continue;
       }
-      if ((char === '\n' || char === '\r') && !this.quoted) {
-        if (char === '\r' && next === '\n') cursor += 1;
-        this.currentRow.push(this.currentCellExceeded ? 'x'.repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = '';
-        this.currentCellExceeded = false;
+      if (char === "\n" || char === "\r") {
+        if (char === "\r" && next === "\n") cursor += 1;
+        commitCell();
         const values = this.currentRow;
         this.currentRow = [];
-        if (values.some((part) => part.trim() !== '')) {
-          this.rowCount += 1;
-          if (this.rowCount > MAX_IMPORT_ROWS + 1) throw new Error(`الملف يتجاوز حد ${MAX_IMPORT_ROWS} صفاً`);
-          await onRow(values);
-        }
+        await this.emitRow(values, onRow);
         continue;
       }
-      if (!this.currentCellExceeded) {
-        this.currentCell += char;
-        if (this.currentCell.length > MAX_IMPORT_CELL_CHARS) {
-          // Bound memory, mark the row invalid, and continue parsing without silently truncating accepted data.
-          this.currentCell = '';
-          this.currentCellExceeded = true;
-        }
-      }
+      appendCellCharacter(char);
     }
     this.pending = this.pending.slice(cursor);
     if (final) {
-      if (this.quoted) throw new Error('ملف CSV يحتوي على علامة اقتباس غير مغلقة');
+      if (this.quoted) throw new Error("ملف CSV يحتوي على علامة اقتباس غير مغلقة");
       if (this.currentCell.length || this.currentCellExceeded || this.currentRow.length || this.pending.length) {
         this.currentCell += this.pending;
-        this.pending = '';
-        this.currentRow.push(this.currentCellExceeded ? 'x'.repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
-        this.currentCell = '';
+        this.pending = "";
+        this.currentRow.push(this.currentCellExceeded ? "x".repeat(MAX_IMPORT_CELL_CHARS + 1) : this.currentCell);
+        this.currentCell = "";
         this.currentCellExceeded = false;
+        this.afterQuote = false;
         const values = this.currentRow;
         this.currentRow = [];
-        if (values.some((part) => part.trim() !== '')) {
-          this.rowCount += 1;
-          if (this.rowCount > MAX_IMPORT_ROWS + 1) throw new Error(`الملف يتجاوز حد ${MAX_IMPORT_ROWS} صفاً`);
-          await onRow(values);
-        }
+        await this.emitRow(values, onRow);
       }
     }
   }
@@ -1031,39 +1362,245 @@ export function chooseImportStatus(score: number): 'completed' | 'manual_review'
 
 type XlsxZipEntry = {
   name: string;
+  flags: number;
   compressionMethod: number;
+  crc32: number;
   compressedSize: number;
   uncompressedSize: number;
   localHeaderOffset: number;
 };
 
+const XLSX_CRC32_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let index = 0; index < table.length; index += 1) {
+    let value = index;
+    for (let bit = 0; bit < 8; bit += 1) {
+      value = (value & 1) !== 0 ? (value >>> 1) ^ 0xedb88320 : value >>> 1;
+    }
+    table[index] = value >>> 0;
+  }
+  return table;
+})();
+
+function updateXlsxCrc32(crc: number, bytes: Uint8Array): number {
+  let value = crc >>> 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    value = XLSX_CRC32_TABLE[(value ^ bytes[index]) & 0xff] ^ (value >>> 8);
+  }
+  return value >>> 0;
+}
+
 const MAX_XLSX_ENTRY_COUNT = 10_000;
 const MAX_XLSX_EXPANDED_BYTES = MAX_IMPORT_FILE_BYTES;
+const MAX_XLSX_WORKBOOK_XML_BYTES = 1 * 1024 * 1024;
+const MAX_XLSX_RELATIONSHIPS_XML_BYTES = 2 * 1024 * 1024;
+const MAX_XLSX_STYLES_XML_BYTES = 4 * 1024 * 1024;
+const MAX_XLSX_SHARED_STRINGS_XML_BYTES = 16 * 1024 * 1024;
+const MAX_XLSX_SHARED_STRING_COUNT = 250_000;
+const MAX_XLSX_SHARED_STRING_CHARS = 4_000_000;
+
+function isValidXlsxXml10Character(codePoint: number): boolean {
+  return Number.isInteger(codePoint) && (
+    codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+    (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+    (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+    (codePoint >= 0x10000 && codePoint <= 0x10ffff)
+  );
+}
+
+function assertValidXlsxXml10Text(value: string): void {
+  for (const character of value) {
+    if (!isValidXlsxXml10Character(character.codePointAt(0) ?? -1)) {
+      throw new Error("ملف XLSX يحتوي على محرف خارج نطاق XML 1.0.");
+    }
+  }
+}
+
+/**
+ * Removes XML comments and converts CDATA sections to escaped text before
+ * the bounded worksheet tokenizer sees markup. The carry buffer preserves
+ * markers split across decompressor chunks; no worksheet-sized string is built.
+ */
+function createXlsxXmlMarkupFilter(): (chunk: string, final?: boolean) => string {
+  let mode: "text" | "comment" | "cdata" | "processing-instruction" = "text";
+  let carry = "";
+  let insideTag = false;
+  let quote: "'" | '"' | null = null;
+
+  const escapeXmlText = (value: string): string =>
+    value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  const appendNormalText = (value: string): string => {
+    for (const character of value) {
+      if (quote !== null) {
+        if (character === quote) quote = null;
+      } else if (insideTag) {
+        if (character === "'" || character === '"') quote = character;
+        else if (character === ">") insideTag = false;
+      } else if (character === "<") {
+        insideTag = true;
+      }
+    }
+    return value;
+  };
+
+  return (chunk: string, final = false): string => {
+    assertValidXlsxXml10Text(chunk);
+    const input = carry + chunk;
+    carry = "";
+    let cursor = 0;
+    let output = "";
+
+    while (cursor < input.length) {
+      if (mode === "processing-instruction") {
+        const end = input.indexOf("?>", cursor);
+        if (end < 0) {
+          cursor = Math.max(cursor, input.length - 1);
+          break;
+        }
+        cursor = end + 2;
+        mode = "text";
+        continue;
+      }
+
+      if (mode === "comment") {
+        const end = input.indexOf("-->", cursor);
+        if (end < 0) {
+          const safeEnd = Math.max(cursor, input.length - 2);
+          const body = input.slice(cursor, safeEnd);
+          if (body.includes("--")) throw new Error("تعليق XML في ملف XLSX يحتوي على تسلسل -- غير صالح.");
+          cursor = safeEnd;
+          break;
+        }
+        const body = input.slice(cursor, end);
+        if (body.includes("--")) throw new Error("تعليق XML في ملف XLSX يحتوي على تسلسل -- غير صالح.");
+        cursor = end + 3;
+        mode = "text";
+        continue;
+      }
+
+      if (mode === "cdata") {
+        const end = input.indexOf("]]>", cursor);
+        if (end < 0) {
+          const safeEnd = Math.max(cursor, input.length - 2);
+          output += escapeXmlText(input.slice(cursor, safeEnd));
+          cursor = safeEnd;
+          break;
+        }
+        output += escapeXmlText(input.slice(cursor, end));
+        cursor = end + 3;
+        mode = "text";
+        continue;
+      }
+
+      const commentStart = input.indexOf("<!--", cursor);
+      const cdataStart = input.indexOf("<![CDATA[", cursor);
+      const processingInstructionStart = input.indexOf("<?", cursor);
+      const doctypeStart = input.indexOf("<!DOCTYPE", cursor);
+      const entityStart = input.indexOf("<!ENTITY", cursor);
+      const structuralStarts = [commentStart, cdataStart, processingInstructionStart]
+        .filter((index) => index >= 0);
+      const nextMarkupStart = structuralStarts.length ? Math.min(...structuralStarts) : -1;
+      if ((doctypeStart >= 0 && (nextMarkupStart < 0 || doctypeStart < nextMarkupStart)) ||
+          (entityStart >= 0 && (nextMarkupStart < 0 || entityStart < nextMarkupStart))) {
+        throw new Error("تعريفات DTD وXML entities غير مسموحة في ملفات XLSX.");
+      }
+
+      let start = -1;
+      let nextMode: "comment" | "cdata" | "processing-instruction" | null = null;
+      if (commentStart >= 0 && (cdataStart < 0 || commentStart < cdataStart) &&
+          (processingInstructionStart < 0 || commentStart < processingInstructionStart)) {
+        start = commentStart;
+        nextMode = "comment";
+      } else if (cdataStart >= 0 && (processingInstructionStart < 0 || cdataStart < processingInstructionStart)) {
+        start = cdataStart;
+        nextMode = "cdata";
+      } else if (processingInstructionStart >= 0) {
+        start = processingInstructionStart;
+        nextMode = "processing-instruction";
+      }
+
+      if (start < 0 || nextMode === null) {
+        const safeEnd = final ? input.length : Math.max(cursor, input.length - 8);
+        const segment = input.slice(cursor, safeEnd);
+        if (segment.includes("-->") || segment.includes("]]>")) {
+          throw new Error("محدد نهاية تعليق أو CDATA غير متوقع في XML الخاص بملف XLSX.");
+        }
+        output += appendNormalText(segment);
+        cursor = safeEnd;
+        break;
+      }
+
+      const segment = input.slice(cursor, start);
+      if (segment.includes("-->") || segment.includes("]]>")) {
+        throw new Error("محدد نهاية تعليق أو CDATA غير متوقع في XML الخاص بملف XLSX.");
+      }
+      output += appendNormalText(segment);
+      if (insideTag || quote !== null) {
+        throw new Error("تعليق XML أو CDATA داخل خاصية XML غير صالح في ملف XLSX.");
+      }
+
+      mode = nextMode;
+      cursor = start + (nextMode === "comment" ? 4 : nextMode === "cdata" ? 9 : 2);
+    }
+
+    carry = input.slice(cursor);
+    if (final && (mode !== "text" || carry.length > 0)) {
+      throw new Error("ملف XLSX يحتوي على تعليق XML أو CDATA غير مكتمل.");
+    }
+    return output;
+  };
+}
+
+function filterXlsxXmlMarkup(value: string): string {
+  const filter = createXlsxXmlMarkupFilter();
+  return filter(value, true);
+}
 
 function decodeXlsxXmlText(value: string): string {
-  return value
-    .replace(/&#x([0-9a-f]+);/gi, (_whole, hex: string) => {
-      const point = Number.parseInt(hex, 16);
-      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '\uFFFD';
-    })
-    .replace(/&#([0-9]+);/g, (_whole, decimal: string) => {
-      const point = Number.parseInt(decimal, 10);
-      return Number.isInteger(point) && point >= 0 && point <= 0x10ffff ? String.fromCodePoint(point) : '\uFFFD';
-    })
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&');
+  const decoded = value.replace(/&([^;]*);/g, (_whole, entity: string) => {
+    switch (entity) {
+      case "lt": return "<";
+      case "gt": return ">";
+      case "quot": return '"';
+      case "apos": return "'";
+      case "amp": return "&";
+      default: {
+        let codePoint: number;
+        if (/^#x[0-9a-f]+$/i.test(entity)) {
+          codePoint = Number.parseInt(entity.slice(2), 16);
+        } else if (/^#[0-9]+$/.test(entity)) {
+          codePoint = Number.parseInt(entity.slice(1), 10);
+        } else {
+          throw new Error("ملف XLSX يحتوي على كيان XML غير معروف أو غير مدعوم.");
+        }
+        if (!isValidXlsxXml10Character(codePoint)) {
+          throw new Error("ملف XLSX يحتوي على مرجع محرف خارج نطاق XML 1.0.");
+        }
+        return String.fromCodePoint(codePoint);
+      }
+    }
+  });
+  const unparsedText = value.replace(/&([^;]*);/g, "");
+  if (unparsedText.includes("&")) {
+    throw new Error("ملف XLSX يحتوي على علامة كيان XML غير مكتملة أو غير مهروبة.");
+  }
+  assertValidXlsxXml10Text(decoded);
+  return decoded;
 }
 
 function xlsxAttribute(attributes: string, name: string): string | null {
-  const pattern = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*"([^"]*)"/g;
+  // XML permits either quote style for attribute values. ERP-generated OOXML
+  // files are not required to serialize every attribute with double quotes.
+  const pattern = /(?:^|\s)([A-Za-z_][A-Za-z0-9_.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
   let match: RegExpExecArray | null;
+  let value: string | null = null;
   while ((match = pattern.exec(attributes))) {
-    if (match[1] === name) return decodeXlsxXmlText(match[2]);
+    if (match[1] !== name) continue;
+    if (value !== null) throw new Error("ملف XLSX يحتوي على خاصية XML مكررة: " + name);
+    value = decodeXlsxXmlText(match[2] ?? match[3] ?? "");
   }
-  return null;
+  return value;
 }
 
 function xlsxElementText(xml: string, tagName: string): string | null {
@@ -1080,19 +1617,124 @@ function xlsxTextRuns(xml: string): string {
   return parts.join('');
 }
 
-function xlsxColumnIndex(cellReference: string): number {
-  const match = /^([A-Z]+)/i.exec(cellReference);
+function parseXlsxCellReference(cellReference: string): { columnIndex: number; rowNumber: number } {
+  const match = /^([A-Z]{1,3})([1-9][0-9]*)$/i.exec(cellReference);
   if (!match) throw new Error('ملف XLSX يحتوي على مرجع خلية غير صالح.');
-  let result = 0;
-  for (const character of match[1].toUpperCase()) result = result * 26 + character.charCodeAt(0) - 64;
-  return result - 1;
+  let columnIndex = 0;
+  for (const character of match[1].toUpperCase()) columnIndex = columnIndex * 26 + character.charCodeAt(0) - 64;
+  const rowNumber = Number(match[2]);
+  if (!Number.isSafeInteger(rowNumber) || rowNumber > 1_048_576) {
+    throw new Error('ملف XLSX يحتوي على رقم صف خارج الحدود القياسية.');
+  }
+  return { columnIndex: columnIndex - 1, rowNumber };
+}
+
+
+/**
+ * Validate the bounded inner XML fragment of one worksheet row before extracting cells.
+ * The row tokenizer is intentionally lightweight; this lexical stack prevents malformed
+ * or nested cell markup from being silently skipped by the cell regular expression.
+ */
+function assertWellFormedXlsxRowFragment(rowXml: string): number {
+  const stack: string[] = [];
+  let cellCount = 0;
+  let tagCount = 0;
+  let cursor = 0;
+
+  while (cursor < rowXml.length) {
+    const start = rowXml.indexOf("<", cursor);
+    if (start < 0) break;
+
+    let end = start + 1;
+    let quote: "'" | '"' | null = null;
+    for (; end < rowXml.length; end += 1) {
+      const character = rowXml[end];
+      if (quote !== null) {
+        if (character === quote) quote = null;
+        continue;
+      }
+      if (character === "'" || character === '"') {
+        quote = character;
+        continue;
+      }
+      if (character === ">") break;
+    }
+    if (end >= rowXml.length || quote !== null) {
+      throw new Error("مقطع XML داخل صف XLSX يحتوي على وسم غير مكتمل.");
+    }
+
+    const token = rowXml.slice(start + 1, end).trim();
+    if (!token || token.startsWith("!") || token.startsWith("?")) {
+      throw new Error("مقطع XML داخل صف XLSX يحتوي على إعلان غير مدعوم.");
+    }
+
+    if (token.startsWith("/")) {
+      const closingName = token.slice(1);
+      if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(closingName) || stack.pop() !== closingName) {
+        throw new Error("مقطع XML داخل صف XLSX يحتوي على إغلاق وسوم غير متطابق.");
+      }
+    } else {
+      const selfClosing = /\/\s*$/.test(token);
+      const openingText = selfClosing ? token.replace(/\/\s*$/, "").trim() : token;
+      const opening = /^([A-Za-z_][A-Za-z0-9_.:-]*)(?:\s|$)/.exec(openingText);
+      if (!opening) {
+        throw new Error("مقطع XML داخل صف XLSX يحتوي على اسم وسم غير صالح.");
+      }
+      const tagName = opening[1];
+      const normalizedTagName = tagName.toLocaleLowerCase("en");
+      const localTagName = normalizedTagName.slice(normalizedTagName.lastIndexOf(":") + 1);
+      if (localTagName === "row" && normalizedTagName !== "row") {
+        throw new Error("اسم عنصر الصف في XLSX يستخدم بادئة namespace غير مدعومة؛ تم رفض الورقة بدل تجاهل صفوفها.");
+      }
+      if (localTagName === "c" && normalizedTagName !== "c") {
+        throw new Error("اسم عنصر الخلية في XLSX يستخدم بادئة namespace غير مدعومة؛ تم رفض الصف بدل إسقاط الخلية.");
+      }
+      if (normalizedTagName === "row") {
+        throw new Error("صف XLSX يحتوي على صف متداخل؛ تم رفض الملف لمنع تغيير حدود السجلات.");
+      }
+      if (normalizedTagName === "c") {
+        if (stack.length > 0) {
+          throw new Error("خلية XLSX متداخلة داخل عنصر آخر؛ تم رفض الملف لمنع إسقاط الخلايا.");
+        }
+        cellCount += 1;
+      }
+      if (!selfClosing) {
+        stack.push(tagName);
+        if (stack.length > 64) {
+          throw new Error("عمق عناصر XML داخل صف XLSX تجاوز الحد الآمن.");
+        }
+      }
+    }
+
+    tagCount += 1;
+    if (tagCount > 20_000) {
+      throw new Error("عدد عناصر XML داخل صف XLSX تجاوز الحد الآمن.");
+    }
+    cursor = end + 1;
+  }
+
+  if (stack.length > 0) {
+    throw new Error("صف XLSX انتهى قبل إغلاق جميع عناصر XML الداخلية.");
+  }
+  return cellCount;
 }
 
 function parseXlsxSharedStrings(xml: string): string[] {
   const values: string[] = [];
   const pattern = /<si\b[^>]*>([\s\S]*?)<\/si\s*>/g;
+  let totalCharacters = 0;
   let match: RegExpExecArray | null;
-  while ((match = pattern.exec(xml))) values.push(xlsxTextRuns(match[1]));
+  while ((match = pattern.exec(xml))) {
+    if (values.length >= MAX_XLSX_SHARED_STRING_COUNT) {
+      throw new Error("جدول النصوص المشتركة في XLSX يتجاوز حد 250,000 قيمة؛ قسّم المصنف إلى ملفات أصغر.");
+    }
+    const value = xlsxTextRuns(match[1]);
+    totalCharacters += value.length;
+    if (totalCharacters > MAX_XLSX_SHARED_STRING_CHARS) {
+      throw new Error("إجمالي النصوص المشتركة في XLSX يتجاوز حد الذاكرة الآمن البالغ 4,000,000 محرف.");
+    }
+    values.push(value);
+  }
   return values;
 }
 
@@ -1138,25 +1780,34 @@ export function formatXlsxNumber(value: string, styleIndex: number, styles: Xlsx
   return value;
 }
 
-function resolveXlsxSheetPath(target: string): string {
-  const path = target.replace(/\\/g, '/');
-  if (path.startsWith('xl/worksheets/')) return path;
-  if (path.startsWith('/')) {
-    const absolute = path.replace(/^\/+/, '');
-    if (!absolute.startsWith('xl/worksheets/')) throw new Error('مسار ورقة XLSX خارج مجلد المصنف غير مسموح.');
-    return absolute;
+export function resolveXlsxSheetPath(target: string): string {
+  if (!target || target.length > 1024 || target.includes("\\") || target.includes("\0") ||
+      target.includes("?") || target.includes("#")) {
+    throw new Error("مسار ورقة XLSX غير صالح.");
   }
-  const parts = ['xl'];
-  for (const part of path.split('/')) {
-    if (!part || part === '.') continue;
-    if (part === '..') {
-      if (parts.length <= 1) throw new Error('مسار ورقة XLSX خارج مجلد المصنف غير مسموح.');
-      parts.pop();
-    } else parts.push(part);
+
+  // OPC part names are package-root paths. A relative worksheet target is resolved
+  // from /xl/workbook.xml; absolute targets are resolved from the package root.
+  const pathSegments = target.startsWith("/")
+    ? target.slice(1).split("/")
+    : ["xl", ...target.split("/")];
+  const resolved: string[] = [];
+  for (const segment of pathSegments) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") {
+      if (resolved.length === 0) {
+        throw new Error("علاقة ورقة XLSX تحاول الخروج من جذر حزمة ZIP.");
+      }
+      resolved.pop();
+      continue;
+    }
+    if (segment.includes(":")) {
+      throw new Error("URI خارجي أو مسار قرص غير مسموح في علاقة ورقة XLSX.");
+    }
+    resolved.push(segment);
   }
-  const result = parts.join('/');
-  if (!result.startsWith('xl/worksheets/')) throw new Error('مسار ورقة XLSX غير مدعوم.');
-  return result;
+  if (resolved.length === 0) throw new Error("مسار ورقة XLSX فارغ بعد التطبيع.");
+  return resolved.join("/");
 }
 
 async function readXlsxBlobArrayBuffer(blob: Blob): Promise<ArrayBuffer> {
@@ -1192,7 +1843,12 @@ function xlsxBlobStream(blob: Blob): ReadableStream<Uint8Array> {
   });
 }
 
-async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntry>> {
+type XlsxZipDirectory = {
+  entries: Map<string, XlsxZipEntry>;
+  directoryOffset: number;
+};
+
+async function readXlsxZipDirectory(file: Blob): Promise<XlsxZipDirectory> {
   if (file.size < 22) throw new Error('ملف XLSX تالف أو أقصر من ترويسة ZIP المطلوبة.');
   const tailStart = Math.max(0, file.size - 22 - 65_535);
   const tail = new Uint8Array(await readXlsxBlobArrayBuffer(file.slice(tailStart)));
@@ -1228,6 +1884,7 @@ async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntr
     }
     const flags = view.getUint16(offset + 8, true);
     const compressionMethod = view.getUint16(offset + 10, true);
+    const crc32 = view.getUint32(offset + 16, true);
     const compressedSize = view.getUint32(offset + 20, true);
     const uncompressedSize = view.getUint32(offset + 24, true);
     const nameLength = view.getUint16(offset + 28, true);
@@ -1238,16 +1895,18 @@ async function readXlsxZipDirectory(file: Blob): Promise<Map<string, XlsxZipEntr
     if (nextOffset > bytes.length || [compressedSize, uncompressedSize, localHeaderOffset].includes(0xffffffff)) {
       throw new Error('امتداد ZIP64 أو طول سجل غير صالح لا يمكن معالجته بأمان.');
     }
-    if ((flags & 1) !== 0 || ![0, 8].includes(compressionMethod)) throw new Error('ضغط أو تشفير إحدى مكونات XLSX غير مدعوم.');
+    if ((flags & 0x2041) !== 0 || ![0, 8].includes(compressionMethod)) {
+      throw new Error('ضغط أو تشفير إحدى مكونات XLSX غير مدعوم.');
+    }
     const name = decoder.decode(bytes.slice(offset + 46, offset + 46 + nameLength));
     if (name.startsWith('/') || name.split('/').includes('..') || entries.has(name)) {
       throw new Error('أسماء مسارات مكونات XLSX غير صالحة أو مكررة.');
     }
-    entries.set(name, { name, compressionMethod, compressedSize, uncompressedSize, localHeaderOffset });
+    entries.set(name, { name, flags, compressionMethod, crc32, compressedSize, uncompressedSize, localHeaderOffset });
     offset = nextOffset;
   }
   if (offset !== bytes.length) throw new Error('طول فهرس ZIP لا يطابق عدد سجلات XLSX.');
-  return entries;
+  return { entries, directoryOffset };
 }
 
 function parseXlsxCellValue(
@@ -1267,9 +1926,10 @@ function parseXlsxCellValue(
   switch (kind) {
     case "s": {
       const sharedIndex = Number(raw);
-      return Number.isInteger(sharedIndex) && sharedIndex >= 0
-        ? (sharedStrings[sharedIndex] ?? "")
-        : "";
+      if (!Number.isInteger(sharedIndex) || sharedIndex < 0 || sharedIndex >= sharedStrings.length) {
+        throw new Error('خلية XLSX تشير إلى فهرس نص مشترك غير موجود؛ تم رفض الملف بدل إسقاط القيمة بصمت.');
+      }
+      return sharedStrings[sharedIndex];
     }
     case "b":
       return raw === "1" ? "TRUE" : raw === "0" ? "FALSE" : raw;
@@ -1289,102 +1949,189 @@ function parseXlsxCellValue(
 export type XlsxWorksheetSelectionOptions = {
   /** Exact, case-insensitive worksheet names to prefer, in priority order. */
   preferredWorksheetNames?: readonly string[];
-  /** Called once after visible worksheet names have been read and the target selected. */
-  onWorksheetSelected?: (worksheetName: string, visibleWorksheetNames: string[]) => void;
+  /** Called once after sheet names have been read and the visible target selected. */
+  onWorksheetSelected?: (
+    worksheetName: string,
+    visibleWorksheetNames: string[],
+    hiddenWorksheetNames: string[],
+  ) => void;
 };
 
 /** Reads one selected visible XLSX worksheet. Preferred names make multi-tab exports deterministic. */
 export async function parseXlsxFirstWorksheet(
   file: Blob,
-  onRow: (values: string[]) => void | Promise<void>,
+  onRow: (values: string[], sourceRowNumber?: number) => void | Promise<void>,
   options: XlsxWorksheetSelectionOptions = {},
-): Promise<{ rowCount: number; worksheetName: string; worksheetNames: string[] }> {
+): Promise<{ rowCount: number; worksheetName: string; worksheetNames: string[]; hiddenWorksheetNames: string[] }> {
   if (!Number.isSafeInteger(file.size) || file.size < 1 || file.size > MAX_IMPORT_FILE_BYTES) {
     throw new Error('حجم ملف XLSX يجب أن يكون بين 1 بايت و100MB.');
   }
-  const entries = await readXlsxZipDirectory(file);
+  const { entries, directoryOffset } = await readXlsxZipDirectory(file);
   let expandedBytes = 0;
   const expandedLimit = Math.min(MAX_XLSX_EXPANDED_BYTES, Math.max(file.size * MAX_ARCHIVE_EXPANSION_FACTOR, 5 * 1024 * 1024));
 
-  const readEntry = async (name: string, required: boolean): Promise<string | null> => {
+  const readEntry = async (
+    name: string,
+    required: boolean,
+    onTextChunk?: (chunk: string) => void | Promise<void>,
+  ): Promise<string | null> => {
     const entry = entries.get(name);
     if (!entry) {
-      if (required) throw new Error('ملف XLSX يفتقد المكون المطلوب: ' + name);
+      if (required) throw new Error("ملف XLSX يفتقد المكون المطلوب: " + name);
       return null;
     }
     if (entry.uncompressedSize > expandedLimit || expandedBytes + entry.uncompressedSize > expandedLimit) {
-      throw new Error('محتوى XLSX بعد فك الضغط يتجاوز الحد الآمن؛ تم إيقاف القراءة قبل اعتماد أي لقطة.');
+      throw new Error("محتوى XLSX بعد فك الضغط يتجاوز الحد الآمن؛ تم إيقاف القراءة قبل اعتماد أي لقطة.");
     }
     const localBytes = new Uint8Array(await readXlsxBlobArrayBuffer(file.slice(entry.localHeaderOffset, entry.localHeaderOffset + 30)));
-    if (localBytes.length !== 30) throw new Error('ترويسة مكون XLSX ناقصة.');
+    if (localBytes.length !== 30) throw new Error("ترويسة مكون XLSX ناقصة.");
     const local = new DataView(localBytes.buffer, localBytes.byteOffset, localBytes.byteLength);
-    if (local.getUint32(0, true) !== 0x04034b50 || local.getUint16(8, true) !== entry.compressionMethod) {
-      throw new Error('ترويسة مكون XLSX لا تطابق فهرس ZIP.');
+    const localFlags = local.getUint16(6, true);
+    const localCrc32 = local.getUint32(14, true);
+    const localCompressedSize = local.getUint32(18, true);
+    const localUncompressedSize = local.getUint32(22, true);
+    const localNameLength = local.getUint16(26, true);
+    const localExtraLength = local.getUint16(28, true);
+    if (local.getUint32(0, true) !== 0x04034b50 ||
+        localFlags !== entry.flags ||
+        local.getUint16(8, true) !== entry.compressionMethod) {
+      throw new Error("ترويسة مكون XLSX لا تطابق فهرس ZIP.");
     }
-    const dataStart = entry.localHeaderOffset + 30 + local.getUint16(26, true) + local.getUint16(28, true);
+    const localNameBytes = new Uint8Array(await readXlsxBlobArrayBuffer(
+      file.slice(entry.localHeaderOffset + 30, entry.localHeaderOffset + 30 + localNameLength),
+    ));
+    let localName: string;
+    try {
+      localName = new TextDecoder("utf-8", { fatal: true }).decode(localNameBytes);
+    } catch {
+      throw new Error("اسم مكون XLSX في الترويسة المحلية يحتوي على ترميز غير صالح.");
+    }
+    if (localName !== entry.name) throw new Error("اسم مكون XLSX في الترويسة المحلية لا يطابق فهرس ZIP.");
+    const hasDataDescriptor = (entry.flags & 0x0008) !== 0;
+    if ((!hasDataDescriptor && (
+          localCrc32 !== entry.crc32 ||
+          localCompressedSize !== entry.compressedSize ||
+          localUncompressedSize !== entry.uncompressedSize
+        )) ||
+        (hasDataDescriptor && (
+          (localCrc32 !== 0 && localCrc32 !== entry.crc32) ||
+          (localCompressedSize !== 0 && localCompressedSize !== entry.compressedSize) ||
+          (localUncompressedSize !== 0 && localUncompressedSize !== entry.uncompressedSize)
+        ))) {
+      throw new Error("أحجام أو CRC الترويسة المحلية لمكون XLSX لا تطابق فهرس ZIP.");
+    }
+    const dataStart = entry.localHeaderOffset + 30 + localNameLength + localExtraLength;
     const dataEnd = dataStart + entry.compressedSize;
-    if (dataStart < entry.localHeaderOffset + 30 || dataEnd > file.size) throw new Error('حدود بيانات مكون XLSX غير صالحة.');
+    if (dataStart < entry.localHeaderOffset + 30 || dataEnd > directoryOffset || dataEnd > file.size) {
+      throw new Error("حدود بيانات مكون XLSX غير صالحة أو تتداخل مع فهرس ZIP.");
+    }
     const member = file.slice(dataStart, dataEnd);
-    if (entry.compressionMethod === 0) {
-      const plainBytes = new Uint8Array(await readXlsxBlobArrayBuffer(member));
-      if (plainBytes.byteLength !== entry.uncompressedSize ||
-          expandedBytes + plainBytes.byteLength > expandedLimit) {
-        throw new Error('حجم مكون XLSX المخزن لا يطابق الفهرس أو يتجاوز الحد الآمن.');
-      }
-      expandedBytes += plainBytes.byteLength;
-      try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(plainBytes);
-      } catch {
-        throw new Error('محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.');
-      }
-    }
     let stream: ReadableStream<Uint8Array>;
-    {
-      if (typeof DecompressionStream === 'undefined') throw new Error('المتصفح لا يدعم فك ضغط XLSX؛ استخدم CSV أو اطلب تحويل الملف.');
+    if (entry.compressionMethod === 0) {
+      stream = xlsxBlobStream(member);
+    } else {
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("المتصفح لا يدعم فك ضغط XLSX؛ استخدم CSV أو اطلب تحويل الملف.");
+      }
       try {
-        stream = xlsxBlobStream(member).pipeThrough(new DecompressionStream('deflate-raw' as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>) as ReadableStream<Uint8Array>;
+        stream = xlsxBlobStream(member).pipeThrough(
+          new DecompressionStream("deflate-raw" as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>,
+        ) as ReadableStream<Uint8Array>;
       } catch {
-        throw new Error('تعذر تهيئة فك ضغط XLSX في هذا المتصفح.');
+        throw new Error("تعذر تهيئة فك ضغط XLSX في هذا المتصفح.");
       }
     }
+
     const reader = stream.getReader();
-    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const decoder = new TextDecoder("utf-8", { fatal: true });
     const parts: string[] = [];
     let actualBytes = 0;
+    let actualCrc32 = 0xffffffff;
     try {
       while (true) {
         const result = await reader.read();
         if (result.done) break;
         actualBytes += result.value.byteLength;
+        actualCrc32 = updateXlsxCrc32(actualCrc32, result.value);
         if (actualBytes > entry.uncompressedSize || expandedBytes + actualBytes > expandedLimit) {
-          await reader.cancel();
-          throw new Error('محتوى XLSX بعد فك الضغط تجاوز الحجم المعلن أو الحد الآمن.');
+          throw new Error("محتوى XLSX بعد فك الضغط تجاوز الحجم المعلن أو الحد الآمن.");
         }
+        let decoded: string;
         try {
-          parts.push(decoder.decode(result.value, { stream: true }));
+          decoded = decoder.decode(result.value, { stream: true });
         } catch {
-          await reader.cancel();
-          throw new Error('محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.');
+          throw new Error("محتوى XLSX يحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.");
+        }
+        assertValidXlsxXml10Text(decoded);
+        if (decoded) {
+          if (onTextChunk) await onTextChunk(decoded);
+          else parts.push(decoded);
         }
       }
+      let finalText: string;
       try {
-        parts.push(decoder.decode());
+        finalText = decoder.decode();
       } catch {
-        await reader.cancel();
-        throw new Error('نهاية مكون XLSX تحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.');
+        throw new Error("نهاية مكون XLSX تحتوي على ترميز UTF-8 غير صالح؛ تم رفض الملف قبل الاعتماد.");
       }
+      assertValidXlsxXml10Text(finalText);
+      if (finalText) {
+        if (onTextChunk) await onTextChunk(finalText);
+        else parts.push(finalText);
+      }
+    } catch (cause) {
+      try {
+        await reader.cancel(cause);
+      } catch {
+        // Preserve the parser/decompression error; cancellation is best-effort.
+      }
+      throw cause;
     } finally {
       reader.releaseLock();
     }
-    if (actualBytes !== entry.uncompressedSize) throw new Error('حجم مكون XLSX بعد فك الضغط لا يطابق الفهرس.');
+    if (actualBytes !== entry.uncompressedSize) {
+      throw new Error("حجم مكون XLSX بعد فك الضغط لا يطابق الفهرس.");
+    }
+    const finalizedCrc32 = (actualCrc32 ^ 0xffffffff) >>> 0;
+    if (finalizedCrc32 !== entry.crc32) {
+      throw new Error("قيمة CRC لمكون XLSX لا تطابق محتواه بعد فك الضغط؛ تم رفض الملف لمنع استيراد بيانات تالفة.");
+    }
     expandedBytes += actualBytes;
-    return parts.join('');
+    return onTextChunk ? null : parts.join("");
   };
 
-  const workbookXml = await readEntry('xl/workbook.xml', true) as string;
-  const relsXml = await readEntry('xl/_rels/workbook.xml.rels', true) as string;
-  const sharedStringsXml = await readEntry('xl/sharedStrings.xml', false);
-  const stylesXml = await readEntry('xl/styles.xml', false) ?? '';
+  const assertDeclaredEntrySize = (name: string, maximumBytes: number, errorMessage: string): void => {
+    const entry = entries.get(name);
+    if (entry && entry.uncompressedSize > maximumBytes) throw new Error(errorMessage);
+  };
+  // These metadata members are materialized as strings, so they need tighter
+  // per-member limits instead of relying only on the workbook-wide expansion cap.
+  assertDeclaredEntrySize(
+    'xl/workbook.xml',
+    MAX_XLSX_WORKBOOK_XML_BYTES,
+    "بيانات تعريف المصنف في XLSX تتجاوز حد الحجم الآمن البالغ 1MB.",
+  );
+  assertDeclaredEntrySize(
+    'xl/_rels/workbook.xml.rels',
+    MAX_XLSX_RELATIONSHIPS_XML_BYTES,
+    "ملف علاقات XLSX يتجاوز حد الحجم الآمن البالغ 2MB.",
+  );
+  assertDeclaredEntrySize(
+    'xl/styles.xml',
+    MAX_XLSX_STYLES_XML_BYTES,
+    "ملف أنماط XLSX يتجاوز حد الحجم الآمن البالغ 4MB.",
+  );
+  assertDeclaredEntrySize(
+    'xl/sharedStrings.xml',
+    MAX_XLSX_SHARED_STRINGS_XML_BYTES,
+    "ملف النصوص المشتركة في XLSX يتجاوز حد الحجم الآمن البالغ 16MB.",
+  );
+  const workbookXml = filterXlsxXmlMarkup((await readEntry('xl/workbook.xml', true)) as string);
+  const relsXml = filterXlsxXmlMarkup((await readEntry('xl/_rels/workbook.xml.rels', true)) as string);
+  const sharedStringsRaw = await readEntry('xl/sharedStrings.xml', false);
+  const sharedStringsXml = sharedStringsRaw === null ? null : filterXlsxXmlMarkup(sharedStringsRaw);
+  const stylesRaw = await readEntry('xl/styles.xml', false);
+  const stylesXml = stylesRaw === null ? '' : filterXlsxXmlMarkup(stylesRaw);
   const sharedStrings = sharedStringsXml ? parseXlsxSharedStrings(sharedStringsXml) : [];
   const styles = parseXlsxStyles(stylesXml);
   const workbookProperties = /<workbookPr\b([^>]*?)\/?\s*>/i.exec(workbookXml)?.[1] ?? '';
@@ -1392,14 +2139,40 @@ export async function parseXlsxFirstWorksheet(
   const sheetsXml = /<sheets\b[^>]*>([\s\S]*?)<\/sheets\s*>/i.exec(workbookXml)?.[1] ?? '';
   const sheetPattern = /<sheet\b([^>]*?)\/?\s*>/g;
   const visibleSheets: Array<{ name: string; relationshipId: string }> = [];
+  const allWorksheetNames = new Set<string>();
+  const hiddenWorksheetNames: string[] = [];
+  const visibleRelationshipIds = new Set<string>();
   let match: RegExpExecArray | null;
   while ((match = sheetPattern.exec(sheetsXml))) {
     const attributes = match[1];
+    const name = xlsxAttribute(attributes, 'name');
+    if (!name?.trim() || Array.from(name).length > 31) {
+      throw new Error('اسم ورقة XLSX مفقود أو يتجاوز حد 31 حرفًا.');
+    }
+    const normalizedName = name.trim().toLocaleLowerCase('en');
+    if (allWorksheetNames.has(normalizedName)) {
+      throw new Error('ملف XLSX يحتوي على أسماء أوراق مكررة أو متطابقة دون اعتبار حالة الأحرف: ' + name);
+    }
+    allWorksheetNames.add(normalizedName);
+
     const state = xlsxAttribute(attributes, 'state') ?? 'visible';
-    if (state === 'hidden' || state === 'veryHidden') continue;
-    const name = xlsxAttribute(attributes, 'name') ?? 'Sheet';
+    if (!['visible', 'hidden', 'veryHidden'].includes(state)) {
+      throw new Error('ملف XLSX يحتوي على حالة ورقة غير مدعومة: ' + state);
+    }
+    if (state === 'hidden' || state === 'veryHidden') {
+      hiddenWorksheetNames.push(name);
+      continue;
+    }
+
     const relationshipId = xlsxAttribute(attributes, 'r:id');
-    if (relationshipId) visibleSheets.push({ name, relationshipId });
+    if (!relationshipId?.trim() || visibleRelationshipIds.has(relationshipId)) {
+      throw new Error('معرّف علاقة ورقة XLSX المرئية مفقود أو مكرر؛ تم رفض المصنف لمنع خلط بيانات الأوراق.');
+    }
+    if (visibleSheets.length >= 128) {
+      throw new Error('يتجاوز مصنف XLSX الحد الآمن البالغ 128 ورقة مرئية.');
+    }
+    visibleRelationshipIds.add(relationshipId);
+    visibleSheets.push({ name, relationshipId });
   }
   if (visibleSheets.length === 0) throw new Error('لم يعثر ملف XLSX على ورقة عمل مرئية قابلة للقراءة.');
   const preferredNames = (options.preferredWorksheetNames ?? []).map((name) => name.trim().toLocaleLowerCase('en')).filter(Boolean);
@@ -1409,46 +2182,164 @@ export async function parseXlsxFirstWorksheet(
       ?? visibleSheets[0]
     : visibleSheets[0];
   const worksheetNames = visibleSheets.map((item) => item.name);
-  options.onWorksheetSelected?.(sheet.name, worksheetNames);
+  options.onWorksheetSelected?.(sheet.name, worksheetNames, hiddenWorksheetNames);
   const relationshipPattern = /<Relationship\b([^>]*?)\/?\s*>/g;
-  let target: string | null = null;
+  const relationshipsById = new Map<string, { type: string; target: string | null; external: boolean }>();
   while ((match = relationshipPattern.exec(relsXml))) {
     const attributes = match[1];
-    if (xlsxAttribute(attributes, 'Id') !== sheet.relationshipId) continue;
-    if (!(xlsxAttribute(attributes, 'Type') ?? '').endsWith('/worksheet')) throw new Error('الورقة المحددة لا تشير إلى مكون جدول XLSX.');
-    target = xlsxAttribute(attributes, 'Target');
-    break;
+    const relationshipId = xlsxAttribute(attributes, 'Id');
+    if (!relationshipId) throw new Error('ملف علاقات XLSX يحتوي على علاقة دون معرّف.');
+    if (relationshipsById.has(relationshipId)) {
+      throw new Error('ملف علاقات XLSX يحتوي على معرّف علاقة مكرر.');
+    }
+    relationshipsById.set(relationshipId, {
+      type: xlsxAttribute(attributes, 'Type') ?? '',
+      target: xlsxAttribute(attributes, 'Target'),
+      external: (xlsxAttribute(attributes, 'TargetMode') ?? '').toLowerCase() === 'external',
+    });
   }
-  if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX الأولى.');
-  const worksheetXml = await readEntry(resolveXlsxSheetPath(target), true) as string;
+
+  // Validate all visible worksheet relations before reading even the selected worksheet.
+  // Two distinct visible sheets must never alias the same XML file inside the ZIP.
+  const worksheetTargets = new Map<string, string>();
+  const resolvedWorksheetPaths = new Set<string>();
+  for (const visibleSheet of visibleSheets) {
+    const relationship = relationshipsById.get(visibleSheet.relationshipId);
+    if (!relationship) {
+      throw new Error('الورقة المرئية لا تملك علاقة داخلية صالحة في ملف XLSX.');
+    }
+    if (!relationship.type.endsWith('/worksheet')) {
+      throw new Error('الورقة المرئية لا تشير إلى مكون جدول XLSX.');
+    }
+    if (relationship.external) {
+      throw new Error('روابط أوراق XLSX الخارجية غير مسموح بها.');
+    }
+    if (!relationship.target?.trim()) {
+      throw new Error('علاقة ورقة XLSX لا تحتوي على مسار XML.');
+    }
+    const resolvedPath = resolveXlsxSheetPath(relationship.target);
+    if (resolvedWorksheetPaths.has(resolvedPath)) {
+      throw new Error('أكثر من ورقة مرئية تشير إلى ملف XML نفسه داخل مصنف XLSX؛ تم رفض المصنف لمنع تكرار بيانات الورقة.');
+    }
+    if (!entries.has(resolvedPath)) {
+      throw new Error('ملف XML المرتبط بإحدى أوراق XLSX المرئية غير موجود داخل المصنف.');
+    }
+    resolvedWorksheetPaths.add(resolvedPath);
+    worksheetTargets.set(visibleSheet.relationshipId, relationship.target);
+  }
+
+  const target = worksheetTargets.get(sheet.relationshipId);
+  if (!target) throw new Error('تعذر العثور على ملف XML الخاص بورقة XLSX المحددة.');
   let rowCount = 0;
-  const rowPattern = /<row\b([^>]*)>([\s\S]*?)<\/row\s*>/g;
-  while ((match = rowPattern.exec(worksheetXml))) {
+  let lastSourceRowNumber = 0;
+  let emittedWorksheetRows = 0;
+  let pendingXml = "";
+  let insideRow = false;
+  let currentSourceRowNumber: number | null = null;
+  const maxRowXmlChars = MAX_IMPORT_COLUMNS * MAX_IMPORT_CELL_CHARS + 256 * 1024;
+
+  const registerWorksheetRow = (openingTag: string): number => {
+    const rowAttributes = openingTag.slice(4, -1);
+    const declaredRow = xlsxAttribute(rowAttributes, "r");
+    const sourceRowNumber = declaredRow === null ? lastSourceRowNumber + 1 : Number(declaredRow);
+    if (!Number.isSafeInteger(sourceRowNumber) || sourceRowNumber < 1 || sourceRowNumber > 1_048_576 ||
+        sourceRowNumber <= lastSourceRowNumber) {
+      throw new Error("أرقام صفوف XLSX غير صالحة أو غير مرتبة؛ أوقفنا القراءة لمنع تغيير مواضع السجلات.");
+    }
+    lastSourceRowNumber = sourceRowNumber;
     rowCount += 1;
-    if (rowCount > MAX_IMPORT_ROWS + 1) throw new Error('ورقة XLSX تتجاوز حد 100,000 صف بيانات.');
+    if (rowCount > MAX_IMPORT_ROWS + 1) throw new Error("ورقة XLSX تتجاوز حد 100,000 صف بيانات.");
+    return sourceRowNumber;
+  };
+
+  const emitWorksheetRow = async (rowXml: string, sourceRowNumber: number): Promise<void> => {
+    const expectedCellCount = assertWellFormedXlsxRowFragment(rowXml);
     const values: string[] = [];
     const seenColumns = new Set<number>();
     const cellPattern = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c\s*>)/g;
+    let matchedCellCount = 0;
     let cell: RegExpExecArray | null;
-    while ((cell = cellPattern.exec(match[2]))) {
+    while ((cell = cellPattern.exec(rowXml))) {
+      matchedCellCount += 1;
       const attributes = cell[1];
-      const column = xlsxColumnIndex(xlsxAttribute(attributes, 'r') ?? '');
-      if (column < 0 || column >= MAX_IMPORT_COLUMNS) throw new Error('ورقة XLSX تتجاوز حد ' + MAX_IMPORT_COLUMNS + ' عمودًا.');
-      if (seenColumns.has(column)) throw new Error('خلية XLSX مكررة داخل الصف ' + rowCount + '.');
+      const cellReference = xlsxAttribute(attributes, "r") ?? "";
+      const reference = parseXlsxCellReference(cellReference);
+      const column = reference.columnIndex;
+      if (reference.rowNumber !== sourceRowNumber) {
+        throw new Error("مرجع خلية XLSX لا يطابق رقم صفها؛ تم رفض الملف بدل تغيير رقم السجل.");
+      }
+      if (column < 0 || column >= MAX_IMPORT_COLUMNS) {
+        throw new Error("ورقة XLSX تتجاوز حد " + MAX_IMPORT_COLUMNS + " عمودًا.");
+      }
+      if (seenColumns.has(column)) throw new Error("خلية XLSX مكررة داخل الصف " + sourceRowNumber + ".");
       seenColumns.add(column);
-      const kind = xlsxAttribute(attributes, 't') ?? 'n';
-      const styleIndex = Number(xlsxAttribute(attributes, 's') ?? 0);
-      values[column] = parseXlsxCellValue(
-        kind,
-        cell[2] ?? '',
-        styleIndex,
-        sharedStrings,
-        styles,
-        date1904,
-      );
+      const kind = xlsxAttribute(attributes, "t") ?? "n";
+      const styleIndex = Number(xlsxAttribute(attributes, "s") ?? 0);
+      const inner = cell[2] ?? "";
+      values[column] = /<f\b/i.test(inner)
+        ? xlsxFormulaCellMarker(cellReference)
+        : parseXlsxCellValue(kind, inner, styleIndex, sharedStrings, styles, date1904);
     }
-    await onRow(Array.from({ length: values.length }, (_value, index) => values[index] ?? ''));
-  }
-  if (rowCount === 0) throw new Error('ورقة XLSX المحددة فارغة أو لا تحتوي على صفوف جدولية.');
-  return { rowCount, worksheetName: sheet.name, worksheetNames };
+    if (matchedCellCount !== expectedCellCount) {
+      throw new Error("تعذر استخراج جميع خلايا صف XLSX المطابق؛ تم رفض الصف بدل إسقاط خلاياه بصمت.");
+    }
+    if (values.length === 0 || values.every((value) => !value || !value.trim())) return;
+    if (emittedWorksheetRows === 0 && values.some(isXlsxFormulaCellMarker)) {
+      throw new Error("صف العناوين في ورقة XLSX يحتوي على صيغة؛ استخدم عناوين نصية ثابتة ثم أعد الاستيراد.");
+    }
+    emittedWorksheetRows += 1;
+    await onRow(Array.from({ length: values.length }, (_value, index) => values[index] ?? ""), sourceRowNumber);
+    if (rowCount % 128 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  };
+
+  const consumeWorksheetXmlChunk = async (chunk: string): Promise<void> => {
+    pendingXml += chunk;
+    while (true) {
+      if (!insideRow) {
+        const rowStart = pendingXml.search(/<row\b/i);
+        if (rowStart < 0) {
+          // Retain a short suffix in case the XML token is split across decompressor chunks.
+          pendingXml = pendingXml.slice(-4);
+          return;
+        }
+        if (rowStart > 0) pendingXml = pendingXml.slice(rowStart);
+        const opening = /<row\b[^>]*>/i.exec(pendingXml);
+        if (!opening) {
+          if (pendingXml.length > 512) throw new Error("ترويسة صف XLSX أطول من الحد البنيوي المسموح.");
+          return;
+        }
+        const sourceRowNumber = registerWorksheetRow(opening[0]);
+        pendingXml = pendingXml.slice(opening[0].length);
+        if (/\/\s*>$/.test(opening[0])) continue;
+        insideRow = true;
+        currentSourceRowNumber = sourceRowNumber;
+      }
+
+      const closing = /<\/row\s*>/i.exec(pendingXml);
+      if (!closing) {
+        if (pendingXml.length > maxRowXmlChars) {
+          throw new Error("صف XLSX تجاوز الحد الآمن لحجم XML؛ أوقفنا القراءة قبل إنشاء لقطة.");
+        }
+        return;
+      }
+      const rowXml = pendingXml.slice(0, closing.index);
+      pendingXml = pendingXml.slice(closing.index + closing[0].length);
+      const sourceRowNumber = currentSourceRowNumber;
+      insideRow = false;
+      currentSourceRowNumber = null;
+      if (sourceRowNumber === null) throw new Error("تعذر تحديد رقم صف XLSX أثناء القراءة.");
+      await emitWorksheetRow(rowXml, sourceRowNumber);
+    }
+  };
+
+  const worksheetXmlFilter = createXlsxXmlMarkupFilter();
+  await readEntry(resolveXlsxSheetPath(target), true, async (chunk) => {
+    const safeChunk = worksheetXmlFilter(chunk);
+    if (safeChunk) await consumeWorksheetXmlChunk(safeChunk);
+  });
+  const finalWorksheetChunk = worksheetXmlFilter("", true);
+  if (finalWorksheetChunk) await consumeWorksheetXmlChunk(finalWorksheetChunk);
+  if (insideRow) throw new Error("ورقة XLSX انتهت داخل صف غير مكتمل؛ تم رفض الملف.");
+  if (rowCount === 0) throw new Error("ورقة XLSX المحددة فارغة أو لا تحتوي على صفوف جدولية.");
+  return { rowCount, worksheetName: sheet.name, worksheetNames, hiddenWorksheetNames };
 }
