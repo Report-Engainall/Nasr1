@@ -2326,7 +2326,7 @@ async function main() {
       externalId:"ONYX-YER-PAYMENT-001",
       fields:statementEntryFields({
         entry_reference:"RC-YER-001",entry_date:statementToday,entry_type:"payment",
-        credit_amount:"20.00",source_document_number:"RC-ERP-YER-001",description:"سداد YER",
+        debit_amount:"0",credit_amount:"20.00",source_document_number:"RC-ERP-YER-001",description:"سداد YER",
       }),
       disposition:"created",
     },
