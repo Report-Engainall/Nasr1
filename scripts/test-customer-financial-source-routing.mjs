@@ -163,12 +163,12 @@ const mismatchingCurrencyBalances = {
   USD: { current_source_balance: "25.50", target_source_balance: "25.50" },
 };
 
-// Pass JSONB parameters as explicit JSON text; postgres.js does not infer JSONB from plain objects in unsafe() bind arrays.
+// unsafe() sends JSON.stringify values as text; cast through text before jsonb to avoid double-encoding JSON scalars.
 async function recordReconciliation(requestId, result, asOf, evidenceHash, reference, balancesByCurrency, recordCounts = { invoices: 2, payments: 1, credits: 0 }) {
   return rpc(
     serviceDb,
     "select public.record_customer_financial_source_reconciliation_evidence(" +
-      "$1::uuid,$2::timestamptz,$3::text,$4::text,$5::text[],$6::jsonb,$7::jsonb,$8::text) as result",
+      "$1::uuid,$2::timestamptz,$3::text,$4::text,$5::text[],$6::text::jsonb,$7::text::jsonb,$8::text) as result",
     [requestId, asOf, evidenceHash, result, ["YER", "USD"],
       JSON.stringify(recordCounts),
       JSON.stringify(balancesByCurrency), reference],
@@ -1500,7 +1500,7 @@ async function main() {
   );
   const authenticatedEvidenceSql =
     "select public.record_customer_financial_source_reconciliation_evidence(" +
-      "$1::uuid,now()-interval '1 minute',$2::text,'matched',ARRAY['YER'],'{}'::jsonb,$3::jsonb,'ERP-REF') as result";
+      "$1::uuid,now()-interval '1 minute',$2::text,'matched',ARRAY['YER'],'{}'::jsonb,$3::text::jsonb,'ERP-REF') as result";
   const authenticatedEvidenceArgs = [
     requestId,
     hash("authenticated-evidence"),
@@ -1564,8 +1564,8 @@ async function main() {
       "$2::text ~ $8::text as hash_pattern_ok, " +
       "$3::text in ('matched','mismatch') as result_ok, " +
       "cardinality($4::text[]) between 1 and 10 as currencies_ok, " +
-      "jsonb_typeof($5::jsonb)='object' as record_counts_object, " +
-      "jsonb_typeof($6::jsonb)='object' as balances_object, " +
+      "jsonb_typeof($5::text::jsonb)='object' as record_counts_object, " +
+      "jsonb_typeof($6::text::jsonb)='object' as balances_object, " +
       "length(btrim($7::text)) between 1 and 200 as source_reference_length_ok, " +
       "strpos($7::text,'://')=0 as source_reference_no_scheme, " +
       "strpos($7::text,'@')=0 as source_reference_no_at",
@@ -2280,7 +2280,7 @@ async function main() {
         "insert into public.erp_sync_page_record_outcomes(" +
           "organization_id,scope_key,page_fingerprint,external_id,source_updated_at," +
           "fields,disposition,disposition_reason,recorded_at" +
-        ") values($1::uuid,$2::text,$3::text,$4::text,$5::timestamptz,$6::jsonb,$7::text,$8::text,$9::timestamptz)",
+        ") values($1::uuid,$2::text,$3::text,$4::text,$5::timestamptz,$6::text::jsonb,$7::text,$8::text,$9::timestamptz)",
         [orgId,scopeKey,fingerprint,row.externalId,statementWatermark,
           JSON.stringify(row.fields),row.disposition,row.dispositionReason ?? null,statementWatermark],
       );
