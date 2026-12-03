@@ -56,6 +56,8 @@ on:
       - "src/components/SupplierFinancialWorkspaceHub.test.tsx"
       - "src/lib/supplier-invoice-order-quantities.ts"
       - "src/lib/supplier-invoice-order-quantities.test.ts"
+      - "scripts/test-erp-sync-checkpoint-store.mjs"
+      - "tsconfig.p4-typecheck.json"
   pull_request:
     branches:
       - main
@@ -66,8 +68,8 @@ permissions:
   packages: read
 
 concurrency:
-  group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
-  cancel-in-progress: true
+  group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 
 jobs:
   e2e-infrastructure-gate:
