@@ -44,6 +44,11 @@ function renderProductDetail(overrides: {
   render(
     <ProductDetail
       product={overrides.product ?? product}
+      isStaff={false}
+      promotions={null}
+      promotionsLoading={false}
+      promotionsError={null}
+      onRetryPromotions={vi.fn()}
       relatedProducts={[]}
       priceVisibilityPolicy={false}
       inWishlist={false}
@@ -57,6 +62,7 @@ function renderProductDetail(overrides: {
       onWishlist={vi.fn()}
       onCompare={vi.fn()}
       onOpenRelated={vi.fn()}
+      onOpenRecommendation={vi.fn()}
     />,
   );
   return { onAdd, onBuyNow };
