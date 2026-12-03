@@ -336,7 +336,7 @@ describe("customer order detail real route acceptance", () => {
       if (delay === 45_000 && typeof handler === "function") {
         poller.callback = handler as () => void;
       }
-      return 901;
+      return 901 as unknown as ReturnType<typeof setInterval>;
     });
     const originalVisibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
     const originalOnline = Object.getOwnPropertyDescriptor(navigator, "onLine");
@@ -459,7 +459,7 @@ describe("customer order detail real route acceptance", () => {
       if (delay === 45_000 && typeof handler === "function") {
         poller.callback = handler as () => void;
       }
-      return 902;
+      return 902 as unknown as ReturnType<typeof setInterval>;
     });
 
     try {

@@ -224,9 +224,9 @@ describe("customer order-list real route acceptance", () => {
     const setIntervalSpy = vi.spyOn(window, "setInterval").mockImplementation((handler, timeout, ...args) => {
       if (timeout === 45_000 && typeof handler === "function") {
         refresh.current = handler as () => void;
-        return 77;
+        return 77 as unknown as ReturnType<typeof setInterval>;
       }
-      return originalSetInterval(handler, timeout, ...args);
+      return originalSetInterval(handler, timeout, ...args) as unknown as ReturnType<typeof setInterval>;
     });
 
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
@@ -295,7 +295,7 @@ describe("customer order-list real route acceptance", () => {
     expect(mocks.selectCalls[0]?.options).toEqual({ count: "exact" });
     expect(mocks.selectCalls[0]?.columns).not.toMatch(/total_amount|unit_price|margin|cost/i);
     expect(mocks.rangeCalls[0]).toEqual([0, 24]);
-    expect(host?.querySelector('button[aria-label="صفحة الطلبات التالية"]')?.disabled).toBe(false);
+    expect((host?.querySelector('button[aria-label="صفحة الطلبات التالية"]') as HTMLButtonElement | null)?.disabled).toBe(false);
 
     const next = host?.querySelector<HTMLButtonElement>('button[aria-label="صفحة الطلبات التالية"]');
     await act(async () => {
@@ -307,6 +307,6 @@ describe("customer order-list real route acceptance", () => {
     expect(mocks.rangeCalls).toContainEqual([25, 49]);
     expect(host?.textContent).toContain("PO-TEST-026");
     expect(host?.textContent).not.toContain("777777");
-    expect(host?.querySelector('button[aria-label="صفحة الطلبات السابقة"]')?.disabled).toBe(false);
+    expect((host?.querySelector('button[aria-label="صفحة الطلبات السابقة"]') as HTMLButtonElement | null)?.disabled).toBe(false);
   });
 });

@@ -300,6 +300,8 @@ describe("product image batch result report", () => {
   it("exports the current results as UTF-8 CSV and neutralizes spreadsheet formulas", () => {
     const csv = buildProductImageBatchReportCsv([
       {
+        file: new File([], "=HYPERLINK().png", { type: "image/png" }),
+        productId: "product-a",
         fileName: '=HYPERLINK("https://example.test","open")',
         productName: "أرز, بسمتي",
         placement: "primary",
@@ -307,6 +309,8 @@ describe("product image batch result report", () => {
         message: "تم الربط بنجاح",
       },
       {
+        file: new File([], "000126__2.png", { type: "image/png" }),
+        productId: "product-b",
         fileName: "000126__2.png",
         productName: "صنف آخر",
         placement: "gallery",
