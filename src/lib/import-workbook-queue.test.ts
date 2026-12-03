@@ -54,6 +54,60 @@ describe("multi-sheet import queue", () => {
     expect(changedFile.sheets[1].mapping).toBeNull();
   });
 
+  it("invalidates saved worksheet decisions when the detected dataset kind changes for the same file hash", () => {
+    const first = createOrResumeImportWorkbookQueue(null, "same-file-hash", "onyx.xlsx", sheets);
+    const configured = updateImportWorkbookQueueSheet(first, "Products", {
+      mapping: {
+        applicationKind: "products",
+        columnMapping: ["item_code", "product_name"],
+        kindConfirmed: true,
+      },
+      status: "processed",
+      sampleRowCount: 12,
+    });
+
+    const redetected = createOrResumeImportWorkbookQueue(configured, "same-file-hash", "onyx.xlsx", [
+      { worksheetName: "Products", detectedKind: "customers", headerCount: 14 },
+      ...sheets.slice(1),
+    ]);
+
+    expect(redetected.sheets[0]).toMatchObject({
+      worksheetName: "Products",
+      detectedKind: "customers",
+      status: "pending",
+      sampleRowCount: null,
+      mapping: null,
+    });
+  });
+
+  it("invalidates saved worksheet decisions when the header contract changes for the same file hash", () => {
+    const first = createOrResumeImportWorkbookQueue(null, "same-file-hash", "onyx.xlsx", sheets);
+    const configured = updateImportWorkbookQueueSheet(first, "Customers", {
+      mapping: {
+        applicationKind: "customers",
+        columnMapping: ["customer_code", "business_name"],
+        kindConfirmed: true,
+      },
+      status: "skipped",
+      sampleRowCount: 12,
+    });
+
+    const reparsed = createOrResumeImportWorkbookQueue(configured, "same-file-hash", "onyx.xlsx", [
+      sheets[0],
+      { worksheetName: "Customers", detectedKind: "customers", headerCount: 9 },
+      sheets[2],
+    ]);
+
+    expect(reparsed.sheets[1]).toMatchObject({
+      worksheetName: "Customers",
+      detectedKind: "customers",
+      headerCount: 9,
+      status: "pending",
+      sampleRowCount: null,
+      mapping: null,
+    });
+  });
+
   it("moves explicitly skipped sheets out of pending without changing other sheet states", () => {
     const first = createOrResumeImportWorkbookQueue(null, "sha-1", "onyx.xlsx", sheets);
     const skipped = updateImportWorkbookQueueSheet(first, "Products", { status: "skipped" });

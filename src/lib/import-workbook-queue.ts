@@ -38,13 +38,22 @@ export function createOrResumeImportWorkbookQueue(
       const old = canResume
         ? previous.sheets.find((candidate) => candidate.worksheetName === sheet.worksheetName)
         : undefined;
+      // A matching file hash is not enough after parser/detection behavior changes.
+      // Reuse decisions only while the derived worksheet contract is unchanged.
+      const reusable = old &&
+        old.detectedKind === sheet.detectedKind &&
+        old.headerCount === sheet.headerCount
+        ? old
+        : undefined;
       const status: ImportWorkbookSheetQueueStatus =
-        old?.status ?? (UNSUPPORTED_WORKBOOK_KINDS.has(sheet.detectedKind) ? "blocked" : "pending");
+        reusable?.status ?? (UNSUPPORTED_WORKBOOK_KINDS.has(sheet.detectedKind) ? "blocked" : "pending");
       return {
         ...sheet,
         status,
-        sampleRowCount: old?.sampleRowCount ?? null,
-        mapping: old?.mapping ? { ...old.mapping, columnMapping: [...old.mapping.columnMapping] } : null,
+        sampleRowCount: reusable?.sampleRowCount ?? null,
+        mapping: reusable?.mapping
+          ? { ...reusable.mapping, columnMapping: [...reusable.mapping.columnMapping] }
+          : null,
       };
     }),
   };
