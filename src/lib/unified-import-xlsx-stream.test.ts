@@ -680,4 +680,29 @@ describe("XLSX cell type and style integrity", () => {
         .rejects.toThrow("فهرس تنسيق");
     }
   });
+
+  it("rejects malformed, out-of-range, and duplicate number format metadata", async () => {
+    const malformedStyles = [
+      '<styleSheet><cellXfs><xf numFmtId="not-a-number"/></cellXfs></styleSheet>',
+      '<styleSheet><cellXfs><xf numFmtId="65536"/></cellXfs></styleSheet>',
+      '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="000000"/><numFmt numFmtId="164" formatCode="0"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>',
+    ];
+
+    for (const styles of malformedStyles) {
+      const file = createWorkbookWithCell('<c r="A2" t="n" s="0"><v>125</v></c>', styles);
+      await expect(parseXlsxFirstWorksheet(file, () => undefined))
+        .rejects.toThrow("جدول أنماط XLSX");
+    }
+  });
+
+  it("preserves custom zero-padding number formats for numeric item codes", async () => {
+    const styles = '<styleSheet><numFmts><numFmt numFmtId="164" formatCode="000000"/></numFmts><cellXfs><xf numFmtId="164"/></cellXfs></styleSheet>';
+    const file = createWorkbookWithCell('<c r="A2" t="n" s="0"><v>125</v></c>', styles);
+    const rows: string[][] = [];
+
+    await parseXlsxFirstWorksheet(file, (row) => rows.push(row));
+
+    expect(rows).toEqual([["item_code"], ["000125"]]);
+  });
+
 });
