@@ -1396,7 +1396,7 @@ async function main() {
     () => recordSyncFailure(receiptHistoryScope, "ERP_SYNC_FAILED", 502, false),
     "42501",
   );
-  await setRole("service_role");
+  await setRole("authenticated");
   await expectSql(
     "authenticated users cannot invoke the service-role ERP page receipt history RPC",
     () => db.unsafe(
