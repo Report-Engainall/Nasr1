@@ -2356,24 +2356,6 @@ async function main() {
     new Date(row.completed_watermark).getTime()===new Date(statementWatermark).getTime()),
     "each currency scope pins the exact binding revision, checkpoint version and watermark");
 
-  const initialStatementOutcomes = await db.unsafe(
-    "with latest_outcomes as materialized (" +
-      "select distinct on (outcome.scope_key,outcome.external_id) outcome.scope_key,outcome.external_id,outcome.fields,outcome.disposition,receipt.committed_version " +
-      "from public.erp_sync_page_record_outcomes outcome " +
-      "join public.erp_sync_page_receipts receipt on receipt.organization_id=outcome.organization_id " +
-        "and receipt.scope_key=outcome.scope_key and receipt.page_fingerprint=outcome.page_fingerprint " +
-      "where outcome.organization_id=$1::uuid " +
-      "and outcome.scope_key=any($2::text[]) " +
-      "order by outcome.scope_key,outcome.external_id,receipt.committed_version desc," +
-        "receipt.recorded_at desc,outcome.recorded_at desc,outcome.page_fingerprint desc) " +
-    "select scope.currency_code,latest.external_id,latest.committed_version,latest.disposition,latest.fields " +
-    "from public.customer_financial_source_statement_scopes scope " +
-    "join latest_outcomes latest on latest.scope_key=scope.scope_key " +
-    "where scope.organization_id=$1::uuid and scope.customer_id=$3::uuid " +
-    "and scope.scope_key=any($2::text[]) order by scope.currency_code,latest.external_id",
-    [orgId,[statementScopeKeys.YER,statementScopeKeys.USD],customerId],
-  );
-  process.stderr.write("P2_INITIAL_STATEMENT_OUTCOMES=" + JSON.stringify(initialStatementOutcomes) + "\n");
   const positiveExternalStatement = await rpc(
     customerDb,"select public.get_customer_account_statement() as result",
   );
@@ -2420,6 +2402,15 @@ async function main() {
       }),
       disposition:"created",
     },
+    {
+      externalId:"ONYX-YER-WRONG-CUSTOMER-001",
+      fields:statementEntryFields({
+        external_customer_id:"ONYX-OTHER-CUSTOMER",
+        entry_reference:"WRONG-CUSTOMER-001",entry_type:"invoice",
+        debit_amount:"2.00",description:"Deliberately misattributed isolated test fixture",
+      }),
+      disposition:"created",
+    },
   ]);
   await expectFailure(
     "customer statement refuses a corrupted ERP row whose currency differs from its scope",
@@ -2438,37 +2429,31 @@ async function main() {
       }),
       disposition:"updated",
     },
+    {
+      externalId:"ONYX-YER-WRONG-CUSTOMER-001",
+      fields:statementEntryFields({
+        external_customer_id:"ONYX-CUST-0001",
+        entry_reference:"ADJ-YER-002",entry_type:"adjustment",
+        debit_amount:"2.00",description:"Corrected customer identity after provider re-export",
+      }),
+      disposition:"updated",
+    },
   ]);
-  const latestYerOutcomes = await db.unsafe(
-    "with latest_outcomes as materialized (" +
-      "select distinct on (outcome.external_id) outcome.external_id,outcome.fields,outcome.disposition,receipt.committed_version " +
-      "from public.erp_sync_page_record_outcomes outcome " +
-      "join public.erp_sync_page_receipts receipt on receipt.organization_id=outcome.organization_id " +
-        "and receipt.scope_key=outcome.scope_key and receipt.page_fingerprint=outcome.page_fingerprint " +
-      "where outcome.organization_id=$1::uuid and outcome.scope_key=$2::text " +
-      "order by outcome.external_id,receipt.committed_version desc,receipt.recorded_at desc," +
-        "outcome.recorded_at desc,outcome.page_fingerprint desc) " +
-    "select external_id,committed_version,disposition,fields->>'currency_code' as currency_code," +
-      "fields->>'external_customer_id' as external_customer_id,fields->>'entry_reference' as entry_reference," +
-      "fields->>'entry_type' as entry_type,fields->>'entry_date' as entry_date," +
-      "fields->>'debit_amount' as debit_amount,fields->>'credit_amount' as credit_amount " +
-    "from latest_outcomes order by external_id",
-    [orgId,statementScopeKeys.YER],
-  );
-  process.stderr.write("P2_YER_LATEST_OUTCOMES_AFTER_REPAIR=" + JSON.stringify(latestYerOutcomes) + "\\n");
   const correctedExternalStatement = await rpc(
     customerDb,"select public.get_customer_account_statement() as result",
   );
   const correctedYer = correctedExternalStatement.external_statement.currencies.find(
     row=>row.currency_code==="YER",
   );
-  assert.equal(correctedYer.entry_count,3);
-  assert.equal(Number(correctedYer.total_debit),101);
+  assert.equal(correctedYer.entry_count,4);
+  assert.equal(Number(correctedYer.total_debit),103);
   assert.equal(Number(correctedYer.total_credit),20);
-  assert.equal(Number(correctedYer.closing_balance),81);
+  assert.equal(Number(correctedYer.closing_balance),83);
   assert.ok("f".repeat(64) > "0".repeat(64), "stale v2 fingerprint deliberately sorts after corrected v3");
   assert.equal(correctedYer.entries.some(row=>row.entry_reference==="WRONG-CURRENCY-001"),false,
     "stale rejected outcome cannot shadow the later committed correction when outcome timestamps tie");
+  assert.equal(correctedYer.entries.some(row=>row.entry_reference==="WRONG-CUSTOMER-001"),false,
+    "a statement row for a different external customer must not be attributed to this customer");
 
   await stageCustomerStatementPage("YER",4,[
     {

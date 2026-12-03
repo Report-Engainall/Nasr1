@@ -484,7 +484,7 @@ BEGIN
       SELECT count(*)::integer
         FROM latest_outcomes latest
        WHERE (
-           latest.fields->>'external_customer_id'=$3
+           latest.fields->>'external_customer_id' IS DISTINCT FROM $3
            OR nullif(btrim(latest.fields->>'external_customer_id'),'') IS NULL
            OR coalesce(latest.fields->>'external_customer_id','') !~ '^[A-Za-z0-9._:/-]{1,160}$'
            OR latest.disposition NOT IN ('created','updated','unchanged')
