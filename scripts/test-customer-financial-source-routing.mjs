@@ -1014,7 +1014,7 @@ async function main() {
   assert.equal(directPrivileges[0].service_request_update, false, "service role cannot directly mutate source change requests");
   assert.equal(directPrivileges[0].service_evidence_insert, false, "service role cannot directly insert reconciliation evidence");
   assert.equal(directPrivileges[0].service_sync_insert, false, "service role cannot directly insert sync evidence");
-  assert.equal(directPrivileges[0].sync_execute, false, "authenticated roles cannot call provider sync writer");
+  assert.equal(directPrivileges[0].sync_execute, false, "authenticated roles cannot call provider sync writer"); // PostgreSQL rejects at EXECUTE ACL before entering the RPC body.
   assert.equal(directPrivileges[0].evidence_execute, false, "authenticated roles cannot call provider evidence writer");
   assert.equal(directPrivileges[0].service_sync_execute, true, "service role can use the scoped sync RPC");
   const oldSyncSignature = await managerDb.unsafe("select to_regprocedure('public.record_customer_financial_source_sync(uuid,uuid,text,text,timestamp with time zone,text,integer,text[],text)') is null as absent");
@@ -2036,7 +2036,7 @@ async function main() {
       "select public.record_customer_financial_source_sync($1::uuid,$2::uuid,'ONYX','ONYX-CUST-0001',now(),$3::text,1,ARRAY['YER'],'ONYX-COMPANY-01','ONYX-BRANCH-01','AUTH-REF') as result",
       [orgId, customerId, deniedHash]),
     "42501",
-    "service-role",
+    "permission denied for function record_customer_financial_source_sync",
   );
   const syncTime = await serviceDb.unsafe("select statement_timestamp()-interval '1 minute' as as_of");
   const syncHash = hash("sync-onyx");
