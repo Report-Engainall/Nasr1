@@ -1194,7 +1194,8 @@ async function main() {
   assert.equal(statusWithHistory.has_cursor, false);
   assert.equal(statusWithHistory.receipts.total, 2);
   assert.equal(statusWithHistory.receipts.records.length, 2);
-  assert.equal(statusWithHistory.receipts.records[0].page_number, 2);
+  assert.equal(statusWithHistory.receipts.records[0].page_number, 1,
+    "the newest page receipt is first in the status history");
   assert.equal(Date.parse(statusWithHistory.completed_watermark), Date.parse(timestamp2));
   assert.equal(Date.parse(statusWithHistory.last_successful_read_at), Date.parse(statusWithHistory.receipts.records[0].recorded_at));
   assert.equal(statusWithHistory.failures.total, 2);
