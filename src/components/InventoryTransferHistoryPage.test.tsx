@@ -135,7 +135,7 @@ describe('InventoryTransferHistoryPage', () => {
 });
 
 function withinTableRow(table: HTMLElement, id: string): HTMLElement | null {
-  return Array.from(table.querySelectorAll('tbody tr')).find((row) => row.textContent?.includes(
+  return (Array.from(table.querySelectorAll('tbody tr')).find((row) => row.textContent?.includes(
     id.replace('transfer-', 'SKU-').replace(/^SKU-(\d+)$/, (_, number: string) => 'SKU-' + number.padStart(3, '0')),
-  )) ?? null;
+  )) ?? null) as HTMLElement | null;
 }
