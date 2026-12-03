@@ -2421,6 +2421,23 @@ async function main() {
       disposition:"updated",
     },
   ]);
+  const latestYerOutcomes = await db.unsafe(
+    "with latest_outcomes as materialized (" +
+      "select distinct on (outcome.external_id) outcome.external_id,outcome.fields,outcome.disposition,receipt.committed_version " +
+      "from public.erp_sync_page_record_outcomes outcome " +
+      "join public.erp_sync_page_receipts receipt on receipt.organization_id=outcome.organization_id " +
+        "and receipt.scope_key=outcome.scope_key and receipt.page_fingerprint=outcome.page_fingerprint " +
+      "where outcome.organization_id=$1::uuid and outcome.scope_key=$2::text " +
+      "order by outcome.external_id,receipt.committed_version desc,receipt.recorded_at desc," +
+        "outcome.recorded_at desc,outcome.page_fingerprint desc) " +
+    "select external_id,committed_version,disposition,fields->>'currency_code' as currency_code," +
+      "fields->>'external_customer_id' as external_customer_id,fields->>'entry_reference' as entry_reference," +
+      "fields->>'entry_type' as entry_type,fields->>'entry_date' as entry_date," +
+      "fields->>'debit_amount' as debit_amount,fields->>'credit_amount' as credit_amount " +
+    "from latest_outcomes order by external_id",
+    [orgId,statementScopeKeys.YER],
+  );
+  process.stderr.write("P2_YER_LATEST_OUTCOMES_AFTER_REPAIR=" + JSON.stringify(latestYerOutcomes) + "\\n");
   const correctedExternalStatement = await rpc(
     customerDb,"select public.get_customer_account_statement() as result",
   );

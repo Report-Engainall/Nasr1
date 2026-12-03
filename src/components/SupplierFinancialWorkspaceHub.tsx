@@ -61,7 +61,7 @@ export function parseSupplierFinanceLedgerAccounts(value: unknown): SupplierFina
   });
 }
 
-export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { initialSupplierInvoiceId?: string } = {}) {
+export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { initialSupplierInvoiceId?: string }) {
   const { user, ready, sessionRevision } = useAuth();
   const accountRequestRef = useRef(0);
   const canManageFinance = Boolean(user?.roles.some((role) =>

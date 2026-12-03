@@ -106,6 +106,13 @@ async function main(){
    [ids.invoices[2],organizationId,ids.foreignCustomer,ids.orders[2],"P2-AGING-INVOICE-X-"+suffix]
   );
  }catch(error){crossTenantInsertError=error;}
+ if(crossTenantInsertError){
+  process.stderr.write("P2_CROSS_TENANT_INVOICE_REJECTION="+JSON.stringify({
+   code:crossTenantInsertError.code??null,
+   constraint:crossTenantInsertError.constraint_name??null,
+   message:crossTenantInsertError.message??null,
+  })+"\\n");
+ }
  assert.ok(crossTenantInsertError,"cross-tenant invoice/customer ownership must be rejected by PostgreSQL");
  assert.equal(crossTenantInsertError.code,"23503","cross-tenant invoice/customer reference must fail as a foreign-key violation");
  assert.equal(crossTenantInsertError.constraint_name,"tenant_integrity_invoices_customer_org_fk","the tenant composite FK must be the rejecting boundary");

@@ -23,6 +23,7 @@ const record: DecisionMemoryRecord = {
   eventCount: 0,
   events: [],
   legacyMeasurement: null,
+  candidateSnapshot: null,
   snapshotVersion: null,
   capturedAt: null,
   snapshot: null,

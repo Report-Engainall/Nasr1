@@ -19,6 +19,7 @@ const sharedDecisionFields: Omit<DecisionMemoryRecord, "decisionId" | "proposedR
   eventCount: 0,
   events: [],
   legacyMeasurement: null,
+  candidateSnapshot: null,
   snapshotVersion: null,
   capturedAt: null,
   snapshot: null,

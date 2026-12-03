@@ -244,6 +244,8 @@ function decisionOutcomeFixture(id: string, expectedOutcome: string): DecisionOu
     assignedAt: null,
     executedAt: null,
     measuredOutcome: null,
+    memorySnapshot: null,
+    candidateSnapshot: null,
     eventCount: 1,
     history: [{ id: id + "-event", type: "PROPOSED", version: 1, at: asOf, actorRole: "admin", reason: null }],
   };
