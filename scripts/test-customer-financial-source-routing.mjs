@@ -2358,7 +2358,7 @@ async function main() {
 
   const initialStatementOutcomes = await db.unsafe(
     "with latest_outcomes as materialized (" +
-      "select distinct on (outcome.external_id) outcome.external_id,outcome.fields,outcome.disposition,receipt.committed_version " +
+      "select distinct on (outcome.scope_key,outcome.external_id) outcome.scope_key,outcome.external_id,outcome.fields,outcome.disposition,receipt.committed_version " +
       "from public.erp_sync_page_record_outcomes outcome " +
       "join public.erp_sync_page_receipts receipt on receipt.organization_id=outcome.organization_id " +
         "and receipt.scope_key=outcome.scope_key and receipt.page_fingerprint=outcome.page_fingerprint " +
@@ -2368,8 +2368,7 @@ async function main() {
         "receipt.recorded_at desc,outcome.recorded_at desc,outcome.page_fingerprint desc) " +
     "select scope.currency_code,latest.external_id,latest.committed_version,latest.disposition,latest.fields " +
     "from public.customer_financial_source_statement_scopes scope " +
-    "join latest_outcomes latest on latest.external_id is not null " +
-      "and latest.fields->>'currency_code'=scope.currency_code " +
+    "join latest_outcomes latest on latest.scope_key=scope.scope_key " +
     "where scope.organization_id=$1::uuid and scope.customer_id=$3::uuid " +
     "and scope.scope_key=any($2::text[]) order by scope.currency_code,latest.external_id",
     [orgId,[statementScopeKeys.YER,statementScopeKeys.USD],customerId],
