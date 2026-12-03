@@ -844,12 +844,15 @@ function normalizeImportNumericValue(value: string): string | null {
     .replace(/\u066b/g, ".")
     .replace(/\u066c/g, ",");
 
-  if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(normalized)) return normalized;
+  if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(normalized)) {
+    return Number.isFinite(Number(normalized)) ? normalized : null;
+  }
 
   const grouped = /^(-?)([0-9]{1,3}(?:,[0-9]{3})+)(\.[0-9]+)?$/.exec(normalized);
   if (!grouped || (!grouped[3] && !hasArabicGroupingSeparator)) return null;
 
-  return grouped[1] + grouped[2].replace(/,/g, "") + (grouped[3] ?? "");
+  const canonical = grouped[1] + grouped[2].replace(/,/g, "") + (grouped[3] ?? "");
+  return Number.isFinite(Number(canonical)) ? canonical : null;
 }
 
 function applyImportTransformation(data: Record<string, unknown>, errors: string[], rule: ImportTransformation): void {

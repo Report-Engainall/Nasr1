@@ -31,7 +31,7 @@ describe("localized numeric import rules", () => {
   });
 
   it("rejects ambiguous comma-only values instead of deleting separators", () => {
-    for (const source of ["1,5", "1,234", "١,٥", "1.234,50"]) {
+    for (const source of ["1,5", "1,234", "١,٥", "1.234,50", "9".repeat(400)]) {
       const result = applyImportProfileRules(validRow(source), [
         { field: "quantity", operation: "to_number" },
       ]);
