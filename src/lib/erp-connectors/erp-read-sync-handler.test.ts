@@ -138,6 +138,45 @@ function buildDependencies(overrides: Partial<ErpReadSyncHandlerDependencies> = 
       checkpointVersion: 1,
       hasCursor: false,
     })),
+    getSyncStatus: vi.fn(async (input) => ({
+      state: "complete" as const,
+      checkpointVersion: 3,
+      hasCursor: false,
+      pendingWatermark: null,
+      completedWatermark: "2026-11-28T00:30:00Z",
+      lastSuccessfulReadAt: "2026-11-28T00:31:00Z",
+      receipts: {
+        records: [{
+          pageNumber: 1,
+          httpStatus: 200,
+          hasNextCursor: false,
+          recordsReceived: 0,
+          counts: { created: 0, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 },
+          completed: true,
+          committedVersion: 3,
+          recordedAt: "2026-11-28T00:31:00Z",
+          pendingWatermark: null,
+          completedWatermark: "2026-11-28T00:30:00Z",
+        }],
+        total: 1,
+        limit: input.limit ?? 10,
+        offset: input.offset ?? 0,
+        checkpointVersion: 3,
+        hasCursor: false,
+      },
+      failures: {
+        records: [{
+          errorCode: "ERP_PROVIDER_NOT_CONFIGURED",
+          httpStatus: 503,
+          retryable: false,
+          recordedAt: "2026-11-28T00:20:00Z",
+        }],
+        total: 1,
+        limit: input.limit ?? 10,
+        offset: input.offset ?? 0,
+      },
+    })),
+    recordSyncFailure: vi.fn(async () => undefined),
     listStagedRecords: vi.fn(async (input) => ({
       records: [{
         externalId: "ERP-PRODUCT-001",
@@ -434,6 +473,89 @@ describe("ERP read-only Edge Function handler", () => {
       limit: 10,
       offset: 0,
     });
+  });
+
+  it("reads durable ERP status only and explicitly keeps vendor transport disabled", async () => {
+    const context = buildDependencies();
+    const response = await createErpReadSyncHandler(context.dependencies)(request({
+      ...scopeInput,
+      preview_only: true,
+      status_only: true,
+      receipts_limit: 10,
+    }));
+    const payload = await response.json() as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(payload).toMatchObject({
+      status: "complete",
+      transport_status: "BLOCKED_VENDOR_EVIDENCE",
+      next_allowed_action: "READ_STATUS_ONLY",
+      scope_status: {
+        state: "complete",
+        checkpointVersion: 3,
+        completedWatermark: "2026-11-28T00:30:00Z",
+        receipts: { total: 1 },
+        failures: { total: 1 },
+      },
+    });
+    expect(context.store.getSyncStatus).toHaveBeenCalledWith({
+      scope: expect.objectContaining({
+        organizationId,
+        companyExternalId: "company-01",
+        branchExternalId: "branch-01",
+      }),
+      limit: 10,
+      offset: 0,
+    });
+    expect(context.createConnector).not.toHaveBeenCalled();
+    expect(context.store.loadCheckpoint).not.toHaveBeenCalled();
+    expect(context.store.persistPageAtomically).not.toHaveBeenCalled();
+    expect(context.store.recordSyncFailure).not.toHaveBeenCalled();
+  });
+
+  it("rejects status-only mode unless preview-only mode is explicitly enabled", async () => {
+    const context = buildDependencies();
+    const response = await createErpReadSyncHandler(context.dependencies)(request({
+      ...scopeInput,
+      status_only: true,
+      preview_only: false,
+    }));
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "INVALID_ERP_STATUS_MODE" });
+    expect(context.dependencies.createAuthClient).not.toHaveBeenCalled();
+    expect(context.dependencies.createCheckpointStore).not.toHaveBeenCalled();
+  });
+
+  it("records a redacted failure only after a manager's provider scope has been verified", async () => {
+    const context = buildDependencies();
+    context.env.ONYX_PRO_LICENSE_CONFIRMED = "false";
+    const response = await createErpReadSyncHandler(context.dependencies)(request(scopeInput));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ error: "ERP_PROVIDER_NOT_ENABLED" });
+    expect(context.store.recordSyncFailure).toHaveBeenCalledWith({
+      scope: expect.objectContaining({
+        organizationId,
+        companyExternalId: "company-01",
+        branchExternalId: "branch-01",
+      }),
+      errorCode: "ERP_PROVIDER_NOT_ENABLED",
+      httpStatus: 503,
+      retryable: false,
+    });
+    const auditInput = vi.mocked(context.store.recordSyncFailure).mock.calls[0]?.[0];
+    expect(JSON.stringify(auditInput)).not.toContain("server-only-erp-token");
+    expect(JSON.stringify(auditInput)).not.toContain("supplier_cost");
+  });
+
+  it("does not write a failure audit when the authenticated user requests a scope outside the tenant allowlist", async () => {
+    const context = buildDependencies();
+    const response = await createErpReadSyncHandler(context.dependencies)(request({
+      ...scopeInput,
+      branch_external_id: "branch-not-allowed",
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ error: "ERP_PROVIDER_SCOPE_NOT_ALLOWED" });
+    expect(context.store.recordSyncFailure).not.toHaveBeenCalled();
   });
 
   it("rejects malformed preview pagination before authentication or storage access", async () => {

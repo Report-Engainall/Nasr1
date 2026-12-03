@@ -14,6 +14,10 @@ import {
   type ErpSyncPageReceiptReader,
   type ErpSyncPageReceiptHistory,
   type ErpSyncPageReceipt,
+  type ErpSyncScopeStatus,
+  type ErpSyncScopeStatusReader,
+  type ErpSyncFailureHistory,
+  type ErpSyncFailureWriter,
   type ErpPersistResult,
   type ErpSourceReceipt,
   type ErpSyncCheckpointStore,
@@ -340,6 +344,32 @@ function parsePageReceiptHistory(
   };
 }
 
+function parseFailureHistory(value: unknown, limit: number, offset: number): ErpSyncFailureHistory {
+  if (!isRecord(value) || !Array.isArray(value.records) ||
+      !Number.isSafeInteger(value.total) || Number(value.total) < 0 ||
+      value.limit !== limit || value.offset !== offset ||
+      value.records.length > limit || value.records.length > Number(value.total)) {
+    throw new ErpConnectorError("ERP_FAILURE_HISTORY_INVALID", "استجابة سجل إخفاقات ERP لا تطابق حدود النطاق والصفحات.");
+  }
+  const records = value.records.map((raw) => {
+    if (!isRecord(raw) ||
+        typeof raw.error_code !== "string" || !/^[A-Z][A-Z0-9_]{0,63}$/.test(raw.error_code) ||
+        !Number.isInteger(raw.http_status) || Number(raw.http_status) < 400 || Number(raw.http_status) > 599 ||
+        typeof raw.retryable !== "boolean") {
+      throw new ErpConnectorError("ERP_FAILURE_HISTORY_INVALID", "أحد سجلات إخفاق ERP يحتوي بيانات خارج العقد الآمن.");
+    }
+    const recordedAt = timestampOrNull(raw.recorded_at, "failure.recorded_at");
+    if (!recordedAt) throw new ErpConnectorError("ERP_FAILURE_HISTORY_INVALID", "وقت تسجيل إخفاق ERP مطلوب.");
+    return {
+      errorCode: raw.error_code,
+      httpStatus: Number(raw.http_status),
+      retryable: raw.retryable,
+      recordedAt,
+    };
+  });
+  return { records, total: Number(value.total), limit, offset };
+}
+
 function parseCounts(value: unknown): ErpPersistResult["counts"] {
   if (!isRecord(value)) {
     throw new ErpConnectorError("ERP_PERSIST_RESPONSE_INVALID", "استجابة حفظ صفحة ERP لا تحتوي عدادات قبول.");
@@ -365,7 +395,7 @@ function parseCounts(value: unknown): ErpPersistResult["counts"] {
  * PostgreSQL RPCs whose transaction commits staging rows, page receipts and checkpoint
  * advancement atomically.
  */
-export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, ErpStagedRecordReader, ErpSyncPageReceiptReader {
+export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, ErpStagedRecordReader, ErpSyncPageReceiptReader, ErpSyncScopeStatusReader, ErpSyncFailureWriter {
   private readonly baseUrl: URL;
   private readonly fetcher: typeof fetch;
   private readonly serviceRoleKey: string;
@@ -658,6 +688,64 @@ export class SupabaseErpSyncCheckpointStore implements ErpSyncCheckpointStore, E
       p_offset: offset,
     });
     return parsePageReceiptHistory(result, limit, offset);
+  }
+
+  async getSyncStatus(input: {
+    scope: ErpSyncScope;
+    limit?: number;
+    offset?: number;
+  }): Promise<ErpSyncScopeStatus> {
+    const limit = input.limit ?? 10;
+    const offset = input.offset ?? 0;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 50 ||
+        !Number.isInteger(offset) || offset < 0 || offset > 5000) {
+      throw new ErpConnectorError("INVALID_ERP_STATUS_LIMIT", "حدود حالة مزامنة ERP خارج النطاق المسموح.");
+    }
+    const args = await this.scopeArguments(input.scope);
+    const result = await this.rpc("get_erp_sync_scope_status", {
+      ...args,
+      p_limit: limit,
+      p_offset: offset,
+    });
+    if (!isRecord(result) ||
+        !["never_read", "initialized", "in_progress", "complete"].includes(String(result.state)) ||
+        !Number.isSafeInteger(result.checkpoint_version) || Number(result.checkpoint_version) < 0 ||
+        typeof result.has_cursor !== "boolean") {
+      throw new ErpConnectorError("ERP_SCOPE_STATUS_INVALID", "استجابة حالة مزامنة ERP غير مكتملة.");
+    }
+    return {
+      state: result.state as ErpSyncScopeStatus["state"],
+      checkpointVersion: Number(result.checkpoint_version),
+      hasCursor: result.has_cursor,
+      pendingWatermark: timestampOrNull(result.pending_watermark, "status.pending_watermark"),
+      completedWatermark: timestampOrNull(result.completed_watermark, "status.completed_watermark"),
+      lastSuccessfulReadAt: timestampOrNull(result.last_successful_read_at, "status.last_successful_read_at"),
+      receipts: parsePageReceiptHistory(result.receipts, limit, offset),
+      failures: parseFailureHistory(result.failures, limit, offset),
+    };
+  }
+
+  async recordSyncFailure(input: {
+    scope: ErpSyncScope;
+    errorCode: string;
+    httpStatus: number;
+    retryable: boolean;
+  }): Promise<void> {
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(input.errorCode) ||
+        !Number.isInteger(input.httpStatus) || input.httpStatus < 400 || input.httpStatus > 599 ||
+        typeof input.retryable !== "boolean") {
+      throw new ErpConnectorError("INVALID_ERP_FAILURE_INPUT", "بيانات تسجيل إخفاق ERP غير صالحة.");
+    }
+    const args = await this.scopeArguments(input.scope);
+    const result = await this.rpc("record_erp_sync_failure", {
+      ...args,
+      p_error_code: input.errorCode,
+      p_http_status: input.httpStatus,
+      p_retryable: input.retryable,
+    });
+    if (typeof result !== "string" || !UUID_PATTERN.test(result)) {
+      throw new ErpConnectorError("ERP_FAILURE_PERSIST_RESPONSE_INVALID", "لم يؤكد مخزن ERP حفظ سجل الإخفاق.");
+    }
   }
 
   async resetExpiredCursor(input: {

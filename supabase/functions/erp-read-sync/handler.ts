@@ -14,6 +14,8 @@ import {
   type ErpSyncPageReceiptReader,
   type ErpSyncCheckpointStore,
   type ErpSyncScope,
+  type ErpSyncScopeStatusReader,
+  type ErpSyncFailureWriter,
 } from "../_shared/erp-connectors/readonly-sync.ts";
 
 type VerifiedUser = { id: string };
@@ -54,6 +56,7 @@ type RequestInput = {
   previewLimit: number;
   receiptsOffset: number;
   receiptsLimit: number;
+  statusOnly: boolean;
 };
 
 type ProviderConfig = {
@@ -88,6 +91,7 @@ const REQUEST_KEYS = new Set([
   "preview_limit",
   "receipts_offset",
   "receipts_limit",
+  "status_only",
 ]);
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -158,6 +162,10 @@ function parseRequest(value: unknown): RequestInput {
       !Number.isInteger(previewLimit) || Number(previewLimit) < 1 || Number(previewLimit) > 50) {
     throw new ErpConnectorError("INVALID_ERP_PREVIEW_LIMIT", "حدود معاينة ERP يجب أن تكون بين 1 و50 سجلًا وبداية لا تتجاوز 5000.");
   }
+  const statusOnly = value.status_only === undefined ? false : value.status_only;
+  if (typeof statusOnly !== "boolean" || (statusOnly && previewOnly !== true)) {
+    throw new ErpConnectorError("INVALID_ERP_STATUS_MODE", "قراءة حالة موصل ERP يجب أن تكون قراءة معاينة فقط.");
+  }
   const receiptsOffset = value.receipts_offset === undefined ? 0 : value.receipts_offset;
   const receiptsLimit = value.receipts_limit === undefined ? 10 : value.receipts_limit;
   if (!Number.isInteger(receiptsOffset) || Number(receiptsOffset) < 0 || Number(receiptsOffset) > 5000 ||
@@ -188,6 +196,7 @@ function parseRequest(value: unknown): RequestInput {
     previewLimit: Number(previewLimit),
     receiptsOffset: Number(receiptsOffset),
     receiptsLimit: Number(receiptsLimit),
+    statusOnly,
   };
 }
 
@@ -368,6 +377,8 @@ export function createErpReadSyncHandler(
       }, 400, origin);
     }
 
+    let failureStore: (ErpSyncFailureWriter & ErpSyncScopeStatusReader) | null = null;
+    let failureScope: ErpSyncScope | null = null;
     try {
       const auth = await dependencies.createAuthClient(url, publishableKey).getUser(bearer);
       if (auth.error || !auth.data.user?.id) return json({ error: "unauthorized" }, 401, origin);
@@ -393,11 +404,7 @@ export function createErpReadSyncHandler(
         return json({ error: "manager_or_admin_required" }, 403, origin);
       }
 
-      const providerConfig = input.previewOnly
-        ? null
-        : readProviderConfig(input.provider, input.objectType, profile.organization_id, dependencies.getEnv);
-      const allowedScopes = providerConfig?.allowedScopes ??
-        readAllowedScopes(input.provider, profile.organization_id, dependencies.getEnv);
+      const allowedScopes = readAllowedScopes(input.provider, profile.organization_id, dependencies.getEnv);
       const requestedScope = allowedScopes.find((allowed) =>
         allowed.company_external_id === input.companyExternalId &&
         allowed.branch_external_ids.includes(input.branchExternalId) &&
@@ -409,11 +416,6 @@ export function createErpReadSyncHandler(
       if (!requestedScope) {
         throw new ErpConnectorError("ERP_PROVIDER_SCOPE_NOT_ALLOWED", "الشركة أو الفرع أو المستودع أو العملة خارج نطاق اتصال ERP المعتمد للمؤسسة.");
       }
-      const store = dependencies.createCheckpointStore({
-        supabaseUrl: url,
-        serviceRoleKey,
-        cursorEncryptionKey,
-      });
       const syncScope = {
         organizationId: profile.organization_id,
         provider: input.provider,
@@ -423,6 +425,32 @@ export function createErpReadSyncHandler(
         warehouseExternalId: input.warehouseExternalId,
         currencyCode: input.currencyCode,
       } satisfies ErpSyncScope;
+      const store = dependencies.createCheckpointStore({
+        supabaseUrl: url,
+        serviceRoleKey,
+        cursorEncryptionKey,
+      });
+      if (!input.previewOnly) {
+        failureStore = store;
+        failureScope = syncScope;
+      }
+      const providerConfig = input.previewOnly
+        ? null
+        : readProviderConfig(input.provider, input.objectType, profile.organization_id, dependencies.getEnv);
+
+      if (input.statusOnly) {
+        const scopeStatus = await store.getSyncStatus({
+          scope: syncScope,
+          limit: input.receiptsLimit,
+          offset: input.receiptsOffset,
+        });
+        return json({
+          status: "complete",
+          transport_status: "BLOCKED_VENDOR_EVIDENCE",
+          scope_status: scopeStatus,
+          next_allowed_action: "READ_STATUS_ONLY",
+        }, 200, origin);
+      }
 
       if (input.previewOnly) {
         const preview = await store.listStagedRecords({
@@ -524,10 +552,26 @@ export function createErpReadSyncHandler(
         : "ERP_SYNC_FAILED";
       const retryable = error instanceof ErpConnectorError && error.retryable;
       const retryAfterMs = error instanceof ErpConnectorError ? error.retryAfterMs : null;
-      dependencies.logError("ERP read-only synchronization failed", { code, retryable });
       const status = code.includes("SCOPE_NOT_ALLOWED") ? 403 :
         code.includes("NOT_CONFIGURED") || code.includes("NOT_ENABLED") ||
         code.includes("TENANT_SCOPE") ? 503 : retryable ? 503 : 502;
+      dependencies.logError("ERP read-only synchronization failed", { code, retryable });
+      if (failureStore && failureScope) {
+        try {
+          await failureStore.recordSyncFailure({
+            scope: failureScope,
+            errorCode: code,
+            httpStatus: status,
+            retryable,
+          });
+        } catch (auditFailure) {
+          const auditCode = auditFailure instanceof ErpConnectorError ? auditFailure.code : "ERP_FAILURE_AUDIT_FAILED";
+          dependencies.logError("ERP synchronization failure audit could not be persisted", {
+            code,
+            audit_code: auditCode,
+          });
+        }
+      }
       return json({ error: code, retryable, retry_after_ms: retryAfterMs }, status, origin);
     }
   };

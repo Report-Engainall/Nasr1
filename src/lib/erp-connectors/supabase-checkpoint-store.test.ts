@@ -497,6 +497,132 @@ describe("SupabaseErpSyncCheckpointStore", () => {
       .rejects.toMatchObject({ code: "ERP_CURSOR_DECRYPT_FAILED" });
   });
 
+  it("reads scoped checkpoint status with bounded receipt and failure history without exposing cursor material", async () => {
+    let requestedUrl = "";
+    let requestBody: Record<string, unknown> = {};
+    const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      requestedUrl = String(input);
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return response({
+        state: "complete",
+        checkpoint_version: 3,
+        has_cursor: false,
+        pending_watermark: null,
+        completed_watermark: "2026-11-28T00:30:00Z",
+        last_successful_read_at: "2026-11-28T00:31:00Z",
+        receipts: {
+          records: [{
+            page_number: 1,
+            http_status: 200,
+            has_next_cursor: false,
+            records_received: 2,
+            counts: { created: 2, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 },
+            completed: true,
+            committed_version: 3,
+            recorded_at: "2026-11-28T00:31:00Z",
+            pending_watermark: null,
+            completed_watermark: "2026-11-28T00:30:00Z",
+          }],
+          total: 1,
+          limit: 10,
+          offset: 0,
+          checkpoint_version: 3,
+          has_cursor: false,
+        },
+        failures: {
+          records: [{
+            error_code: "ERP_PROVIDER_NOT_CONFIGURED",
+            http_status: 503,
+            retryable: false,
+            recorded_at: "2026-11-28T00:20:00Z",
+          }],
+          total: 1,
+          limit: 10,
+          offset: 0,
+        },
+      });
+    });
+
+    const result = await store(fetcher).getSyncStatus({ scope, limit: 10, offset: 0 });
+    expect(new URL(requestedUrl).pathname).toBe("/rest/v1/rpc/get_erp_sync_scope_status");
+    expect(requestBody).toMatchObject({
+      p_organization_id: scope.organizationId,
+      p_provider: scope.provider,
+      p_company_external_id: scope.companyExternalId,
+      p_branch_external_id: scope.branchExternalId,
+      p_warehouse_external_id: scope.warehouseExternalId,
+      p_currency_code: scope.currencyCode,
+      p_object_type: scope.objectType,
+      p_limit: 10,
+      p_offset: 0,
+    });
+    expect(result).toMatchObject({
+      state: "complete",
+      checkpointVersion: 3,
+      hasCursor: false,
+      completedWatermark: "2026-11-28T00:30:00Z",
+      lastSuccessfulReadAt: "2026-11-28T00:31:00Z",
+      receipts: { total: 1, records: [{ pageNumber: 1, recordsReceived: 2 }] },
+      failures: { total: 1, records: [{ errorCode: "ERP_PROVIDER_NOT_CONFIGURED", httpStatus: 503, retryable: false }] },
+    });
+    expect(JSON.stringify(result)).not.toContain("cursor_ciphertext");
+    expect(JSON.stringify(result)).not.toContain("access_token");
+    expect(JSON.stringify(result)).not.toContain("raw_payload");
+    expect(JSON.stringify(requestBody)).not.toContain(SERVICE_ROLE_KEY);
+  });
+
+  it("records only redacted failure metadata through the service-role RPC", async () => {
+    let requestedUrl = "";
+    let requestBody: Record<string, unknown> = {};
+    const failureId = "9a2d4f7c-0e1b-4a5c-9d8e-123456789abc";
+    const fetcher = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      requestedUrl = String(input);
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return response(failureId);
+    });
+
+    await store(fetcher).recordSyncFailure({
+      scope,
+      errorCode: "ERP_PROVIDER_NOT_CONFIGURED",
+      httpStatus: 503,
+      retryable: false,
+    });
+    expect(new URL(requestedUrl).pathname).toBe("/rest/v1/rpc/record_erp_sync_failure");
+    expect(requestBody).toMatchObject({
+      p_organization_id: scope.organizationId,
+      p_provider: scope.provider,
+      p_company_external_id: scope.companyExternalId,
+      p_branch_external_id: scope.branchExternalId,
+      p_warehouse_external_id: scope.warehouseExternalId,
+      p_currency_code: scope.currencyCode,
+      p_object_type: scope.objectType,
+      p_error_code: "ERP_PROVIDER_NOT_CONFIGURED",
+      p_http_status: 503,
+      p_retryable: false,
+    });
+    expect(Object.keys(requestBody).sort()).toEqual([
+      "p_branch_external_id", "p_company_external_id", "p_currency_code", "p_error_code",
+      "p_http_status", "p_object_type", "p_organization_id", "p_provider",
+      "p_retryable", "p_scope_key", "p_warehouse_external_id",
+    ].sort());
+  });
+
+  it("rejects invalid failure metadata and unbounded status pagination before an RPC", async () => {
+    const fetcher = vi.fn(async () => response({}));
+    const checkpointStore = store(fetcher);
+    await expect(checkpointStore.getSyncStatus({ scope, limit: 51 }))
+      .rejects.toMatchObject({ code: "INVALID_ERP_STATUS_LIMIT" });
+    await expect(checkpointStore.getSyncStatus({ scope, offset: 5001 }))
+      .rejects.toMatchObject({ code: "INVALID_ERP_STATUS_LIMIT" });
+    await expect(checkpointStore.recordSyncFailure({
+      scope, errorCode: "unsafe failure text", httpStatus: 500, retryable: true,
+    })).rejects.toMatchObject({ code: "INVALID_ERP_FAILURE_INPUT" });
+    await expect(checkpointStore.recordSyncFailure({
+      scope, errorCode: "ERP_SYNC_FAILED", httpStatus: 200, retryable: true,
+    })).rejects.toMatchObject({ code: "INVALID_ERP_FAILURE_INPUT" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("fails closed when the stored cursor is tampered or encrypted with a different key", async () => {
     const fetcher = vi.fn(async () => response(checkpoint({
       version: 2,

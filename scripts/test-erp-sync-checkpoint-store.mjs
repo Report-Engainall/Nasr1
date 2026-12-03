@@ -129,6 +129,34 @@ async function previewPageReceipts(scope, limit = 10, offset = 0, client = db, s
   return asJson(rows[0].result);
 }
 
+async function getSyncStatus(scope, limit = 10, offset = 0, client = db, scopeKeyOverride = scopeKey(scope)) {
+  const rows = await client.unsafe(
+    "select public.get_erp_sync_scope_status(" +
+      "$1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text,$9::integer,$10::integer) as result",
+    [
+      scope.organizationId, scopeKeyOverride, scope.provider, scope.companyExternalId,
+      scope.branchExternalId, scope.warehouseExternalId, scope.currencyCode,
+      scope.objectType, limit, offset,
+    ],
+  );
+  assert.equal(rows.length, 1);
+  return asJson(rows[0].result);
+}
+
+async function recordSyncFailure(scope, errorCode, httpStatus, retryable, client = db, scopeKeyOverride = scopeKey(scope)) {
+  const rows = await client.unsafe(
+    "select public.record_erp_sync_failure(" +
+      "$1::uuid,$2::text,$3::text,$4::text,$5::text,$6::text,$7::text,$8::text,$9::text,$10::integer,$11::boolean) as result",
+    [
+      scope.organizationId, scopeKeyOverride, scope.provider, scope.companyExternalId,
+      scope.branchExternalId, scope.warehouseExternalId, scope.currencyCode,
+      scope.objectType, errorCode, httpStatus, retryable,
+    ],
+  );
+  assert.equal(rows.length, 1);
+  return rows[0].result;
+}
+
 async function persistPage(input, client = db) {
   const nextCursor = input.nextCursor ?? null;
   const diagnosticLabel = input.testLabel ?? input.externalRequestId ?? input.pageFingerprint;
@@ -342,6 +370,39 @@ async function main() {
     [false,false,true,false,false,true,false,false,true,false,false,true,false,false,true,false,false,false],
     "ERP checkpoint RPC ACLs must grant EXECUTE only to service_role",
   );
+  const statusAuditPrivileges = await db.unsafe(
+    "select " +
+      "has_function_privilege('anon','public.record_erp_sync_failure(uuid,text,text,text,text,text,text,text,text,integer,boolean)','EXECUTE') as anon_record_failure," +
+      "has_function_privilege('authenticated','public.record_erp_sync_failure(uuid,text,text,text,text,text,text,text,text,integer,boolean)','EXECUTE') as auth_record_failure," +
+      "has_function_privilege('service_role','public.record_erp_sync_failure(uuid,text,text,text,text,text,text,text,text,integer,boolean)','EXECUTE') as service_record_failure," +
+      "has_function_privilege('anon','public.get_erp_sync_scope_status(uuid,text,text,text,text,text,text,text,integer,integer)','EXECUTE') as anon_read_status," +
+      "has_function_privilege('authenticated','public.get_erp_sync_scope_status(uuid,text,text,text,text,text,text,text,integer,integer)','EXECUTE') as auth_read_status," +
+      "has_function_privilege('service_role','public.get_erp_sync_scope_status(uuid,text,text,text,text,text,text,text,integer,integer)','EXECUTE') as service_read_status," +
+      "has_table_privilege('anon','public.erp_sync_failures','SELECT') as anon_failure_read," +
+      "has_table_privilege('authenticated','public.erp_sync_failures','SELECT') as auth_failure_read," +
+      "has_table_privilege('service_role','public.erp_sync_failures','SELECT') as service_failure_read," +
+      "has_table_privilege('service_role','public.erp_sync_failures','UPDATE') as service_failure_update," +
+      "has_table_privilege('service_role','public.erp_sync_failures','DELETE') as service_failure_delete",
+  );
+  assert.deepEqual(
+    Object.values(statusAuditPrivileges[0]),
+    [false,false,true,false,false,true,false,false,false,false,false],
+    "ERP failure audit and status RPCs must be service-role-only and the failure ledger must have no direct service-role table access",
+  );
+  const failureTableSecurity = await db.unsafe(
+    "select relrowsecurity,relforcerowsecurity from pg_catalog.pg_class where oid='public.erp_sync_failures'::regclass",
+  );
+  assert.deepEqual(Object.values(failureTableSecurity[0]), [true,true]);
+  const statusAuditDefinitions = await db.unsafe(
+    "select " +
+      "pg_catalog.pg_get_functiondef('public.get_erp_sync_scope_status(uuid,text,text,text,text,text,text,text,integer,integer)'::regprocedure) as status_definition," +
+      "pg_catalog.pg_get_functiondef('public.record_erp_sync_failure(uuid,text,text,text,text,text,text,text,text,integer,boolean)'::regprocedure) as failure_definition",
+  );
+  assert.ok(statusAuditDefinitions[0].status_definition.includes("coalesce(auth.role(),'')<>'service_role'"));
+  assert.ok(statusAuditDefinitions[0].failure_definition.includes("coalesce(auth.role(),'')<>'service_role'"));
+  assert.doesNotMatch(statusAuditDefinitions[0].failure_definition, /p_payload|p_message|p_cursor/i,
+    "failure audit RPC must not accept raw payloads, messages or cursors");
+
   const stagedPreviewDefinition = await db.unsafe(
     "select pg_catalog.pg_get_functiondef(" +
       "'public.list_erp_sync_staged_records(uuid,text,text,text,text,text,text,text,integer,integer)'::regprocedure) as definition",
@@ -1112,6 +1173,61 @@ async function main() {
   });
   const receiptHistoryPageOne = await previewPageReceipts(receiptHistoryScope, 1, 0);
   const receiptHistoryPageTwo = await previewPageReceipts(receiptHistoryScope, 1, 1);
+  const neverReadStatusScope = { ...baseScope, branchExternalId: "branch-status-never-read" };
+  const neverReadStatus = await getSyncStatus(neverReadStatusScope);
+  assert.equal(neverReadStatus.state, "never_read");
+  assert.equal(neverReadStatus.checkpoint_version, 0);
+  assert.equal(neverReadStatus.has_cursor, false);
+  assert.equal(neverReadStatus.last_successful_read_at, null);
+  assert.equal(neverReadStatus.receipts.total, 0);
+  assert.equal(neverReadStatus.failures.total, 0);
+
+  const firstFailureId = await recordSyncFailure(receiptHistoryScope, "ERP_PROVIDER_NOT_CONFIGURED", 503, false);
+  const secondFailureId = await recordSyncFailure(receiptHistoryScope, "ERP_STORE_TIMEOUT", 503, true);
+  assert.match(String(firstFailureId), /^[0-9a-f-]{36}$/i);
+  assert.match(String(secondFailureId), /^[0-9a-f-]{36}$/i);
+  assert.notEqual(firstFailureId, secondFailureId);
+
+  const statusWithHistory = await getSyncStatus(receiptHistoryScope, 10, 0);
+  assert.equal(statusWithHistory.state, "complete");
+  assert.equal(Number(statusWithHistory.checkpoint_version), 2);
+  assert.equal(statusWithHistory.has_cursor, false);
+  assert.equal(statusWithHistory.receipts.total, 2);
+  assert.equal(statusWithHistory.receipts.records.length, 2);
+  assert.equal(statusWithHistory.receipts.records[0].page_number, 2);
+  assert.equal(Date.parse(statusWithHistory.completed_watermark), Date.parse(timestamp2));
+  assert.equal(Date.parse(statusWithHistory.last_successful_read_at), Date.parse(statusWithHistory.receipts.records[0].recorded_at));
+  assert.equal(statusWithHistory.failures.total, 2);
+  assert.deepEqual(statusWithHistory.failures.records.map((item) => item.error_code), [
+    "ERP_STORE_TIMEOUT", "ERP_PROVIDER_NOT_CONFIGURED",
+  ]);
+  assert.deepEqual(statusWithHistory.failures.records.map((item) => item.retryable), [true, false]);
+  assert.equal(Object.prototype.hasOwnProperty.call(statusWithHistory.failures.records[0], "message"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(statusWithHistory.failures.records[0], "raw_payload"), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(statusWithHistory.receipts.records[0], "response_sha256"), false);
+
+  const anotherTenantStatus = await getSyncStatus({ ...receiptHistoryScope, organizationId: organizationB });
+  assert.equal(anotherTenantStatus.state, "never_read");
+  assert.equal(anotherTenantStatus.receipts.total, 0);
+  assert.equal(anotherTenantStatus.failures.total, 0);
+  const anotherBranchStatus = await getSyncStatus({ ...receiptHistoryScope, branchExternalId: "branch-other-status" });
+  assert.equal(anotherBranchStatus.state, "never_read");
+  assert.equal(anotherBranchStatus.failures.total, 0);
+
+  await expectSql(
+    "ERP failure audit rejects a scope hash rebound to another existing branch",
+    () => recordSyncFailure(
+      { ...receiptHistoryScope, branchExternalId: "branch-substituted" },
+      "ERP_SYNC_FAILED", 502, false, db, scopeKey(receiptHistoryScope),
+    ),
+    "23505",
+  );
+  await expectSql(
+    "ERP failure audit rejects malformed error identifiers",
+    () => recordSyncFailure(receiptHistoryScope, "raw provider failure message", 502, false, db),
+    "22023",
+  );
+
   assert.equal(receiptHistoryPageOne.total, 2);
   assert.equal(receiptHistoryPageOne.records.length, 1);
   assert.equal(receiptHistoryPageOne.records[0].page_number, 1);
@@ -1259,6 +1375,28 @@ async function main() {
     "42501",
   );
   await expectSql(
+    "authenticated users cannot read the service-role ERP checkpoint status RPC",
+    () => getSyncStatus(receiptHistoryScope),
+    "42501",
+  );
+  await expectSql(
+    "authenticated users cannot write the service-role ERP failure audit RPC",
+    () => recordSyncFailure(receiptHistoryScope, "ERP_SYNC_FAILED", 502, false),
+    "42501",
+  );
+  await setRole("anon");
+  await expectSql(
+    "anon users cannot read the service-role ERP checkpoint status RPC",
+    () => getSyncStatus(receiptHistoryScope),
+    "42501",
+  );
+  await expectSql(
+    "anon users cannot write the service-role ERP failure audit RPC",
+    () => recordSyncFailure(receiptHistoryScope, "ERP_SYNC_FAILED", 502, false),
+    "42501",
+  );
+  await setRole("service_role");
+  await expectSql(
     "authenticated users cannot invoke the service-role ERP page receipt history RPC",
     () => db.unsafe(
       "select public.list_erp_sync_page_receipts(" +
@@ -1286,6 +1424,10 @@ async function main() {
 
   await db.unsafe("reset role");
   await db.unsafe(
+    "delete from public.erp_sync_failures where organization_id in ($1::uuid,$2::uuid)",
+    [organizationA, organizationB],
+  );
+  await db.unsafe(
     "delete from public.erp_sync_page_record_outcomes where organization_id in ($1::uuid,$2::uuid)",
     [organizationA, organizationB],
   );
@@ -1301,7 +1443,7 @@ async function main() {
     "delete from public.erp_sync_checkpoints where organization_id in ($1::uuid,$2::uuid)",
     [organizationA, organizationB],
   );
-  console.log("ERP_SYNC_CHECKPOINT_POSTGRES17_PASS: service-role-only checkpoint/staged-preview/page-receipt RPC ACLs, RLS, tenant/company/branch/warehouse/currency/object/provider isolation, encrypted cursor storage, immutable and paged receipt history, concurrent duplicate replay, competing-version CAS, injected post-staging receipt failure with full rollback, row idempotency, stale/conflict ordering, completed watermark preservation, all five per-record dispositions, invoice/receipt/statement staging, exact decimal-string validation and financial debit-credit exclusivity.");
+  console.log("ERP_SYNC_CHECKPOINT_POSTGRES17_PASS: service-role-only checkpoint/staged-preview/page-receipt/status/failure RPC ACLs, RLS, tenant/company/branch/warehouse/currency/object/provider isolation, encrypted cursor storage, immutable and paged receipt history, redacted failure audit, never-read and completed status watermarks, concurrent duplicate replay, competing-version CAS, injected post-staging receipt failure with full rollback, row idempotency, stale/conflict ordering, completed watermark preservation, all five per-record dispositions, invoice/receipt/statement staging, exact decimal-string validation and financial debit-credit exclusivity.");
 }
 
 try {

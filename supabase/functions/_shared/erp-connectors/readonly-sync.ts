@@ -260,6 +260,48 @@ export interface ErpSyncPageReceiptReader {
   }): Promise<ErpSyncPageReceiptHistory>;
 }
 
+export type ErpSyncFailureEntry = {
+  errorCode: string;
+  httpStatus: number;
+  retryable: boolean;
+  recordedAt: string;
+};
+
+export type ErpSyncFailureHistory = {
+  records: ErpSyncFailureEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type ErpSyncScopeStatus = {
+  state: "never_read" | "initialized" | "in_progress" | "complete";
+  checkpointVersion: number;
+  hasCursor: boolean;
+  pendingWatermark: string | null;
+  completedWatermark: string | null;
+  lastSuccessfulReadAt: string | null;
+  receipts: ErpSyncPageReceiptHistory;
+  failures: ErpSyncFailureHistory;
+};
+
+export interface ErpSyncScopeStatusReader {
+  getSyncStatus(input: {
+    scope: ErpSyncScope;
+    limit?: number;
+    offset?: number;
+  }): Promise<ErpSyncScopeStatus>;
+}
+
+export interface ErpSyncFailureWriter {
+  recordSyncFailure(input: {
+    scope: ErpSyncScope;
+    errorCode: string;
+    httpStatus: number;
+    retryable: boolean;
+  }): Promise<void>;
+}
+
 
 /**
  * P2 implements this boundary with the canonical tenant-scoped staging RPC/table.

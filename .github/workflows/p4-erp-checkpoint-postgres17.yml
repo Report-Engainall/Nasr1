@@ -13,6 +13,7 @@ on:
       - "supabase/migrations/20261128010100_erp_sync_durable_checkpoint_persist_fn.sql"
       - "supabase/migrations/20261128010200_erp_sync_durable_checkpoint_persist_revoke.sql"
       - "supabase/migrations/20261128010300_erp_sync_durable_checkpoint_persist_grant.sql"
+      - "supabase/migrations/20261203190000_erp_sync_status_failure_audit.sql"
       - "scripts/test-erp-sync-checkpoint-store.mjs"
       - "scripts/seed-p2-local-playwright.mjs"
       - "scripts/prepare-p2-local-storage-migrations.mjs"
