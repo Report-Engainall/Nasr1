@@ -521,7 +521,7 @@ describe("server-side ERP read connector contract", () => {
             ...record("price-currency-" + currency, "2026-11-27T10:00:00Z", {
               currencyCode: "YER",
             }),
-            objectType: "product_prices",
+            objectType: "product_prices" as const,
             fields: {
               item_code: "000125",
               price_list_code: "WHOLESALE",
