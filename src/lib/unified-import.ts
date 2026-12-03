@@ -1772,7 +1772,7 @@ function excelSerialToIso(value: string, date1904: boolean): string {
 
 function resolveXlsxCellStyleIndex(rawStyleIndex: string | null, styles: XlsxStyles): number {
   if (rawStyleIndex === null) return 0;
-  if (!/^\\d+$/.test(rawStyleIndex)) {
+  if (!/^\d+$/.test(rawStyleIndex)) {
     throw new Error("خلية XLSX تشير إلى فهرس تنسيق غير صالح؛ تم رفض الملف بدل إسقاط تنسيقها بصمت.");
   }
   const styleIndex = Number(rawStyleIndex);
