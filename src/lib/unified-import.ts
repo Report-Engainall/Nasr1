@@ -1746,16 +1746,30 @@ function parseXlsxStyles(xml: string): XlsxStyles {
   const formatPattern = /<numFmt\b([^>]*?)\/?\s*>/g;
   let match: RegExpExecArray | null;
   while ((match = formatPattern.exec(customFormats))) {
-    const id = Number(xlsxAttribute(match[1], 'numFmtId'));
+    const rawId = xlsxAttribute(match[1], 'numFmtId');
     const code = xlsxAttribute(match[1], 'formatCode');
-    if (Number.isInteger(id) && code !== null) numberFormats.set(id, code);
+    if (rawId === null || !/^\d+$/.test(rawId) || code === null) {
+      throw new Error("جدول أنماط XLSX يحتوي على تعريف صيغة رقمية ناقص أو غير صالح.");
+    }
+    const id = Number(rawId);
+    if (!Number.isSafeInteger(id) || id > 65_535 || numberFormats.has(id)) {
+      throw new Error("جدول أنماط XLSX يحتوي على معرف صيغة رقمية غير صالح أو مكرر.");
+    }
+    numberFormats.set(id, code);
   }
   const xfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs\s*>/i.exec(xml)?.[1] ?? '';
   const cellStyleFormats: number[] = [];
   const xfPattern = /<xf\b([^>]*?)\/?\s*>/g;
   while ((match = xfPattern.exec(xfs))) {
-    const id = Number(xlsxAttribute(match[1], 'numFmtId') ?? 0);
-    cellStyleFormats.push(Number.isInteger(id) ? id : 0);
+    const rawId = xlsxAttribute(match[1], 'numFmtId');
+    if (rawId !== null && !/^\d+$/.test(rawId)) {
+      throw new Error("جدول أنماط XLSX يحتوي على معرف تنسيق خلية غير رقمي.");
+    }
+    const id = rawId === null ? 0 : Number(rawId);
+    if (!Number.isSafeInteger(id) || id < 0 || id > 65_535) {
+      throw new Error("جدول أنماط XLSX يحتوي على معرف تنسيق خلية خارج النطاق.");
+    }
+    cellStyleFormats.push(id);
   }
   return { numberFormats, cellStyleFormats };
 }
