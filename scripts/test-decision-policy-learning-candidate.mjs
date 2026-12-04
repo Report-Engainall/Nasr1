@@ -220,7 +220,38 @@ async function main() {
       assert.equal(proposal?.ok, true, "the manager must create the snapshot-backed decision");
       const outcomeId = proposal.outcome.id;
 
-undefined
+      async function transition(eventType, expectedVersion, measuredOutcome = null, ownerProfileId = null, command = {}) {
+        const eventId = command.eventId ?? randomUUID();
+        const idempotencyKey = command.idempotencyKey ?? randomUUID();
+        const reason = command.reason ?? "اختبار دورة قرار معزولة.";
+        const rows = await tx.unsafe(
+          "select public.command_decision_outcome(" +
+          "$1::uuid,$2::text,$3::text,$4::integer,$5::text,$6::text,$7::uuid,$8::jsonb) as result",
+          [outcomeId, eventId, idempotencyKey, expectedVersion, eventType,
+            reason, ownerProfileId, measuredOutcome],
+        );
+        return decode(rows[0].result);
+      }
+      const submitDecisionCommand = {
+        eventId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        reason: "إرسال القرار نفسه للمراجعة مرة واحدة.",
+      };
+      const submittedDecision = await transition("SUBMIT_FOR_REVIEW", 1, null, null, submitDecisionCommand);
+      assert.equal(submittedDecision.outcome.state, "IN_REVIEW");
+      assert.equal(submittedDecision.outcome.version, 2);
+      const submittedDecisionReplay = await transition("SUBMIT_FOR_REVIEW", 1, null, null, submitDecisionCommand);
+      assert.equal(submittedDecisionReplay.duplicate, true,
+        "the same decision transition idempotency key and payload must replay the saved result");
+      assert.equal(submittedDecisionReplay.outcome.version, 2,
+        "replaying a decision transition must not create another version");
+      assert.equal(submittedDecisionReplay.outcome.eventCount, 2,
+        "replaying a decision transition must not append another event");
+      await expectSqlState(tx, "23505", () => transition("SUBMIT_FOR_REVIEW", 1, null, null, {
+        ...submitDecisionCommand,
+        reason: "حمولة مختلفة بالمفتاح نفسه.",
+      }), "decision transition idempotency payload conflict");
+      assert.equal((await transition("APPROVE", 2)).outcome.state, "APPROVED");
       assert.equal((await transition("ASSIGN", 3, null, manager.profile_id)).outcome.state, "ASSIGNED");
       assert.equal((await transition("START_EXECUTION", 4)).outcome.state, "EXECUTING");
       assert.equal((await transition("COMPLETE_EXECUTION", 5)).outcome.state, "EXECUTED");
@@ -345,7 +376,35 @@ undefined
       assert.equal(replay.duplicate, true, "same source set must not create a second candidate version");
       assert.equal(replay.candidate.id, candidate.id);
 
-undefined
+      const submitCandidateCommand = {
+        eventId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        reason: "إرسال المرشح للمراجعة المستقلة.",
+      };
+      const submitRows = await tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text) as result",
+        [candidate.id, submitCandidateCommand.eventId, submitCandidateCommand.idempotencyKey, submitCandidateCommand.reason],
+      );
+      const submitted = decode(submitRows[0].result);
+      assert.equal(submitted?.candidate.state, "IN_REVIEW");
+      assert.equal(submitted.candidate.version, 2);
+      assert.equal(submitted.candidate.eventCount, 2);
+      const submitReplayRows = await tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text) as result",
+        [candidate.id, submitCandidateCommand.eventId, submitCandidateCommand.idempotencyKey, submitCandidateCommand.reason],
+      );
+      const submitReplay = decode(submitReplayRows[0].result);
+      assert.equal(submitReplay?.duplicate, true,
+        "the exact submitted-candidate command replay must return its persisted snapshot");
+      assert.equal(submitReplay.candidate.version, 2,
+        "the exact submitted-candidate replay must not increment version");
+      assert.equal(submitReplay.candidate.eventCount, 2,
+        "the exact submitted-candidate replay must not append an event");
+      await expectSqlState(tx, "23505", () => tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text)",
+        [candidate.id, submitCandidateCommand.eventId, submitCandidateCommand.idempotencyKey,
+          "حمولة مختلفة بالمفتاح نفسه."],
+      ), "learning-candidate transition idempotency payload conflict");
 
       await expectSqlState(tx, "42501", () => tx.unsafe(
         "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text)",
@@ -385,7 +444,37 @@ undefined
       ), "staff read denial for learning candidates");
 
       await setActor(tx, adminClaims);
-undefined
+      const approveCandidateCommand = {
+        eventId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        reason: "اعتماد المرشح للمراجعة دون تفعيل القاعدة.",
+      };
+      const approveRows = await tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text) as result",
+        [candidate.id, approveCandidateCommand.eventId, approveCandidateCommand.idempotencyKey, approveCandidateCommand.reason],
+      );
+      const approved = decode(approveRows[0].result);
+      assert.equal(approved?.candidate.state, "APPROVED");
+      assert.equal(approved.candidate.version, 3);
+      assert.equal(approved.candidate.reviewedByProfileId, admin.profile_id);
+      assert.equal(approved.candidate.eventCount, 3);
+      assert.equal(approved.candidate.candidateSnapshot.activeProfileChanged, false);
+      const approveReplayRows = await tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text) as result",
+        [candidate.id, approveCandidateCommand.eventId, approveCandidateCommand.idempotencyKey, approveCandidateCommand.reason],
+      );
+      const approveReplay = decode(approveReplayRows[0].result);
+      assert.equal(approveReplay?.duplicate, true,
+        "the exact Maker/Checker approval replay must return the persisted approval");
+      assert.equal(approveReplay.candidate.version, 3,
+        "the approval replay must not increment candidate version");
+      assert.equal(approveReplay.candidate.eventCount, 3,
+        "the approval replay must not append another review event");
+      await expectSqlState(tx, "23505", () => tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text)",
+        [candidate.id, approveCandidateCommand.eventId, approveCandidateCommand.idempotencyKey,
+          "سبب اعتماد مختلف بالمفتاح نفسه."],
+      ), "Maker/Checker approval idempotency payload conflict");
 
       // A later memory baseline remains after the source invoice was issued,
       // but differs from the terminal measurement timestamp. The save command
