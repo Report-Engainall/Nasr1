@@ -85,20 +85,22 @@ async function main() {
     psql(container, "postgres", "CREATE DATABASE " + database + " WITH TEMPLATE template0 ENCODING 'UTF8';");
     created = true;
 
-    const [acceptance, sourceMigration, guardMigration, upsertMigration] = await Promise.all([
+    const [acceptance, sourceMigration, guardMigration, upsertMigration, supplierMigration] = await Promise.all([
       readFile("supabase/tests/admin_import_snapshot_kind_acceptance.sql", "utf8"),
       readFile("supabase/migrations/20261111230620_enforce_admin_import_snapshot_kind.sql", "utf8"),
       readFile("supabase/migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql", "utf8"),
       readFile("supabase/migrations/20261205093000_admin_import_product_snapshot_upsert.sql", "utf8"),
+      readFile("supabase/migrations/20261205100000_admin_import_supplier_snapshot_application.sql", "utf8"),
     ]);
 
     const sourceInclude = "\\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql";
     const guardInclude = "\\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql";
     const upsertInclude = "\\ir ../migrations/20261205093000_admin_import_product_snapshot_upsert.sql";
+    const supplierInclude = "\\ir ../migrations/20261205100000_admin_import_supplier_snapshot_application.sql";
     const stopDirective = "\\set ON_ERROR_STOP on";
     assert.ok(acceptance.startsWith(stopDirective + "\n"),
       "the snapshot acceptance must begin with the psql error-stop directive");
-    for (const include of [sourceInclude, guardInclude, upsertInclude]) {
+    for (const include of [sourceInclude, guardInclude, upsertInclude, supplierInclude]) {
       assert.equal(acceptance.split(include).length - 1, 1,
         "the snapshot acceptance must include each canonical migration exactly once: " + include);
     }
@@ -108,15 +110,16 @@ async function main() {
     runnable = runnable.replace(sourceInclude, () => sourceMigration);
     runnable = runnable.replace(guardInclude, () => guardMigration);
     runnable = runnable.replace(upsertInclude, () => upsertMigration);
+    runnable = runnable.replace(supplierInclude, () => supplierMigration);
 
     // Run against an isolated disposable database, never the app database.
     writeSqlFile(container, sqlFile, runnable);
     sqlFileCreated = true;
     const output = psqlFile(container, database, sqlFile);
-    assert.match(output, /PASS: PostgreSQL 17 snapshot source-kind binding, existing-product upsert and unknown tier-price preservation, later-valid duplicate row, new-product price fail-closed, same-snapshot replay-key binding, cross-snapshot key conflict rollback, tenant isolation, audit and customer pending state/,
-      "the isolated PostgreSQL acceptance must print its full pass boundary");
+    assert.match(output, /PASS: PostgreSQL 17 snapshot source-kind binding, product price preservation, customer pending state, supplier create\/update and omitted-field preservation, inactive supplier review, duplicate\/reject counters, idempotent replay, tenant isolation, profile reuse and audit/,
+      "the isolated PostgreSQL acceptance must print its full product/customer/supplier pass boundary");
     process.stdout.write(output);
-    process.stdout.write("PASS isolated PostgreSQL 17 product/customer snapshot application acceptance; disposable database=" +
+    process.stdout.write("PASS isolated PostgreSQL 17 product/customer/supplier snapshot application acceptance; disposable database=" +
       database + "; no application database rows or production systems were changed.\n");
   } finally {
     if (sqlFileCreated) docker(["exec", container, "rm", "-f", sqlFile]);
