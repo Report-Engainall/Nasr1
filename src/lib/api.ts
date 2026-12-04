@@ -3537,6 +3537,7 @@ export type AdminImportApplicationResult = {
   import_kind: "products" | "customers";
   source_rows: number;
   created: number;
+  updated: number;
   skipped_duplicates: number;
   rejected: number;
   products_needing_price_review: number;
@@ -3561,7 +3562,7 @@ export async function applyAdminImportSnapshot(
   const { data, error } = await supabase.rpc("apply_admin_import_snapshot", {
     p_snapshot_id: snapshotId,
     p_import_kind: importKind,
-    p_idempotency_key: crypto.randomUUID(),
+    p_idempotency_key: `import_snapshot_${snapshotId.toLowerCase()}_${importKind}`,
   });
   if (error) throw new Error(error.message || "تعذر اعتماد لقطة الاستيراد.");
   if (!data || typeof data !== "object" || Array.isArray(data)) {
@@ -3569,7 +3570,7 @@ export async function applyAdminImportSnapshot(
   }
   const row = data as Record<string, unknown>;
   const numbers = [
-    "source_rows", "created", "skipped_duplicates", "rejected",
+    "source_rows", "created", "updated", "skipped_duplicates", "rejected",
     "products_needing_price_review", "products_needing_category_review",
     "stock_rows_pending_reconciliation",
   ] as const;

@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - "supabase/migrations/20261111230620_enforce_admin_import_snapshot_kind.sql"
+      - "supabase/migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql"
+      - "supabase/migrations/20261205093000_admin_import_product_snapshot_upsert.sql"
       - "supabase/tests/admin_import_snapshot_kind_acceptance.sql"
       - ".github/workflows/onyx-import-postgres-acceptance.yml"
   push:
@@ -13,6 +15,8 @@ on:
       - main
     paths:
       - "supabase/migrations/20261111230620_enforce_admin_import_snapshot_kind.sql"
+      - "supabase/migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql"
+      - "supabase/migrations/20261205093000_admin_import_product_snapshot_upsert.sql"
       - "supabase/tests/admin_import_snapshot_kind_acceptance.sql"
       - ".github/workflows/onyx-import-postgres-acceptance.yml"
   workflow_dispatch:
