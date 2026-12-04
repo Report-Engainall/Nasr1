@@ -216,6 +216,20 @@ BEGIN
     RAISE EXCEPTION 'legacy UUID snapshot replay was not compatible with deterministic retries: %',v_replay;
   END IF;
 
+  -- A deterministic key embeds its snapshot and cannot be rebound to another snapshot.
+  BEGIN
+    PERFORM public.apply_admin_import_snapshot(
+      'dddddddd-dddd-4ddd-8ddd-dddddddddddd','products',
+      'import_snapshot_66666666-6666-4666-8666-666666666666_products'
+    );
+    RAISE EXCEPTION 'deterministic snapshot key unexpectedly rebound to another snapshot';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message=MESSAGE_TEXT, v_state=RETURNED_SQLSTATE;
+    IF v_state<>'22023' OR v_message NOT LIKE '%valid idempotency key%' THEN
+      RAISE EXCEPTION 'deterministic snapshot key binding was not enforced (%): %',v_state,v_message;
+    END IF;
+  END;
+
   -- A previously applied product snapshot must still reject a customer apply attempt.
   BEGIN
     PERFORM public.apply_admin_import_snapshot('66666666-6666-4666-8666-666666666666','customers','wrong-kind-after-product-apply-01');
@@ -303,7 +317,7 @@ BEGIN
 
   BEGIN
     PERFORM public.apply_admin_import_snapshot(
-      'dddddddd-dddd-4ddd-8ddd-dddddddddddd','products','product-snapshot-replay-key-001'
+      'dddddddd-dddd-4ddd-8ddd-dddddddddddd','products','mixed-product-retry-key-001'
     );
     RAISE EXCEPTION 'idempotency key unexpectedly reused for a different snapshot';
   EXCEPTION WHEN OTHERS THEN
