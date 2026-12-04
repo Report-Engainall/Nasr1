@@ -410,6 +410,41 @@ async function main() {
     [sourceTestSecondInvoiceId, orgId, customerId, sourceTestSecondOrderId, sourceTestSecondInvoiceNumber],
   );
 
+  // The return-credit source fixture must be a complete order -> invoice chain.
+  // The manager return queue validates each request line and rejects malformed
+  // empty-item rows rather than hiding the entire queue or accepting them.
+  const sourceTestProducts = await db.unsafe(
+    "select id::text as id from public.products " +
+      "where organization_id=$1::uuid and item_code='P2-LOCAL-E2E-001' and status='active'",
+    [orgId],
+  );
+  assert.equal(sourceTestProducts.length, 1, "financial-source return fixture must resolve its tenant-owned product");
+  const sourceTestReturnProductId = sourceTestProducts[0].id;
+  const sourceTestSecondOrderItems = await db.unsafe(
+    "insert into public.order_items(" +
+      "order_id,product_id,item_code,product_name_snapshot,unit_snapshot,quantity,requested_quantity," +
+      "approved_quantity,unit_price_snapshot,discount_snapshot,line_total" +
+    ") values($1::uuid,$2::uuid,'FIN-SOURCE-RETURN-001','Financial source return fixture','piece',85,85,85,1,0,85) " +
+      "returning id::text as id",
+    [sourceTestSecondOrderId, sourceTestReturnProductId],
+  );
+  assert.equal(sourceTestSecondOrderItems.length, 1, "financial-source return fixture must persist its source order line");
+  const sourceTestSecondOrderItemId = sourceTestSecondOrderItems[0].id;
+  const sourceTestSecondInvoiceItems = await db.unsafe(
+    "insert into public.customer_invoice_items(" +
+      "organization_id,invoice_id,order_item_id,product_id,item_code,description,unit,quantity,unit_price," +
+      "discount_snapshot,promotion_discount_per_unit_snapshot,promotion_id_snapshot,promotion_title_snapshot," +
+      "promotion_discount_type_snapshot,promotion_discount_value_snapshot,line_total" +
+    ") select $1::uuid,$2::uuid,oi.id,oi.product_id,oi.item_code,oi.product_name_snapshot,oi.unit_snapshot," +
+      "oi.quantity,oi.unit_price_snapshot,oi.discount_snapshot,oi.promotion_discount_per_unit_snapshot," +
+      "oi.promotion_id_snapshot,oi.promotion_title_snapshot,oi.promotion_discount_type_snapshot," +
+      "oi.promotion_discount_value_snapshot,oi.line_total " +
+      "from public.order_items oi where oi.id=$3::uuid returning id::text as id",
+    [orgId, sourceTestSecondInvoiceId, sourceTestSecondOrderItemId],
+  );
+  assert.equal(sourceTestSecondInvoiceItems.length, 1, "financial-source return invoice must contain its matching source order line");
+  const sourceTestSecondInvoiceItemId = sourceTestSecondInvoiceItems[0].id;
+
   const sourceTestReceiptIdempotencyKey = randomUUID();
   const seededReceipt = await rpc(accountantDb,
     "select public.record_customer_payment_allocation(" +
@@ -1042,7 +1077,9 @@ async function main() {
   // before source cutover. The journal header and lines are separate mutation
   // surfaces and must be guarded independently from the memo/posting link.
   const sourceTestCreditMemoRequestId = randomUUID();
+  const sourceTestCreditMemoRequestItemId = randomUUID();
   const sourceTestCreditMemoId = randomUUID();
+  const sourceTestCreditMemoIdempotencyKey = randomUUID();
   const sourceTestCreditMemoJournalId = randomUUID();
   const sourceTestCreditMemoReversalJournalId = randomUUID();
   await db.unsafe(
@@ -1056,16 +1093,39 @@ async function main() {
     ],
   );
   await db.unsafe(
+    "insert into public.customer_return_request_items(" +
+      "id,organization_id,return_request_id,order_item_id,product_id,item_code_snapshot," +
+      "product_name_snapshot,unit_snapshot,requested_quantity" +
+    ") values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,'FIN-SOURCE-RETURN-001'," +
+      "'Financial source return fixture','piece',1.000)",
+    [
+      sourceTestCreditMemoRequestItemId,orgId,sourceTestCreditMemoRequestId,
+      sourceTestSecondOrderItemId,sourceTestReturnProductId,
+    ],
+  );
+  await db.unsafe(
     "insert into public.customer_return_credit_memos(" +
       "id,organization_id,return_request_id,invoice_id,customer_id,memo_number,status,currency," +
       "subtotal_amount,tax_amount,total_amount,idempotency_key,payload_fingerprint,created_by_profile_id" +
     ") values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::text,'draft','YER',1.00,0,1.00,$7::uuid,$8::text,$9::uuid)",
     [
-      sourceTestCreditMemoId,orgId,sourceTestCreditMemoRequestId,sourceTestInvoiceId,customerId,
+      sourceTestCreditMemoId,orgId,sourceTestCreditMemoRequestId,sourceTestSecondInvoiceId,customerId,
       "FIN-SOURCE-CM-"+randomUUID().slice(0,8).toUpperCase(),
-      randomUUID(),"2".repeat(32),accountant.id,
+      sourceTestCreditMemoIdempotencyKey,"2".repeat(32),accountant.id,
     ],
   );
+  const sourceTestCreditMemoItems = await db.unsafe(
+    "insert into public.customer_return_credit_memo_items(" +
+      "id,organization_id,credit_memo_id,return_request_item_id,invoice_item_id,order_item_id," +
+      "product_id,item_code_snapshot,description_snapshot,unit_snapshot,returned_quantity,credited_subtotal" +
+    ") values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid,$7::uuid," +
+      "'FIN-SOURCE-RETURN-001','Financial source return fixture','piece',1.000,1.00) returning id",
+    [
+      randomUUID(),orgId,sourceTestCreditMemoId,sourceTestCreditMemoRequestItemId,
+      sourceTestSecondInvoiceItemId,sourceTestSecondOrderItemId,sourceTestReturnProductId,
+    ],
+  );
+  assert.equal(sourceTestCreditMemoItems.length, 1, "financial-source credit memo must have one source-linked item line");
   await db.unsafe(
     "insert into public.accounting_journal_entries(" +
       "id,organization_id,entry_date,description,source_type,source_reference,status," +
