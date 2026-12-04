@@ -373,8 +373,10 @@ async function main() {
   let initialSummary = JSON.stringify(initialStatement.summary);
 
 
-  // Seed a real order, invoice and invoice line so the APP_ONLY/ONYX RLS checks
-  // cannot pass vacuously when the customer has no invoice rows.
+  // Seed staff-created order/invoice fixtures for the customer finance-source RLS checks.
+  // Customer-created orders are bound by the deferred persistent-cart equality guard;
+  // these fixtures isolate invoice/source routing, so the manager is the recorded creator
+  // and no checkout/cart contract is bypassed or falsely represented as tested.
   const sourceTestOrderId = randomUUID();
   const sourceTestInvoiceId = randomUUID();
   const sourceTestInvoiceItemId = randomUUID();
@@ -385,7 +387,7 @@ async function main() {
   await db.unsafe(
     "insert into public.orders (id,organization_id,customer_id,order_number,status,notes,created_by,idempotency_key,idempotency_payload_hash) " +
       "values ($1::uuid,$2::uuid,$3::uuid,$4::text,'pending','financial source RLS test fixture',$5::uuid,$6::text,$7::text)",
-    [sourceTestOrderId, orgId, customerId, "ORD-" + sourceTestInvoiceNumber, customerProfile.id, randomUUID(), "0".repeat(64)],
+    [sourceTestOrderId, orgId, customerId, "ORD-" + sourceTestInvoiceNumber, manager.id, randomUUID(), "0".repeat(64)],
   );
   await db.unsafe(
     "insert into public.customer_invoices (id,organization_id,customer_id,order_id,invoice_number,status,currency,subtotal,tax_amount,total_amount) " +
@@ -402,7 +404,7 @@ async function main() {
   await db.unsafe(
     "insert into public.orders (id,organization_id,customer_id,order_number,status,notes,created_by,idempotency_key,idempotency_payload_hash) " +
       "values ($1::uuid,$2::uuid,$3::uuid,$4::text,'pending','financial source receipt fixture',$5::uuid,$6::text,$7::text)",
-    [sourceTestSecondOrderId, orgId, customerId, "ORD-" + sourceTestSecondInvoiceNumber, customerProfile.id, randomUUID(), "0".repeat(64)],
+    [sourceTestSecondOrderId, orgId, customerId, "ORD-" + sourceTestSecondInvoiceNumber, manager.id, randomUUID(), "0".repeat(64)],
   );
   await db.unsafe(
     "insert into public.customer_invoices (id,organization_id,customer_id,order_id,invoice_number,status,currency,subtotal,tax_amount,total_amount) " +
