@@ -200,7 +200,7 @@ test("routes a one-sheet combined product and stock file through the explicit St
     name: "المرحلة 2 — مراجعة التعيين قبل الاستيراد",
     exact: true,
   })).toBeVisible();
-  await expect(page.getByText("أرصدة المخزون", { exact: false })).toBeVisible();
+  await expect(page.getByLabel(/نوع السجلات المراد استيرادها/)).toHaveValue("inventory");
   expect(importWrites, "Selecting StockBalances and reviewing a combined source must not create an import job or mutate inventory.")
     .toEqual([]);
 });
