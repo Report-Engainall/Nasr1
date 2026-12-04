@@ -71,7 +71,7 @@ async function main() {
 
     const sourceInclude = String.raw`\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql`;
     const guardInclude = String.raw`\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql`;
-    const stopLine = /^\\set ON_ERROR_STOP on\\s*$/m;
+    const stopLine = /^\\set ON_ERROR_STOP on\s*$/m;
     assert.equal(acceptance.split(sourceInclude).length - 1, 1,
       "the snapshot acceptance must include the canonical source-kind migration exactly once");
     assert.equal(acceptance.split(guardInclude).length - 1, 1,
