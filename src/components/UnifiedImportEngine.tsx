@@ -1609,7 +1609,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         resolveImportApplicationKind(
           detectedKind,
           extension === "xlsx" && worksheets.length > 1 ? null : applicationKindOverride,
-          applicationKind,
+          extension === "xlsx" && worksheets.length > 1 ? "products" : applicationKind,
           extension === "xlsx" ? worksheets.length : 1,
         );
       const savedMapping = selectedQueueSheet?.mapping?.columnMapping;
