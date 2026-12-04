@@ -599,7 +599,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setProgress(10);
     setProcessed(0);
     setQualityPreview(null);
-    const selectedImportKind: "products" | "customers" | "inventory" | "product_units" =
+    const selectedImportKind: MappedImportKind =
       existingJob?.job_type === "unified_import_customers"
         ? "customers"
         : existingJob?.job_type === "inventory"
@@ -614,7 +614,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         ? "استيراد أرصدة المخزون متاح للمدير أو المدير العام فقط."
         : selectedImportKind === "product_units"
           ? "استيراد وحدات الأصناف متاح للمدير أو المدير العام فقط."
-          : "استيراد دليل العملاء متاح للمدير أو المدير العام فقط.");
+          : selectedImportKind === "suppliers"
+            ? "استيراد دليل الموردين متاح للمدير أو المدير العام فقط."
+            : "استيراد دليل العملاء متاح للمدير أو المدير العام فقط.");
       runningRef.current = false;
       return false;
     }
