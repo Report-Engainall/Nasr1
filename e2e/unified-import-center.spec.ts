@@ -317,6 +317,8 @@ test("shows the four import-center sections and downloads only supported templat
   await expect(page.getByRole("tab", { name: "مركز القوالب", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "السياسات والأمن", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "السجل والجودة", exact: true })).toBeVisible();
+  await expect(page.locator('select option[value="suppliers"]')).toBeDisabled();
+  await expect(page.getByText(/قاعدة البيانات المتصلة لا تحتوي بعد دالة ملف الموردين/)).toBeVisible();
 
   await page.getByRole("tab", { name: "مركز القوالب", exact: true }).click();
   const downloadPromise = page.waitForEvent("download");

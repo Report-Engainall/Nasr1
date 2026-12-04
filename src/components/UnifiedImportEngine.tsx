@@ -1305,6 +1305,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
 
   function advanceMappedImportToReview() {
     if (!mappingDraft) return;
+    if (mappingDraft.applicationKind === "suppliers" && !isOnyxSnapshotApplicationEnabled("suppliers")) {
+      setMappingError(getOnyxSnapshotApplicationBlockedMessage("suppliers") ?? "تفعيل قاعدة الموردين مطلوب قبل التشغيل.");
+      return;
+    }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind)) {
       setMappingError("تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، لكن لا يوجد حتى الآن مسار اعتماد خادمي آمن لهذا النوع. أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
       return;
@@ -1341,6 +1345,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   async function startMappedImport() {
     const draft = mappingDraft;
     if (!draft || mappingBusy) return;
+    if (draft.applicationKind === "suppliers" && !isOnyxSnapshotApplicationEnabled("suppliers")) {
+      setMappingError(getOnyxSnapshotApplicationBlockedMessage("suppliers") ?? "تفعيل قاعدة الموردين مطلوب قبل التشغيل.");
+      setMappingDraft({ ...draft, step: "mapping" });
+      return;
+    }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind) || !draft.kindConfirmed) {
       setMappingError(UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind)
         ? "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
@@ -2078,11 +2087,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                 <option value="auto">اكتشاف تلقائي حسب عناوين الأعمدة</option>
                 <option value="products">أصناف المنتجات والأسعار</option>
                 <option value="customers" disabled={!canRollbackImport}>دليل العملاء</option>
-                <option value="suppliers" disabled={!canRollbackImport}>دليل الموردين</option>
+                <option value="suppliers" disabled={!canRollbackImport || !isOnyxSnapshotApplicationEnabled("suppliers")}>دليل الموردين — قيد تفعيل قاعدة البيانات</option>
                 <option value="inventory" disabled={!canRollbackImport}>أرصدة المخزون — StockBalances</option>
                 <option value="product_units" disabled={!canRollbackImport}>وحدات الأصناف — ProductUnits</option>
               </select>
               <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو مصنف XLSX ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
+              {!isOnyxSnapshotApplicationEnabled("suppliers") && <small className="privacy-note" role="status">{getOnyxSnapshotApplicationBlockedMessage("suppliers")}</small>}
               <small>إذا كان ملفك في ورقة واحدة ويجمع الأصناف والأسعار والمخزون، استورده مرتين: اختر «أصناف المنتجات والأسعار» أولًا، ثم أغلق قائمة أوراق المصنف المكتملة وأعد اختيار الملف نفسه مع «أرصدة المخزون — StockBalances». يتطلب مسار المخزون رقم الصنف وكود المخزن والكمية وتاريخ الرصيد؛ لا تُرحّل الأرصدة بمجرد الرفع، بل تبقى للمصالحة والاعتماد المستقل.</small>
               <small>في المصنف متعدد الأوراق تُعالج أوراق Products وCustomers وStockBalances كلٌ على حدة. تُرفض بيانات الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية من مسار StockBalances الحالي لأن المصالحة تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن.</small>
             </label>
@@ -2477,7 +2487,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         </div>
         <div className="import-template-grid">
           {IMPORT_TEMPLATE_CATALOG.map((template) => <article className="import-template-card" key={template.id}>
-            <div className="import-template-heading"><strong>{template.title}</strong><span className={"badge " + (template.supported ? "success" : "warning")}>{template.supported ? "مدعوم" : "غير مفعّل"}</span></div>
+            <div className="import-template-heading"><strong>{template.title}</strong><span className={"badge " + (template.supported ? "success" : "warning")}>{template.supported ? (template.id === "suppliers" && !isOnyxSnapshotApplicationEnabled("suppliers") ? "قالب متاح • الاستيراد ينتظر تفعيل القاعدة" : "مدعوم") : "غير مفعّل"}</span></div>
             <p>{template.description}</p>
             <small>{template.headers.length} أعمدة • {template.fileName}</small>
             {template.limitation && <p className="privacy-note">{template.limitation}</p>}
@@ -2501,7 +2511,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <div className="import-policy-warning"><strong>صيغ غير مفعّلة:</strong> XLS القديم، XLSM، TSV وTXT المنفصل، JSON، PDF، PNG، JPG/JPEG وWEBP. ارفع CSV أو XLSX حقيقيًا؛ لن تُقبل هذه الصيغ بمجرد تغيير الامتداد.</div>
         <div className="import-policy-grid">
           <article className="import-policy-card"><strong>الأصناف والأسعار</strong><span>تحديث بكود الصنف</span><small>يحافظ على أسعار الشرائح غير المرسلة. إنشاء الصنف الجديد يتطلب اكتمال شرائح الأسعار الإلزامية.</small></article>
-          <article className="import-policy-card"><strong>الموردون</strong><span>تحديث بكود المورد</span><small>يحافظ على معلومات الاتصال غير المرسلة؛ المورد الجديد يبدأ غير نشط حتى مراجعة المدير.</small></article>
+          <article className="import-policy-card"><strong>الموردون</strong><span>الربط بكود المورد جاهز في التطبيق</span><small>تطبيق قاعدة الموردين غير مفعّل على قاعدة الإنتاج بعد؛ لن يسمح المركز بالتشغيل حتى يتاح ملف الموردين ومعاملة الاعتماد في قاعدة البيانات.</small></article>
           <article className="import-policy-card"><strong>المخزون</strong><span>لقطة تنتظر التسوية</span><small>لا يوجد ترحيل مباشر للرصيد عند الرفع أو اعتماد بيانات الأصناف.</small></article>
         </div>
       </section>

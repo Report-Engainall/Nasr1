@@ -4,6 +4,7 @@ import {
   isOnyxSnapshotApplicationEnabled,
   isOnyxSnapshotReadyForApplication,
   PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
+  SUPPLIER_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
 } from "./onyx-snapshot-acceptance";
 
 describe("Onyx staged snapshot application readiness", () => {
@@ -32,12 +33,14 @@ describe("Onyx snapshot application gates", () => {
     );
   });
 
-  it("keeps approved customer and product-unit application paths available", () => {
+  it("keeps approved customer and product-unit application paths available while supplier activation awaits its database migration", () => {
     expect(isOnyxSnapshotApplicationEnabled("customers")).toBe(true);
-    expect(isOnyxSnapshotApplicationEnabled("suppliers")).toBe(true);
+    expect(isOnyxSnapshotApplicationEnabled("suppliers")).toBe(false);
     expect(isOnyxSnapshotApplicationEnabled("product_units")).toBe(true);
     expect(getOnyxSnapshotApplicationBlockedMessage("customers")).toBeNull();
-    expect(getOnyxSnapshotApplicationBlockedMessage("suppliers")).toBeNull();
+    expect(getOnyxSnapshotApplicationBlockedMessage("suppliers")).toBe(
+      SUPPLIER_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
+    );
     expect(getOnyxSnapshotApplicationBlockedMessage("product_units")).toBeNull();
   });
 
