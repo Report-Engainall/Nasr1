@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, FileDown, Pause, Play, RefreshCw, ShieldCheck, Upload, XCircle } from "lucide-react";
 import {
-  applyAdminImportSnapshot, applyOnyxProductUnitSnapshot, cancelImportUploadSession, createImportJob, createImportUploadSession, ensureCustomerImportProfile, ensureOnyxProductUnitImportProfile, ensureOnyxStockBalanceImportProfile, failImportJobSafely, fetchCentralSynonyms,
+  applyAdminImportSnapshot, applyOnyxProductUnitSnapshot, cancelImportUploadSession, createImportJob, createImportUploadSession, ensureCustomerImportProfile, ensureSupplierImportProfile, ensureOnyxProductUnitImportProfile, ensureOnyxStockBalanceImportProfile, failImportJobSafely, fetchCentralSynonyms, saveCentralSynonym,
   fetchImportJobsPage, fetchImportProfiles, fetchOnyxSnapshots, fetchOnyxSnapshotRows, rollbackImportSnapshot,
   fetchImportUploadChunks, fetchImportRowErrors, findImportDuplicate, finalizeImportJob, insertImportRows, recordImportUploadChunk, updateImportJob,
   type AdminImportApplicationResult, type ImportRowErrorDetail, type OnyxSnapshotSummary, type OnyxSnapshotRow,
@@ -29,7 +29,7 @@ import {
   DataQualityAccumulator, assertImportFileSignature, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
   applyImportProfileRules, normalizeHeader, parseXlsxFirstWorksheet, resolveImportProfileMapping, shouldPersistParsedImportRow, stableJsonStringify, validateCsvRow, validateImportProfileRules, validateVerifiedImportChunkPrefix,
-  suggestImportColumnMapping, validateImportColumnMapping,
+  resolveImportApplicationKind, suggestImportColumnMapping, validateImportColumnMapping,
   type MappedImportKind, type ImportDatasetDetectionKind, type ParsedImportRow, type QualityResult,
 } from "@/lib/unified-import";
 import type { ImportJob, ImportProfile } from "@/lib/types";
@@ -38,7 +38,7 @@ type Stage = "reading" | "detecting" | "mapping" | "validating" | "normalizing" 
 type DuplicateAction = "ignore" | "replace" | "merge" | "new_version" | "resume";
 type SnapshotPreviewState = {
   snapshotId: string;
-  importKind: "products" | "customers" | "product_units";
+  importKind: "products" | "customers" | "suppliers" | "product_units";
   rows: OnyxSnapshotRow[];
   loading: boolean;
   error: string;
@@ -46,6 +46,42 @@ type SnapshotPreviewState = {
   hasMore: boolean;
 };
 const SNAPSHOT_PREVIEW_PAGE_SIZE = 100;
+
+type ImportTemplate = {
+  id: string;
+  title: string;
+  fileName: string;
+  description: string;
+  headers: readonly string[];
+  supported: boolean;
+  limitation?: string;
+};
+
+const IMPORT_TEMPLATE_CATALOG: readonly ImportTemplate[] = [
+  { id: "products-prices", title: "قالب الأصناف والأسعار", fileName: "injaz-products-prices.csv", description: "هوية الصنف والوحدة وشرائح جملة الجملة والجملة والتجزئة بصورة منفصلة.", headers: ["item_code", "product_name", "unit", "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail"], supported: true },
+  { id: "stock-balances", title: "قالب أرصدة المخزون", fileName: "injaz-stock-balances.csv", description: "أرصدة المصدر مرتبطة بالصنف والمخزن وتاريخ الرصيد؛ لا تُرحّل إلى المخزن مباشرة.", headers: ["item_code", "warehouse_code", "warehouse_name", "quantity", "as_of_date"], supported: true },
+  { id: "warehouse-analytics", title: "قالب مخزون المستودعات التحليلي", fileName: "injaz-warehouse-stock-analysis.csv", description: "الرصيد والمتاح والمحجوز والتشغيلة وتاريخ الانتهاء للمراجعة والتسوية.", headers: ["item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity", "as_of_date", "batch_number", "expiry_date"], supported: true },
+  { id: "customers", title: "قالب بيانات العملاء", fileName: "injaz-customers.csv", description: "بيانات تعريف العميل والتواصل فقط؛ لا تُحمّل أرصدة أو حدود ائتمان من المصدر.", headers: ["customer_code", "business_name", "customer_name", "contact_name", "phone", "email", "address"], supported: true },
+  { id: "suppliers", title: "قالب بيانات الموردين", fileName: "injaz-suppliers.csv", description: "المورد وكود المطابقة وبيانات الاتصال؛ الحقول الغائبة لا تمحو بيانات المورد الحالي.", headers: ["supplier_code", "supplier_name", "contact_name", "phone", "email", "address", "supplier_status"], supported: true },
+  { id: "product-units", title: "قالب وحدات الأصناف", fileName: "injaz-product-units.csv", description: "أكواد الوحدات ومعامل التحويل، مع اعتماد مستقل عن الأسعار والمخزون.", headers: ["item_code", "unit_code", "unit_name", "conversion_factor", "is_base_unit"], supported: true },
+  { id: "item-movements", title: "قالب حركة الأصناف", fileName: "injaz-item-movements.csv", description: "يتطلب مسار مستندات حركة ومراجعة محاسبية منفصلاً.", headers: ["item_code", "warehouse_code", "movement_date", "movement_type", "quantity", "document_reference"], supported: false, limitation: "غير مدعوم للاعتماد حاليًا؛ لن يوجّه إلى رصيد المخزون أو كتالوج الأصناف." },
+  { id: "customer-accounts", title: "قالب حسابات العملاء", fileName: "injaz-customer-accounts.csv", description: "الأرصدة والذمم والحدود المالية تحتاج مسار تسوية حسابات مستقلًا.", headers: ["customer_code", "opening_balance", "currency", "as_of_date"], supported: false, limitation: "بيانات العملاء الأساسية مدعومة؛ ترحيل الأرصدة والذمم غير متاح في مركز الاستيراد." },
+  { id: "supplier-accounts", title: "قالب حسابات الموردين", fileName: "injaz-supplier-accounts.csv", description: "أرصدة الموردين والذمم لا تُستورد كحقول تواصل.", headers: ["supplier_code", "opening_balance", "currency", "as_of_date"], supported: false, limitation: "دليل الموردين مدعوم؛ أرصدة الموردين تحتاج تسوية حسابات منفصلة." },
+  { id: "cash-boxes", title: "قالب الصناديق", fileName: "injaz-cash-boxes.csv", description: "إنشاء الصناديق والأرصدة الافتتاحية يحتاج صلاحيات ومسار مالية مستقلاً.", headers: ["cashbox_code", "cashbox_name", "currency", "opening_balance"], supported: false, limitation: "غير متاح في محرك الاستيراد؛ لا ينشئ حسابات نقدية أو أرصدة مالية." },
+];
+
+function downloadImportTemplate(template: ImportTemplate): void {
+  const csvCell = (value: string) => /[",\r\n]/.test(value) ? '"' + value.replace(/"/g, '""') + '"' : value;
+  const csv = "\uFEFF" + template.headers.map(csvCell).join(",") + "\r\n";
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = template.fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 type DuplicateResult = {
   duplicate: boolean;
   profile_id: string | null;
@@ -79,9 +115,9 @@ const IMPORT_DETECTION_LABELS: Record<ImportDatasetDetectionKind, string> = {
   products: "أصناف", customers: "عملاء", suppliers: "موردون", inventory: "أرصدة مخزون",
   product_units: "وحدات أصناف", orders: "طلبات", pricing: "قائمة أسعار مستقلة", ambiguous: "ملف مختلط", unknown: "غير معروف",
 };
-const UNSUPPORTED_IMPORT_DETECTIONS = new Set<ImportDatasetDetectionKind>(["suppliers", "orders", "pricing"]);
+const UNSUPPORTED_IMPORT_DETECTIONS = new Set<ImportDatasetDetectionKind>(["orders", "pricing"]);
 const IMPORT_KIND_LABELS: Record<MappedImportKind, string> = {
-  products: "الأصناف والمنتجات", customers: "العملاء", inventory: "أرصدة المخزون (بانتظار التسوية)", product_units: "وحدات الأصناف",
+  products: "الأصناف والمنتجات", customers: "العملاء", suppliers: "الموردون", inventory: "أرصدة المخزون (بانتظار التسوية)", product_units: "وحدات الأصناف",
 };
 const IMPORT_FIELD_LABELS: Record<string, string> = {
   item_code: "رقم الصنف / كود المطابقة", product_name: "اسم الصنف", unit: "الوحدة الأساسية", barcode: "الباركود",
@@ -89,7 +125,7 @@ const IMPORT_FIELD_LABELS: Record<string, string> = {
   price_wholesale_of_wholesale: "سعر جملة الجملة", price_wholesale: "سعر الجملة", price_retail: "سعر التجزئة",
   warehouse_code: "كود المخزن", warehouse_name: "اسم المخزن", quantity: "رصيد المصدر (غير مرحّل)",
   available_quantity: "الكمية المتاحة (مصدر)", reserved_quantity: "الكمية المحجوزة (مصدر)",
-  customer_code: "رقم العميل", business_name: "اسم المؤسسة", customer_name: "اسم العميل", contact_name: "اسم المسؤول",
+  customer_code: "رقم العميل", business_name: "اسم المؤسسة", customer_name: "اسم العميل", supplier_code: "كود المورد", supplier_name: "اسم المورد", supplier_status: "حالة المورد", contact_name: "اسم المسؤول",
   phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", tax_number: "الرقم الضريبي",
   as_of_date: "تاريخ الرصيد / الجرد", batch_number: "رقم التشغيلة", expiry_date: "تاريخ الانتهاء",
   unit_code: "كود الوحدة", unit_name: "اسم الوحدة", conversion_factor: "معامل التحويل", is_base_unit: "وحدة أساسية",
@@ -97,6 +133,7 @@ const IMPORT_FIELD_LABELS: Record<string, string> = {
 const IMPORT_FIELD_OPTIONS: Record<MappedImportKind, string[]> = {
   products: ["item_code", "product_name", "unit", "barcode", "category_name", "description", "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity"],
   customers: ["customer_code", "business_name", "customer_name", "contact_name", "phone", "email", "address", "tax_number"],
+  suppliers: ["supplier_code", "supplier_name", "contact_name", "phone", "email", "address", "supplier_status"],
   inventory: ["item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity", "as_of_date", "batch_number", "expiry_date"],
   product_units: ["item_code", "unit_code", "unit_name", "conversion_factor", "is_base_unit"],
 };
@@ -108,7 +145,7 @@ type DuplicatePrompt = {
   sourceSystem: string;
   externalSourceReference: string | null;
   duplicate: DuplicateResult;
-  applicationKind: "products" | "customers" | "inventory" | "product_units";
+  applicationKind: "products" | "customers" | "suppliers" | "inventory" | "product_units";
   worksheetName: string | null;
   columnMapping: string[] | null;
   remainingWorksheets: ImportWorkbookSheet[];
@@ -334,6 +371,9 @@ function describeRetryableImportStatus(
 export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId, initialSection }: { onNotice: (message: string) => void; refreshVersion?: number; initialJobId?: string; initialSection?: "upload" | "history" }) {
   const { user } = useAuth();
   const canRollbackImport = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const [activeCenterTab, setActiveCenterTab] = useState<"import" | "templates" | "security" | "quality">(initialSection === "history" ? "quality" : "import");
+  const [qualitySearch, setQualitySearch] = useState("");
+  const [qualityFilter, setQualityFilter] = useState<"all" | "completed" | "review" | "failed">("all");
   const [jobs, setJobs] = useState<ImportJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -370,7 +410,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     return () => { active = false; };
   }, [refreshVersion, jobsPage, jobsRefreshKey]);
   const { data: profiles } = useFetch(fetchImportProfiles, [refreshVersion]);
-  const { data: storedSynonyms } = useFetch(fetchCentralSynonyms, [refreshVersion]);
+  const { data: storedSynonyms, refetch: refetchSynonyms } = useFetch(fetchCentralSynonyms, [refreshVersion]);
   const { data: readySnapshots, loading: snapshotsLoading, error: snapshotsError, refetch: refetchSnapshots } =
     useFetch(fetchOnyxSnapshots, [refreshVersion]);
   const [stage, setStage] = useState<Stage | null>(null);
@@ -400,9 +440,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const workbookQueueStorageKey = getImportWorkbookQueueStorageKey(user?.id, user?.profileId);
   const [mappingBusy, setMappingBusy] = useState(false);
   const [mappingError, setMappingError] = useState("");
-  const [applicationKind, setApplicationKind] = useState<"products" | "customers">("products");
+  const [applicationKind, setApplicationKind] = useState<MappedImportKind>("products");
+  const [applicationKindOverride, setApplicationKindOverride] = useState<MappedImportKind | null>(null);
   const [applicationBusyId, setApplicationBusyId] = useState<string | null>(null);
-  const [applicationNotice, setApplicationNotice] = useState<{ snapshotId: string; importKind: "products" | "customers"; result: AdminImportApplicationResult } | null>(null);
+  const [applicationNotice, setApplicationNotice] = useState<{ snapshotId: string; importKind: "products" | "customers" | "suppliers"; result: AdminImportApplicationResult } | null>(null);
   const [snapshotPreview, setSnapshotPreview] = useState<SnapshotPreviewState | null>(null);
   const snapshotPreviewRequestId = useRef(0);
   const [duplicatePrompt, setDuplicatePrompt] = useState<DuplicatePrompt | null>(null);
@@ -558,7 +599,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setProgress(10);
     setProcessed(0);
     setQualityPreview(null);
-    const selectedImportKind: "products" | "customers" | "inventory" | "product_units" =
+    const selectedImportKind: MappedImportKind =
       existingJob?.job_type === "unified_import_customers"
         ? "customers"
         : existingJob?.job_type === "inventory"
@@ -573,7 +614,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         ? "استيراد أرصدة المخزون متاح للمدير أو المدير العام فقط."
         : selectedImportKind === "product_units"
           ? "استيراد وحدات الأصناف متاح للمدير أو المدير العام فقط."
-          : "استيراد دليل العملاء متاح للمدير أو المدير العام فقط.");
+          : selectedImportKind === "suppliers"
+            ? "استيراد دليل الموردين متاح للمدير أو المدير العام فقط."
+            : "استيراد دليل العملاء متاح للمدير أو المدير العام فقط.");
       runningRef.current = false;
       return false;
     }
@@ -591,21 +634,27 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     const effectiveColumnMapping = requestedColumnMapping ?? storedColumnMapping;
     const isXlsxImport = file.name.toLocaleLowerCase("en").endsWith(".xlsx");
     const defaultWorksheetName = isXlsxImport
-      ? selectedImportKind === "inventory" ? "StockBalances" : selectedImportKind === "product_units" ? "ProductUnits" : selectedImportKind === "customers" ? "Customers" : "Products"
+      ? selectedImportKind === "inventory" ? "StockBalances" : selectedImportKind === "product_units" ? "ProductUnits" : selectedImportKind === "customers" ? "Customers" : selectedImportKind === "suppliers" ? "Suppliers" : "Products"
       : null;
     const selectedWorksheetName = requestedWorksheetName ?? storedWorksheetName ?? defaultWorksheetName;
     const importJobType = selectedImportKind === "inventory"
       ? "inventory"
       : selectedImportKind === "product_units"
         ? "product_units"
-        : selectedImportKind === "customers" ? "unified_import_customers" : "unified_import_products";
+        : selectedImportKind === "customers" ? "unified_import_customers" : selectedImportKind === "suppliers" ? "unified_import_suppliers" : "unified_import_products";
     let job: ImportJob | null = existingJob ?? null;
     let uploadSession: { id: string; import_job_id: string; organization_id: string; profile_id: string | null; profile_version: number | null; period_key: string | null; external_source_reference: string | null; chunk_size_bytes: number; total_chunks: number; verified_chunks: number; status: string; file_hash: string; file_size: number } | null = null;
     let processingConfigFingerprint: string | null = null;
     let checkpointFingerprintPersisted = false;
 
     try {
-      if (selectedImportKind === "customers") {
+      if (selectedImportKind === "suppliers") {
+        const supplierProfileId = await ensureSupplierImportProfile();
+        if (selectedProfile && selectedProfile !== supplierProfileId) {
+          throw new Error("ملف الموردين التعريفي لا يطابق الدفعة المحددة؛ أعد اختيار ملف الموردين قبل الاستئناف.");
+        }
+        selectedProfile = supplierProfileId;
+      } else if (selectedImportKind === "customers") {
         const customerProfileId = await ensureCustomerImportProfile();
         if (selectedProfile && selectedProfile !== customerProfileId) {
           throw new Error("ملف العملاء التعريفي لا يطابق الدفعة المحددة؛ أعد اختيار ملف العملاء قبل الاستئناف.");
@@ -1093,8 +1142,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     if (worksheets.length === 0) return;
     for (let index = 0; index < worksheets.length; index += 1) {
       const worksheet = worksheets[index];
-      const selectedProfileForFile = worksheet.applicationKind === "customers"
-        ? await ensureCustomerImportProfile()
+      const selectedProfileForFile = worksheet.applicationKind === "suppliers"
+        ? await ensureSupplierImportProfile()
+        : worksheet.applicationKind === "customers"
+          ? await ensureCustomerImportProfile()
         : worksheet.applicationKind === "inventory"
           ? await ensureOnyxStockBalanceImportProfile()
           : worksheet.applicationKind === "product_units"
@@ -1237,6 +1288,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   function changeMappedColumn(index: number, target: string) {
     const current = mappingDraft;
     if (!current) return;
+    const previousTarget = current.columnMapping[index] ?? "";
+    const sourceHeader = current.headers[index] ?? "";
     const columnMapping = [...current.columnMapping];
     columnMapping[index] = target;
     setMappingDraft({ ...current, columnMapping, step: "mapping" });
@@ -1252,10 +1305,27 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         : queue);
     }
     setMappingError("");
+    if (target && target !== previousTarget && sourceHeader.trim() && canRollbackImport) {
+      const locale = /^[\x00-\x7f]+$/.test(sourceHeader) ? "en" : "ar";
+      void saveCentralSynonym({ sourceHeader, canonicalField: target, profileId: null, locale })
+        .then(() => {
+          void refetchSynonyms();
+          setStatusMessage("تم حفظ ربط «" + sourceHeader + "» بالحقل «" +
+            (IMPORT_FIELD_LABELS[target] ?? target) + "» في قاموس المرادفات للمؤسسة لاستخدامه لاحقًا.");
+        })
+        .catch((cause) => {
+          setMappingError("تم تطبيق الربط في الملف الحالي، لكن تعذر حفظه في قاموس المرادفات: " +
+            (cause instanceof Error ? cause.message : "خطأ غير معروف") + ".");
+        });
+    }
   }
 
   function advanceMappedImportToReview() {
     if (!mappingDraft) return;
+    if (mappingDraft.applicationKind === "suppliers" && !isOnyxSnapshotApplicationEnabled("suppliers")) {
+      setMappingError(getOnyxSnapshotApplicationBlockedMessage("suppliers") ?? "تفعيل قاعدة الموردين مطلوب قبل التشغيل.");
+      return;
+    }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind)) {
       setMappingError("تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، لكن لا يوجد حتى الآن مسار اعتماد خادمي آمن لهذا النوع. أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
       return;
@@ -1292,6 +1362,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   async function startMappedImport() {
     const draft = mappingDraft;
     if (!draft || mappingBusy) return;
+    if (draft.applicationKind === "suppliers" && !isOnyxSnapshotApplicationEnabled("suppliers")) {
+      setMappingError(getOnyxSnapshotApplicationBlockedMessage("suppliers") ?? "تفعيل قاعدة الموردين مطلوب قبل التشغيل.");
+      setMappingDraft({ ...draft, step: "mapping" });
+      return;
+    }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind) || !draft.kindConfirmed) {
       setMappingError(UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind)
         ? "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
@@ -1327,8 +1402,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     setStage("detecting");
     setStatusMessage("تم تثبيت تعيين الورقة الحالية. سيُحفظ لكل ورقة قرار وربط مستقل، ولن تُعالج بقية الأوراق تلقائيًا.");
     try {
-      const selectedProfileForFile = draft.applicationKind === "customers"
-        ? await ensureCustomerImportProfile()
+      const selectedProfileForFile = draft.applicationKind === "suppliers"
+        ? await ensureSupplierImportProfile()
+        : draft.applicationKind === "customers"
+          ? await ensureCustomerImportProfile()
         : draft.applicationKind === "inventory"
           ? await ensureOnyxStockBalanceImportProfile()
           : draft.applicationKind === "product_units"
@@ -1605,7 +1682,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const detectedKind = detectImportDatasetKind(preview.headers, synonymMap).kind;
       const supported = ["products", "customers", "inventory", "product_units"].includes(detectedKind);
       const selectedKind = selectedQueueSheet?.mapping?.applicationKind ??
-        (supported ? detectedKind as MappedImportKind : applicationKind);
+        resolveImportApplicationKind(
+          detectedKind,
+          extension === "xlsx" && worksheets.length > 1 ? null : applicationKindOverride,
+          extension === "xlsx" && worksheets.length > 1 ? "products" : applicationKind,
+          extension === "xlsx" ? worksheets.length : 1,
+        );
       const savedMapping = selectedQueueSheet?.mapping?.columnMapping;
       const selectedColumnMapping = savedMapping?.length === preview.headers.length
         ? [...savedMapping]
@@ -1632,7 +1714,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         detectedKind,
         applicationKind: selectedKind,
         columnMapping: selectedColumnMapping,
-        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ?? supported,
+        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ??
+          (supported || Boolean(
+            applicationKindOverride &&
+            detectedKind === "unknown" &&
+            (extension !== "xlsx" || worksheets.length <= 1),
+          )),
         step: "mapping",
       });
       setStage(null);
@@ -1844,7 +1931,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     if (!canRollbackImport || applicationBusyId) return;
     const importKind = snapshot.import_kind;
     if (!importKind) {
-      setErrorMessage("تعذر إثبات نوع دفعة مصدر هذه اللقطة؛ لم يبدأ الاعتماد. عالج الملف من مسار أصناف أو عملاء جديد.");
+      setErrorMessage("تعذر إثبات نوع دفعة مصدر هذه اللقطة؛ لم يبدأ الاعتماد. أعد معالجة الملف من نوع السجلات الصحيح.");
       return;
     }
     if (!isOnyxSnapshotApplicationEnabled(importKind)) {
@@ -1883,12 +1970,14 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       return;
     }
     const description = importKind === "products"
-      ? "ستظل الأصناف الجديدة غير منشورة. أي أسعار أو تصنيفات غير مكتملة تتطلب مراجعة المدير قبل النشر، ولا تُنفذ هذه العملية تسوية للمخزون."
-      : "سيُنشأ العملاء الجدد بحالة انتظار وبشريحة تجزئة افتراضية. لن تُستورد أرصدة أو حدود ائتمان أو صلاحيات أو شرائح أسعار معتمدة من ملف المصدر.";
+      ? "يُحدّث الصنف الموجود بكوده داخل المؤسسة مع المحافظة على شرائح الأسعار التي لم يرسلها المصدر. الصنف الجديد لا يُنشأ إلا إذا اكتملت شرائح التسعير المطلوبة، ويظل غير منشور حتى المراجعة. أرصدة المخزون لا تُرحّل من هذا المسار."
+      : importKind === "suppliers"
+        ? "يُحدّث المورد الموجود بكود المورد داخل المؤسسة، مع الحفاظ على الهاتف والبريد والعنوان والبيانات التي لم يرسلها المصدر. المورد الجديد يُنشأ غير نشط افتراضيًا حتى يراجعه المدير. كل تغيير يُسجل في سجل التدقيق."
+        : "يُنشأ العملاء الجدد بحالة انتظار وبشريحة تجزئة افتراضية. لا تُستورد أرصدة أو حدود ائتمان أو صلاحيات أو شرائح تجارية معتمدة من ملف المصدر.";
+    const kindLabel = importKind === "products" ? "أصناف" : importKind === "suppliers" ? "موردين" : "عملاء";
     if (!window.confirm(
-      "اعتماد لقطة " + (snapshot.source_file_name ?? snapshot.id) + " كـ" +
-      (importKind === "products" ? "أصناف" : "عملاء") + "؟\n\n" + description +
-      "\n\nلن تُحدّث السجلات الموجودة. التكرارات ستُتجاوز، ويُحفظ سجل تدقيق. لا يمكن تطبيق اللقطة نفسها مرة ثانية."
+      "اعتماد لقطة " + (snapshot.source_file_name ?? snapshot.id) + " كـ" + kindLabel + "؟\n\n" + description +
+      "\n\nيمنع الخادم إعادة تطبيق اللقطة نفسها، ويثبت نوع ملف المصدر ومفتاح المحاولة. تُحتسب السجلات المنشأة والمحدّثة والمتجاوزة والمرفوضة بصورة مستقلة."
     )) return;
 
     setApplicationBusyId(snapshot.id);
@@ -1898,6 +1987,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const result = await applyAdminImportSnapshot(snapshot.id, importKind);
       setApplicationNotice({ snapshotId: snapshot.id, importKind, result });
       const summary = "اكتمل الاعتماد: أُنشئ " + formatNumber(result.created) +
+        "، حُدّث " + formatNumber(result.updated) +
         "، تكرر وتُجاوز " + formatNumber(result.skipped_duplicates) +
         "، مرفوض " + formatNumber(result.rejected) + ".";
       setStatusMessage(summary);
@@ -1980,24 +2070,55 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     activeFileAvailable: Boolean(activeImportFile),
   });
 
+  const mappingCoverage = mappingDraft ? {
+    linked: mappingDraft.columnMapping.filter((field) => Boolean(field)).length,
+    ignored: mappingDraft.columnMapping.filter((field) => !field).length,
+    percent: mappingDraft.headers.length
+      ? Math.round(mappingDraft.columnMapping.filter((field) => Boolean(field)).length / mappingDraft.headers.length * 100)
+      : 0,
+  } : null;
+  const qualityJobs = jobs.filter((job) => {
+    const search = qualitySearch.trim().toLocaleLowerCase("ar");
+    const searchMatch = !search || [job.file_name ?? "", job.source_system ?? "", job.external_source_reference ?? "", job.status].join(" ").toLocaleLowerCase("ar").includes(search);
+    const statusMatch = qualityFilter === "all" || (qualityFilter === "completed" && ["completed", "completed_with_warnings"].includes(job.status)) || (qualityFilter === "review" && ["manual_review", "manual_mapping_required", "staging"].includes(job.status)) || (qualityFilter === "failed" && ["failed", "rejected", "cancelled", "rolled_back"].includes(job.status));
+    return searchMatch && statusMatch;
+  });
+
   return (
     <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وExcel XLSX، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
-      <div className="import-layout">
+      <nav className="import-center-tabs" role="tablist" aria-label="أقسام مركز البيانات الموحد">
+        <button type="button" role="tab" aria-selected={activeCenterTab === "import"} className="import-center-tab" onClick={() => setActiveCenterTab("import")}>الاستيراد الموحد</button>
+        <button type="button" role="tab" aria-selected={activeCenterTab === "templates"} className="import-center-tab" onClick={() => setActiveCenterTab("templates")}>مركز القوالب</button>
+        <button type="button" role="tab" aria-selected={activeCenterTab === "security"} className="import-center-tab" onClick={() => setActiveCenterTab("security")}>السياسات والأمن</button>
+        <button type="button" role="tab" aria-selected={activeCenterTab === "quality"} className="import-center-tab" onClick={() => setActiveCenterTab("quality")}>السجل والجودة</button>
+      </nav>
+      <div className="import-layout" hidden={activeCenterTab !== "import"}>
         <section className="panel import-upload-panel">
           <div className="import-upload-icon"><Upload size={26} /></div>
           <h2>رفع ملف للمعالجة</h2>
-          <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة حاليًا: الأصناف، العملاء، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الأنواع الأخرى مثل الموردين والطلبات وقوائم الأسعار المستقلة لا تُعتمد حتى تتوفر لها معاملات خادمية مخصصة.</p>
+          <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الطلبات وقوائم الأسعار المستقلة وحركة الأصناف لا تُوجّه إلى مسار الأصناف؛ تبقى منفصلة حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
-              <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
+              <select value={applicationKindOverride ?? "auto"} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
                 onChange={(event) => {
-                  setApplicationKind(event.target.value as "products" | "customers");
+                  const next = event.target.value;
+                  const selected = next === "auto" ? null : next as MappedImportKind;
+                  setApplicationKindOverride(selected);
+                  setApplicationKind(selected ?? "products");
+                  if (selected && selected !== "products") setProfileId("");
                   setApplicationNotice(null);
                 }}>
-                <option value="products">أصناف المنتجات</option>
+                <option value="auto">اكتشاف تلقائي حسب عناوين الأعمدة</option>
+                <option value="products">أصناف المنتجات والأسعار</option>
                 <option value="customers" disabled={!canRollbackImport}>دليل العملاء</option>
+                <option value="suppliers" disabled={!canRollbackImport || !isOnyxSnapshotApplicationEnabled("suppliers")}>دليل الموردين — قيد تفعيل قاعدة البيانات</option>
+                <option value="inventory" disabled={!canRollbackImport}>أرصدة المخزون — StockBalances</option>
+                <option value="product_units" disabled={!canRollbackImport}>وحدات الأصناف — ProductUnits</option>
               </select>
-              <small>يُستخدم الاختيار اليدوي لملفات CSV غير المعروفة فقط. مصنف XLSX يُصنف ورقةً بورقة، ويُحدد نوع اللقطة من سجل الدفعة المصدر.</small><small>في المصنف الواحد تُرحّل ورقة واحدة لكل نوع: أصناف، عملاء، وStockBalances. لقطة المخزون تتطلب product_code وwarehouse_code وquantity_on_hand وas_of_date؛ وتُرفض صفوف الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية لأن المصالحة الحالية تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن. لا يعتمد رفع المخزون الرصيد مباشرة.</small>
+              <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو مصنف XLSX ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
+              {!isOnyxSnapshotApplicationEnabled("suppliers") && <small className="privacy-note" role="status">{getOnyxSnapshotApplicationBlockedMessage("suppliers")}</small>}
+              <small>إذا كان ملفك في ورقة واحدة ويجمع الأصناف والأسعار والمخزون، استورده مرتين: اختر «أصناف المنتجات والأسعار» أولًا، ثم أغلق قائمة أوراق المصنف المكتملة وأعد اختيار الملف نفسه مع «أرصدة المخزون — StockBalances». يتطلب مسار المخزون رقم الصنف وكود المخزن والكمية وتاريخ الرصيد؛ لا تُرحّل الأرصدة بمجرد الرفع، بل تبقى للمصالحة والاعتماد المستقل.</small>
+              <small>في المصنف متعدد الأوراق تُعالج أوراق Products وCustomers وStockBalances كلٌ على حدة. تُرفض بيانات الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية من مسار StockBalances الحالي لأن المصالحة تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن.</small>
             </label>
             <label className="form-field"><span>مصدر البيانات</span>
               <select value={sourceSystem} disabled={stage !== null || Boolean(duplicatePrompt)} onChange={(event) => { setSourceSystem(event.target.value); setExternalSourceReference(""); }}>
@@ -2015,7 +2136,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <small>حتى 200 حرف. يدخل المرجع في هوية الطلب وبصمة المعالجة وسجل الدفعة؛ لا تُرسل أي مزامنة خارجية.</small>
             </label>}
             <label className="form-field"><span>الملف التعريفي</span>
-              <select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
+              <select value={profileId} disabled={applicationKindOverride === "customers" || applicationKindOverride === "inventory" || applicationKindOverride === "product_units"}
+                onChange={(event) => setProfileId(event.target.value)}>
                 <option value="">الملف الموحد (تلقائي)</option>
                 {(profiles ?? []).filter((profile: ImportProfile) => profile.status === "active").map((profile: ImportProfile) =>
                   <option key={profile.id} value={profile.id}>{profile.profile_name} — v{profile.version}</option>,
@@ -2139,6 +2261,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           <div className="privacy-note"><ShieldCheck size={17} /><span>التعيين الآلي يعتمد المرادفات العربية والإنجليزية المعروفة. أي عمود غير مؤكد يبقى «تجاهل» حتى تعيّنه بنفسك. العمود العام «السعر» لا يُنسب تلقائيًا إلى جملة الجملة أو الجملة أو التجزئة. أرصدة المصدر لا تغيّر المخزون الفعلي عند رفع الملف.</span></div>
           {mappingDraft.step === "mapping" ? <>
             <p><strong>اربط كل عنوان مصدر بالحقل الصحيح في نصر 1.</strong> يمكنك تعديل أي قائمة يدويًا؛ قيم العينة أسفل كل الأعمدة مأخوذة من الملف نفسه.</p>
+            {mappingCoverage && <div className="import-mapping-coverage" aria-live="polite">
+              <span>تغطية الربط <strong>{formatNumber(mappingCoverage.percent)}%</strong></span>
+              <span>أعمدة مرتبطة <strong>{formatNumber(mappingCoverage.linked)}</strong></span>
+              <span>أعمدة متجاهلة <strong>{formatNumber(mappingCoverage.ignored)}</strong></span>
+              <small>تتغير النسبة فور تعديل القوائم؛ وهي تغطية تعيين الأعمدة وليست درجة ثقة تنبؤية.</small>
+            </div>}
             <TableWrap><table>
               <thead><tr>{mappingDraft.headers.map((header, index) => <th key={index} style={{ minWidth: 180, verticalAlign: "top" }}>
                 <strong>{header.trim() || "عمود بلا عنوان"}</strong>
@@ -2236,7 +2364,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <tbody>{readySnapshots.map((snapshot) => <Fragment key={snapshot.id}>
                 <tr>
                   <td><strong>{snapshot.source_file_name ?? "ملف دون اسم"}</strong><small>{snapshot.source_file_hash.slice(0, 14)}… • v{snapshot.snapshot_version}</small></td>
-                  <td>{snapshot.import_kind === "products" ? "أصناف" : snapshot.import_kind === "customers" ? "عملاء" : snapshot.import_kind === "product_units" ? "وحدات الأصناف" : snapshot.report_type === "inventory_stock" ? "أرصدة مخزون — مصالحة مستودعات" : "نوع المصدر غير مؤكد"}<small>{snapshot.report_type}</small></td>
+                  <td>{snapshot.import_kind === "products" ? "أصناف" : snapshot.import_kind === "customers" ? "عملاء" : snapshot.import_kind === "suppliers" ? "موردون" : snapshot.import_kind === "product_units" ? "وحدات الأصناف" : snapshot.report_type === "inventory_stock" ? "أرصدة مخزون — مصالحة مستودعات" : "نوع المصدر غير مؤكد"}<small>{snapshot.report_type}</small></td>
                   <td>{formatNumber(snapshot.row_count)}</td>
                   <td>{formatNumber(snapshot.data_quality_score)}/100</td>
                   <td>{new Date(snapshot.created_at).toLocaleDateString("ar")}</td>
@@ -2255,6 +2383,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                             snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") ? "تطبيق الأصناف متوقف مؤقتًا" :
                             snapshot.import_kind === "products" ? "اعتماد الأصناف" :
                             snapshot.import_kind === "customers" ? "اعتماد العملاء" :
+                            snapshot.import_kind === "suppliers" ? "اعتماد الموردين" :
                             snapshot.import_kind === "product_units" ? "اعتماد تحويلات الوحدات" : "النوع غير مؤكد"}
                         </Button>
                         {snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") && (
@@ -2270,7 +2399,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                       معاينة محدودة لصفوف المصدر قبل الاعتماد ({formatNumber(snapshotPreview.rows.length)} من {formatNumber(snapshot.row_count)}).
                       {snapshotPreview.importKind === "products"
                         ? " الأسعار المعروضة قيم مصدر منفصلة وليست اعتماداً أو نشراً؛ رصيد المصدر غير معتمد حتى تتم التسوية."
-                        : snapshotPreview.importKind === "product_units"
+                        : snapshotPreview.importKind === "suppliers"
+                          ? " تُعرض بيانات المورد في دليل الموردين فقط؛ لا يتضمن هذا المسار رصيدًا ماليًا، والمورد الجديد يبدأ غير نشط."
+                          : snapshotPreview.importKind === "product_units"
                           ? " معاينة أكواد الوحدات ومعاملات التحويل فقط. لا تعرض أسعار الوحدة أو خصائص البيع والشراء التي لا تعتمدها هذه العملية."
                           : " فئة العميل وحد الائتمان ورصيد الحساب من المصدر لا تظهر ولا تتحول إلى صلاحية تجارية معتمدة."}
                     </div>
@@ -2379,6 +2510,89 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           </div>}
         </section>
       </div>
+      <section className="panel import-center-page" role="tabpanel" hidden={activeCenterTab !== "templates"} aria-label="مركز القوالب">
+        <div className="panel-head">
+          <div><h2>مركز القوالب</h2><p>قوالب CSV جاهزة بعناوين الحقول الرسمية. حمّل القالب المتوافق مع نوع البيانات، ولا تستخدم قالبًا غير مدعوم لترحيل أرصدة أو حركات.</p></div>
+          <span className="badge success">6 قوالب قابلة للتنزيل</span>
+        </div>
+        <div className="import-template-grid">
+          {IMPORT_TEMPLATE_CATALOG.map((template) => <article className="import-template-card" key={template.id}>
+            <div className="import-template-heading"><strong>{template.title}</strong><span className={"badge " + (template.supported ? "success" : "warning")}>{template.supported ? (template.id === "suppliers" && !isOnyxSnapshotApplicationEnabled("suppliers") ? "قالب متاح • الاستيراد ينتظر تفعيل القاعدة" : "مدعوم") : "غير مفعّل"}</span></div>
+            <p>{template.description}</p>
+            <small>{template.headers.length} أعمدة • {template.fileName}</small>
+            {template.limitation && <p className="privacy-note">{template.limitation}</p>}
+            <button type="button" className="import-template-action" disabled={!template.supported} onClick={() => downloadImportTemplate(template)}>
+              <FileDown size={16} /> تنزيل القالب CSV
+            </button>
+          </article>)}
+        </div>
+        <p className="privacy-note">قالب الأصناف والأسعار يتضمن الشرائح الثلاث في أعمدة مستقلة. قالب أرصدة المخزون لا يرحّل الأرصدة؛ يضعها في مسار المصالحة. قالب حسابات العملاء والموردين والصناديق معروض للتوثيق فقط ولا يسمح بتحميله كمسار اعتماد مالي.</p>
+      </section>
+      <section className="panel import-center-page" role="tabpanel" hidden={activeCenterTab !== "security"} aria-label="السياسات والأمن">
+        <div className="panel-head"><div><h2>السياسات والأمن</h2><p>حدود القراءة ومبادئ الاعتماد المفعّلة في المحرك الحالي.</p></div><ShieldCheck size={24} /></div>
+        <div className="import-policy-grid">
+          <article className="import-policy-card"><strong>الصيغ المدعومة فعليًا</strong><span>CSV UTF-8 / نص مفصول بالفواصل، وExcel XLSX</span><small>يُفحص توقيع الملف قبل إنشاء الدفعة. الامتداد وحده لا يكفي.</small></article>
+          <article className="import-policy-card"><strong>الملف والحجم</strong><span>{formatNumber(MAX_IMPORT_FILE_BYTES / (1024 * 1024))} MB كحد أقصى</span><small>{formatNumber(MAX_IMPORT_ROWS)} صف و{formatNumber(MAX_IMPORT_COLUMNS)} عمود كحد أعلى.</small></article>
+          <article className="import-policy-card"><strong>التجزئة والاستئناف</strong><span>{formatNumber(UPLOAD_CHUNK_BYTES / (1024 * 1024))} MB للشريحة • {formatNumber(PROCESSING_CHUNK_ROWS)} صف للدفعة</span><small>بصمة SHA-256 وشرائح موثقة؛ يُرفض الاستئناف عند وجود فجوات أو اختلاف بصمة الملف.</small></article>
+          <article className="import-policy-card"><strong>البيانات والخصوصية</strong><span>الملف الخام يبقى داخل المتصفح</span><small>الخادم يحفظ بيانات الدفعة والصفوف المنظمة واللقطات؛ لا تُرفع نسخة الملف الخام إلى التخزين.</small></article>
+          <article className="import-policy-card"><strong>الصلاحيات</strong><span>الرفع والمعاينة وفق صلاحية المستخدم؛ اعتماد العملاء والموردين والمخزون يتطلب مديرًا أو مدير نظام.</span><small>تُقيد المعاملات بالمؤسسة النشطة وتتحقق من نوع دفعة المصدر في الخادم.</small></article>
+          <article className="import-policy-card"><strong>سياسة التكرار</strong><span>الافتراضي: إصدار جديد New version</span><small>يعرض النظام النسخ السابقة ويطلب قرارًا صريحًا. الاستئناف لا يقبل إلا شريحة متصلة من الملف نفسه.</small></article>
+        </div>
+        <div className="import-policy-warning"><strong>صيغ غير مفعّلة:</strong> XLS القديم، XLSM، TSV وTXT المنفصل، JSON، PDF، PNG، JPG/JPEG وWEBP. ارفع CSV أو XLSX حقيقيًا؛ لن تُقبل هذه الصيغ بمجرد تغيير الامتداد.</div>
+        <div className="import-policy-grid">
+          <article className="import-policy-card"><strong>الأصناف والأسعار</strong><span>تحديث بكود الصنف</span><small>يحافظ على أسعار الشرائح غير المرسلة. إنشاء الصنف الجديد يتطلب اكتمال شرائح الأسعار الإلزامية.</small></article>
+          <article className="import-policy-card"><strong>الموردون</strong><span>الربط بكود المورد جاهز في التطبيق</span><small>تطبيق قاعدة الموردين غير مفعّل على قاعدة الإنتاج بعد؛ لن يسمح المركز بالتشغيل حتى يتاح ملف الموردين ومعاملة الاعتماد في قاعدة البيانات.</small></article>
+          <article className="import-policy-card"><strong>المخزون</strong><span>لقطة تنتظر التسوية</span><small>لا يوجد ترحيل مباشر للرصيد عند الرفع أو اعتماد بيانات الأصناف.</small></article>
+        </div>
+      </section>
+      <section className="panel import-center-page" role="tabpanel" hidden={activeCenterTab !== "quality"} aria-label="السجل والجودة">
+        <div className="panel-head"><div><h2>السجل والجودة</h2><p>ملخص دفعات الاستيراد المسجلة، وحالة التحقق، وأسباب رفض الصفوف، واللقطات الجاهزة للمراجعة.</p></div><button type="button" className="import-template-action" onClick={() => { setJobsPage(1); setJobsRefreshKey((value) => value + 1); }}>تحديث السجل</button></div>
+        <div className="import-quality-metrics">
+          <article><strong>{formatNumber(jobsTotalCount)}</strong><span>إجمالي الدفعات</span></article>
+          <article><strong>{formatNumber(jobs.filter((job) => ["completed", "completed_with_warnings"].includes(job.status)).length)}</strong><span>مكتملة في الصفحة</span></article>
+          <article><strong>{formatNumber(jobs.filter((job) => ["manual_review", "manual_mapping_required", "staging"].includes(job.status)).length)}</strong><span>بانتظار المراجعة</span></article>
+          <article><strong>{formatNumber(jobs.filter((job) => ["failed", "rejected", "cancelled"].includes(job.status)).length)}</strong><span>متعذرة أو مرفوضة</span></article>
+        </div>
+        <div className="import-quality-toolbar">
+          <input type="search" value={qualitySearch} onChange={(event) => setQualitySearch(event.target.value)} placeholder="ابحث باسم الملف أو المصدر أو الحالة" aria-label="البحث في سجل الاستيراد" />
+          <div className="import-quality-filters" role="group" aria-label="تصفية سجل الجودة">
+            <button type="button" aria-pressed={qualityFilter === "all"} onClick={() => setQualityFilter("all")}>الكل</button>
+            <button type="button" aria-pressed={qualityFilter === "completed"} onClick={() => setQualityFilter("completed")}>مكتملة</button>
+            <button type="button" aria-pressed={qualityFilter === "review"} onClick={() => setQualityFilter("review")}>بانتظار المراجعة</button>
+            <button type="button" aria-pressed={qualityFilter === "failed"} onClick={() => setQualityFilter("failed")}>متعذرة / مرفوضة</button>
+          </div>
+        </div>
+        {loading ? <Loading /> : error ? <ErrorBox message={String(error)} /> : qualityJobs.length ? <TableWrap><table>
+          <thead><tr><th>الملف</th><th>المصدر</th><th>الحالة</th><th>الجودة</th><th>الصفوف المعالجة</th><th>التاريخ</th><th>التفاصيل</th></tr></thead>
+          <tbody>{qualityJobs.map((job) => <tr key={job.id}>
+            <td><strong>{job.file_name || "ملف دون اسم"}</strong><small>{job.file_hash?.slice(0, 16) ?? "—"}</small></td>
+            <td>{job.source_system || "manual"}<small>{job.external_source_reference || "لا يوجد مرجع"}</small></td>
+            <td>{job.status === "manual_review" ? "مراجعة بشرية" : job.status === "manual_mapping_required" ? "تعيين يدوي" : job.status}</td>
+            <td>{job.data_quality_score == null ? "غير محسوبة" : formatNumber(job.data_quality_score) + "/100"}</td>
+            <td>{formatNumber(job.processed_rows)} / {formatNumber(job.total_rows)}</td>
+            <td>{new Date(job.created_at).toLocaleDateString("ar")}</td>
+            <td>{Number(job.failed_rows ?? 0) > 0 || ["failed", "rejected"].includes(job.status)
+              ? <button type="button" className="import-inline-action" onClick={() => void toggleRowErrors(job)}>عرض أسباب الرفض</button>
+              : "—"}</td>
+          </tr>)}</tbody>
+        </table></TableWrap> : <Empty text="لا توجد دفعات تطابق عامل التصفية في الصفحة الحالية." />}
+        <div className="toolbar"><span className="toolbar-note">تعرض هذه القائمة الصفحة الحالية من سجل الدفعات ({formatNumber(jobs.length)} من أصل {formatNumber(jobsTotalCount)} دفعة).</span><div className="toolbar-actions">
+          <Button variant="outline" disabled={jobsPage <= 1 || loading} onClick={() => setJobsPage((value) => Math.max(1, value - 1))}>السابق</Button>
+          <Button variant="outline" disabled={jobsPage >= jobsTotalPages || loading} onClick={() => setJobsPage((value) => Math.min(jobsTotalPages, value + 1))}>التالي</Button>
+        </div></div>
+        <div className="import-ready-snapshots">
+          <h3>اللقطات الجاهزة للمراجعة</h3>
+          {snapshotsLoading ? <Loading /> : snapshotsError ? <ErrorBox message={String(snapshotsError)} /> : readySnapshots?.length ? <TableWrap><table>
+            <thead><tr><th>الملف</th><th>النوع</th><th>عدد الصفوف</th><th>الجودة</th><th>الإجراء</th></tr></thead>
+            <tbody>{readySnapshots.map((snapshot) => <tr key={snapshot.id}>
+              <td>{snapshot.source_file_name || "ملف دون اسم"}</td>
+              <td>{snapshot.import_kind || "غير مؤكد"}</td>
+              <td>{formatNumber(snapshot.row_count)}</td>
+              <td>{formatNumber(snapshot.data_quality_score)}/100</td>
+              <td><button type="button" className="import-inline-action" onClick={() => { setActiveCenterTab("import"); void toggleSnapshotPreview(snapshot); }}>فتح المعاينة</button></td>
+            </tr>)}</tbody></table></TableWrap> : <Empty text="لا توجد لقطات جاهزة للمراجعة." />}
+        </div>
+      </section>
     </AdminPage>
   );
 }
