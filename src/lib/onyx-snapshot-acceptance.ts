@@ -15,12 +15,12 @@ export function isOnyxSnapshotReadyForApplication(
   return kind === "product_units" && status === "completed_with_warnings";
 }
 
-// Product application remains fail-closed until P2 supplies a server-authoritative
-// tenant-scoped, idempotent and audited upsert that preserves unknown prices.
-export const PRODUCT_SNAPSHOT_APPLICATION_ENABLED = false;
+// Product snapshot application is available through the tenant-scoped, idempotent
+// and audited catalog upsert. The UI remains gated by this single switch.
+export const PRODUCT_SNAPSHOT_APPLICATION_ENABLED = true;
 
 export const PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE =
-  "حُفظت لقطة الأصناف وأصبحت متاحة للمعاينة، لكن تطبيقها إلى الكتالوج متوقف مؤقتًا. لن تُعدّل سجلات الأصناف حتى يتوفر مسار اعتماد آمن يحدّث كود الصنف الموجود ويحافظ على الأسعار غير المحددة دون تحويلها إلى صفر.";
+  "اعتماد الأصناف غير متاح في بيئة التشغيل الحالية؛ لم تبدأ أي كتابة. تحقق من نشر عقد الاستيراد المعتمد قبل إعادة المحاولة.";
 
 export function isOnyxSnapshotApplicationEnabled(
   kind: OnyxStagedSnapshotKind,
