@@ -80,7 +80,7 @@ begin
      or p_import_kind is null
      or p_import_kind not in ('products', 'customers')
      or coalesce(p_idempotency_key, '') !~ '^[A-Za-z0-9_-]{16,128}$'
-     or (p_idempotency_key like 'import_snapshot_%' and p_idempotency_key is distinct from
+     or (pg_catalog.left(p_idempotency_key, 16) = 'import_snapshot_' and p_idempotency_key is distinct from
        'import_snapshot_' || pg_catalog.lower(p_snapshot_id::text) || '_' || p_import_kind) then
     raise exception using errcode = '22023', message = 'snapshot, import kind, and valid idempotency key are required';
   end if;
