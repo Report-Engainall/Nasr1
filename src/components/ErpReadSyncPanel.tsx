@@ -315,7 +315,7 @@ export function ErpReadSyncPanel({ canManage, vendorTransportReady }: ErpReadSyn
       {!vendorTransportReady && (
         <div className="privacy-note" role="note" aria-live="polite">
           <ShieldCheck size={17} />
-          <span>النقل الخارجي متوقف حالياً؛ لم تثبت بعد نسخة النظام والترخيص والواجهة الرسمية وبيئة الاختبار. المتاح هو قراءة حالة السجل المحفوظ فقط. لن نرسل طلب مزامنة أو استئناف قبل اعتماد جاهزية النقل من الخادم.</span>
+          <span>لم تثبت بعد جاهزية النقل: نسخة النظام والترخيص والواجهة الرسمية وبيئة الاختبار. يمكن مراجعة الحالة والسجل المحفوظ فقط؛ لن نرسل طلب مزامنة أو استئناف حتى يعتمد الخادم جاهزية الموصل.</span>
         </div>
       )}
 
