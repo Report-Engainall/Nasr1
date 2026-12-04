@@ -170,7 +170,7 @@ describe("DailyDecisionActionQueue", () => {
         formulaId: "customer.repeat_purchase",
         formulaVersion: "1.0.0",
         evidenceIds: ["measurement-evidence-1"],
-        status: "VERIFIED",
+        status: "VERIFIED" as const,
         completeness: "COMPLETE",
         quality: "ACCEPTABLE",
       },
