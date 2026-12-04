@@ -5,6 +5,7 @@ import {
   resolveNotificationDelivery,
   resolvePersonalizationExperience,
   type ExternalChannelConsent,
+  type ExternalPersonalizationConsent,
   type NotificationDeliveryInput,
   type PersonalizationPreferences,
   resolvePersonalizationSignals,
@@ -274,11 +275,11 @@ describe("personalization signal minimization", () => {
     expect(resolvePersonalizationSignals(base)).toMatchObject({
       status: "DENIED", includedSignalIds: [], reason: "EXTERNAL_CONSENT_REQUIRED",
     });
-    const consent = {
+    const consent: ExternalPersonalizationConsent = {
       id: "ai-consent-1", organizationId: "org-a", profileId: "profile-a",
       provider: "gemini", model: "free-model", purpose: "work-dashboard",
-      signalKinds: ["WORK_ROLE"] as const, grantedAt: "2026-11-06T19:00:00.000Z",
-      revokedAt: null, consentVersion: "1", source: "EXPLICIT_USER_ACTION" as const,
+      signalKinds: ["WORK_ROLE"], grantedAt: "2026-11-06T19:00:00.000Z",
+      revokedAt: null, consentVersion: "1", source: "EXPLICIT_USER_ACTION",
     };
     expect(resolvePersonalizationSignals({ ...base, externalConsents: [consent] }))
       .toMatchObject({ status: "READY", includedSignalIds: ["role"] });
@@ -288,11 +289,11 @@ describe("personalization signal minimization", () => {
 
   it("does not export essential work context to external AI and honors a revoked AI consent", async () => {
     const { resolvePersonalizationSignals } = await import("./personalization-governance");
-    const consent = {
+    const consent: ExternalPersonalizationConsent = {
       id: "ai-consent-1", organizationId: "org-a", profileId: "profile-a",
       provider: "gemini", model: "free-model", purpose: "work-dashboard",
-      signalKinds: ["WORK_ROLE"] as const, grantedAt: "2026-11-06T19:00:00.000Z",
-      revokedAt: null, consentVersion: "1", source: "EXPLICIT_USER_ACTION" as const,
+      signalKinds: ["WORK_ROLE"], grantedAt: "2026-11-06T19:00:00.000Z",
+      revokedAt: null, consentVersion: "1", source: "EXPLICIT_USER_ACTION",
     };
     const base = {
       preferences: preferences({ externalProcessingEnabled: true }),

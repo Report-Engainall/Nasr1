@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => ({
   fetchActiveInventoryWarehouses: vi.fn(),
   fetchOnyxProLiveExportRecords: vi.fn(),
   buildOnyxProDataWorkbook: vi.fn(),
-  runErpReadSync: vi.fn(),
+  invokeErpReadSync: vi.fn(),
+}));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { functions: { invoke: mocks.invokeErpReadSync } },
 }));
 
 vi.mock("@/lib/api", () => ({
@@ -17,10 +21,6 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/onyx-pro-live-export", () => ({
   ONYX_PRO_LIVE_DATASET_IDS: ["products", "customers", "warehouses", "stock_balances"],
   fetchOnyxProLiveExportRecords: mocks.fetchOnyxProLiveExportRecords,
-}));
-
-vi.mock("@/lib/erp-read-sync", () => ({
-  runErpReadSync: mocks.runErpReadSync,
 }));
 
 vi.mock("@/lib/onyx-pro-workbook", () => ({
@@ -52,10 +52,37 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
       stock_balances: [],
     });
     mocks.buildOnyxProDataWorkbook.mockReturnValue(new Uint8Array([1, 2, 3]));
-    mocks.runErpReadSync.mockResolvedValue({
-      status: "complete", pages_committed: 1, records_read: 2,
-      counts: { created: 2, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 },
-      checkpoint: { version: 1, has_cursor: false, pending_watermark: null, completed_watermark: "2026-11-28T00:00:00Z" },
+    mocks.invokeErpReadSync.mockResolvedValue({
+      data: {
+        status: "complete",
+        transport_status: "BLOCKED_VENDOR_EVIDENCE",
+        next_allowed_action: "READ_STATUS_ONLY",
+        scope_status: {
+          state: "complete",
+          checkpointVersion: 3,
+          hasCursor: false,
+          pendingWatermark: null,
+          completedWatermark: "2026-11-28T00:30:00Z",
+          lastSuccessfulReadAt: "2026-11-28T00:31:00Z",
+          receipts: {
+            records: [{
+              pageNumber: 1, httpStatus: 200, hasNextCursor: false, recordsReceived: 2,
+              counts: { created: 2, updated: 0, unchanged: 0, rejected: 0, conflicted: 0 },
+              completed: true, committedVersion: 3, recordedAt: "2026-11-28T00:31:00Z",
+              pendingWatermark: null, completedWatermark: "2026-11-28T00:30:00Z",
+            }],
+            total: 1, limit: 10, offset: 0, checkpointVersion: 3, hasCursor: false,
+          },
+          failures: {
+            records: [{
+              errorCode: "ERP_PROVIDER_NOT_CONFIGURED", httpStatus: 503,
+              retryable: false, recordedAt: "2026-11-28T00:20:00Z",
+            }],
+            total: 1, limit: 10, offset: 0,
+          },
+        },
+      },
+      error: null,
     });
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     Object.defineProperty(URL, "createObjectURL", {
@@ -86,10 +113,60 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
     const readiness = screen.getByRole("region", { name: "حالة تكامل الأنظمة المحاسبية" });
     expect(readiness).toHaveTextContent("Onyx Pro");
     expect(readiness).toHaveTextContent("المتكامل المحاسبي");
-    expect(readiness).toHaveTextContent("لا يعني ظهورها وجود اتصال حي");
-    expect(readiness).toHaveTextContent("لا تُرسل الفواتير أو سندات القبض أو القيود");
+    expect(readiness).toHaveTextContent("لا يرسلها تلقائيًا إلى خادم Onyx");
+    expect(readiness).toHaveTextContent("لا ينفذ طلبًا إلى ERP ولا يكتب في المبيعات أو المخزون أو الدفتر المالي");
 
     expect(screen.getByRole("region", { name: "تصدير بيانات الأغبري الحالية إلى Onyx" })).toBeInTheDocument();
+  });
+
+  it("reads stored ERP checkpoint, successful watermark, receipts and redacted failures without vendor transport", async () => {
+    render(
+      <OnyxProExchangeWorkspace
+        onBack={vi.fn()}
+        onOpenImport={vi.fn()}
+        canManageImports
+        onOpenSnapshots={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("معرف الشركة الخارجي"), { target: { value: "company-01" } });
+    fireEvent.change(screen.getByLabelText("معرف الفرع الخارجي"), { target: { value: "branch-01" } });
+    fireEvent.change(screen.getByLabelText("معرف المستودع للأرصدة"), { target: { value: "warehouse-01" } });
+    fireEvent.change(screen.getByLabelText("العملة للبيانات المالية والأسعار"), { target: { value: "YER" } });
+    fireEvent.click(screen.getByRole("button", { name: "قراءة حالة الأنواع التسعة" }));
+
+    await waitFor(() => expect(mocks.invokeErpReadSync).toHaveBeenCalledTimes(9));
+    const receiptCall = mocks.invokeErpReadSync.mock.calls.find(
+      (call) => call[1]?.body?.object_type === "customer_payment_receipts",
+    );
+    expect(receiptCall?.[0]).toBe("erp-read-sync");
+    expect(receiptCall?.[1].body).toMatchObject({
+      provider: "onyx_pro",
+      object_type: "customer_payment_receipts",
+      company_external_id: "company-01",
+      branch_external_id: "branch-01",
+      currency_code: "YER",
+      preview_only: true,
+      status_only: true,
+    });
+    expect(screen.getAllByText("آخر قراءة مكتملة").length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, element) => element?.textContent?.trim() === "إصدار نقطة الحفظ: 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ERP_PROVIDER_NOT_CONFIGURED/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/صفحة 1 · HTTP 200 · 2 سجل/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/النقل الخارجي متوقف/)).toBeInTheDocument();
+  });
+
+  it("does not query any ERP scope until a company and branch are supplied", async () => {
+    render(
+      <OnyxProExchangeWorkspace
+        onBack={vi.fn()}
+        onOpenImport={vi.fn()}
+        canManageImports
+        onOpenSnapshots={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "قراءة حالة الأنواع التسعة" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("أدخل معرف الشركة والفرع");
+    expect(mocks.invokeErpReadSync).not.toHaveBeenCalled();
   });
 
   it("loads active tenant warehouses and exposes all-warehouse export by default", async () => {
@@ -159,10 +236,11 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "حالة تكامل الأنظمة المحاسبية" })).toHaveTextContent("الاتصال الخارجي غير مفعّل");
-    expect(screen.getByRole("region", { name: "تشغيل مزامنة قراءة ERP" })).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "حالة تكامل الأنظمة المحاسبية" })).toHaveTextContent("لا يوجد موصل خادمي مفعّل");
+    expect(screen.getByRole("region", { name: "حالة تكامل الأنظمة المحاسبية" })).toHaveTextContent("النقل الخارجي موقوف");
+    expect(screen.getByRole("region", { name: "حالة تكامل الأنظمة المحاسبية" })).toHaveTextContent("موصل القراءة الخادمي موجود");
+    expect(screen.queryByRole("button", { name: "قراءة حالة الأنواع التسعة" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "تصدير بيانات الأغبري الحالية إلى Onyx" })).not.toBeInTheDocument();
+    expect(mocks.invokeErpReadSync).not.toHaveBeenCalled();
     expect(mocks.fetchActiveInventoryWarehouses).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@ import { buildReplenishmentDecisionCandidates } from "@/lib/intelligence/repleni
 import { buildLiquiditySnapshot } from "@/lib/intelligence/liquidity";
 import { buildCashflowForecast } from "@/lib/intelligence/cashflow-forecast";
 import { buildApprovedCashOpeningBalances } from "@/lib/intelligence/cash-opening-balance";
-import { buildDailyDecisions, selectTopDailyDecisionActions, type DecisionRule } from "@/lib/intelligence/daily-decisions";
+import { buildDailyDecisions, rankDailyDecisionActions, type DecisionRule } from "@/lib/intelligence/daily-decisions";
 import { buildEvidencePassport } from "@/lib/intelligence/evidence-passport";
 import { buildClaimEvidencePassports } from "@/lib/intelligence/claim-evidence-passport";
 import { buildBusinessHealthMap, type BusinessHealthMapResult } from "@/lib/intelligence/business-health-map";
@@ -19,7 +19,11 @@ import { buildDecisionMemoryBook } from "@/lib/intelligence/decision-memory";
 import { fetchCustomerRetentionWorkspaceAggregate, type CustomerRetentionAggregateResult } from "@/lib/intelligence/customer-retention-client";
 import type { GrowthOpportunityRadarResult } from "@/lib/intelligence/growth-opportunities";
 import type { DemandForecastResult } from "@/lib/intelligence/demand-forecast";
+import { buildDemandScenarioDecisionCandidate } from "@/lib/intelligence/demand-scenario-decision";
 import { fetchProductGrossMargin, type ProductGrossMarginFetchResult } from "@/lib/intelligence/product-gross-margin-client";
+import { fetchProductRevenueConcentration, type ProductRevenueConcentrationFetchResult } from "@/lib/intelligence/product-revenue-concentration-client";
+import { fetchSupplierPostedPayableActivity, type SupplierPostedPayableActivityFetchResult } from "@/lib/intelligence/supplier-posted-payable-activity-client";
+import { buildConcentrationDecisionCandidates } from "@/lib/intelligence/concentration-decisions";
 import { fetchOperationalShiftWorkspace, startOperationalShift, recordOperationalShiftCashCount, recordOperationalShiftHandover, acceptOperationalShiftHandover, captureOperationalShiftSnapshot } from "@/lib/intelligence/shift-operations-client";
 import { fetchProcessBottlenecks, type ProcessBottleneckFetchResult } from "@/lib/intelligence/process-bottlenecks-client";
 import { fetchSupplierPerformance, type SupplierPerformanceFetchResult } from "@/lib/intelligence/supplier-performance-client";
@@ -39,9 +43,15 @@ import {
   type CashflowMeasurementProof,
   type CashflowScheduleResult,
 } from "@/lib/intelligence/cashflow-schedule-client";
+import { buildDecisionOutcomeDisplayScope } from "@/lib/intelligence/decision-outcome-display";
 import {
   commandDecisionOutcome,
   createDecisionOutcomeProposal,
+  deferDecisionOutcome,
+  fetchDecisionOutcomeAssignees,
+  resumeDeferredDecisionOutcome,
+  type DecisionOutcomeAssignee,
+  type DecisionOutcomeAssigneeListResult,
   fetchDecisionOutcomes,
   fetchDecisionOutcomeCollection,
   type DecisionCandidateSnapshot,
@@ -50,7 +60,7 @@ import {
   type DecisionOutcomeListResult,
 } from "@/lib/intelligence/decision-outcome-client";
 import {
-  ActionCard,
+  DailyDecisionActionQueue,
   CommercePolicyGovernancePanel,
   BusinessHealthMap,
   DecisionMemoryBook,
@@ -89,10 +99,10 @@ const stateLabels: Record<DecisionOutcomeView["state"], string> = {
   PROPOSED: "مقترح", IN_REVIEW: "قيد المراجعة", APPROVED: "معتمد", REJECTED: "مرفوض",
   DEFERRED: "مؤجل", ASSIGNED: "مُعيّن", EXECUTING: "قيد التنفيذ", EXECUTED: "بانتظار القياس", MEASURED: "مقاس",
 };
-function currencyFromCandidate(candidateId: string): string | null {
-  const parts = candidateId.split(":");
-  return parts[0] === "cashflow.expected_collections" && /^[A-Z]{3}$/.test(parts[1] ?? "") ? parts[1] : null;
-}
+const decisionAssigneeRoleLabels: Record<string, string> = {
+  admin: "مدير", manager: "مدير المؤسسة", staff: "موظف",
+  accountant: "محاسب", warehouse: "المخزون", purchasing: "المشتريات", sales: "المبيعات",
+};
 function candidateIdFor(currency: string, period: { from: string; to: string }): string {
   return "cashflow.expected_collections:" + currency + ":" + period.from + ":" + period.to;
 }
@@ -108,12 +118,14 @@ function shiftUtcDay(day: string, offset: number): string {
 }
 
 function isUtcDay(value: string): boolean {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + "T00:00:00.000Z");
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 function previousMatchingPeriod(from: string, to: string): { from: string; to: string } | null {
+  // Validate Gregorian day strings before Date.parse, which otherwise normalizes overflow dates.
+  if (!isUtcDay(from) || !isUtcDay(to)) return null;
   const start = Date.parse(from + "T00:00:00.000Z");
   const end = Date.parse(to + "T00:00:00.000Z");
   if (!Number.isFinite(start) || !Number.isFinite(end) || start > end) return null;
@@ -167,19 +179,35 @@ type DecisionTransitionOptions = {
 
 type DecisionTransitionHandler = (
   outcome: DecisionOutcomeView,
-  eventType: Exclude<DecisionOutcomeEventType, "DEFER" | "RESUBMIT_FOR_REVIEW">,
+  eventType: DecisionOutcomeEventType,
   options?: DecisionTransitionOptions,
 ) => void;
 
+const decisionEventLabels: Record<string, string> = {
+  CREATE: "إنشاء المقترح",
+  SUBMIT_FOR_REVIEW: "إرسال للمراجعة",
+  APPROVE: "اعتماد القرار",
+  REJECT: "رفض القرار",
+  DEFER: "تأجيل القرار",
+  RESUBMIT_FOR_REVIEW: "إعادة للمراجعة",
+  ASSIGN: "تعيين المسؤول",
+  START_EXECUTION: "بدء التنفيذ",
+  COMPLETE_EXECUTION: "إتمام التنفيذ",
+  MEASURE: "قياس النتيجة",
+};
+
 function DecisionOutcomeHistory({ events }: { events: DecisionOutcomeView["history"] }) {
   return (
-    <>
+    <ol className="space-y-2">
       {events.map((event) => (
-        <span key={event.id} className="me-3">
-          {event.version}. {event.type} · {event.actorRole} · {formatDay(event.at.slice(0, 10))}
-        </span>
+        <li key={event.id} className="flex flex-wrap items-start gap-x-2">
+          <span className="font-medium">{event.version}. {decisionEventLabels[event.type] ?? event.type}</span>
+          <span>{event.actorRole}</span>
+          <time dateTime={event.at}>{formatDay(event.at.slice(0, 10))}</time>
+          {event.reason ? <p className="w-full text-muted-foreground">السبب المحفوظ: {event.reason}</p> : null}
+        </li>
       ))}
-    </>
+    </ol>
   );
 }
 
@@ -190,6 +218,10 @@ function DecisionOutcomeCard({
   busy,
   anyBusy,
   profileId,
+  assignableAssignees,
+  assigneesLoading,
+  assigneesError,
+  onRetryAssignees,
   onReasonChange,
   onTransition,
 }: {
@@ -199,14 +231,24 @@ function DecisionOutcomeCard({
   busy: boolean;
   anyBusy: boolean;
   profileId: string | undefined;
+  assignableAssignees: DecisionOutcomeAssignee[];
+  assigneesLoading: boolean;
+  assigneesError: string | null;
+  onRetryAssignees: () => void;
   onReasonChange: (id: string, value: string) => void;
   onTransition: DecisionTransitionHandler;
 }) {
-  const currency = currencyFromCandidate(outcome.candidateId);
-  const candidatePeriod = outcome.candidateId.split(":").slice(2).join(":");
-  const proof = measurementMetrics.find((item) =>
-    item.currency === currency && item.period.from + ":" + item.period.to === candidatePeriod,
-  );
+  const scope = buildDecisionOutcomeDisplayScope(outcome);
+  const currency = scope.currency;
+  // Ratio decisions must never borrow a same-currency cashflow proof to become "measured".
+  const proof = scope.measurementKind === "CURRENCY" && currency
+    ? measurementMetrics.find((item) =>
+        item.currency === currency &&
+        scope.period !== null &&
+        item.period.from === scope.period.from &&
+        item.period.to === scope.period.to,
+      )
+    : undefined;
 
   return (
     <article className="rounded-xl border p-4" aria-label={"قرار " + outcome.id}>
@@ -218,27 +260,75 @@ function DecisionOutcomeCard({
         <span className="rounded-full border px-3 py-1 text-xs">{stateLabels[outcome.state]} · v{outcome.version}</span>
       </header>
       <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
-        <p>النطاق: {currency ?? "غير محدد"} · {candidatePeriod.split(":").join(" — ")}</p>
+        <p>النطاق: {scope.label} · العملة: {currency ?? "غير محددة"}</p>
+        {scope.period ? <p>الفترة: {scope.period.from} — {scope.period.to}</p> : null}
+        {scope.baselinePeriod ? <p>الفترة المقارنة: {scope.baselinePeriod.from} — {scope.baselinePeriod.to}</p> : null}
+        {scope.asOf ? <p>لقطة المصدر: {scope.asOf}</p> : null}
+        {scope.sourceNote ? <p className="text-xs text-muted-foreground sm:col-span-2">{scope.sourceNote}</p> : null}
         <p>الأحداث المحفوظة: {outcome.eventCount} · آخر تحديث: {formatDay(outcome.updatedAt.slice(0, 10))}</p>
-        {outcome.measuredOutcome ? <p className="font-semibold">النتيجة المقاسة: {formatMoney(outcome.measuredOutcome.value, outcome.measuredOutcome.currency)} · {outcome.measuredOutcome.asOf}</p> : null}
+        {outcome.measuredOutcome ? (
+          <p className="font-semibold">النتيجة المقاسة: {
+            outcome.measuredOutcome.currency
+              ? formatMoney(outcome.measuredOutcome.value, outcome.measuredOutcome.currency)
+              : new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 6 }).format(outcome.measuredOutcome.value) + " " + outcome.measuredOutcome.unit
+          } · {outcome.measuredOutcome.asOf}</p>
+        ) : null}
         {outcome.reason ? <p>السبب: {outcome.reason}</p> : null}
       </div>
-      {outcome.state === "IN_REVIEW" ? (
-        <label className="mt-3 grid gap-1 text-sm">سبب الاعتماد أو الرفض
-          <input className="rounded-lg border bg-background p-2" value={actionReason} maxLength={2000} onChange={(event) => onReasonChange(outcome.id, event.target.value)} />
+      {outcome.state === "APPROVED" ? (
+        <label className="mt-3 grid gap-1 text-sm">
+          سبب الإسناد (اختياري)
+          <input
+            className="rounded-lg border bg-background p-2"
+            value={actionReason}
+            maxLength={2000}
+            onChange={(event) => onReasonChange(outcome.id, event.target.value)}
+            placeholder="مثلاً: تسليم متابعة المورد إلى مسؤول المشتريات"
+          />
+        </label>
+      ) : null}
+      {outcome.state === "IN_REVIEW" || outcome.state === "DEFERRED" ? (
+        <label className="mt-3 grid gap-1 text-sm">
+          {outcome.state === "DEFERRED" ? "سبب إعادة القرار للمراجعة" : "سبب الاعتماد أو الرفض أو التأجيل"}
+          <input
+            className="rounded-lg border bg-background p-2"
+            value={actionReason}
+            maxLength={2000}
+            aria-label={outcome.state === "DEFERRED"
+              ? "سبب إعادة القرار للمراجعة"
+              : "سبب الاعتماد أو الرفض أو التأجيل"}
+            aria-describedby={"decision-reason-help-" + outcome.id}
+            onChange={(event) => onReasonChange(outcome.id, event.target.value)}
+          />
+          <span id={"decision-reason-help-" + outcome.id} className="text-xs text-muted-foreground">
+            {outcome.state === "DEFERRED"
+              ? "أدخل سبباً لا يقل عن 3 أحرف لإعادة القرار إلى المراجعة."
+              : "الاعتماد والرفض والتأجيل يتطلب كل منها سبباً موثقاً؛ التأجيل يتطلب 3 أحرف على الأقل."}
+          </span>
         </label>
       ) : null}
       <DecisionOutcomeActions
         outcome={outcome}
         proof={proof}
         currency={currency}
+        measurementKind={scope.measurementKind}
         busy={busy}
         anyBusy={anyBusy}
         profileId={profileId}
+        assignableAssignees={assignableAssignees}
+        assigneesLoading={assigneesLoading}
+        assigneesError={assigneesError}
+        onRetryAssignees={onRetryAssignees}
         actionReason={actionReason}
         onTransition={onTransition}
       />
-      {outcome.state === "EXECUTED" && !proof ? <p className="mt-2 text-xs text-muted-foreground">القياس محجوب: لا توجد حزمة إثبات كاملة للعملة والفترة المطابقتين تماماً.</p> : null}
+      {outcome.state === "EXECUTED" && !proof ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {scope.measurementKind === "RATIO"
+            ? "اكتمل التنفيذ وبقيت متابعة الاتجاه؛ هذا المؤشر نسبة تركّز وليس مبلغاً نقدياً، وخادم القياس الحالي لا يقبل تحويله إلى نتيجة مالية. لا يُستخدم إثبات التحصيل النقدي لقياسه."
+            : "القياس محجوب: لا توجد حزمة إثبات كاملة للعملة والفترة المطابقتين تماماً."}
+        </p>
+      ) : null}
       <footer className="mt-3 border-t pt-2 text-xs text-muted-foreground">
         <DecisionOutcomeHistory events={outcome.history} />
       </footer>
@@ -250,37 +340,101 @@ function DecisionOutcomeActions({
   outcome,
   proof,
   currency,
+  measurementKind,
   busy,
   anyBusy,
   profileId,
+  assignableAssignees,
+  assigneesLoading,
+  assigneesError,
+  onRetryAssignees,
   actionReason,
   onTransition,
 }: {
   outcome: DecisionOutcomeView;
   proof: CashflowMeasurementProof | undefined;
   currency: string | null;
+  measurementKind: "CURRENCY" | "RATIO" | "UNKNOWN";
   busy: boolean;
   anyBusy: boolean;
   profileId: string | undefined;
+  assignableAssignees: DecisionOutcomeAssignee[];
+  assigneesLoading: boolean;
+  assigneesError: string | null;
+  onRetryAssignees: () => void;
   actionReason: string;
   onTransition: DecisionTransitionHandler;
 }) {
   const disabled = busy || anyBusy;
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState("");
   if (outcome.state === "PROPOSED") {
     return <div className="mt-3 flex flex-wrap gap-2"><button className="btn primary" type="button" disabled={disabled} onClick={() => onTransition(outcome, "SUBMIT_FOR_REVIEW")}>إرسال للمراجعة</button>{busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}</div>;
   }
   if (outcome.state === "IN_REVIEW") {
-    const missingReason = !actionReason.trim();
     return (
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className="btn primary" type="button" disabled={disabled || missingReason} onClick={() => onTransition(outcome, "APPROVE", { reason: actionReason })}>اعتماد</button>
-        <button className="btn secondary" type="button" disabled={disabled || missingReason} onClick={() => onTransition(outcome, "REJECT", { reason: actionReason })}>رفض مع السبب</button>
+        <button className="btn primary" type="button" disabled={disabled || actionReason.trim().length < 3} onClick={() => onTransition(outcome, "APPROVE", { reason: actionReason })}>اعتماد</button>
+        <button className="btn secondary" type="button" disabled={disabled || actionReason.trim().length < 3} onClick={() => onTransition(outcome, "REJECT", { reason: actionReason })}>رفض مع السبب</button>
+        <button className="btn secondary" type="button" disabled={disabled || actionReason.trim().length < 3} onClick={() => onTransition(outcome, "DEFER", { reason: actionReason })}>تأجيل مع السبب</button>
         {busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}
       </div>
     );
   }
   if (outcome.state === "APPROVED") {
-    return <div className="mt-3 flex flex-wrap gap-2"><button className="btn primary" type="button" disabled={disabled || !profileId} onClick={() => profileId && onTransition(outcome, "ASSIGN", { ownerProfileId: profileId })}>تعيين لنفسي</button>{busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}</div>;
+    const selectedAssignee =
+      assignableAssignees.find(item => item.profileId === selectedAssigneeId) ??
+      assignableAssignees.find(item => item.profileId === profileId) ??
+      assignableAssignees[0] ?? null;
+    return (
+      <div className="mt-3 space-y-2">
+        {assigneesLoading ? <p role="status" className="text-xs text-muted-foreground">جارٍ تحميل أعضاء المؤسسة المسموح إسناد القرار إليهم…</p> : null}
+        {assigneesError ? (
+          <div className="rounded-lg border p-2 text-xs" role="alert">
+            <p>{assigneesError}</p>
+            <button className="btn secondary mt-2" type="button" disabled={disabled || assigneesLoading} onClick={onRetryAssignees}>إعادة تحميل أعضاء المؤسسة</button>
+          </div>
+        ) : null}
+        {!assigneesLoading && !assigneesError && assignableAssignees.length === 0 ? (
+          <p role="status" className="text-xs text-muted-foreground">لا يوجد عضو نشط بدور قابل للإسناد في المؤسسة؛ لم يُنفذ أي إسناد.</p>
+        ) : null}
+        {assignableAssignees.length ? (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="grid min-w-52 flex-1 gap-1 text-sm">
+              إسناد القرار إلى عضو من المؤسسة
+              <select
+                className="rounded-lg border bg-background p-2"
+                aria-label="تعيين القرار إلى عضو من المؤسسة"
+                value={selectedAssignee?.profileId ?? ""}
+                onChange={event => setSelectedAssigneeId(event.target.value)}
+                disabled={disabled || assigneesLoading}
+              >
+                {assignableAssignees.map(assignee => (
+                  <option key={assignee.profileId} value={assignee.profileId}>
+                    {(assignee.fullName || assignee.email || "عضو المؤسسة") + " · " + assignee.roles.map(role => decisionAssigneeRoleLabels[role] ?? role).join("، ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button
+              className="btn primary"
+              type="button"
+              disabled={disabled || !selectedAssignee}
+              onClick={() => selectedAssignee && onTransition(outcome, "ASSIGN", {
+                ownerProfileId: selectedAssignee.profileId,
+                ...(actionReason.trim() ? { reason: actionReason.trim() } : {}),
+              })}
+            >تثبيت المسؤول</button>
+            <button
+              className="btn secondary"
+              type="button"
+              disabled={disabled || assigneesLoading}
+              onClick={onRetryAssignees}
+            >تحديث الفريق</button>
+          </div>
+        ) : null}
+        {busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الإسناد...</span> : null}
+      </div>
+    );
   }
   if (outcome.state === "ASSIGNED") {
     return <div className="mt-3 flex flex-wrap gap-2"><button className="btn primary" type="button" disabled={disabled} onClick={() => onTransition(outcome, "START_EXECUTION")}>بدء التنفيذ</button>{busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}</div>;
@@ -288,12 +442,29 @@ function DecisionOutcomeActions({
   if (outcome.state === "EXECUTING") {
     return <div className="mt-3 flex flex-wrap gap-2"><button className="btn primary" type="button" disabled={disabled} onClick={() => onTransition(outcome, "COMPLETE_EXECUTION")}>إتمام التنفيذ</button>{busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}</div>;
   }
+  if (outcome.state === "DEFERRED") {
+    return (
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          className="btn primary"
+          type="button"
+          disabled={disabled || actionReason.trim().length < 3}
+          onClick={() => onTransition(outcome, "RESUBMIT_FOR_REVIEW", { reason: actionReason })}
+        >
+          إعادة للمراجعة
+        </button>
+        {busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}
+      </div>
+    );
+  }
   if (outcome.state === "EXECUTED") {
     return (
       <div className="mt-3 flex flex-wrap gap-2">
-        <button className="btn primary" type="button" disabled={disabled || !proof} onClick={() => proof && onTransition(outcome, "MEASURE", { proof })}>
-          قياس من مصدر {currency ?? "غير متاح"}
-        </button>
+        {proof && measurementKind === "CURRENCY" ? (
+          <button className="btn primary" type="button" disabled={disabled} onClick={() => onTransition(outcome, "MEASURE", { proof })}>
+            اعتماد قياس {currency ?? "المصدر"}
+          </button>
+        ) : null}
         {busy ? <span role="status" className="self-center text-xs">جارٍ تسجيل الحدث...</span> : null}
       </div>
     );
@@ -312,6 +483,10 @@ function DecisionCyclePanel({
   outcomeBusyId,
   measurementMetrics,
   profileId,
+  assignableAssignees,
+  assigneesLoading,
+  assigneesError,
+  onRetryAssignees,
   onReasonChange,
   onTransition,
 }: {
@@ -324,6 +499,10 @@ function DecisionCyclePanel({
   outcomeBusyId: string | null;
   measurementMetrics: CashflowMeasurementProof[];
   profileId: string | undefined;
+  assignableAssignees: DecisionOutcomeAssignee[];
+  assigneesLoading: boolean;
+  assigneesError: string | null;
+  onRetryAssignees: () => void;
   onReasonChange: (id: string, value: string) => void;
   onTransition: DecisionTransitionHandler;
 }) {
@@ -360,6 +539,10 @@ function DecisionCyclePanel({
               busy={outcomeBusyId === outcome.id}
               anyBusy={outcomeBusyId !== null}
               profileId={profileId}
+              assignableAssignees={assignableAssignees}
+              assigneesLoading={assigneesLoading}
+              assigneesError={assigneesError}
+              onRetryAssignees={onRetryAssignees}
               onReasonChange={onReasonChange}
               onTransition={onTransition}
             />
@@ -411,6 +594,17 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
   const [outcomeBusyId, setOutcomeBusyId] = useState<string | null>(null);
   const [outcomeMessage, setOutcomeMessage] = useState<string | null>(null);
   const [outcomeReasons, setOutcomeReasons] = useState<Record<string, string>>({});
+  const outcomeCommandKeys = useRef(new Map<string, {
+    eventId: string;
+    idempotencyKey: string;
+    reason: string;
+    ownerProfileId?: string;
+    proofKey: string;
+    measuredAt?: string;
+  }>());
+  const [decisionAssigneesResult, setDecisionAssigneesResult] = useState<DecisionOutcomeAssigneeListResult | null>(null);
+  const [decisionAssigneesLoading, setDecisionAssigneesLoading] = useState(false);
+  const [decisionAssigneesRefreshKey, setDecisionAssigneesRefreshKey] = useState(0);
   const [proposalCurrency, setProposalCurrency] = useState("");
   const [proposalExpected, setProposalExpected] = useState("متابعة التحصيل وفق الفواتير المثبتة في الفترة المحددة");
   const [proposalReason, setProposalReason] = useState("");
@@ -422,7 +616,16 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
   const [demandForecastResult, setDemandForecastResult] = useState<DemandForecastResult | null>(null);
   const [productGrossMarginResult, setProductGrossMarginResult] = useState<ProductGrossMarginFetchResult | null>(null);
   const [productGrossMarginLoading, setProductGrossMarginLoading] = useState(true);
+  const [businessHealthSources, setBusinessHealthSources] = useState<{
+    asOf: string;
+    productRevenueConcentration: ProductRevenueConcentrationFetchResult;
+    productRevenueConcentrationBaseline: ProductRevenueConcentrationFetchResult;
+    supplierCurrent: SupplierPostedPayableActivityFetchResult;
+    supplierBaseline: SupplierPostedPayableActivityFetchResult;
+  } | null>(null);
+  const [businessHealthSourcesLoading, setBusinessHealthSourcesLoading] = useState(true);
   const productGrossMarginRequestGeneration = useRef(0);
+  const businessHealthSourceRequestGeneration = useRef(0);
   const [shiftBusinessDate, setShiftBusinessDate] = useState(() => dayInTimeZone(browserTimeZone()));
   const [shiftLabel, setShiftLabel] = useState("الوردية الصباحية");
   const [shiftHandoverId, setShiftHandoverId] = useState<string | null>(null);
@@ -469,6 +672,30 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       decisionMemoryRequestGeneration.current += 1;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!canManage) {
+      setDecisionAssigneesResult({ ok: false, status: "DENIED", message: "تتطلب قائمة أعضاء المؤسسة صلاحية المدير." });
+      setDecisionAssigneesLoading(false);
+      return () => { active = false; };
+    }
+    setDecisionAssigneesLoading(true);
+    void fetchDecisionOutcomeAssignees().then(response => {
+      if (!active) return;
+      setDecisionAssigneesResult(response);
+      setDecisionAssigneesLoading(false);
+    }).catch(() => {
+      if (!active) return;
+      setDecisionAssigneesResult({
+        ok: false,
+        status: "UNAVAILABLE",
+        message: "تعذر تحميل أعضاء المؤسسة؛ لم يُرسل أمر إسناد.",
+      });
+      setDecisionAssigneesLoading(false);
+    });
+    return () => { active = false; };
+  }, [canManage, decisionAssigneesRefreshKey]);
 
   const loadCashflow = useCallback(async (active: () => boolean) => {
     if (!canManage) {
@@ -924,7 +1151,129 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
   const data = result?.ok ? result.data : null;
   const cashflowDenied = Boolean(result && !result.ok && result.status === "DENIED");
   const inventoryData = inventoryResult?.ok ? inventoryResult.data : null;
+  useEffect(() => {
+    let active = true;
+    const generation = ++businessHealthSourceRequestGeneration.current;
+    if (!canManage || !inventoryData) {
+      setBusinessHealthSources(null);
+      setBusinessHealthSourcesLoading(false);
+      return () => {
+        active = false;
+        businessHealthSourceRequestGeneration.current += 1;
+      };
+    }
+
+    const fromTime = Date.parse(inventoryData.period.from + "T00:00:00.000Z");
+    const toTime = Date.parse(inventoryData.period.to + "T00:00:00.000Z");
+    const windowDays = Math.round((toTime - fromTime) / 86_400_000) + 1;
+    if (!Number.isFinite(fromTime) || !Number.isFinite(toTime) || fromTime > toTime ||
+        !Number.isInteger(windowDays) || windowDays < 1 || windowDays > 365) {
+      const invalid = {
+        ok: false as const,
+        status: "ERROR" as const,
+        message: "فترة خريطة صحة الأعمال غير صالحة؛ لم تُطلب مؤشرات مالية بفترة بديلة.",
+      };
+      setBusinessHealthSources({
+        asOf: inventoryData.asOf,
+        productRevenueConcentration: invalid,
+        productRevenueConcentrationBaseline: invalid,
+        supplierCurrent: invalid,
+        supplierBaseline: invalid,
+      });
+      setBusinessHealthSourcesLoading(false);
+      return () => {
+        active = false;
+        businessHealthSourceRequestGeneration.current += 1;
+      };
+    }
+
+    const baselinePeriod = {
+      from: shiftUtcDay(inventoryData.period.from, -windowDays),
+      to: shiftUtcDay(inventoryData.period.to, -windowDays),
+    };
+    setBusinessHealthSourcesLoading(true);
+    void Promise.all([
+      fetchProductRevenueConcentration({
+        from: inventoryData.period.from,
+        to: inventoryData.period.to,
+        asOf: inventoryData.asOf,
+      }),
+      fetchProductRevenueConcentration({
+        from: baselinePeriod.from,
+        to: baselinePeriod.to,
+        asOf: inventoryData.asOf,
+      }),
+      fetchSupplierPostedPayableActivity({
+        from: inventoryData.period.from,
+        to: inventoryData.period.to,
+        asOf: inventoryData.asOf,
+      }),
+      fetchSupplierPostedPayableActivity({
+        from: baselinePeriod.from,
+        to: baselinePeriod.to,
+        asOf: inventoryData.asOf,
+      }),
+    ]).then(([productRevenueConcentration, productRevenueConcentrationBaseline, supplierCurrent, supplierBaseline]) => {
+      if (!active || generation !== businessHealthSourceRequestGeneration.current) return;
+      setBusinessHealthSources({
+        asOf: inventoryData.asOf,
+        productRevenueConcentration,
+        productRevenueConcentrationBaseline,
+        supplierCurrent,
+        supplierBaseline,
+      });
+    }).catch(() => {
+      if (!active || generation !== businessHealthSourceRequestGeneration.current) return;
+      const unavailable = {
+        ok: false as const,
+        status: "UNAVAILABLE" as const,
+        message: "تعذر تحميل أحد مصادر خريطة صحة الأعمال؛ لم تُستبدل البيانات بأصفار.",
+      };
+      setBusinessHealthSources({
+        asOf: inventoryData.asOf,
+        productRevenueConcentration: unavailable,
+        productRevenueConcentrationBaseline: unavailable,
+        supplierCurrent: unavailable,
+        supplierBaseline: unavailable,
+      });
+    }).finally(() => {
+      if (active && generation === businessHealthSourceRequestGeneration.current) {
+        setBusinessHealthSourcesLoading(false);
+      }
+    });
+
+    return () => {
+      active = false;
+      businessHealthSourceRequestGeneration.current += 1;
+    };
+  }, [canManage, inventoryData]);
   const customerRetention = retentionResult?.ok ? retentionResult.data : null;
+  const concentrationDecisionResult = useMemo(() => {
+    if (!inventoryData || businessHealthSources?.asOf !== inventoryData.asOf) {
+      return { candidates: [], evidenceRecords: [], metrics: [], withheld: [] };
+    }
+    return buildConcentrationDecisionCandidates({
+      generatedAt: inventoryData.asOf,
+      productCurrent: businessHealthSources.productRevenueConcentration.ok
+        ? businessHealthSources.productRevenueConcentration.snapshot : null,
+      productBaseline: businessHealthSources.productRevenueConcentrationBaseline.ok
+        ? businessHealthSources.productRevenueConcentrationBaseline.snapshot : null,
+      supplierCurrent: businessHealthSources.supplierCurrent.ok
+        ? businessHealthSources.supplierCurrent.snapshot : null,
+      supplierBaseline: businessHealthSources.supplierBaseline.ok
+        ? businessHealthSources.supplierBaseline.snapshot : null,
+    });
+  }, [inventoryData, businessHealthSources]);
+  const concentrationDecisionActions = useMemo<EvidenceBackedAction[]>(() =>
+    concentrationDecisionResult.candidates.map(decision => ({
+      decision,
+      proof: null,
+      candidateId: decision.id,
+      metricIds: concentrationDecisionResult.metrics
+        .filter(metric => decision.proof.metricKeys.includes(metric.key))
+        .map(metric => metric.id),
+    })),
+  [concentrationDecisionResult]);
   const shiftWorkspace = shiftResponse?.ok ? shiftResponse.data : null;
   const shiftViewState = shiftLoading ? "loading"
     : shiftResponse?.ok ? "ready"
@@ -1031,6 +1380,7 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       ...(retentionResult?.ok && retentionResult.data.asOf === evidencePassport.asOf &&
           retentionResult.growthInputs.sourceSnapshotVerified
         ? retentionResult.growthInputs.metrics : []),
+      ...concentrationDecisionResult.metrics,
     ];
     const metricsById = new Map<string, MetricSnapshot>();
     const conflictingMetrics: MetricSnapshot[] = [];
@@ -1046,10 +1396,11 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       id: "intelligence-claim-evidence:" + evidencePassport.asOf,
       generatedAt: evidencePassport.generatedAt,
       asOf: evidencePassport.asOf,
-      evidenceRecords: [...evidencePassport.evidenceRecords, ...(inventoryData?.evidenceRecords ?? []), ...retentionEvidence],
+      evidenceRecords: [...evidencePassport.evidenceRecords, ...(inventoryData?.evidenceRecords ?? []), ...retentionEvidence,
+        ...concentrationDecisionResult.evidenceRecords],
       metrics: [...evidencePassport.metrics, ...metricsById.values(), ...conflictingMetrics],
     });
-  }, [evidencePassport, inventoryData, retentionResult]);
+  }, [evidencePassport, inventoryData, retentionResult, concentrationDecisionResult]);
 
   const cashflowForecast = useMemo(() => {
     if (!data) return null;
@@ -1187,6 +1538,15 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
     });
   }, [inventoryData, deadStockReport]);
 
+  const replenishmentDemandForecast = useMemo(() => {
+    if (!inventoryData || !demandForecastResult ||
+        demandForecastResult.status !== "VERIFIED" || !demandForecastResult.completePopulation ||
+        demandForecastResult.asOf !== inventoryData.asOf ||
+        demandForecastResult.period.from !== inventoryData.period.from ||
+        demandForecastResult.period.to !== inventoryData.period.to) return null;
+    return demandForecastResult;
+  }, [inventoryData, demandForecastResult]);
+
   const replenishmentReport = useMemo(() => {
     if (!inventoryData) return null;
     return buildReplenishmentRecommendations({
@@ -1195,14 +1555,16 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       period: inventoryData.period,
       evidenceRecords: inventoryData.evidenceRecords,
       products: inventoryData.replenishmentProducts,
+      demandForecast: replenishmentDemandForecast,
     });
-  }, [inventoryData]);
+  }, [inventoryData, replenishmentDemandForecast]);
   const replenishmentDecisionActions = useMemo<EvidenceBackedAction[]>(() => {
     if (!inventoryData || !replenishmentReport) return [];
     const candidates = buildReplenishmentDecisionCandidates({
       asOf: inventoryData.asOf,
       products: inventoryData.replenishmentProducts,
       recommendations: replenishmentReport.recommendations,
+      demandForecast: replenishmentDemandForecast,
     });
     return candidates.flatMap((decision) => {
       const source = inventoryData.replenishmentProducts.find((product) =>
@@ -1224,7 +1586,7 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
         ],
       }];
     });
-  }, [inventoryData, replenishmentReport]);
+  }, [inventoryData, replenishmentReport, replenishmentDemandForecast]);
 
   const customerRetentionDecisionActions = useMemo<EvidenceBackedAction[]>(() => {
     if (!retentionResult?.ok || !evidencePassport ||
@@ -1253,7 +1615,8 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       metricIds: [metric.id],
       boundaries: metric.warnings,
     }));
-    const actions = [...evidenceBackedActions, ...stockDecisionActions, ...replenishmentDecisionActions, ...customerRetentionDecisionActions];
+    const actions = [...evidenceBackedActions, ...stockDecisionActions, ...replenishmentDecisionActions,
+      ...customerRetentionDecisionActions, ...concentrationDecisionActions];
     const drivers = actions.flatMap(({ decision, metricIds }) => {
       const linkedMetricIds = metricIds.filter((id) => claimEvidenceSourcePassport.metrics.some((metric) => metric.id === id));
       return linkedMetricIds.length ? [{
@@ -1278,28 +1641,36 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       boundaries: ["يجب مراجعة اختلاف نطاق الفترة والعملات ومصادر المجال قبل تفسير العلاقة أو اتخاذ قرار مشترك."],
     }] : [];
     return buildClaimEvidencePassports(claimEvidenceSourcePassport, [...observations, ...drivers, ...crossDomainObservation]);
-  }, [claimEvidenceSourcePassport, evidenceBackedActions, stockDecisionActions, replenishmentDecisionActions, customerRetentionDecisionActions]);
+  }, [claimEvidenceSourcePassport, evidenceBackedActions, stockDecisionActions, replenishmentDecisionActions,
+    customerRetentionDecisionActions, concentrationDecisionActions]);
 
-  const dailyDecisionActionSelection = useMemo(() => {
-    const selection = selectTopDailyDecisionActions(
-      [...evidenceBackedActions, ...stockDecisionActions, ...replenishmentDecisionActions, ...customerRetentionDecisionActions]
-        .map(action => ({ decision: action.decision, payload: action })),
-      10,
-    );
-    const omittedRetentionActions = retentionResult?.ok && evidencePassport &&
-        retentionResult.data.asOf === evidencePassport.asOf &&
-        retentionResult.growthInputs.sourceSnapshotVerified &&
-        retentionResult.actionQueue.status === "VERIFIED" &&
-        retentionResult.actionQueue.withheldCustomerCount === 0
-      ? retentionResult.actionQueue.omittedCount : 0;
-    return {
-      ...selection,
-      totalCandidates: selection.totalCandidates + omittedRetentionActions,
-      omittedCount: selection.omittedCount + omittedRetentionActions,
-    };
-  }, [evidenceBackedActions, stockDecisionActions, replenishmentDecisionActions,
-    customerRetentionDecisionActions, retentionResult, evidencePassport]);
-  const dailyDecisionActions = dailyDecisionActionSelection.actions.map(item => item.payload);
+  const dailyDecisionActionRanking = useMemo(() => rankDailyDecisionActions(
+    [...evidenceBackedActions, ...stockDecisionActions, ...replenishmentDecisionActions,
+      ...customerRetentionDecisionActions, ...concentrationDecisionActions]
+      .map(action => ({ decision: action.decision, payload: action })),
+  ), [evidenceBackedActions, stockDecisionActions, replenishmentDecisionActions,
+    customerRetentionDecisionActions, concentrationDecisionActions]);
+
+  const omittedRetentionActionCount = useMemo(() => (
+    retentionResult?.ok && evidencePassport &&
+    retentionResult.data.asOf === evidencePassport.asOf &&
+    retentionResult.growthInputs.sourceSnapshotVerified &&
+    retentionResult.actionQueue.status === "VERIFIED" &&
+    retentionResult.actionQueue.withheldCustomerCount === 0
+      ? retentionResult.actionQueue.omittedCount
+      : 0
+  ), [retentionResult, evidencePassport]);
+
+  const savedDailyDecisionOutcomes = useMemo(() => {
+    const byCandidateId = new Map<string, DecisionOutcomeView>();
+    const collection = decisionMemoryCollectionResult?.ok
+      ? decisionMemoryCollectionResult.collection.items : [];
+    for (const outcome of collection) byCandidateId.set(outcome.candidateId, outcome);
+    if (outcomeResult?.ok) {
+      for (const outcome of outcomeResult.items) byCandidateId.set(outcome.candidateId, outcome);
+    }
+    return byCandidateId;
+  }, [decisionMemoryCollectionResult, outcomeResult]);
   const inventoryViewState = inventoryLoading
     ? "loading"
     : inventoryResult?.ok
@@ -1309,7 +1680,8 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
         : "error";
 
   const businessHealthMap = useMemo<BusinessHealthMapResult | null>(() => {
-    if (!inventoryData || !deadStockReport || !replenishmentReport) return null;
+    const sources = businessHealthSources?.asOf === inventoryData?.asOf ? businessHealthSources : null;
+    if (!inventoryData || !deadStockReport || !replenishmentReport || !sources) return null;
     try {
       return buildBusinessHealthMap({
         id: "business-health-map:" + inventoryData.asOf,
@@ -1325,13 +1697,26 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
           period: inventoryData.period,
           recommendations: replenishmentReport.recommendations,
         },
+        productRevenueConcentration: sources.productRevenueConcentration.ok
+          ? sources.productRevenueConcentration.snapshot : null,
+        productRevenueConcentrationUnavailableReason: sources.productRevenueConcentration.ok
+          ? undefined : sources.productRevenueConcentration.message,
+        supplierPostedPayableActivity: sources.supplierCurrent.ok
+          ? sources.supplierCurrent.snapshot : null,
+        supplierPostedPayableActivityUnavailableReason: sources.supplierCurrent.ok
+          ? undefined : sources.supplierCurrent.message,
+        supplierPostedPayableActivityPriorPeriod: sources.supplierBaseline.ok
+          ? sources.supplierBaseline.snapshot : null,
+        supplierPostedPayableActivityPriorPeriodUnavailableReason: sources.supplierBaseline.ok
+          ? undefined : sources.supplierBaseline.message,
       });
     } catch {
       return null;
     }
-  }, [inventoryData, deadStockReport, replenishmentReport, customerRetention, data, cashflowForecast]);
+  }, [inventoryData, deadStockReport, replenishmentReport, customerRetention, data, cashflowForecast, businessHealthSources]);
 
-  const businessHealthMapState = inventoryLoading
+  const businessHealthMapState = inventoryLoading || businessHealthSourcesLoading ||
+      (Boolean(inventoryData) && businessHealthSources?.asOf !== inventoryData?.asOf)
     ? "loading"
     : businessHealthMap
       ? "ready"
@@ -1446,72 +1831,119 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
     await loadDecisionMemoryCollection();
   };
 
-  const persistEvidenceBackedAction = async (decision: DecisionCandidate, candidateId: string) => {
-    if (!user?.profileId || outcomeBusyId !== null) return;
+  const persistEvidenceBackedAction = async (decision: DecisionCandidate, candidateId: string): Promise<boolean> => {
+    if (!user?.profileId || outcomeBusyId !== null) return false;
     setOutcomeBusyId("candidate:" + candidateId.slice(0,60));
     setOutcomeMessage(null);
-    const candidateSnapshot = {
-      schemaVersion:"1.0.0" as const,candidateId,ruleId:decision.ruleId,ruleVersion:decision.ruleVersion,
-      priority:decision.priority,priorityScore:decision.priorityScore,what:decision.what,why:decision.why,
-      risk:decision.soWhat,soWhat:decision.soWhat,whatNext:decision.whatNext,owner:decision.owner,
-      expectedOutcome:decision.expectedOutcome,
-      impact:decision.impact ? {...decision.impact,currency:decision.impact.currency??null} : null,
-      impactStatus:decision.impactStatus,
-      impactReason:decision.impactReason,proof:decision.proof,createdAt:decision.createdAt,expiresAt:decision.expiresAt,
-    };
-    const created = await createDecisionOutcomeProposal({
-      candidateId,
-      ruleId: decision.ruleId,
-      ruleVersion: decision.ruleVersion,
-      ownerProfileId: user.profileId,
-      expectedOutcome: decision.expectedOutcome,
-      reason: decision.why.slice(0, 2000),
-      candidateSnapshot,
-    });
-    setOutcomeBusyId(null);
-    if (!created.ok) {
-      setOutcomeMessage(created.message);
-      return;
+    try {
+      const candidateSnapshot = {
+        schemaVersion:"1.0.0" as const,candidateId,ruleId:decision.ruleId,ruleVersion:decision.ruleVersion,
+        priority:decision.priority,priorityScore:decision.priorityScore,what:decision.what,why:decision.why,
+        risk:decision.soWhat,soWhat:decision.soWhat,whatNext:decision.whatNext,owner:decision.owner,
+        expectedOutcome:decision.expectedOutcome,
+        impact:decision.impact ? {...decision.impact,currency:decision.impact.currency??null} : null,
+        impactStatus:decision.impactStatus,
+        impactReason:decision.impactReason,proof:decision.proof,createdAt:decision.createdAt,expiresAt:decision.expiresAt,
+      };
+      const created = await createDecisionOutcomeProposal({
+        candidateId,
+        ruleId: decision.ruleId,
+        ruleVersion: decision.ruleVersion,
+        ownerProfileId: user.profileId,
+        expectedOutcome: decision.expectedOutcome,
+        reason: decision.why.slice(0, 2000),
+        candidateSnapshot,
+      });
+      if (!created.ok) {
+        setOutcomeMessage(created.message);
+        return false;
+      }
+      setOutcomeMessage(created.duplicate
+        ? "هذا الإجراء محفوظ مسبقاً؛ تم استرجاع نسخته الحالية."
+        : "تم حفظ الإجراء المقترح وسجل حدثه على الخادم.");
+      if (!created.duplicate && outcomeOffset > 0) setOutcomeOffset(0);
+      else await loadOutcomes();
+      await loadDecisionMemoryCollection();
+      return true;
+    } catch {
+      setOutcomeMessage("تعذر تأكيد العملية أو تحديث العرض؛ راجع دورة القرارات قبل إعادة المحاولة.");
+      return false;
+    } finally {
+      setOutcomeBusyId(null);
     }
-    setOutcomeMessage(created.duplicate
-      ? "هذا الإجراء محفوظ مسبقاً؛ تم استرجاع نسخته الحالية."
-      : "تم حفظ الإجراء المقترح وسجل حدثه على الخادم.");
-    if (!created.duplicate && outcomeOffset > 0) setOutcomeOffset(0);
-    else await loadOutcomes();
-    await loadDecisionMemoryCollection();
   };
 
   const runTransition = async (
     outcome: DecisionOutcomeView,
-    eventType: Exclude<DecisionOutcomeEventType, "DEFER" | "RESUBMIT_FOR_REVIEW">,
+    eventType: DecisionOutcomeEventType,
     options: { reason?: string; ownerProfileId?: string; proof?: CashflowMeasurementProof } = {},
   ) => {
     if (outcomeBusyId) return;
-    if ((eventType === "APPROVE" || eventType === "REJECT") && !options.reason?.trim()) {
-      setOutcomeMessage("أدخل سبب الاعتماد أو الرفض قبل إرسال الأمر.");
+    const reason = options.reason?.trim() ?? "";
+    const reasonRequired = eventType === "APPROVE" || eventType === "REJECT" ||
+      eventType === "DEFER" || eventType === "RESUBMIT_FOR_REVIEW";
+    if (reasonRequired && reason.length < 3) {
+      setOutcomeMessage(
+        eventType === "DEFER"
+          ? "أدخل سبب التأجيل (3 أحرف على الأقل) قبل إرسال الأمر."
+          : eventType === "RESUBMIT_FOR_REVIEW"
+            ? "أدخل سبب إعادة القرار للمراجعة (3 أحرف على الأقل)."
+            : "أدخل سبب الاعتماد أو الرفض قبل إرسال الأمر.",
+      );
       return;
     }
+    const commandIdentity = outcome.id + ":" + outcome.version + ":" + eventType;
+    const proofKey = options.proof ? JSON.stringify(options.proof) : "";
+    const pendingCommand = outcomeCommandKeys.current.get(commandIdentity);
+    if (pendingCommand && (
+      pendingCommand.reason !== reason ||
+      pendingCommand.ownerProfileId !== options.ownerProfileId ||
+      pendingCommand.proofKey !== proofKey
+    )) {
+      setOutcomeMessage("نتيجة الأمر السابق غير مؤكدة؛ أعد المحاولة بالسبب والمسؤول والإثبات نفسيهما قبل تغيير التفاصيل.");
+      return;
+    }
+    const commandTokens = pendingCommand ?? {
+      eventId: crypto.randomUUID(),
+      idempotencyKey: crypto.randomUUID(),
+      reason,
+      ...(options.ownerProfileId ? { ownerProfileId: options.ownerProfileId } : {}),
+      proofKey,
+      ...(options.proof ? { measuredAt: new Date().toISOString() } : {}),
+    };
+    if (!pendingCommand) outcomeCommandKeys.current.set(commandIdentity, commandTokens);
     setOutcomeBusyId(outcome.id);
     setOutcomeMessage(null);
     const measuredOutcome = options.proof
-      ? { ...options.proof, measuredAt: new Date().toISOString() }
+      ? { ...options.proof, measuredAt: commandTokens.measuredAt as string }
       : undefined;
-    const updated = await commandDecisionOutcome({
+    const commandInput = {
       outcomeId: outcome.id,
       expectedVersion: outcome.version,
-      eventType,
-      ...(options.reason ? { reason: options.reason.trim() } : {}),
-      ...(options.ownerProfileId ? { ownerProfileId: options.ownerProfileId } : {}),
-      ...(measuredOutcome ? { measuredOutcome } : {}),
-    });
+      reason,
+      eventId: commandTokens.eventId,
+      idempotencyKey: commandTokens.idempotencyKey,
+    };
+    const updated = eventType === "DEFER"
+      ? await deferDecisionOutcome(commandInput)
+      : eventType === "RESUBMIT_FOR_REVIEW"
+        ? await resumeDeferredDecisionOutcome(commandInput)
+        : await commandDecisionOutcome({
+            ...commandInput,
+            eventType,
+            ...(options.ownerProfileId ? { ownerProfileId: options.ownerProfileId } : {}),
+            ...(measuredOutcome ? { measuredOutcome } : {}),
+          });
     setOutcomeBusyId(null);
     if (!updated.ok) {
+      if (updated.status !== "UNAVAILABLE") outcomeCommandKeys.current.delete(commandIdentity);
       setOutcomeMessage(updated.message);
       if (updated.status === "STALE" || updated.status === "CONFLICT") {
         await Promise.all([loadOutcomes(), loadDecisionMemoryCollection()]);
       }
       return;
     }
+    outcomeCommandKeys.current.delete(commandIdentity);
     setOutcomeMessage(updated.duplicate ? "تم التعرف على إعادة إرسال الأمر دون إنشاء حدث مكرر." : "تم تسجيل انتقال القرار وإثباته في سجل التدقيق.");
     setOutcomeReasons((current) => ({ ...current, [outcome.id]: "" }));
     await Promise.all([loadOutcomes(), loadDecisionMemoryCollection()]);
@@ -1825,6 +2257,21 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
                 <CustomerRetentionActionQueuePanel
                   queue={retentionResult?.ok ? retentionResult.actionQueue : null}
                   loading={retentionLoading}
+                  canCreateDecision={canManage && Boolean(user?.profileId) &&
+                    Boolean(retentionResult?.ok && retentionResult.growthInputs.sourceSnapshotVerified)}
+                  onCreateDecisionProposal={async action => {
+                    const candidate = customerRetentionDecisionActions.find(item =>
+                      item.decision.proof.evidenceIds.length === action.evidenceIds.length &&
+                      item.decision.proof.evidenceIds.every(id => action.evidenceIds.includes(id)) &&
+                      item.decision.proof.metricKeys.length === action.metricKeys.length &&
+                      item.decision.proof.metricKeys.every(key => action.metricKeys.includes(key)) &&
+                      item.metricIds.length === action.metricIds.length &&
+                      item.metricIds.every(id => action.metricIds.includes(id))
+                    );
+                    return candidate
+                      ? persistEvidenceBackedAction(candidate.decision, candidate.candidateId)
+                      : false;
+                  }}
                 />
                 {customerRetention.warnings.length > 0 && <ul className="list-disc space-y-1 ps-5 text-xs text-muted-foreground">{customerRetention.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
               </>
@@ -1834,6 +2281,11 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
               state={retentionLoading ? "loading" : demandForecastResult ? "ready"
                 : retentionResult && !retentionResult.ok && retentionResult.status === "DENIED" ? "error" : "unavailable"}
               onRetry={() => setRefreshKey((value) => value + 1)}
+              replenishmentRecommendations={replenishmentDemandForecast ? replenishmentReport?.recommendations ?? null : null}
+              onSaveScenario={user?.profileId && canManage ? async (scenario, stockImpact) => {
+                const candidate = buildDemandScenarioDecisionCandidate(scenario, stockImpact);
+                return candidate ? persistEvidenceBackedAction(candidate, candidate.id) : false;
+              } : undefined}
             />
             <GrowthOpportunityRadar
               result={growthRadarResult}
@@ -1936,6 +2388,10 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
             outcomeBusyId={outcomeBusyId}
             measurementMetrics={data?.measurementMetrics ?? []}
             profileId={user?.profileId}
+            assignableAssignees={decisionAssigneesResult?.ok ? decisionAssigneesResult.items : []}
+            assigneesLoading={decisionAssigneesLoading}
+            assigneesError={decisionAssigneesResult && !decisionAssigneesResult.ok ? decisionAssigneesResult.message : null}
+            onRetryAssignees={() => setDecisionAssigneesRefreshKey(value => value + 1)}
             onReasonChange={(id, value) => setOutcomeReasons((current) => ({ ...current, [id]: value }))}
             onTransition={runTransition}
           />
@@ -1974,11 +2430,6 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
             </div>
             <p className="report-note">التعرض المالي للمخزون غير متاح لأن سجلات تكلفة الشراء لا تحتوي رمز عملة موثقاً، ومتوسط المخزون التاريخي غير متاح لعدم وجود لقطات أرصدة يومية. مهلة التوريد لا تُحسب إلا من تواريخ أوامر الشراء والاستلام الفعلية؛ لا ينشئ النظام أمراً تلقائياً.</p>
           </section>
-          <BusinessHealthMap
-            result={businessHealthMap}
-            state={loading || inventoryLoading || retentionLoading ? "loading" : businessHealthMapState}
-            onRetry={() => setRefreshKey((value) => value + 1)}
-          />
           <ExecutiveLiquidityCommandCenter refreshKey={refreshKey} onDecisionSaved={() => setRefreshKey(value => value + 1)} />
           <section className="panel space-y-3">
             <h2>التحصيلات المجدولة والتوقع النقدي</h2>
@@ -2015,31 +2466,22 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
                 state={loading ? "loading" : cashflowForecast ? (cashflowForecast.points.length ? "ready" : "empty") : cashflowDenied ? "error" : "unavailable"}
                 onRetry={() => setRefreshKey((value) => value + 1)}
               />
-              <div className="space-y-3">
-                {dailyDecisionActionSelection.totalCandidates > 0 ? (
-                  <p role="status" aria-live="polite" className="report-note">
-                    يعرض المركز {dailyDecisionActions.length} من {dailyDecisionActionSelection.totalCandidates} إجراءً مرتباً حسب الأولوية.
-                    {dailyDecisionActionSelection.omittedCount > 0
-                      ? " تم إرجاء " + dailyDecisionActionSelection.omittedCount + " إجراءً خارج القائمة المختصرة."
-                      : " جميع الإجراءات المستحقة ظاهرة."}
-                  </p>
-                ) : null}
-                {dailyDecisionActions.length ? dailyDecisionActions.map(({ decision, candidateId }) => (
-                  <ActionCard
-                    key={candidateId}
-                    decision={decision}
-                    state="ready"
-                    ctaLabel="حفظ الإجراء في دورة القرارات"
-                    onContinue={(candidate) => void persistEvidenceBackedAction(candidate, candidateId)}
-                  />
-                )) : (
-                  <ActionCard
-                    state={loading ? "loading" : data ? "empty" : cashflowDenied ? "error" : "unavailable"}
-                    errorMessage={result && !result.ok ? result.message : undefined}
-                    onRetry={() => setRefreshKey((value) => value + 1)}
-                  />
-                )}
-              </div>
+              <DailyDecisionActionQueue
+                actions={dailyDecisionActionRanking}
+                savedOutcomes={savedDailyDecisionOutcomes}
+                sourceOmittedCount={omittedRetentionActionCount}
+                state={dailyDecisionActionRanking.length > 0 ? "ready"
+                  : loading || inventoryLoading || retentionLoading ? "loading"
+                    : inventoryResult?.ok || retentionResult?.ok || data ? "empty"
+                      : (inventoryResult && !inventoryResult.ok && inventoryResult.status === "DENIED") ||
+                        (retentionResult && !retentionResult.ok && retentionResult.status === "DENIED") || cashflowDenied
+                        ? "error" : "unavailable"}
+                errorMessage={inventoryResult && !inventoryResult.ok ? inventoryResult.message
+                  : retentionResult && !retentionResult.ok ? retentionResult.message
+                    : result && !result.ok ? result.message : undefined}
+                onRetry={() => setRefreshKey((value) => value + 1)}
+                onPersist={persistEvidenceBackedAction}
+              />
             </div>
           </section>
 

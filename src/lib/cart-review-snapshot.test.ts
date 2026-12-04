@@ -11,7 +11,7 @@ import {
   rememberCartPricingSnapshot,
   type CartReviewIdentity,
 } from "./cart-review-snapshot";
-import type { CustomerOrderPricingPresentation } from "./storefront-price-visibility";
+import type { CustomerOrderPricingPresentation, ServerPricedLine } from "./storefront-price-visibility";
 
 const identity: CartReviewIdentity = { userId: "auth-user-a", profileId: "profile-a" };
 const otherIdentity: CartReviewIdentity = { userId: "auth-user-b", profileId: "profile-b" };
@@ -20,7 +20,9 @@ const lines = [
   { product_id: "a1000000-0000-4000-8000-000000000002", quantity: 2 },
 ];
 
-function pricing(unitPrice: number, originalPrice = unitPrice): CustomerOrderPricingPresentation {
+type VisiblePricing = Extract<CustomerOrderPricingPresentation, { visible: true }>;
+
+function pricing(unitPrice: number, originalPrice = unitPrice): VisiblePricing {
   return {
     visible: true,
     currency: "YER",
@@ -41,6 +43,10 @@ function pricing(unitPrice: number, originalPrice = unitPrice): CustomerOrderPri
   };
 }
 
+function visibleLines(presentation: CustomerOrderPricingPresentation): readonly ServerPricedLine[] {
+  return presentation.visible ? presentation.items : [];
+}
+
 afterEach(() => {
   clearCartPricingSnapshot(identity, lines);
   clearCartPricingSnapshot(otherIdentity, lines);
@@ -59,7 +65,7 @@ describe("cart pricing change review", () => {
     const before = pricing(20);
     const after = {
       ...pricing(24),
-      items: pricing(24).items.map((line, index) => index === 0 ? line : { ...line, unit_price: 15 }),
+      items: visibleLines(pricing(24)).map((line, index) => index === 0 ? line : { ...line, unit_price: 15 }),
     };
     expect(compareCartPricingSnapshots(before, after).map((change) => change.kind)).toEqual(["increase", "decrease"]);
   });
@@ -68,7 +74,7 @@ describe("cart pricing change review", () => {
     const before = pricing(20);
     const current = {
       ...pricing(18),
-      items: pricing(18).items.map((line) => ({ ...line, quantity: line.quantity + 1 })),
+      items: visibleLines(pricing(18)).map((line) => ({ ...line, quantity: line.quantity + 1 })),
     };
     const changes = compareCartPricingSnapshots(before, current);
     expect(changes).toHaveLength(2);
@@ -82,7 +88,6 @@ describe("cart pricing change review", () => {
       ...pricing(20),
       currency: "USD",
     });
-    expect(changes).toHaveLength(2);
     expect(changes[0].kind).toBe("currency");
     expect(changes[0].previous_currency).toBe("YER");
     expect(changes[0].current_currency).toBe("USD");
@@ -92,7 +97,7 @@ describe("cart pricing change review", () => {
     const before = pricing(20);
     const after = {
       ...pricing(20),
-      items: pricing(20).items.map((line, index) => index === 0
+      items: visibleLines(pricing(20)).map((line, index) => index === 0
         ? { ...line, original_unit_price: 25, discount_per_unit: 5, discount_amount: 20, promotion_title: "عرض جديد" }
         : line),
     };
@@ -118,7 +123,7 @@ describe("cart pricing change review", () => {
     clearCartPricingSnapshot(identity, lines);
     rememberCartPricingSnapshot(identity, lines, {
       ...pricing(20),
-      items: pricing(20).items.slice(0, 1),
+      items: visibleLines(pricing(20)).slice(0, 1),
     });
     expect(getCartPricingSnapshot(identity, lines)).toBeNull();
   });

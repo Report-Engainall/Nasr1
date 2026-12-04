@@ -296,6 +296,23 @@ describe("customer retention follow-up queue", () => {
     expect(queue.warnings).toContain("CUSTOMER_RETENTION_POPULATION_NOT_VERIFIED");
   });
 
+  it("loads up to 200 customer actions while reporting the remaining verified source population", () => {
+    const customers = Array.from({ length: 205 }, (_, index) =>
+      customer("large-cohort-" + String(index + 1).padStart(3, "0"), 0, 1, "2026-07-01T12:00:00.000Z")
+    );
+    const report = build(customers, []);
+    const queue = buildCustomerRetentionActionQueue(report, 200);
+
+    expect(report.status).toBe("VERIFIED");
+    expect(queue.status).toBe("VERIFIED");
+    expect(queue.actions).toHaveLength(200);
+    expect(queue.totalActionable).toBe(205);
+    expect(queue.omittedCount).toBe(5);
+    expect(queue.withheldCustomerCount).toBe(0);
+    expect(queue.actions[0].customerRef).toBe("large-cohort-001");
+    expect(queue.actions.at(-1)?.customerRef).toBe("large-cohort-200");
+  });
+
   it("reports truncated queue counts and rejects limits outside the supported range", () => {
     const customers = [
       customer("a", 0, 1, "2026-07-01T12:00:00.000Z"),
@@ -314,7 +331,7 @@ describe("customer retention follow-up queue", () => {
 
 describe("customer retention report clock integrity", () => {
   it.each([
-    "2026-11-26T00:00:00", "2026-02-31T00:00:00.000Z", "2026-11-26T25:00:00.000Z",
+    "2026-11-26T00:00:00", "2026-02-31T00:00:00.000Z", "2026-11-26T25:00:00.000Z", "2026-11-26T00:00:00.0000001Z",
     "2026-11-26T00:00:00.000+14:01", "2026-11-26T00:00:00.000+23:59",
   ])("rejects an invalid report asOf timestamp: %s", invalidAsOf => {
     expect(() => buildCustomerRetentionReport({
@@ -341,6 +358,46 @@ describe("customer retention report clock integrity", () => {
     expect(result.population.total).toBeNull();
     expect(result.warnings).toContain("FULL_CUSTOMER_AGGREGATE_NOT_VERIFIED");
   });
+  it("withholds a last-order timestamp even one microsecond after the report snapshot", () => {
+    const future = customer("future-submillisecond", 1, 0, "2026-11-26T00:00:00.000001Z");
+    const result = build([future], []);
+
+    expect(result.status).toBe("NEEDS_REVIEW");
+    expect(result.customers[0]).toMatchObject({
+      lastOrderAt: "2026-11-26T00:00:00.000001Z",
+      daysSinceLastOrder: null,
+      activity: "UNKNOWN",
+      status: "NEEDS_REVIEW",
+    });
+    expect(result.population.total).toBeNull();
+  });
+
+  it("rejects coverage evidence later than the report snapshot within the same millisecond", () => {
+    const { customers, sales } = baseline();
+    const metrics = [
+      ...customers.flatMap(item => [item.ordersCurrentPeriod, item.ordersPreviousPeriod]),
+      ...sales.map(item => item.sales),
+    ];
+    const lateCoverage: EvidenceRecord = {
+      id: "coverage:customers",
+      source: { kind: "RPC", name: "test.customer_retention.coverage", version: "1.0.0" },
+      sourceTimestamp: "2026-11-26T00:00:00.000001Z",
+      asOf,
+      period: currentPeriod,
+      status: "VERIFIED",
+      completeness: "COMPLETE",
+      quality: "ACCEPTABLE",
+      warnings: [],
+    };
+    const result = build(customers, sales, {
+      evidenceRecords: [lateCoverage, ...metrics.map(evidence)],
+    });
+
+    expect(result.status).toBe("NEEDS_REVIEW");
+    expect(result.population.total).toBeNull();
+    expect(result.warnings).toContain("FULL_CUSTOMER_AGGREGATE_NOT_VERIFIED");
+  });
+
   it("requires coverage evidence to describe the exact requested period", () => {
     const { customers, sales } = baseline();
     const metrics = [...customers.flatMap(item => [item.ordersCurrentPeriod, item.ordersPreviousPeriod]), ...sales.map(item => item.sales)];
@@ -364,6 +421,7 @@ describe("customer retention daily decision integration", () => {
     const queue = buildCustomerRetentionActionQueue(report);
     const decisions = buildCustomerRetentionDecisionCandidates({ asOf, queue });
     expect(queue.status).toBe("VERIFIED");
+    expect(queue.asOf).toBe(asOf);
     expect(decisions.map(item => [item.priority, item.ruleId])).toEqual([
       ["P1", "customers.retention.follow-up"], ["P1", "customers.retention.follow-up"],
     ]);
@@ -378,12 +436,134 @@ describe("customer retention daily decision integration", () => {
     });
     expect(queue.actions[0].metricIds).toEqual(["inactive-customer:current", "inactive-customer:previous"]);
   });
+  it("creates short deterministic customer decision IDs without exposing long customer references", () => {
+    const longA = "customer-" + "x".repeat(155) + "A";
+    const longB = "customer-" + "x".repeat(155) + "B";
+    const report = build([
+      customer(longA, 0, 1, "2026-07-01T12:00:00.000Z"),
+      customer(longB, 0, 2, "2026-09-05T12:00:00.000Z"),
+    ], []);
+    const queue = buildCustomerRetentionActionQueue(report);
+    const decisions = buildCustomerRetentionDecisionCandidates({ asOf, queue });
+    const repeated = buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: buildCustomerRetentionActionQueue(build([
+        customer(longA, 0, 1, "2026-07-01T12:00:00.000Z"),
+        customer(longB, 0, 2, "2026-09-05T12:00:00.000Z"),
+      ], [])),
+    });
+
+    expect(queue.status).toBe("VERIFIED");
+    expect(decisions).toHaveLength(2);
+    expect(decisions.every(item => item.id.length <= 150)).toBe(true);
+    expect(decisions.every(item => /^customer\.retention:[0-9a-f]{16}:\d{4}-\d{2}-\d{2}$/.test(item.id))).toBe(true);
+    expect(new Set(decisions.map(item => item.id)).size).toBe(2);
+    expect(decisions.map(item => item.id)).toEqual(repeated.map(item => item.id));
+    expect(decisions.some(item => item.id.includes(longA) || item.id.includes(longB))).toBe(false);
+    expect(decisions.every(item => !item.what.includes(longA) && !item.what.includes(longB))).toBe(true);
+  });
+
+  it("keeps short customer references out of decision display text", () => {
+    const phoneLikeReference = "777123456";
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer(phoneLikeReference, 0, 1, "2026-07-01T12:00:00.000Z"),
+    ], []));
+    const candidate = buildCustomerRetentionDecisionCandidates({ asOf, queue })[0];
+
+    expect(candidate).toBeDefined();
+    expect(candidate.what).toContain("ضمن قائمة متابعة العملاء");
+    expect(candidate.what).not.toContain(phoneLikeReference);
+  });
+
   it("does not promote actions from incomplete population coverage", () => {
     const partial = buildCustomerRetentionActionQueue(build([
       customer("partial-customer", 0, 2, "2026-07-01T12:00:00.000Z"),
     ], [], { truncated: true }));
     expect(buildCustomerRetentionDecisionCandidates({ asOf, queue: partial })).toEqual([]);
   });
+  it("rejects stale snapshot and tampered customer recency before creating proposals", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("snapshot-customer", 0, 1, "2026-07-01T12:00:00.000Z"),
+    ], []));
+    const action = queue.actions[0];
+
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf: "2026-11-27T00:00:00.000Z",
+      queue,
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, asOf: "2026-11-25T00:00:00.000Z" },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, daysSinceLastOrder: 90 }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, priority: "MEDIUM" }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, activity: "AT_RISK" }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, lastOrderAt: "2026-11-27T00:00:00.000Z" }] },
+    })).toEqual([]);
+  });
+
+  it("rejects inconsistent loaded-versus-total retention queue coverage counts", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("coverage-a", 0, 1, "2026-07-01T12:00:00.000Z"),
+      customer("coverage-b", 0, 1, "2026-07-02T12:00:00.000Z"),
+      customer("coverage-c", 0, 1, "2026-07-03T12:00:00.000Z"),
+    ], []), 1);
+
+    expect(queue).toMatchObject({ status: "VERIFIED", totalActionable: 3, omittedCount: 2 });
+    expect(buildCustomerRetentionDecisionCandidates({ asOf, queue })).toHaveLength(1);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, omittedCount: 1 },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, totalActionable: 2 },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, totalActionable: Number.MAX_SAFE_INTEGER + 1 },
+    })).toEqual([]);
+  });
+
+  it("revalidates last-order age using the UTC day after applying its source offset", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("offset-crossing-customer", 0, 1, "2026-07-01T23:30:00.000-02:00"),
+    ], []));
+    expect(queue.actions[0]).toMatchObject({
+      activity: "INACTIVE",
+      daysSinceLastOrder: 147,
+    });
+    expect(buildCustomerRetentionDecisionCandidates({ asOf, queue })).toHaveLength(1);
+  });
+
+  it("requires no-date review actions to have no order timestamp, no age and zero observed orders", () => {
+    const queue = buildCustomerRetentionActionQueue(build([
+      customer("no-date-snapshot-customer", 0, 0, null),
+    ], []));
+    const action = queue.actions[0];
+
+    expect(buildCustomerRetentionDecisionCandidates({ asOf, queue })).toHaveLength(1);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, lastOrderAt: asOf, daysSinceLastOrder: 0 }] },
+    })).toEqual([]);
+    expect(buildCustomerRetentionDecisionCandidates({
+      asOf,
+      queue: { ...queue, actions: [{ ...action, orderCountPrevious: 1 }] },
+    })).toEqual([]);
+  });
+
   it("never invents monetary impact for customer follow-up decisions", () => {
     const queue = buildCustomerRetentionActionQueue(build([
       customer("cooling-customer", 0, 1, "2026-10-10T12:00:00.000Z"),

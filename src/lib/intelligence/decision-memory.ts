@@ -101,12 +101,383 @@ export interface DecisionMemoryBookResult {
   records: DecisionMemoryRecord[]; warnings: string[];
 }
 
+
+export type DecisionReviewQueueKind =
+  | "OVERDUE"
+  | "DUE_TODAY"
+  | "UPCOMING"
+  | "UNSCHEDULED"
+  | "LESSONS_PENDING";
+
+export interface DecisionReviewQueueItem {
+  decisionId: string;
+  proposedResult: string;
+  ruleId: string;
+  owner: string;
+  state: DecisionMemoryRecord["state"];
+  kind: DecisionReviewQueueKind;
+  reviewAt: string | null;
+  daysUntilReview: number | null;
+  updatedAt: string;
+}
+
+export interface DecisionReviewQueueResult {
+  referenceDay: string;
+  horizonDays: number;
+  items: DecisionReviewQueueItem[];
+  counts: Record<DecisionReviewQueueKind, number>;
+  invalidScheduleCount: number;
+}
+
+const DAY_MILLISECONDS = 86_400_000;
+const OPEN_REVIEW_STATES = new Set<DecisionMemoryRecord["state"]>([
+  "APPROVED", "DEFERRED", "ASSIGNED", "EXECUTING", "EXECUTED",
+]);
+const REVIEW_KIND_ORDER: Record<DecisionReviewQueueKind, number> = {
+  OVERDUE: 0, DUE_TODAY: 1, UPCOMING: 2, UNSCHEDULED: 3, LESSONS_PENDING: 4,
+};
+
+function decisionDayOrdinal(value: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const timestamp = Date.parse(value + "T00:00:00.000Z");
+  if (!Number.isFinite(timestamp) || new Date(timestamp).toISOString().slice(0, 10) !== value) return null;
+  return Math.floor(timestamp / DAY_MILLISECONDS);
+}
+
+function scheduledReviewDay(value: string | null): string | null {
+  if (typeof value !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(value) ||
+      !Number.isFinite(Date.parse(value))) return null;
+  const day = value.slice(0, 10);
+  return decisionDayOrdinal(day) === null ? null : day;
+}
+
+/** Builds a date-aware queue from authorized, actually loaded decision records. */
+export function buildDecisionReviewQueue(
+  records: DecisionMemoryRecord[],
+  referenceDay: string,
+  horizonDays = 30,
+): DecisionReviewQueueResult {
+  const referenceOrdinal = decisionDayOrdinal(referenceDay);
+  if (referenceOrdinal === null || !Number.isInteger(horizonDays) || horizonDays < 0 || horizonDays > 90) {
+    throw new Error("decision_review_queue_input_invalid");
+  }
+
+  const counts: Record<DecisionReviewQueueKind, number> = {
+    OVERDUE: 0, DUE_TODAY: 0, UPCOMING: 0, UNSCHEDULED: 0, LESSONS_PENDING: 0,
+  };
+  const items: DecisionReviewQueueItem[] = [];
+  let invalidScheduleCount = 0;
+
+  for (const record of records) {
+    if (record.state === "MEASURED") {
+      if (!record.lessonsReviewed) {
+        items.push({
+          decisionId: record.decisionId, proposedResult: record.proposedResult,
+          ruleId: record.ruleId, owner: record.owner, state: record.state,
+          kind: "LESSONS_PENDING", reviewAt: null, daysUntilReview: null, updatedAt: record.updatedAt,
+        });
+      }
+      continue;
+    }
+    if (!OPEN_REVIEW_STATES.has(record.state) || record.reviewDisposition === "NOT_REQUIRED") continue;
+
+    let kind: DecisionReviewQueueKind;
+    let daysUntilReview: number | null = null;
+    if (record.reviewDisposition === "SCHEDULED") {
+      const reviewDay = scheduledReviewDay(record.reviewAt);
+      if (!reviewDay) {
+        invalidScheduleCount += 1;
+        continue;
+      }
+      const reviewOrdinal = decisionDayOrdinal(reviewDay);
+      if (reviewOrdinal === null) {
+        invalidScheduleCount += 1;
+        continue;
+      }
+      daysUntilReview = reviewOrdinal - referenceOrdinal;
+      if (daysUntilReview < 0) kind = "OVERDUE";
+      else if (daysUntilReview === 0) kind = "DUE_TODAY";
+      else if (daysUntilReview <= horizonDays) kind = "UPCOMING";
+      else continue;
+    } else {
+      kind = "UNSCHEDULED";
+    }
+
+    items.push({
+      decisionId: record.decisionId, proposedResult: record.proposedResult,
+      ruleId: record.ruleId, owner: record.owner, state: record.state,
+      kind, reviewAt: record.reviewAt, daysUntilReview, updatedAt: record.updatedAt,
+    });
+  }
+
+  items.sort((left, right) => {
+    const kindDifference = REVIEW_KIND_ORDER[left.kind] - REVIEW_KIND_ORDER[right.kind];
+    if (kindDifference !== 0) return kindDifference;
+    if (left.kind === "OVERDUE" && right.kind === "OVERDUE") {
+      return (left.daysUntilReview ?? 0) - (right.daysUntilReview ?? 0);
+    }
+    if (left.kind === "UPCOMING" && right.kind === "UPCOMING") {
+      return (left.daysUntilReview ?? 0) - (right.daysUntilReview ?? 0);
+    }
+    return right.updatedAt.localeCompare(left.updatedAt);
+  });
+  for (const item of items) counts[item.kind] += 1;
+
+  return { referenceDay, horizonDays, items, counts, invalidScheduleCount };
+}
+
+
+const decisionMemoryCsvStateLabels: Record<DecisionMemoryRecord["state"], string> = {
+  PROPOSED: "مقترح",
+  IN_REVIEW: "قيد المراجعة",
+  APPROVED: "معتمد",
+  REJECTED: "مرفوض",
+  DEFERRED: "مؤجل",
+  ASSIGNED: "مُعيّن",
+  EXECUTING: "قيد التنفيذ",
+  EXECUTED: "بانتظار القياس",
+  MEASURED: "مقاس",
+};
+
+function csvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const firstMeaningful = raw.trimStart().charAt(0);
+  const formulaLike = firstMeaningful === "=" || firstMeaningful === "+" ||
+    firstMeaningful === "-" || firstMeaningful === "@";
+  const safe = formulaLike ? "'" + raw : raw;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+function exportMetric(metric: DecisionMemoryMetricResult | null): string {
+  if (!metric) return "";
+  return [
+    metric.value,
+    metric.currency ?? metric.unitOfMeasure ?? metric.unit,
+    metric.period.from + " — " + metric.period.to,
+    metric.asOf,
+    metric.formulaId + "@" + metric.formulaVersion,
+  ].join(" | ");
+}
+
+/** Exports only the records supplied by the caller, preserving their source and verification scope. */
+export function buildDecisionMemoryCsv(records: DecisionMemoryRecord[]): string {
+  if(records.length===0)return String.fromCharCode(0xfeff);
+  const headers = [
+    "معرف القرار", "القرار", "قاعدة القرار", "حالة القرار", "إصدار القرار",
+    "المسؤول", "حالة توثيق الذاكرة", "المشكلة", "الوقائع المثبتة",
+    "مراجع الأدلة", "آراء الإدارة", "فرضيات قيد التحقق", "الافتراضات",
+    "البدائل", "البديل المختار", "الإجراء التنفيذي", "حالة المراجعة",
+    "موعد المراجعة", "المتوقع", "الفعلي", "الفرق", "الدروس المستفادة",
+    "مراجعة الدروس", "عدد أحداث التدقيق", "آخر تحديث",
+  ];
+  const rows = records.map(record => {
+    const evidenceIds = [
+      ...record.facts.flatMap(fact => fact.evidenceIds),
+      ...(record.metricComparison.expected?.evidenceIds ?? []),
+      ...(record.metricComparison.actual?.evidenceIds ?? []),
+      ...record.alternatives.flatMap(option => option.evidenceIds),
+    ];
+    const reviewLabel = record.reviewDisposition === "SCHEDULED" ? "مجدولة"
+      : record.reviewDisposition === "NOT_REQUIRED" ? "غير مطلوبة"
+        : record.reviewDisposition === "NOT_SCHEDULED" ? "غير مجدولة" : "غير موثقة";
+    const memoryLabel = record.memoryStatus === "VERIFIED" ? "مكتملة"
+      : record.memoryStatus === "PARTIAL" ? "جزئية" : "غير موثقة";
+    return [
+      record.decisionId,
+      record.proposedResult,
+      record.ruleId + "@" + record.ruleVersion,
+      decisionMemoryCsvStateLabels[record.state],
+      record.version,
+      record.owner,
+      memoryLabel,
+      record.problem,
+      record.facts.map(fact => fact.text).join(" ؛ "),
+      [...new Set(evidenceIds)].join(" ; "),
+      record.opinions.map(item => item.text).join(" ؛ "),
+      record.hypotheses.map(item => item.text).join(" ؛ "),
+      record.assumptions.join(" ؛ "),
+      record.alternatives.map(item => item.label + (item.rationale ? " — " + item.rationale : "")).join(" ؛ "),
+      record.chosenAlternative?.label ?? "",
+      record.actionTaken,
+      reviewLabel,
+      record.reviewAt,
+      exportMetric(record.metricComparison.expected),
+      exportMetric(record.metricComparison.actual),
+      record.metricComparison.difference,
+      record.lessons.join(" ؛ "),
+      record.lessonsReviewed ? "نعم" : "لا",
+      record.eventCount,
+      record.updatedAt,
+    ];
+  });
+  return String.fromCharCode(0xfeff) +
+    [headers, ...rows].map(row => row.map(csvCell).join(",")).join(String.fromCharCode(13, 10));
+}
+
+export interface DecisionMemoryRecordFilter {
+  query?: string;
+  state?: DecisionMemoryRecord["state"] | "ALL";
+  memoryStatus?: DecisionMemoryRecord["memoryStatus"] | "ALL";
+}
+
+/** Filters only the supplied records; it does not imply coverage of unseen pages. */
+export function filterDecisionMemoryRecords(
+  records: DecisionMemoryRecord[],
+  filter: DecisionMemoryRecordFilter = {},
+): DecisionMemoryRecord[] {
+  const query = filter.query ?? "";
+  const state = filter.state ?? "ALL";
+  const memoryStatus = filter.memoryStatus ?? "ALL";
+  if (typeof query !== "string" || query.length > 500) {
+    throw new Error("decision_memory_filter_input_invalid");
+  }
+  const tokens = decisionSearchTokens(query);
+  return records.filter(record => {
+    if (state !== "ALL" && record.state !== state) return false;
+    if (memoryStatus !== "ALL" && record.memoryStatus !== memoryStatus) return false;
+    if (!tokens.length) return true;
+    const searchable = normalizeDecisionSearchText(decisionRecordSearchText(record));
+    return tokens.every(token => searchable.includes(token));
+  });
+}
+
 export interface DecisionMemoryPrecedentMatch {
   record: DecisionMemoryRecord;
   matchedTerms: string[];
   matchReasons: string[];
   comparisonStatus: "COMPARABLE" | "NOT_COMPARABLE" | "OUTCOME_UNVERIFIED";
   contextDifferences: string[];
+}
+
+export type DecisionMemoryPrecedentFilter =
+  | "ALL" | "SAME_RULE" | DecisionMemoryPrecedentMatch["comparisonStatus"];
+
+export interface DecisionMemoryPrecedentSummary {
+  total: number;
+  comparable: number;
+  notComparable: number;
+  outcomeUnverified: number;
+}
+
+export function filterDecisionMemoryPrecedents(
+  matches: DecisionMemoryPrecedentMatch[],
+  filter: DecisionMemoryPrecedentFilter,
+): DecisionMemoryPrecedentMatch[] {
+  if (!Array.isArray(matches)) throw new Error("decision_memory_precedent_filter_invalid");
+  if (filter === "ALL") return matches;
+  if (filter === "SAME_RULE") return matches.filter(match => match.matchReasons.includes("نفس قاعدة القرار"));
+  return matches.filter(match => match.comparisonStatus === filter);
+}
+
+export function summarizeDecisionMemoryPrecedents(
+  matches: DecisionMemoryPrecedentMatch[],
+): DecisionMemoryPrecedentSummary {
+  if (!Array.isArray(matches)) throw new Error("decision_memory_precedent_summary_invalid");
+  return {
+    total: matches.length,
+    comparable: matches.filter(match => match.comparisonStatus === "COMPARABLE").length,
+    notComparable: matches.filter(match => match.comparisonStatus === "NOT_COMPARABLE").length,
+    outcomeUnverified: matches.filter(match => match.comparisonStatus === "OUTCOME_UNVERIFIED").length,
+  };
+}
+
+function decisionMemoryCsvCell(value: string | number | null | undefined): string {
+  if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
+  const text = String(value ?? "").replace(/\r\n?/g, "\n");
+  const protectedText = /^[\s\u0000-\u001F]*[=+\-@]/.test(text) ? "'" + text : text;
+  return "\"" + protectedText.replace(/"/g, '""') + "\"";
+}
+
+function decisionMemoryMetricContext(metric: DecisionMemoryMetricResult | null): string {
+  if (!metric) return "";
+  return [
+    metric.metricKey,
+    metric.unit,
+    metric.currency ?? "عملة غير محددة",
+    metric.unitOfMeasure ?? "وحدة صنف غير محددة",
+    metric.period.from + " — " + metric.period.to,
+    metric.formulaId + "@" + metric.formulaVersion,
+  ].join(" | ");
+}
+
+/** Exports only the supplied, already-filtered precedents; it never queries or invents records. */
+export function buildDecisionMemoryPrecedentCsv(input: {
+  matches: DecisionMemoryPrecedentMatch[];
+  reference: DecisionMemoryRecord;
+  loadedCount: number;
+  totalCount: number;
+}): string {
+  if (!input || !Array.isArray(input.matches) ||
+      !input.reference?.decisionId?.trim() ||
+      !Number.isInteger(input.loadedCount) || input.loadedCount < 0 ||
+      !Number.isInteger(input.totalCount) || input.totalCount < input.loadedCount) {
+    throw new Error("decision_memory_precedent_export_invalid");
+  }
+  const coverageNotice = input.loadedCount === input.totalCount
+    ? "عدد السجلات المحمّلة يساوي الإجمالي المبلغ من المصدر؛ لا يعني ذلك اكتمال أدلة كل قرار."
+    : "نطاق جزئي: " + input.loadedCount + " من " + input.totalCount +
+      " قراراً محمّلاً؛ قد توجد سوابق خارج النطاق.";
+  const headers = [
+    "reference_decision_id", "reference_rule", "reference_expected_context",
+    "reference_expected_value", "reference_actual_context", "reference_actual_value",
+    "reference_evidence_ids", "precedent_decision_id", "precedent_created_at",
+    "precedent_state", "precedent_rule", "precedent_rule_version", "comparison_status",
+    "match_reasons", "matched_terms", "context_differences",
+    "expected_metric_key", "expected_value", "expected_unit", "expected_currency",
+    "expected_unit_of_measure", "expected_period_from", "expected_period_to",
+    "expected_formula", "expected_evidence_ids", "actual_metric_key", "actual_value",
+    "actual_unit", "actual_currency", "actual_unit_of_measure", "actual_period_from",
+    "actual_period_to", "actual_formula", "actual_evidence_ids", "coverage_notice",
+  ];
+  const referenceExpected = input.reference.metricComparison.expected;
+  const referenceActual = input.reference.metricComparison.actual;
+  const referenceEvidence = unique([
+    ...(referenceExpected?.evidenceIds ?? []),
+    ...(referenceActual?.evidenceIds ?? []),
+  ]);
+  const rows = input.matches.map(match => {
+    const expected = match.record.metricComparison.expected;
+    const actual = match.record.metricComparison.actual;
+    return [
+      input.reference.decisionId,
+      input.reference.ruleId + "@" + input.reference.ruleVersion,
+      decisionMemoryMetricContext(referenceExpected),
+      referenceExpected?.value ?? null,
+      decisionMemoryMetricContext(referenceActual),
+      referenceActual?.value ?? null,
+      referenceEvidence.join(";"),
+      match.record.decisionId,
+      match.record.createdAt,
+      match.record.state,
+      match.record.ruleId,
+      match.record.ruleVersion,
+      match.comparisonStatus,
+      match.matchReasons.join(";"),
+      match.matchedTerms.join(";"),
+      match.contextDifferences.join(";"),
+      expected?.metricKey ?? null,
+      expected?.value ?? null,
+      expected?.unit ?? null,
+      expected?.currency ?? null,
+      expected?.unitOfMeasure ?? null,
+      expected?.period.from ?? null,
+      expected?.period.to ?? null,
+      expected ? expected.formulaId + "@" + expected.formulaVersion : null,
+      expected?.evidenceIds.join(";") ?? null,
+      actual?.metricKey ?? null,
+      actual?.value ?? null,
+      actual?.unit ?? null,
+      actual?.currency ?? null,
+      actual?.unitOfMeasure ?? null,
+      actual?.period.from ?? null,
+      actual?.period.to ?? null,
+      actual ? actual.formulaId + "@" + actual.formulaVersion : null,
+      actual?.evidenceIds.join(";") ?? null,
+      coverageNotice,
+    ].map(decisionMemoryCsvCell).join(",");
+  });
+  return "\uFEFF" + [headers.map(decisionMemoryCsvCell).join(","), ...rows].join("\r\n");
 }
 
 const decisionSearchStopwords = new Set([
@@ -126,7 +497,11 @@ function normalizeDecisionSearchText(value: string): string {
 function decisionSearchTokens(value: string): string[] {
   const normalized = normalizeDecisionSearchText(value);
   const tokens = normalized.match(/[\p{L}\p{N}]{2,}/gu) ?? [];
-  return [...new Set(tokens.filter(token => !decisionSearchStopwords.has(token)))].slice(0, 240);
+  // Match the common Arabic definite-article form without weakening token-boundary search.
+  const canonicalTokens = tokens.map(token =>
+    token.startsWith("ال") && token.length > 4 ? token.slice(2) : token,
+  );
+  return [...new Set(canonicalTokens.filter(token => !decisionSearchStopwords.has(token)))].slice(0, 240);
 }
 
 function decisionRecordSearchText(record: DecisionMemoryRecord): string {
@@ -194,6 +569,14 @@ export function searchSimilarDecisionMemory(input: {
       const candidateTokens = new Set(decisionSearchTokens(decisionRecordSearchText(candidate)));
       const matchedTerms = targetTokens.filter(token => candidateTokens.has(token));
       const sameRule = Boolean(targetRule) && candidate.ruleId.trim().toLowerCase() === targetRule;
+      const sameRuleVersion = sameRule &&
+        Boolean(target.ruleVersion.trim()) &&
+        target.ruleVersion.trim() === candidate.ruleVersion.trim();
+      const ruleDifferences = !sameRule
+        ? ["قاعدة القرار مختلفة أو غير محددة"]
+        : !sameRuleVersion
+          ? ["إصدار قاعدة القرار مختلف أو غير محدد"]
+          : [];
       const matchReasons = [
         ...(sameRule ? ["نفس قاعدة القرار"] : []),
         ...(matchedTerms.length ? ["مصطلحات وسياق مشترك"] : []),
@@ -210,9 +593,11 @@ export function searchSimilarDecisionMemory(input: {
         ? metricContextDifferences(expectedLeft, expectedRight, "خط الأساس المتوقع")
         : ["خط الأساس المتوقع غير متاح في أحد القرارين"];
       const comparisonStatus: DecisionMemoryPrecedentMatch["comparisonStatus"] =
-        !actualLeft || !actualRight
+        target.metricComparison.status !== "VERIFIED" ||
+        candidate.metricComparison.status !== "VERIFIED" ||
+        !expectedLeft || !expectedRight || !actualLeft || !actualRight
           ? "OUTCOME_UNVERIFIED"
-          : actualDifferences.length
+          : actualDifferences.length || expectedDifferences.length || ruleDifferences.length
             ? "NOT_COMPARABLE"
             : "COMPARABLE";
       return {
@@ -220,9 +605,9 @@ export function searchSimilarDecisionMemory(input: {
         matchedTerms,
         matchReasons,
         comparisonStatus,
-        contextDifferences: [...actualDifferences, ...expectedDifferences],
+        contextDifferences: [...actualDifferences, ...expectedDifferences, ...ruleDifferences],
         ranking: (sameRule ? 100 : 0) + matchedTerms.length * 4 +
-          (candidate.state === "MEASURED" && actualRight ? 2 : 0),
+          (candidate.state === "MEASURED" && candidate.metricComparison.status === "VERIFIED" && actualRight ? 2 : 0),
       };
     })
     .filter(match => match.matchReasons.length > 0)

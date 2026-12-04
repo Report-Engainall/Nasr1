@@ -100,8 +100,8 @@ describe("StorefrontCollectionsPage hierarchy", () => {
 
     expect(within(mainGroups).getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent))
       .toEqual(["المواد الغذائية", "المنظفات", "تصنيف مستقل"]);
-    expect(within(mainGroups).queryByRole("heading", { name: "الأرز", exact: true })).toBeNull();
-    expect(within(mainGroups).queryByRole("heading", { name: "تصنيف مخفي", exact: true })).toBeNull();
+    expect(within(mainGroups).queryByRole("heading", { name: "الأرز" })).toBeNull();
+    expect(within(mainGroups).queryByRole("heading", { name: "تصنيف مخفي" })).toBeNull();
 
     const groupCount = (4).toLocaleString("ar-YE") + " صنف في التصنيف وفروعه";
     const riceCount = (2).toLocaleString("ar-YE") + " صنف";

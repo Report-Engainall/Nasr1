@@ -43,9 +43,9 @@ describe('useRefreshWhileActive', () => {
     vi.spyOn(window, 'setInterval').mockImplementation((handler, timeout, ...args) => {
       if (timeout === (props.intervalMs ?? 45_000) && typeof handler === 'function') {
         intervalCallback = handler as () => void;
-        return 79;
+        return 79 as unknown as ReturnType<typeof setInterval>;
       }
-      return nativeSetInterval(handler, timeout, ...args);
+      return nativeSetInterval(handler, timeout, ...args) as unknown as ReturnType<typeof setInterval>;
     });
     clearIntervalSpy = vi.spyOn(window, 'clearInterval');
     await act(async () => {

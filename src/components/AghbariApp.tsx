@@ -69,7 +69,6 @@ const PurchaseOrdersPage = lazy(async () => ({ default: (await import('@/compone
 const UnifiedImportEngine = lazy(async () => ({ default: (await import('@/components/UnifiedImportEngine')).UnifiedImportEngine }));
 const OnyxSnapshotCenter = lazy(async () => ({ default: (await import('@/components/OnyxSnapshotCenter')).OnyxSnapshotCenter }));
 const OnyxProExchangeWorkspace = lazy(async () => ({ default: (await import('@/components/OnyxProExchangeWorkspace')).OnyxProExchangeWorkspace }));
-const ErpReadSyncPanel = lazy(async () => ({ default: (await import('@/components/ErpReadSyncPanel')).ErpReadSyncPanel }));
 const OnyxInventoryReconciliationWorkspace = lazy(async () => ({ default: (await import('@/components/OnyxInventoryReconciliationWorkspace')).OnyxInventoryReconciliationWorkspace }));
 const UnifiedOnyxAnalysisPanel = lazy(async () => ({ default: (await import('@/components/UnifiedOnyxAnalysisPanel')).UnifiedOnyxAnalysisPanel }));
 const ExecutiveStoreAnalytics = lazy(async () => ({ default: (await import('@/components/ExecutiveStoreAnalytics')).ExecutiveStoreAnalytics }));
@@ -3541,31 +3540,26 @@ function DataCenter({ onNotice, onNavigate, initialImportJobId }: {
       <div className="data-status">مصادر البيانات الحالية — دون بيانات تجريبية</div>
     </section>
     {(user?.isStaff || canManageImports) && (
-      <>
-        <section className="panel" style={{ marginTop: 16 }} aria-label="مساحات Onyx">
-          <div className="panel-head">
-            <div>
-              <h2>مساحات Onyx</h2>
-              <p>نقطة دخول واحدة لإدارة اللقطات والتحليل ومصالحة أرصدة المخزون.</p>
-            </div>
-            <PackageCheck size={22} />
+      <section className="panel" style={{ marginTop: 16 }} aria-label="مساحات Onyx">
+        <div className="panel-head">
+          <div>
+            <h2>مساحات Onyx</h2>
+            <p>نقطة دخول واحدة لإدارة اللقطات والتحليل ومصالحة أرصدة المخزون.</p>
           </div>
-          <div className="toolbar-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
-            {user?.isStaff && (
-              <Button variant="outline" onClick={() => setSection('onyx')}>
-                <PackageCheck size={16} /> إدارة لقطات Onyx وتحليلها
-              </Button>
-            )}
-            {canManageImports && <OnyxInventoryReconciliationWorkspace />}
-          </div>
-          <p className="report-note" style={{ marginTop: 10 }}>
-            قراءة اللقطات والتحليل منفصلان عن المصالحة؛ المعاينة لا تعدّل الرصيد، وأي تطبيق أو تراجع يخضعان لضوابط الخادم وسجل التدقيق.
-          </p>
-        </section>
-        <div style={{ marginTop: 16 }}>
-          <ErpReadSyncPanel canManage={canManageImports} />
+          <PackageCheck size={22} />
         </div>
-      </>
+        <div className="toolbar-actions" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+          {user?.isStaff && (
+            <Button variant="outline" onClick={() => setSection('onyx')}>
+              <PackageCheck size={16} /> إدارة لقطات Onyx وتحليلها
+            </Button>
+          )}
+          {canManageImports && <OnyxInventoryReconciliationWorkspace />}
+        </div>
+        <p className="report-note" style={{ marginTop: 10 }}>
+          قراءة اللقطات والتحليل منفصلان عن المصالحة؛ المعاينة لا تعدّل الرصيد، وأي تطبيق أو تراجع يخضعان لضوابط الخادم وسجل التدقيق.
+        </p>
+      </section>
     )}
   </>;
 }

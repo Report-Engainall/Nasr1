@@ -1,6 +1,7 @@
 import "../styles.css";
 import { createRoot } from "react-dom/client";
 import { DailyDecisionBoard } from "@/components/intelligence/DailyDecisionBoard";
+import { AuthProvider } from "@/lib/auth";
 import type { DecisionMemoryBookResult, DecisionMemoryRecord } from "@/lib/intelligence/decision-memory";
 
 const sharedDecisionFields: Omit<DecisionMemoryRecord, "decisionId" | "proposedResult"> = {
@@ -19,6 +20,7 @@ const sharedDecisionFields: Omit<DecisionMemoryRecord, "decisionId" | "proposedR
   eventCount: 0,
   events: [],
   legacyMeasurement: null,
+  candidateSnapshot: null,
   snapshotVersion: null,
   capturedAt: null,
   snapshot: null,
@@ -82,7 +84,9 @@ const result: DecisionMemoryBookResult = {
 };
 
 createRoot(document.getElementById("root")!).render(
-  <main className="mx-auto w-full max-w-5xl p-2 sm:p-4">
-    <DailyDecisionBoard result={result} />
-  </main>,
+  <AuthProvider>
+    <main className="mx-auto w-full max-w-5xl p-2 sm:p-4">
+      <DailyDecisionBoard result={result} />
+    </main>
+  </AuthProvider>,
 );
