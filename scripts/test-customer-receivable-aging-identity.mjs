@@ -98,14 +98,23 @@ async function main(){
  // The APP_ONLY write guard rejects direct invoice writes before FK validation.
  // Assert that the composite tenant FK is also present and validated independently.
  const invoiceTenantConstraint=await db.unsafe(
-  "select conname,convalidated,pg_get_constraintdef(oid) as definition "+
-  "from pg_catalog.pg_constraint where conrelid='public.customer_invoices'::regclass "+
-  "and conname='tenant_integrity_invoices_customer_org_fk'"
+  "select conname,convalidated, "+
+  "array(select source_attribute.attname from unnest(constraint_row.conkey) with ordinality as key(attnum,position) "+
+  "join pg_catalog.pg_attribute source_attribute on source_attribute.attrelid=constraint_row.conrelid and source_attribute.attnum=key.attnum "+
+  "order by key.position) as referencing_columns, "+
+  "array(select target_attribute.attname from unnest(constraint_row.confkey) with ordinality as key(attnum,position) "+
+  "join pg_catalog.pg_attribute target_attribute on target_attribute.attrelid=constraint_row.confrelid and target_attribute.attnum=key.attnum "+
+  "order by key.position) as referenced_columns "+
+  "from pg_catalog.pg_constraint constraint_row "+
+  "where constraint_row.conrelid='public.customer_invoices'::regclass "+
+  "and constraint_row.confrelid='public.customers'::regclass "+
+  "and constraint_row.contype='f' "+
+  "and constraint_row.conname='tenant_integrity_invoices_customer_org_fk'"
  );
  assert.equal(invoiceTenantConstraint.length,1,"customer invoice tenant composite FK must exist");
  assert.equal(invoiceTenantConstraint[0].convalidated,true,"customer invoice tenant composite FK must be validated");
- assert.match(invoiceTenantConstraint[0].definition,/FOREIGN KEY \(organization_id, customer_id\)/i);
- assert.match(invoiceTenantConstraint[0].definition,/REFERENCES .*customers\(organization_id, id\)/i);
+ assert.deepEqual(invoiceTenantConstraint[0].referencing_columns,["customer_id","organization_id"],"tenant FK must map the invoice customer and organization columns in key order");
+ assert.deepEqual(invoiceTenantConstraint[0].referenced_columns,["id","organization_id"],"tenant FK must reference the matching customer identity and organization in key order");
 
  let crossTenantInsertError=null;
  try{
