@@ -1577,41 +1577,68 @@ function StorefrontProductCardPurchase({
   const initialQuantity = Number.isSafeInteger(selectedQuantity) && Number(selectedQuantity) >= minimum
     ? Number(selectedQuantity) : minimum;
   const [quantity, setQuantity] = useState(initialQuantity);
+  const [quantityEdited, setQuantityEdited] = useState(false);
+  const addDisabled = !quantityKnown || out || belowMinimum;
 
   useEffect(() => {
     setQuantity(initialQuantity);
+    setQuantityEdited(false);
   }, [product.id, initialQuantity]);
 
+  const handleDraftChange = (value: string) => {
+    if (!/^\d+$/.test(value)) {
+      setQuantityEdited(false);
+      return;
+    }
+    const next = Number(value);
+    setQuantityEdited(Number.isSafeInteger(next) && next > 0 && next !== initialQuantity);
+  };
+
+  const handleQuantityCommit = (next: number) => {
+    setQuantity(next);
+    setQuantityEdited(next !== initialQuantity);
+  };
+
+  const handleAdd = () => {
+    onAdd(product, quantity);
+    setQuantityEdited(false);
+  };
+
   return (
-    <div className="sf-card-purchase" style={{ display: 'grid', gap: 8, padding: '0 12px 12px' }}>
-      <CartQuantityControl
-        productName={product.name}
-        quantity={quantity}
-        minimum={minimum}
-        multiple={multiple}
-        available={quantityKnown ? product.inventory?.quantity_available : undefined}
-        onCommit={setQuantity}
-      />
+    <div className="sf-card-purchase">
+      <div className="sf-card-purchase-row">
+        <CartQuantityControl
+          productName={product.name}
+          quantity={quantity}
+          minimum={minimum}
+          multiple={multiple}
+          available={quantityKnown ? product.inventory?.quantity_available : undefined}
+          compact
+          onDraftChange={handleDraftChange}
+          onCommit={handleQuantityCommit}
+        />
+        <button
+          type="button"
+          className={`sf-add-btn${quantityEdited ? " sf-add-btn--quantity-edited" : ""}`}
+          aria-label={`إضافة ${product.name} إلى الطلب`}
+          disabled={addDisabled}
+          style={quantityEdited && !addDisabled ? { backgroundColor: "#FACC15", color: "#111827" } : undefined}
+          onClick={handleAdd}
+        >
+          {!quantityKnown
+            ? 'التوفر غير مؤكد'
+            : out
+              ? 'غير متوفر'
+              : belowMinimum
+                ? 'الكمية المتاحة أقل من الحد الأدنى'
+                : <><Plus size={15} /> أضف الطلب</>}
+        </button>
+      </div>
       {!quantityKnown && (
         <small role="note" style={{ color: "#7b6b3c", fontSize: 11, lineHeight: 1.6 }}>
           حدد الكمية المطلوبة؛ وستبقى الإضافة متوقفة حتى يتم التحقق من المخزون.
         </small>
       )}
-      <button
-        type="button"
-        className="sf-add-btn"
-        aria-label={`إضافة ${product.name} إلى السلة`}
-        disabled={!quantityKnown || out || belowMinimum}
-        onClick={() => onAdd(product, quantity)}
-      >
-        {!quantityKnown
-          ? 'التوفر غير مؤكد'
-          : out
-            ? 'غير متوفر'
-            : belowMinimum
-              ? 'الكمية المتاحة أقل من الحد الأدنى'
-              : <><Plus size={16} /> أضف للسلة</>}
-      </button>
     </div>
   );
 }
@@ -1674,7 +1701,13 @@ export function ProductGrid({
                 onClick={() => onOpen(product)}
               >
                 {imageUrl
-                  ? <img src={imageUrl} alt="" loading="lazy" decoding="async" />
+                  ? <img
+                    src={imageUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    style={{ width: "100%", height: "100%", objectFit: "contain", padding: 12, boxSizing: "border-box" }}
+                  />
                   : <ProductPlaceholderArtwork
                       productName={product.name}
                       description={product.description}
@@ -1703,38 +1736,42 @@ export function ProductGrid({
                 </button>
               </div>
             </div>
-            <button className="sf-product-body sf-product-open" type="button" onClick={() => onOpen(product)}>
-              <h3>{product.name}</h3>
-              {product.name_en ? <small dir="auto" style={{ display: 'block', marginTop: 3, color: '#62797e', fontWeight: 500 }}>{product.name_en}</small> : null}
-              <p>{product.category?.name ?? 'غير مصنف'} · {product.item_code}</p>
-              <small className="sf-product-unit">الوحدة: {product.unit}</small>
-              <small className="sf-product-order-policy">
-                الحد الأدنى للطلب: {formatNumber(minimum)}
-                {orderMultiple > 1 ? ' · مضاعف الطلب: ' + formatNumber(orderMultiple) : ''}
-              </small>
-              {product.sku ? <small dir="ltr" style={{ display: 'block', marginTop: 3, color: '#62797e', fontWeight: 600, textAlign: 'right' }}>SKU: {product.sku}</small> : null}
-              <StorefrontPricePresentation
-                policyValue={priceVisibilityPolicy}
-                serverUnitPrice={product.display_price}
-                className="sf-product-price"
-                unitLabel={product.unit}
+            <div className="sf-product-details">
+              <button className="sf-product-title-button sf-product-open" type="button" onClick={() => onOpen(product)}>
+                <h3>{product.name}</h3>
+              </button>
+              <StorefrontProductCardPurchase
+                product={product}
+                quantityKnown={quantityKnown}
+                out={out}
+                belowMinimum={belowMinimum}
+                selectedQuantity={cartQuantities[product.id]}
+                onAdd={onAdd}
               />
-              <div className="sf-product-stock" aria-live="polite">
-                {!quantityKnown
-                  ? <span className="sf-stock-unknown">لم يتم التحقق من المخزون</span>
-                  : out
-                    ? <span className="sf-out">نفد المخزون</span>
-                    : <span className={belowMinimum ? "sf-out" : "sf-in"}>{formatNumber(qty)} متوفر{belowMinimum ? ' — أقل من الحد الأدنى' : ''}</span>}
+              <div className="sf-product-meta">
+                {product.name_en ? <small dir="auto" style={{ display: 'block', color: '#62797e', fontWeight: 500 }}>{product.name_en}</small> : null}
+                <p>{product.category?.name ?? 'غير مصنف'} · {product.item_code}</p>
+                <small className="sf-product-unit">الوحدة: {product.unit}</small>
+                <small className="sf-product-order-policy">
+                  الحد الأدنى للطلب: {formatNumber(minimum)}
+                  {orderMultiple > 1 ? ' · مضاعف الطلب: ' + formatNumber(orderMultiple) : ''}
+                </small>
+                {product.sku ? <small dir="ltr" style={{ display: 'block', color: '#62797e', fontWeight: 600, textAlign: 'right' }}>SKU: {product.sku}</small> : null}
+                <StorefrontPricePresentation
+                  policyValue={priceVisibilityPolicy}
+                  serverUnitPrice={product.display_price}
+                  className="sf-product-price"
+                  unitLabel={product.unit}
+                />
+                <div className="sf-product-stock" aria-live="polite">
+                  {!quantityKnown
+                    ? <span className="sf-stock-unknown">لم يتم التحقق من المخزون</span>
+                    : out
+                      ? <span className="sf-out">نفد المخزون</span>
+                      : <span className={belowMinimum ? "sf-out" : "sf-in"}>{formatNumber(qty)} متوفر{belowMinimum ? ' — أقل من الحد الأدنى' : ''}</span>}
+                </div>
               </div>
-            </button>
-            <StorefrontProductCardPurchase
-              product={product}
-              quantityKnown={quantityKnown}
-              out={out}
-              belowMinimum={belowMinimum}
-              selectedQuantity={cartQuantities[product.id]}
-              onAdd={onAdd}
-            />
+            </div>
           </article>
         );
       })}
