@@ -414,6 +414,7 @@ function CustomerAccountProfileContent({
         { to: "/orders", title: "طلباتي", description: "متابعة الطلبات وحالاتها", icon: Package },
         { to: "/invoices", title: "فواتيري", description: "عرض الفواتير المتاحة وحالاتها", icon: ReceiptText },
         { to: "/quotes", title: "عروض الأسعار", description: "متابعة طلبات عروض الأسعار وردود الإدارة", icon: ClipboardList },
+        { to: "/reorder", title: "قوائم المشتريات وإعادة الطلب", description: "إدارة قوائم الشراء الدورية واستخدام قوالب الطلبات السابقة", icon: ClipboardList },
         { to: "/my-devices", title: "أجهزتي وأصولي", description: "عرض أجهزتك والضمان وسجل الصيانة والملكية", icon: Smartphone },
         { to: "/returns", title: "مرتجعاتي", description: "متابعة طلبات الإرجاع وقراراتها", icon: RotateCcw },
         { to: "/payments", title: "دفعاتي", description: "عرض حركات السداد المسجلة", icon: Wallet },
@@ -425,6 +426,7 @@ function CustomerAccountProfileContent({
         { to: "/notifications", title: "التنبيهات", description: "تحديثات الطلبات وخدمة العملاء", icon: Bell },
         { to: "/help", title: "مركز المساعدة", description: "إرشادات الحساب والطلبات والتوصيل وخدمة العملاء", icon: Headphones },
         { to: "/company/contacts", title: "جهات اتصال الشركة", description: "إدارة جهات الاتصال التشغيلية", icon: Building2 },
+        { to: "/company/members", title: "أعضاء الشركة", description: "إدارة دعوات أعضاء الشركة وأدوارهم ضمن الصلاحيات المتاحة", icon: Building2 },
         { to: "/account/password", title: "كلمة المرور", description: "تحديث كلمة مرور الحساب الحالي", icon: KeyRound },
       ] : [
         { to: "/account/password", title: "كلمة المرور", description: "تحديث كلمة مرور الحساب الحالي", icon: KeyRound },

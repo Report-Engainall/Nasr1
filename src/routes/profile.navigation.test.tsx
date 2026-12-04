@@ -100,6 +100,8 @@ const CUSTOMER_B = {
 const CUSTOMER_ONLY_ROUTES = [
   { path: "/invoices", label: /فواتيري/ },
   { path: "/quotes", label: /عروض الأسعار/ },
+  { path: "/reorder", label: /قوائم المشتريات وإعادة الطلب/ },
+  { path: "/company/members", label: /أعضاء الشركة/ },
   { path: "/wishlist", label: /المفضلة/ },
   { path: "/compare", label: /مقارنة المنتجات/ },
   { path: "/service-cases", label: /حالات خدمة العملاء/ },
