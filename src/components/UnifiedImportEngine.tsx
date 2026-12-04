@@ -2001,7 +2001,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                   const next = event.target.value;
                   const selected = next === "auto" ? null : next as MappedImportKind;
                   setApplicationKindOverride(selected);
-                  if (selected) setApplicationKind(selected);
+                  setApplicationKind(selected ?? "products");
+                  if (selected && selected !== "products") setProfileId("");
                   setApplicationNotice(null);
                 }}>
                 <option value="auto">اكتشاف تلقائي حسب عناوين الأعمدة</option>
@@ -2030,7 +2031,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <small>حتى 200 حرف. يدخل المرجع في هوية الطلب وبصمة المعالجة وسجل الدفعة؛ لا تُرسل أي مزامنة خارجية.</small>
             </label>}
             <label className="form-field"><span>الملف التعريفي</span>
-              <select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
+              <select value={profileId} disabled={applicationKindOverride === "customers" || applicationKindOverride === "inventory" || applicationKindOverride === "product_units"}
+                onChange={(event) => setProfileId(event.target.value)}>
                 <option value="">الملف الموحد (تلقائي)</option>
                 {(profiles ?? []).filter((profile: ImportProfile) => profile.status === "active").map((profile: ImportProfile) =>
                   <option key={profile.id} value={profile.id}>{profile.profile_name} — v{profile.version}</option>,
