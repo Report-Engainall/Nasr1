@@ -111,6 +111,12 @@ describe("default Onyx and bulk business import headers", () => {
     expect(resolveImportApplicationKind("unknown", null, "customers", 1)).toBe("customers");
   });
 
+  it("does not let a manual target override ambiguous or unsupported source identities", () => {
+    expect(resolveImportApplicationKind("ambiguous", "inventory", "products", 1)).toBe("products");
+    expect(resolveImportApplicationKind("orders", "inventory", "products", 1)).toBe("products");
+    expect(resolveImportApplicationKind("pricing", "products", "customers", 1)).toBe("customers");
+  });
+
   it("fails closed when a file mixes product/customer identities or customer and stock columns", () => {
     expect(detectImportDatasetKind(["item_code", "product_name", "customer_code", "business_name"]).kind).toBe("ambiguous");
     expect(detectImportDatasetKind(["customer_code", "warehouse_name", "quantity"]).kind).toBe("ambiguous");
