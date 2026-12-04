@@ -185,9 +185,9 @@ INSERT INTO public.suppliers(id,organization_id,supplier_code,name,contact_name,
 VALUES
 ('17171717-1717-4171-8171-171717171717','11111111-1111-4111-8111-111111111111','SUP-001','المورد القديم','مسؤول سابق','777000000','old@example.test','صنعاء','active'),
 ('18181818-1818-4181-8181-181818181818','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SUP-001','مورد مؤسسة أخرى','مسؤول آخر','700000000','other@example.test','عدن','active');
-INSERT INTO public.onyx_snapshots(id,organization_id,source_import_job_id,source_file_hash,source_file_name,report_type,row_count,data_quality_score,status)
+INSERT INTO public.onyx_snapshots(id,organization_id,status,data_quality_score,source_import_job_id,row_count)
 VALUES ('13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',
-        '12121212-1212-4121-8121-121212121212','supplier-snapshot-hash','suppliers.csv','tabular',4,98,'ready');
+        'ready',98,'12121212-1212-4121-8121-121212121212',4);
 INSERT INTO public.onyx_snapshot_rows(id,snapshot_id,organization_id,row_number,canonical_key,row_hash,status,data)
 VALUES
 ('14141414-1414-4141-8141-141414141414','13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',1,'SUP-001','supplier-update-row','valid',
