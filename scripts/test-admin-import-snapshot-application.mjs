@@ -71,15 +71,15 @@ async function main() {
 
     const sourceInclude = String.raw`\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql`;
     const guardInclude = String.raw`\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql`;
-    const stopLine = /^\\set ON_ERROR_STOP on\s*$/m;
+    const stopDirective = "\\set ON_ERROR_STOP on";
+    assert.ok(acceptance.startsWith(stopDirective + "\n"),
+      "the snapshot acceptance must begin with the psql error-stop directive");
     assert.equal(acceptance.split(sourceInclude).length - 1, 1,
       "the snapshot acceptance must include the canonical source-kind migration exactly once");
     assert.equal(acceptance.split(guardInclude).length - 1, 1,
       "the snapshot acceptance must include the row/replay guard migration exactly once");
-    assert.equal((acceptance.match(stopLine) ?? []).length, 1,
-      "the snapshot acceptance must have exactly one psql error-stop directive");
     const runnable = acceptance
-      .replace(stopLine, "")
+      .slice(stopDirective.length + 1)
       .replace(sourceInclude, sourceMigration)
       .replace(guardInclude, guardMigration);
 
