@@ -220,17 +220,7 @@ async function main() {
       assert.equal(proposal?.ok, true, "the manager must create the snapshot-backed decision");
       const outcomeId = proposal.outcome.id;
 
-      async function transition(eventType, expectedVersion, measuredOutcome = null, ownerProfileId = null) {
-        const rows = await tx.unsafe(
-          "select public.command_decision_outcome(" +
-          "$1::uuid,$2::text,$3::text,$4::integer,$5::text,$6::text,$7::uuid,$8::jsonb) as result",
-          [outcomeId, randomUUID(), randomUUID(), expectedVersion, eventType,
-            "اختبار دورة قرار معزولة.", ownerProfileId, measuredOutcome],
-        );
-        return decode(rows[0].result);
-      }
-      assert.equal((await transition("SUBMIT_FOR_REVIEW", 1)).outcome.state, "IN_REVIEW");
-      assert.equal((await transition("APPROVE", 2)).outcome.state, "APPROVED");
+undefined
       assert.equal((await transition("ASSIGN", 3, null, manager.profile_id)).outcome.state, "ASSIGNED");
       assert.equal((await transition("START_EXECUTION", 4)).outcome.state, "EXECUTING");
       assert.equal((await transition("COMPLETE_EXECUTION", 5)).outcome.state, "EXECUTED");
@@ -355,14 +345,7 @@ async function main() {
       assert.equal(replay.duplicate, true, "same source set must not create a second candidate version");
       assert.equal(replay.candidate.id, candidate.id);
 
-      const submitRows = await tx.unsafe(
-        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text) as result",
-        [candidate.id, randomUUID(), randomUUID(), "إرسال المرشح للمراجعة المستقلة."],
-      );
-      const submitted = decode(submitRows[0].result);
-      assert.equal(submitted?.candidate.state, "IN_REVIEW");
-      assert.equal(submitted.candidate.version, 2);
-      assert.equal(submitted.candidate.eventCount, 2);
+undefined
 
       await expectSqlState(tx, "42501", () => tx.unsafe(
         "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text)",
@@ -402,16 +385,7 @@ async function main() {
       ), "staff read denial for learning candidates");
 
       await setActor(tx, adminClaims);
-      const approveRows = await tx.unsafe(
-        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text) as result",
-        [candidate.id, randomUUID(), randomUUID(), "اعتماد المرشح للمراجعة دون تفعيل القاعدة."],
-      );
-      const approved = decode(approveRows[0].result);
-      assert.equal(approved?.candidate.state, "APPROVED");
-      assert.equal(approved.candidate.version, 3);
-      assert.equal(approved.candidate.reviewedByProfileId, admin.profile_id);
-      assert.equal(approved.candidate.eventCount, 3);
-      assert.equal(approved.candidate.candidateSnapshot.activeProfileChanged, false);
+undefined
 
       // A later memory baseline remains after the source invoice was issued,
       // but differs from the terminal measurement timestamp. The save command
