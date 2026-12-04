@@ -100,10 +100,40 @@ async function main() {
       "the snapshot acceptance must include the canonical source-kind migration exactly once");
     assert.equal(acceptance.split(guardInclude).length - 1, 1,
       "the snapshot acceptance must include the row/replay guard migration exactly once");
+    // Use replacement callbacks: SQL contains sequences such as 
+
+    // Upload SQL to a file first, then let psql read the file. This avoids
+    // streaming a large migration bundle through docker exec directly into psql,
+    // which can close stdin early and surface only a generic EPIPE on the host.
+    writeSqlFile(container, sqlFile, runnable);
+    sqlFileCreated = true;
+    const output = psqlFile(container, database, sqlFile);
+    assert.match(output, /PASS: PostgreSQL 17 snapshot source-kind binding, later-valid duplicate row, price fail-closed, same-snapshot replay-key binding, cross-snapshot key conflict rollback, tenant isolation, audit and customer pending state/,
+      "the isolated PostgreSQL acceptance must print its full pass boundary");
+    process.stdout.write(output);
+    process.stdout.write("PASS isolated PostgreSQL 17 product/customer snapshot application acceptance; disposable database=" +
+      database + "; no application database rows or production systems were changed.\n");
+  } finally {
+    if (sqlFileCreated) {
+      docker(["exec", container, "rm", "-f", sqlFile]);
+    }
+    if (created) {
+      psql(container, "postgres", "DROP DATABASE IF EXISTS " + database + " WITH (FORCE);");
+    }
+  }
+}
+
+main().catch(error => {
+  process.stderr.write(String(error?.stack ?? error) + "\n");
+  process.exitCode = 1;
+});
+ in regex
+    // literals, which String.replace interprets as special replacement tokens
+    // when a raw replacement string is supplied.
     const runnable = acceptance
       .slice(stopDirective.length + 1)
-      .replace(sourceInclude, sourceMigration)
-      .replace(guardInclude, guardMigration);
+      .replace(sourceInclude, () => sourceMigration)
+      .replace(guardInclude, () => guardMigration);
 
     // Upload SQL to a file first, then let psql read the file. This avoids
     // streaming a large migration bundle through docker exec directly into psql,
