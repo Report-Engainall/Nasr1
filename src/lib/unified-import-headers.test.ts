@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ONYX_ORDER_COLUMNS } from "@/lib/onyx-export";
-import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
+import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportApplicationKind, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
 
 describe("default Onyx and bulk business import headers", () => {
   it("maps every one of the 27 official Onyx order-template column labels", () => {
@@ -27,6 +27,9 @@ describe("default Onyx and bulk business import headers", () => {
       ["رقم الجوال", "phone"],
       ["البريد الالكتروني", "email"],
       ["العنوان", "address"],
+      ["كود المورد", "supplier_code"],
+      ["اسم المورد التجاري", "supplier_name"],
+      ["حالة المورد", "supplier_status"],
       ["الرقم الضريبي", "tax_number"],
       ["base_unit_name", "unit"],
       ["اسم الوحدة الأساسية", "unit"],
@@ -53,6 +56,8 @@ describe("default Onyx and bulk business import headers", () => {
   it("uses customer_code instead of the product profile key for customer files", () => {
     expect(resolveImportProfileMapping("customers", ["item_code"], "item_code"))
       .toEqual({ requiredColumns: ["customer_code"], matchingKey: "customer_code" });
+    expect(resolveImportProfileMapping("suppliers", [], undefined))
+      .toEqual({ requiredColumns: ["supplier_code", "supplier_name"], matchingKey: "supplier_code" });
   });
 
   it("detects product files from Arabic/English item identity and product descriptors", () => {
@@ -94,6 +99,31 @@ describe("default Onyx and bulk business import headers", () => {
     expect(detectImportDatasetKind(["item_code", "product_name", "unit", "warehouse_name", "quantity"]).kind).toBe("products");
   });
 
+  it("allows a one-sheet combined source to be staged separately as products and stock balances", () => {
+    const detected = detectImportDatasetKind(["item_code", "product_name", "unit", "warehouse_code", "quantity", "as_of_date"]).kind;
+    expect(detected).toBe("products");
+    expect(resolveImportApplicationKind(detected, "inventory", "products", 1)).toBe("inventory");
+    expect(resolveImportApplicationKind(detected, "products", "products", 1)).toBe("products");
+  });
+
+  it("keeps multi-sheet workbooks on per-sheet automatic detection despite a global override", () => {
+    expect(resolveImportApplicationKind("inventory", "products", "products", 3)).toBe("inventory");
+    expect(resolveImportApplicationKind("products", "inventory", "products", 3)).toBe("products");
+  });
+
+  it("uses the explicit choice for unknown single-sheet files and the fallback when automatic", () => {
+    expect(resolveImportApplicationKind("unknown", "inventory", "products", 1)).toBe("inventory");
+    expect(resolveImportApplicationKind("unknown", null, "customers", 1)).toBe("customers");
+    expect(resolveImportApplicationKind("suppliers", null, "products", 1)).toBe("suppliers");
+    expect(resolveImportApplicationKind("unknown", "suppliers", "products", 1)).toBe("suppliers");
+  });
+
+  it("does not let a manual target override ambiguous or unsupported source identities", () => {
+    expect(resolveImportApplicationKind("ambiguous", "inventory", "products", 1)).toBe("products");
+    expect(resolveImportApplicationKind("orders", "inventory", "products", 1)).toBe("products");
+    expect(resolveImportApplicationKind("pricing", "products", "customers", 1)).toBe("customers");
+  });
+
   it("fails closed when a file mixes product/customer identities or customer and stock columns", () => {
     expect(detectImportDatasetKind(["item_code", "product_name", "customer_code", "business_name"]).kind).toBe("ambiguous");
     expect(detectImportDatasetKind(["customer_code", "warehouse_name", "quantity"]).kind).toBe("ambiguous");
@@ -103,6 +133,15 @@ describe("default Onyx and bulk business import headers", () => {
   it("detects supplier directories instead of misclassifying them as products", () => {
     expect(detectImportDatasetKind(["كود المورد", "اسم المورد", "رقم الهاتف"]).kind).toBe("suppliers");
   });
+  it("classifies supplier directories and maps their Arabic and English identity fields", () => {
+    const headers = ["كود المورد", "اسم المورد التجاري", "اسم المسؤول", "رقم الجوال", "البريد الالكتروني", "العنوان", "حالة المورد"];
+    expect(detectImportDatasetKind(headers).kind).toBe("suppliers");
+    expect(suggestImportColumnMapping(headers, "suppliers")).toEqual([
+      "supplier_code", "supplier_name", "contact_name", "phone", "email", "address", "supplier_status",
+    ]);
+    expect(validateImportColumnMapping(headers, suggestImportColumnMapping(headers, "suppliers"), "suppliers")).toEqual([]);
+  });
+
   it("requires a manual type selection when headers do not establish a known dataset", () => {
     expect(detectImportDatasetKind(["document_date", "amount", "notes"]).kind).toBe("unknown");
   });

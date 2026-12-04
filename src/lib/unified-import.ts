@@ -4,7 +4,7 @@
  */
 import { ONYX_PRO_HEADER_SYNONYMS } from "./onyx-pro-schema";
 
-export type ImportDatasetKind = "products" | "customers" | "inventory" | "product_units";
+export type ImportDatasetKind = "products" | "customers" | "suppliers" | "inventory" | "product_units";
 
 export type ImportProfileMapping = {
   requiredColumns: string[];
@@ -23,6 +23,9 @@ export function resolveImportProfileMapping(
 ): ImportProfileMapping {
   if (kind === "customers") {
     return { requiredColumns: ["customer_code"], matchingKey: "customer_code" };
+  }
+  if (kind === "suppliers") {
+    return { requiredColumns: ["supplier_code", "supplier_name"], matchingKey: "supplier_code" };
   }
   if (kind === "inventory") {
     return {
@@ -492,6 +495,14 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "رقم المورد": "supplier_code",
   "supplier": "supplier_code",
   "supplier_code": "supplier_code",
+  "مورد": "supplier_code",
+  "vendor": "supplier_code",
+  "vendor_code": "supplier_code",
+  "vendor_name": "supplier_name",
+  "vendor_company": "supplier_name",
+  "حالة المورد": "supplier_status",
+  "حالة الموردين": "supplier_status",
+  "supplier_status": "supplier_status",
 };
 
 export const DEFAULT_SYNONYMS: Record<string, string> = {
@@ -526,7 +537,28 @@ export type ImportDatasetDetection = {
   matchedFields: string[];
 };
 
-export type MappedImportKind = "products" | "customers" | "inventory" | "product_units";
+export type MappedImportKind = "products" | "customers" | "suppliers" | "inventory" | "product_units";
+
+/**
+ * An explicit one-sheet import choice overrides header detection so a combined
+ * product/stock worksheet can be staged once as Products and again as StockBalances.
+ * Multi-sheet workbooks remain independently classified sheet-by-sheet.
+ */
+export function resolveImportApplicationKind(
+  detectedKind: ImportDatasetDetectionKind,
+  explicitKind: MappedImportKind | null,
+  fallbackKind: MappedImportKind,
+  worksheetCount: number,
+): MappedImportKind {
+  if (explicitKind && worksheetCount <= 1 &&
+      (detectedKind === "products" || detectedKind === "inventory" || detectedKind === "suppliers" || detectedKind === "unknown")) {
+    return explicitKind;
+  }
+  if (["products", "customers", "suppliers", "inventory", "product_units"].includes(detectedKind)) {
+    return detectedKind as MappedImportKind;
+  }
+  return fallbackKind;
+}
 
 const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
   products: [
@@ -538,6 +570,7 @@ const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
     "customer_code", "business_name", "customer_name", "contact_name", "phone", "email",
     "address", "tax_number",
   ],
+  suppliers: ["supplier_code", "supplier_name", "contact_name", "phone", "email", "address", "supplier_status"],
   inventory: [
     "item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity",
     "reserved_quantity", "as_of_date", "batch_number", "expiry_date",
@@ -548,6 +581,7 @@ const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
 const REQUIRED_IMPORT_FIELDS: Record<MappedImportKind, readonly string[]> = {
   products: ["item_code", "product_name", "unit"],
   customers: ["customer_code"],
+  suppliers: ["supplier_code", "supplier_name"],
   inventory: ["item_code", "quantity", "warehouse_code", "as_of_date"],
   product_units: ["item_code", "unit_code", "unit_name", "conversion_factor"],
 };
