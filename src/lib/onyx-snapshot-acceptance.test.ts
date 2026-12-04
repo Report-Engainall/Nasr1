@@ -3,7 +3,6 @@ import {
   getOnyxSnapshotApplicationBlockedMessage,
   isOnyxSnapshotApplicationEnabled,
   isOnyxSnapshotReadyForApplication,
-  PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
 } from "./onyx-snapshot-acceptance";
 
 describe("Onyx staged snapshot application readiness", () => {
@@ -25,11 +24,9 @@ describe("Onyx staged snapshot application readiness", () => {
 });
 
 describe("Onyx snapshot application gates", () => {
-  it("fails closed for product snapshots until the safe server upsert exists", () => {
-    expect(isOnyxSnapshotApplicationEnabled("products")).toBe(false);
-    expect(getOnyxSnapshotApplicationBlockedMessage("products")).toBe(
-      PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
-    );
+  it("allows product snapshot application after the audited upsert contract is available", () => {
+    expect(isOnyxSnapshotApplicationEnabled("products")).toBe(true);
+    expect(getOnyxSnapshotApplicationBlockedMessage("products")).toBeNull();
   });
 
   it("keeps approved customer and product-unit application paths available", () => {
