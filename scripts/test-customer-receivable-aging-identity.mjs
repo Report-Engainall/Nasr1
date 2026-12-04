@@ -129,6 +129,76 @@ async function main(){
  assert.match(crossTenantInsertError.message,/active APP_ONLY financial source/i);
  const rejectedInvoice=await db.unsafe("select count(*)::integer as count from public.customer_invoices where id=$1::uuid",[ids.invoices[2]]);
  assert.equal(rejectedInvoice[0].count,0,"rejected cross-tenant invoice must not persist");
+
+ // Prove the tenant composite FK itself is the rejecting boundary, independent
+ // of the APP_ONLY source guard above. Disable only that one business trigger
+ // inside a savepoint; PostgreSQL's internal RI constraint triggers stay enabled.
+ // Rolling back the savepoint restores the business trigger before this test exits.
+ let tenantFkOnlyInsertError=null;
+ await db.begin(async transaction => {
+  await transaction.unsafe("SAVEPOINT p2_customer_invoice_tenant_fk_probe");
+  await transaction.unsafe(
+   "ALTER TABLE public.customer_invoices DISABLE TRIGGER customer_invoices_app_only_financial_source_guard"
+  );
+
+  const sourceGuardState=await transaction.unsafe(
+   "select tgenabled from pg_catalog.pg_trigger "+
+   "where tgrelid='public.customer_invoices'::regclass "+
+   "and tgname='customer_invoices_app_only_financial_source_guard' and not tgisinternal"
+  );
+  assert.equal(sourceGuardState.length,1,"only the APP_ONLY invoice source guard is disabled for the FK-only probe");
+  assert.equal(sourceGuardState[0].tgenabled,"D","APP_ONLY source guard must be disabled only within this isolated savepoint");
+
+  const tenantFkRuntime=await transaction.unsafe(
+   "select constraint_row.convalidated, "+
+   "count(trigger_row.oid)::integer as trigger_count, "+
+   "count(trigger_row.oid) filter(where trigger_row.tgenabled='D')::integer as disabled_trigger_count "+
+   "from pg_catalog.pg_constraint constraint_row "+
+   "left join pg_catalog.pg_trigger trigger_row on trigger_row.tgconstraint=constraint_row.oid "+
+   "where constraint_row.conrelid='public.customer_invoices'::regclass "+
+   "and constraint_row.conname='tenant_integrity_invoices_customer_org_fk' "+
+   "group by constraint_row.oid,constraint_row.convalidated"
+  );
+  assert.equal(tenantFkRuntime.length,1,"tenant composite FK must remain installed during the isolated probe");
+  assert.equal(tenantFkRuntime[0].convalidated,true,"tenant composite FK must remain validated");
+  assert.ok(tenantFkRuntime[0].trigger_count>0,"PostgreSQL internal RI triggers must remain attached");
+  assert.equal(tenantFkRuntime[0].disabled_trigger_count,0,"no internal tenant FK trigger may be disabled");
+
+  await transaction.unsafe("SAVEPOINT p2_customer_invoice_fk_insert");
+  try{
+   await transaction.unsafe(
+    "insert into public.customer_invoices(id,organization_id,customer_id,order_id,invoice_number,status,issued_at,due_at,currency,subtotal,tax_amount,total_amount) "+
+    "values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'issued',now()-interval '60 days',now()-interval '45 days','YER',333.33,0,333.33)",
+    [ids.invoices[2],organizationId,ids.foreignCustomer,ids.orders[2],"P2-AGING-INVOICE-FK-X-"+suffix]
+   );
+  }catch(error){
+   tenantFkOnlyInsertError=error;
+   await transaction.unsafe("ROLLBACK TO SAVEPOINT p2_customer_invoice_fk_insert");
+  }
+  assert.ok(tenantFkOnlyInsertError,"tenant composite FK must reject a cross-organization customer reference after the source guard is bypassed");
+  assert.equal(tenantFkOnlyInsertError.code,"23503","the independent tenant FK must raise SQLSTATE 23503");
+  assert.equal(
+   tenantFkOnlyInsertError.constraint_name,
+   "tenant_integrity_invoices_customer_org_fk",
+   "the validated customer/organization composite FK must be the exact rejecting constraint"
+  );
+  const fkRejectedInvoice=await transaction.unsafe(
+   "select count(*)::integer as count from public.customer_invoices where id=$1::uuid",
+   [ids.invoices[2]]
+  );
+  assert.equal(fkRejectedInvoice[0].count,0,"FK-rejected cross-tenant invoice must not persist");
+
+  await transaction.unsafe("ROLLBACK TO SAVEPOINT p2_customer_invoice_tenant_fk_probe");
+  const restoredSourceGuard=await transaction.unsafe(
+   "select tgenabled from pg_catalog.pg_trigger "+
+   "where tgrelid='public.customer_invoices'::regclass "+
+   "and tgname='customer_invoices_app_only_financial_source_guard' and not tgisinternal"
+  );
+  assert.equal(restoredSourceGuard.length,1,"APP_ONLY source guard must exist after savepoint rollback");
+  assert.equal(restoredSourceGuard[0].tgenabled,"O","APP_ONLY source guard must be restored before commit");
+  await transaction.unsafe("RELEASE SAVEPOINT p2_customer_invoice_tenant_fk_probe");
+ });
+
  await setIdentity(managerDb,manager.auth_user_id,manager.email);
  const invoiceFixtureDiagnostics=await db.unsafe(
   "select i.id::text as invoice_id,i.customer_id::text as customer_id,coalesce(c.business_name,c.contact_name) as customer_name,i.status,i.currency,i.total_amount::text as total_amount,i.issued_at,i.due_at "+
