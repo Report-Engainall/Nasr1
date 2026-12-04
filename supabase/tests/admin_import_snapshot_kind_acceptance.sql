@@ -25,6 +25,44 @@ CREATE TABLE public.onyx_snapshot_rows(id uuid PRIMARY KEY,snapshot_id uuid NOT 
 CREATE TABLE public.categories(id uuid PRIMARY KEY,organization_id uuid NOT NULL REFERENCES public.organizations(id),name text NOT NULL,is_active boolean NOT NULL);
 CREATE TABLE public.products(id uuid PRIMARY KEY,organization_id uuid NOT NULL REFERENCES public.organizations(id),name text NOT NULL,item_code text NOT NULL,barcode text,unit text NOT NULL,description text,category_id uuid,status text NOT NULL,base_price numeric(14,2) NOT NULL,price_wholesale_of_wholesale numeric(14,2) NOT NULL,price_wholesale numeric(14,2) NOT NULL,price_retail numeric(14,2) NOT NULL);
 CREATE TABLE public.customers(id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),organization_id uuid NOT NULL REFERENCES public.organizations(id),customer_code text NOT NULL,business_name text NOT NULL,contact_name text,phone text,email text,address text,tier text NOT NULL,status text NOT NULL,credit_limit numeric(14,2) NOT NULL DEFAULT 0);
+CREATE TABLE public.suppliers(
+  id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES public.organizations(id),
+  supplier_code text NOT NULL,
+  name text NOT NULL,
+  contact_name text,
+  phone text,
+  email text,
+  address text,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  updated_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  UNIQUE (organization_id, supplier_code)
+);
+CREATE TABLE public.import_profiles(
+  id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
+  organization_id uuid NOT NULL REFERENCES public.organizations(id),
+  profile_name text NOT NULL,
+  report_type text NOT NULL,
+  source text NOT NULL DEFAULT 'manual',
+  version integer NOT NULL DEFAULT 1,
+  required_columns jsonb NOT NULL DEFAULT '[]'::jsonb,
+  optional_columns jsonb NOT NULL DEFAULT '[]'::jsonb,
+  ignored_columns jsonb NOT NULL DEFAULT '[]'::jsonb,
+  synonyms jsonb NOT NULL DEFAULT '{}'::jsonb,
+  transformation_rules jsonb NOT NULL DEFAULT '[]'::jsonb,
+  validation_rules jsonb NOT NULL DEFAULT '[]'::jsonb,
+  matching_key text NOT NULL DEFAULT 'item_code',
+  merge_strategy text NOT NULL DEFAULT 'manual_review',
+  date_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
+  is_full_dataset boolean NOT NULL DEFAULT false,
+  status text NOT NULL DEFAULT 'draft',
+  created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
+  published_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  updated_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  UNIQUE (organization_id, profile_name, version)
+);
 CREATE TABLE public.audit_logs(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,organization_id uuid NOT NULL,actor_id uuid,action text NOT NULL,entity_type text NOT NULL,entity_id uuid NOT NULL,old_value jsonb NOT NULL,new_value jsonb NOT NULL);
 
 CREATE OR REPLACE FUNCTION public.save_admin_catalog_product(p_product_id uuid,p_payload jsonb)
@@ -110,6 +148,7 @@ $f$;
 \ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql
 \ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql
 \ir ../migrations/20261205093000_admin_import_product_snapshot_upsert.sql
+\ir ../migrations/20261205100000_admin_import_supplier_snapshot_application.sql
 
 INSERT INTO public.organizations VALUES
 ('11111111-1111-4111-8111-111111111111',true),
@@ -132,6 +171,9 @@ INSERT INTO public.import_jobs VALUES
 ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111','completed','unified_import_products'),
 ('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111','completed','unified_import_customers'),
 ('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','completed','unified_import_products');
+INSERT INTO public.import_jobs VALUES
+('12121212-1212-4121-8121-121212121212','11111111-1111-4111-8111-111111111111','completed','unified_import_suppliers');
+
 INSERT INTO public.onyx_snapshots VALUES
 ('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',2),
 ('77777777-7777-4777-8777-777777777777','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',1),
@@ -139,6 +181,23 @@ INSERT INTO public.onyx_snapshots VALUES
 ('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',2),
 ('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ready',95,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',1),
 ('dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',1);
+INSERT INTO public.suppliers(id,organization_id,supplier_code,name,contact_name,phone,email,address,status)
+VALUES
+('17171717-1717-4171-8171-171717171717','11111111-1111-4111-8111-111111111111','SUP-001','المورد القديم','مسؤول سابق','777000000','old@example.test','صنعاء','active'),
+('18181818-1818-4181-8181-181818181818','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','SUP-001','مورد مؤسسة أخرى','مسؤول آخر','700000000','other@example.test','عدن','active');
+INSERT INTO public.onyx_snapshots(id,organization_id,status,data_quality_score,source_import_job_id,row_count)
+VALUES ('13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',
+        'ready',98,'12121212-1212-4121-8121-121212121212',4);
+INSERT INTO public.onyx_snapshot_rows(id,snapshot_id,organization_id,row_number,canonical_key,row_hash,status,data)
+VALUES
+('14141414-1414-4141-8141-141414141414','13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',1,'SUP-001','supplier-update-row','valid',
+ '{"supplier_code":"SUP-001","supplier_name":"المورد بعد التحديث","phone":"777000001"}'::jsonb),
+('15151515-1515-4151-8151-151515151515','13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',2,'SUP-002','supplier-create-row','valid',
+ '{"supplier_code":"SUP-002","supplier_name":"مورد جديد","contact_name":"مسؤول جديد","phone":"777000002"}'::jsonb),
+('16161616-1616-4161-8161-161616161616','13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',3,NULL,'supplier-invalid-row','valid',
+ '{"supplier_name":"مورد بلا كود"}'::jsonb),
+('19191919-1919-4191-8191-191919191919','13131313-1313-4131-8131-131313131313','11111111-1111-4111-8111-111111111111',4,'SUP-002','supplier-duplicate-row','valid',
+ '{"supplier_code":"SUP-002","supplier_name":"مكرر في الملف"}'::jsonb);
 INSERT INTO public.onyx_snapshot_rows(id,snapshot_id,organization_id,row_number,canonical_key,row_hash,status,data)
 VALUES
 ('99999999-9999-4999-8999-999999999991','66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111',1,'000125','hash-complete','valid',
@@ -368,6 +427,122 @@ BEGIN
 END;
 $acceptance$;
 
+DO $supplier_acceptance$
+DECLARE
+  v_result jsonb;
+  v_replay jsonb;
+  v_profile uuid;
+  v_profile_replay uuid;
+  v_message text;
+  v_state text;
+  v_supplier_count integer;
+BEGIN
+  v_profile := public.ensure_supplier_import_profile();
+  v_profile_replay := public.ensure_supplier_import_profile();
+  IF v_profile IS NULL OR v_profile_replay IS DISTINCT FROM v_profile THEN
+    RAISE EXCEPTION 'supplier import profile must be created once and reused';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.import_profiles ip
+     WHERE ip.id = v_profile
+       AND ip.organization_id = '11111111-1111-4111-8111-111111111111'
+       AND ip.matching_key = 'supplier_code'
+       AND ip.required_columns = '["supplier_code","supplier_name"]'::jsonb
+       AND ip.status = 'active'
+  ) THEN
+    RAISE EXCEPTION 'supplier import profile is missing its tenant scope or required matching fields';
+  END IF;
+
+  BEGIN
+    PERFORM public.apply_admin_import_snapshot(
+      '13131313-1313-4131-8131-131313131313','customers','supplier-wrong-kind-attempt-001'
+    );
+    RAISE EXCEPTION 'supplier snapshot unexpectedly entered the customer path';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message=MESSAGE_TEXT, v_state=RETURNED_SQLSTATE;
+    IF v_state<>'22023' OR v_message NOT LIKE '%does not match the snapshot source job type%' THEN
+      RAISE EXCEPTION 'supplier/customer source-kind mismatch was not rejected (%): %',v_state,v_message;
+    END IF;
+  END;
+
+  v_result := public.apply_admin_import_snapshot(
+    '13131313-1313-4131-8131-131313131313','suppliers','supplier-snapshot-application-key-001'
+  );
+  IF v_result->>'status'<>'applied'
+     OR v_result->>'created'<>'1'
+     OR v_result->>'updated'<>'1'
+     OR v_result->>'skipped_duplicates'<>'1'
+     OR v_result->>'rejected'<>'1' THEN
+    RAISE EXCEPTION 'supplier import counters do not match create/update/duplicate/reject rows: %',v_result;
+  END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM public.suppliers
+     WHERE organization_id='11111111-1111-4111-8111-111111111111'
+       AND supplier_code='SUP-001'
+       AND name='المورد بعد التحديث'
+       AND contact_name='مسؤول سابق'
+       AND phone='777000001'
+       AND email='old@example.test'
+       AND address='صنعاء'
+       AND status='active'
+  ) THEN
+    RAISE EXCEPTION 'supplier upsert did not update sent values while preserving omitted contact/status values';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.suppliers
+     WHERE organization_id='11111111-1111-4111-8111-111111111111'
+       AND supplier_code='SUP-002'
+       AND name='مورد جديد'
+       AND status='inactive'
+  ) THEN
+    RAISE EXCEPTION 'new supplier without an explicit approved status must remain inactive';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.suppliers
+     WHERE organization_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+       AND supplier_code='SUP-001'
+       AND name='مورد مؤسسة أخرى'
+  ) THEN
+    RAISE EXCEPTION 'supplier import changed a record belonging to another organization';
+  END IF;
+
+  SELECT count(*) INTO v_supplier_count FROM public.suppliers
+   WHERE organization_id='11111111-1111-4111-8111-111111111111';
+  IF v_supplier_count<>2 THEN
+    RAISE EXCEPTION 'supplier import created a duplicate or lost a supplier row; count=%',v_supplier_count;
+  END IF;
+  IF (SELECT count(*) FROM public.audit_logs
+       WHERE organization_id='11111111-1111-4111-8111-111111111111'
+         AND action IN ('supplier.created_from_import','supplier.updated_from_import'))<>2 THEN
+    RAISE EXCEPTION 'supplier import must audit both supplier creation and update';
+  END IF;
+
+  v_replay := public.apply_admin_import_snapshot(
+    '13131313-1313-4131-8131-131313131313','suppliers','supplier-snapshot-application-key-001'
+  );
+  IF v_replay->>'idempotent_replay'<>'true' OR v_replay->>'created'<>'1' OR v_replay->>'updated'<>'1' THEN
+    RAISE EXCEPTION 'supplier snapshot replay did not return the original result';
+  END IF;
+  SELECT count(*) INTO v_supplier_count FROM public.suppliers
+   WHERE organization_id='11111111-1111-4111-8111-111111111111';
+  IF v_supplier_count<>2 THEN
+    RAISE EXCEPTION 'supplier snapshot replay created duplicate directory records';
+  END IF;
+
+  BEGIN
+    PERFORM public.apply_admin_import_snapshot(
+      '13131313-1313-4131-8131-131313131313','suppliers','supplier-snapshot-other-key-002'
+    );
+    RAISE EXCEPTION 'same supplier snapshot unexpectedly accepted a different idempotency key';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message=MESSAGE_TEXT, v_state=RETURNED_SQLSTATE;
+    IF v_state<>'22023' OR v_message NOT LIKE '%already applied%' THEN
+      RAISE EXCEPTION 'supplier snapshot replay key mismatch was not rejected (%): %',v_state,v_message;
+    END IF;
+  END;
+END;
+$supplier_acceptance$;
 
 DO $acl$
 BEGIN
@@ -380,4 +555,4 @@ BEGIN
 END;
 $acl$;
 
-SELECT 'PASS: PostgreSQL 17 snapshot source-kind binding, existing-product upsert and unknown tier-price preservation, later-valid duplicate row, new-product price fail-closed, same-snapshot replay-key binding, cross-snapshot key conflict rollback, tenant isolation, audit and customer pending state' AS result;
+SELECT 'PASS: PostgreSQL 17 snapshot source-kind binding, product price preservation, customer pending state, supplier create/update and omitted-field preservation, inactive supplier review, duplicate/reject counters, idempotent replay, tenant isolation, profile reuse and audit' AS result;
