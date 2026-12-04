@@ -4,14 +4,9 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "ensure-env": "node scripts/ensure-env.mjs",
-    "predev": "node scripts/ensure-env.mjs",
     "dev": "vite --host 0.0.0.0",
-    "prebuild": "node scripts/ensure-env.mjs",
     "build": "vite build",
-    "prepreview": "node scripts/ensure-env.mjs",
     "preview": "vite preview --host 0.0.0.0",
-    "pretest": "node scripts/ensure-env.mjs",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
