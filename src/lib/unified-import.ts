@@ -539,7 +539,10 @@ export function resolveImportApplicationKind(
   fallbackKind: MappedImportKind,
   worksheetCount: number,
 ): MappedImportKind {
-  if (explicitKind && worksheetCount <= 1) return explicitKind;
+  if (explicitKind && worksheetCount <= 1 &&
+      (detectedKind === "products" || detectedKind === "inventory" || detectedKind === "unknown")) {
+    return explicitKind;
+  }
   if (["products", "customers", "inventory", "product_units"].includes(detectedKind)) {
     return detectedKind as MappedImportKind;
   }
