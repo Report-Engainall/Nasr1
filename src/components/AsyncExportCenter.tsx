@@ -112,10 +112,10 @@ function AsyncExportJobRow({ job, busy, onDownload, onRetry, onCancel }: AsyncEx
 
 export function AsyncExportCenter() {
   const { user, ready, sessionRevision } = useAuth();
-  if (!ready) return <main dir="rtl" role="status" className="mx-auto max-w-7xl p-6">جار التحقق من صلاحية الوصول إلى مركز التصدير…</main>;
+  if (!ready) return <section dir="rtl" role="status" className="mx-auto max-w-7xl p-6">جار التحقق من صلاحية الوصول إلى مركز التصدير…</section>;
   if (!user) return <Login />;
   if (!rolesCanAccessView(user.roles, "exports")) {
-    return <main dir="rtl" className="mx-auto max-w-7xl p-6"><section role="alert" className="rounded-xl border p-5"><h1 className="font-bold">الوصول إلى مركز التصدير غير متاح</h1><p className="mt-2 text-sm">يتطلب هذا المركز صلاحية الوصول إلى مساحة البيانات. تظل صلاحيات الخادم وواجهات RPC هي المرجع النهائي.</p></section></main>;
+    return <section dir="rtl" className="mx-auto max-w-7xl p-6"><section role="alert" className="rounded-xl border p-5"><h1 className="font-bold">الوصول إلى مركز التصدير غير متاح</h1><p className="mt-2 text-sm">يتطلب هذا المركز صلاحية الوصول إلى مساحة البيانات. تظل صلاحيات الخادم وواجهات RPC هي المرجع النهائي.</p></section></section>;
   }
   return <AsyncExportCenterWorkspace key={user.id + ":" + user.profileId + ":" + sessionRevision} />;
 }
@@ -203,7 +203,7 @@ function AsyncExportCenterWorkspace() {
     finally { setBusy(null); }
   }
 
-  return <main dir="rtl" className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
+  return <section dir="rtl" className="mx-auto max-w-7xl space-y-6 p-4 md:p-6">
     <header className="flex flex-col gap-3 border-b border-border pb-5 sm:flex-row sm:items-start sm:justify-between">
       <div><p className="text-xs font-semibold tracking-wide text-primary">مركز البيانات والتقارير</p>
         <h1 className="mt-1 text-2xl font-bold text-foreground">تصدير الطلبات غير المتزامن</h1>
@@ -248,5 +248,5 @@ function AsyncExportCenterWorkspace() {
       </table></div>
       <p className="text-xs leading-5 text-muted-foreground">تُنظَّف الملفات بعد انتهاء صلاحيتها. رابط التنزيل موقّع لمدة 60 ثانية فقط ولا يفتح الوصول العام.</p>
     </section>
-  </main>;
+  </section>;
 }
