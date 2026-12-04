@@ -281,6 +281,12 @@ async function main() {
       const submittedDecision = await transition("SUBMIT_FOR_REVIEW", 1, null, null, submitDecisionCommand);
       assert.equal(submittedDecision.outcome.state, "IN_REVIEW");
       assert.equal(submittedDecision.outcome.version, 2);
+      assert.equal(submittedDecision.outcome.eventCount, 2,
+        "the first transition response must include its newly committed event");
+      assert.equal(submittedDecision.outcome.history.length, 2,
+        "the first transition response history must align with its version");
+      assert.equal(submittedDecision.outcome.history[1].type, "SUBMIT_FOR_REVIEW");
+      assert.equal(submittedDecision.outcome.history[1].id, submitDecisionCommand.eventId);
       const submittedDecisionReplay = await transition("SUBMIT_FOR_REVIEW", 1, null, null, submitDecisionCommand);
       assert.equal(submittedDecisionReplay.duplicate, true,
         "the same decision transition idempotency key and payload must replay the saved result");
@@ -288,6 +294,9 @@ async function main() {
         "replaying a decision transition must not create another version");
       assert.equal(submittedDecisionReplay.outcome.eventCount, 2,
         "replaying a decision transition must not append another event");
+      assert.equal(submittedDecisionReplay.outcome.history.length, 2);
+      assert.equal(submittedDecisionReplay.outcome.history[1].idempotencyKey, submitDecisionCommand.idempotencyKey,
+        "the saved replay snapshot must retain the idempotency identity of the committed event");
       await expectSqlState(tx, "23505", () => transition("SUBMIT_FOR_REVIEW", 1, null, null, {
         ...submitDecisionCommand,
         reason: "حمولة مختلفة بالمفتاح نفسه.",
@@ -650,7 +659,7 @@ async function main() {
     });
 
     process.stdout.write(
-      "PASS PostgreSQL 17 outcome learning acceptance: source-derived expected/actual metrics, complete evidence and lessons, Candidate v2, duplicate-source protection, immutable snapshots, append-only events, maker-checker approval, tenant-scoped RPC access, and preserved base rule/profile version. All fixture writes rolled back.\n",
+      "PASS PostgreSQL 17 outcome learning acceptance: source-derived expected/actual metrics, complete evidence and lessons, decision transition idempotent replay/conflict with full event snapshots, Candidate v2, duplicate-source protection, immutable snapshots, append-only events, Maker/Checker approval replay, same-role cross-tenant read/command denial, and preserved base rule/profile version. All fixture writes rolled back.\n",
     );
   } finally {
     await db.end({ timeout: 5 }).catch(() => {});
