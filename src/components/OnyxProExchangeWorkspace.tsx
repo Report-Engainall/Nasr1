@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { ErpReadSyncPanel } from "@/components/ErpReadSyncPanel";
 import { supabase } from "@/integrations/supabase/client";
 import { ArrowRight, Download, FileSpreadsheet, FileText, PackageCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { fetchActiveInventoryWarehouses, type ActiveInventoryWarehouse } from "@/lib/api";
@@ -482,6 +483,8 @@ export function OnyxProExchangeWorkspace({ onBack, onOpenImport, canManageImport
         )}
       </section>
 
+      {/* Status reads remain available; starting/resuming vendor transport needs verified edition, licence, API and sandbox evidence. */}
+      {canManageImports && <ErpReadSyncPanel canManage={canManageImports} vendorTransportReady={false} />}
 
       {canManageImports && (
         <section className="panel" style={{ display: "grid", gap: 12 }} aria-label="تصدير بيانات الأغبري الحالية إلى Onyx">

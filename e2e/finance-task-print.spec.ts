@@ -218,6 +218,7 @@ async function assertRouteViewportAtWidth(page: Page, route: string, width: numb
           tag: element.tagName.toLowerCase(),
           id: element.id || null,
           className: typeof element.className === "string" ? element.className : null,
+          left: Math.round(rect.left),
           right: Math.round(rect.right),
           width: Math.round(rect.width),
           position: style.position,
@@ -1005,7 +1006,10 @@ test("manager records one receipt across two same-currency customer invoices and
       await expect(printPage.locator("body")).toContainText(new Intl.NumberFormat("ar-YE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(35) + " YER");
       await expect(printPage.locator("body")).toContainText(new Intl.NumberFormat("ar-YE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(60) + " YER");
       await expect(printPage.locator("body")).toContainText("لا تنشئ الطباعة أي حركة مالية جديدة أو تغيّر الأرصدة");
-      await expect.poll(() => printPage.evaluate(() => document.documentElement.dataset.e2ePrintInvoked)).toBe("true", { timeout: 10_000 });
+      await expect.poll(
+        () => printPage.evaluate(() => document.documentElement.dataset.e2ePrintInvoked),
+        { timeout: 10_000 },
+      ).toBe("true");
       const styles = await printPage.locator("style").allTextContents();
       expect(styles.join(" ")).toContain("A4");
       const html = await printPage.locator("html").evaluate((element) => element.outerHTML);
