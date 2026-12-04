@@ -1883,12 +1883,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       return;
     }
     const description = importKind === "products"
-      ? "ستظل الأصناف الجديدة غير منشورة. أي أسعار أو تصنيفات غير مكتملة تتطلب مراجعة المدير قبل النشر، ولا تُنفذ هذه العملية تسوية للمخزون."
-      : "سيُنشأ العملاء الجدد بحالة انتظار وبشريحة تجزئة افتراضية. لن تُستورد أرصدة أو حدود ائتمان أو صلاحيات أو شرائح أسعار معتمدة من ملف المصدر.";
+      ? "ستظل الأصناف الجديدة غير منشورة حتى يراجعها المدير. الصنف الموجود المطابق لكود الصنف سيُحدّث عبر مسار حفظ الكتالوج المعتمد. ستُغيّر الأسعار الصالحة الواردة فقط، وتبقى شرائح الأسعار والباركود والوصف والتصنيف والحالة كما هي عند غيابها من المصدر. الصفوف ذات الأسعار الأربعة غير المكتملة لا تنشئ صنفًا جديدًا. لا تُنفذ هذه العملية حركة مخزون أو تسوية كمية."
+      : "سيُنشأ العملاء الجدد بحالة انتظار وبشريحة تجزئة افتراضية. لن تُحدّث سجلات العملاء الموجودة، ولن تُستورد أرصدة أو حدود ائتمان أو صلاحيات أو شرائح أسعار معتمدة من ملف المصدر.";
     if (!window.confirm(
       "اعتماد لقطة " + (snapshot.source_file_name ?? snapshot.id) + " كـ" +
       (importKind === "products" ? "أصناف" : "عملاء") + "؟\n\n" + description +
-      "\n\nلن تُحدّث السجلات الموجودة. التكرارات ستُتجاوز، ويُحفظ سجل تدقيق. لا يمكن تطبيق اللقطة نفسها مرة ثانية."
+      "\n\nالصفوف المكررة داخل اللقطة تُتجاوز بعد أول تطبيق ناجح للكود. يُسجّل التغيير في تدقيق الكتالوج. إعادة الطلب لنفس اللقطة آمنة وتعيد النتيجة المحفوظة دون تكرار الكتابة."
     )) return;
 
     setApplicationBusyId(snapshot.id);
@@ -1897,7 +1897,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     try {
       const result = await applyAdminImportSnapshot(snapshot.id, importKind);
       setApplicationNotice({ snapshotId: snapshot.id, importKind, result });
+      const updatedValue = (result as AdminImportApplicationResult & { updated?: unknown }).updated;
+      const updatedText = typeof updatedValue === "number" && Number.isSafeInteger(updatedValue) && updatedValue >= 0
+        ? "حُدّث " + formatNumber(updatedValue)
+        : "عدد التحديثات غير متاح";
       const summary = "اكتمل الاعتماد: أُنشئ " + formatNumber(result.created) +
+        "، " + updatedText +
         "، تكرر وتُجاوز " + formatNumber(result.skipped_duplicates) +
         "، مرفوض " + formatNumber(result.rejected) + ".";
       setStatusMessage(summary);
@@ -2251,9 +2256,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                       <>
                         <Button disabled={!canRollbackImport || Boolean(applicationBusyId) || snapshot.data_quality_score < 75 || !snapshot.import_kind || !isOnyxSnapshotApplicationEnabled(snapshot.import_kind)}
                           onClick={() => void applyReadySnapshot(snapshot)}>
-                          {applicationBusyId === snapshot.id ? "جارٍ الاعتماد…" :
+                          {applicationBusyId === snapshot.id ? "جارٍ الاعتماد والتحديث…" :
                             snapshot.import_kind === "products" && !isOnyxSnapshotApplicationEnabled("products") ? "تطبيق الأصناف متوقف مؤقتًا" :
-                            snapshot.import_kind === "products" ? "اعتماد الأصناف" :
+                            snapshot.import_kind === "products" ? "اعتماد وتحديث الأصناف" :
                             snapshot.import_kind === "customers" ? "اعتماد العملاء" :
                             snapshot.import_kind === "product_units" ? "اعتماد تحويلات الوحدات" : "النوع غير مؤكد"}
                         </Button>
@@ -2307,7 +2312,14 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           {applicationNotice && <div className="privacy-note" role="status">
             <ShieldCheck size={17} /><span>
               {applicationNotice.result.idempotent_replay ? "هذه اللقطة سبق اعتمادها؛ أعاد الخادم النتيجة المحفوظة دون تكرار." : "نتيجة الاعتماد المحفوظة: "}
-              أُنشئ {formatNumber(applicationNotice.result.created)}، التكرارات {formatNumber(applicationNotice.result.skipped_duplicates)}،
+              أُنشئ {formatNumber(applicationNotice.result.created)}، حُدّث {
+                (() => {
+                  const value = (applicationNotice.result as AdminImportApplicationResult & { updated?: unknown }).updated;
+                  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+                    ? formatNumber(value)
+                    : "غير متاح";
+                })()
+              }، التكرارات المتجاوزة {formatNumber(applicationNotice.result.skipped_duplicates)}،
               المرفوض {formatNumber(applicationNotice.result.rejected)}.
               {applicationNotice.importKind === "products" && " أسعار تحتاج مراجعة: " + formatNumber(applicationNotice.result.products_needing_price_review) +
                 "؛ تصنيفات تحتاج مراجعة: " + formatNumber(applicationNotice.result.products_needing_category_review) +
