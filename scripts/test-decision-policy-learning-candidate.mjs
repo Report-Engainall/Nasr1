@@ -103,6 +103,9 @@ async function main() {
   const staffClaims = await signIn(
     apiUrl, publishableKey, requiredEnv("E2E_STAFF_EMAIL"), requiredEnv("E2E_STAFF_PASSWORD"),
   );
+  const foreignManagerClaims = await signIn(
+    apiUrl, publishableKey, requiredEnv("E2E_EMAIL_B"), requiredEnv("E2E_PASSWORD_B"),
+  );
   const productId = requiredEnv("E2E_PRODUCT_ID");
   const db = postgres(databaseUrl, { max: 1, prepare: false, idle_timeout: 5 });
   class RollbackAcceptance extends Error {}
@@ -118,6 +121,17 @@ async function main() {
     const admin = actors.find(row => row.role === "admin" && row.organization_id === manager?.organization_id);
     assert.ok(manager, "an active same-tenant manager fixture is required");
     assert.ok(admin, "a separate same-tenant administrator is required for Maker/Checker approval");
+    const foreignProfiles = await db.unsafe(
+      "select p.id::text as profile_id,p.organization_id::text as organization_id " +
+      "from public.profiles p join public.user_roles r on r.profile_id=p.id and r.role='customer' " +
+      "where p.auth_user_id=$1::uuid and p.is_active",
+      [foreignManagerClaims.sub],
+    );
+    assert.equal(foreignProfiles.length, 1,
+      "the local seed must expose one active user in a different organization");
+    const foreignProfile = foreignProfiles[0];
+    assert.notEqual(foreignProfile.organization_id, manager.organization_id,
+      "the tenant-isolation actor must belong to a different organization");
 
     await db.begin(async (tx) => {
       const start = await tx.unsafe(
@@ -220,16 +234,73 @@ async function main() {
       assert.equal(proposal?.ok, true, "the manager must create the snapshot-backed decision");
       const outcomeId = proposal.outcome.id;
 
-      async function transition(eventType, expectedVersion, measuredOutcome = null, ownerProfileId = null) {
+      // Reuse the existing foreign customer auth fixture as a different-tenant manager
+      // only inside this rollback-only transaction, so the same-role tenant boundary is
+      // tested against a real authenticated principal rather than a staff/customer denial.
+      // Fixture role DML runs as the local database owner, never as authenticated.
+      await tx.unsafe("reset role");
+      await tx.unsafe(
+        "delete from public.user_roles where profile_id=$1::uuid and role='customer'",
+        [foreignProfile.profile_id],
+      );
+      await tx.unsafe(
+        "insert into public.user_roles(profile_id,role) values($1::uuid,'manager')",
+        [foreignProfile.profile_id],
+      );
+      await setActor(tx, foreignManagerClaims);
+      const foreignOutcomeRows = await tx.unsafe(
+        "select public.fetch_decision_outcomes(100,0) as result",
+      );
+      const foreignOutcomeRead = decode(foreignOutcomeRows[0].result);
+      assert.ok(Array.isArray(foreignOutcomeRead?.items));
+      assert.ok(!foreignOutcomeRead.items.some(item => item.id === outcomeId),
+        "a manager from another organization must not read the target decision or its snapshot");
+      await expectSqlState(tx, "42501", () => tx.unsafe(
+        "select public.command_decision_outcome($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text,NULL::uuid,NULL::jsonb)",
+        [outcomeId, randomUUID(), randomUUID(), "رفض الوصول عبر مؤسسة مختلفة."],
+      ), "cross-tenant decision transition denial");
+      await setActor(tx, managerClaims);
+
+      async function transition(eventType, expectedVersion, measuredOutcome = null, ownerProfileId = null, command = {}) {
+        const eventId = command.eventId ?? randomUUID();
+        const idempotencyKey = command.idempotencyKey ?? randomUUID();
+        const reason = command.reason ?? "اختبار دورة قرار معزولة.";
         const rows = await tx.unsafe(
           "select public.command_decision_outcome(" +
           "$1::uuid,$2::text,$3::text,$4::integer,$5::text,$6::text,$7::uuid,$8::jsonb) as result",
-          [outcomeId, randomUUID(), randomUUID(), expectedVersion, eventType,
-            "اختبار دورة قرار معزولة.", ownerProfileId, measuredOutcome],
+          [outcomeId, eventId, idempotencyKey, expectedVersion, eventType,
+            reason, ownerProfileId, measuredOutcome],
         );
         return decode(rows[0].result);
       }
-      assert.equal((await transition("SUBMIT_FOR_REVIEW", 1)).outcome.state, "IN_REVIEW");
+      const submitDecisionCommand = {
+        eventId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        reason: "إرسال القرار نفسه للمراجعة مرة واحدة.",
+      };
+      const submittedDecision = await transition("SUBMIT_FOR_REVIEW", 1, null, null, submitDecisionCommand);
+      assert.equal(submittedDecision.outcome.state, "IN_REVIEW");
+      assert.equal(submittedDecision.outcome.version, 2);
+      assert.equal(submittedDecision.outcome.eventCount, 2,
+        "the first transition response must include its newly committed event");
+      assert.equal(submittedDecision.outcome.history.length, 2,
+        "the first transition response history must align with its version");
+      assert.equal(submittedDecision.outcome.history[1].type, "SUBMIT_FOR_REVIEW");
+      assert.equal(submittedDecision.outcome.history[1].id, submitDecisionCommand.eventId);
+      const submittedDecisionReplay = await transition("SUBMIT_FOR_REVIEW", 1, null, null, submitDecisionCommand);
+      assert.equal(submittedDecisionReplay.duplicate, true,
+        "the same decision transition idempotency key and payload must replay the saved result");
+      assert.equal(submittedDecisionReplay.outcome.version, 2,
+        "replaying a decision transition must not create another version");
+      assert.equal(submittedDecisionReplay.outcome.eventCount, 2,
+        "replaying a decision transition must not append another event");
+      assert.equal(submittedDecisionReplay.outcome.history.length, 2);
+      assert.equal(submittedDecisionReplay.outcome.history[1].idempotencyKey, submitDecisionCommand.idempotencyKey,
+        "the saved replay snapshot must retain the idempotency identity of the committed event");
+      await expectSqlState(tx, "23505", () => transition("SUBMIT_FOR_REVIEW", 1, null, null, {
+        ...submitDecisionCommand,
+        reason: "حمولة مختلفة بالمفتاح نفسه.",
+      }), "decision transition idempotency payload conflict");
       assert.equal((await transition("APPROVE", 2)).outcome.state, "APPROVED");
       assert.equal((await transition("ASSIGN", 3, null, manager.profile_id)).outcome.state, "ASSIGNED");
       assert.equal((await transition("START_EXECUTION", 4)).outcome.state, "EXECUTING");
@@ -335,6 +406,19 @@ async function main() {
       assert.equal(created?.ok, true, "a verified measured decision must produce a learning candidate");
       assert.equal(created.duplicate, false);
       const candidate = created.candidate;
+      await setActor(tx, foreignManagerClaims);
+      const foreignLearningRows = await tx.unsafe(
+        "select public.fetch_decision_policy_learning_candidates(20,0) as result",
+      );
+      const foreignLearningList = decode(foreignLearningRows[0].result);
+      assert.ok(Array.isArray(foreignLearningList?.items));
+      assert.ok(!foreignLearningList.items.some(item => item.id === candidate.id),
+        "a manager from another organization must not read the target learning candidate");
+      await expectSqlState(tx, "42501", () => tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text)",
+        [candidate.id, randomUUID(), randomUUID(), "رفض الوصول لمرشح مؤسسة أخرى."],
+      ), "cross-tenant learning-candidate command denial");
+      await setActor(tx, managerClaims);
       assert.equal(candidate.candidateVersion, 2, "first learning candidate must be Candidate v2");
       assert.equal(candidate.baseProfileVersion, ruleVersion, "the base profile version must remain pinned");
       assert.equal(candidate.state, "DRAFT");
@@ -355,14 +439,35 @@ async function main() {
       assert.equal(replay.duplicate, true, "same source set must not create a second candidate version");
       assert.equal(replay.candidate.id, candidate.id);
 
+      const submitCandidateCommand = {
+        eventId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        reason: "إرسال المرشح للمراجعة المستقلة.",
+      };
       const submitRows = await tx.unsafe(
         "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text) as result",
-        [candidate.id, randomUUID(), randomUUID(), "إرسال المرشح للمراجعة المستقلة."],
+        [candidate.id, submitCandidateCommand.eventId, submitCandidateCommand.idempotencyKey, submitCandidateCommand.reason],
       );
       const submitted = decode(submitRows[0].result);
       assert.equal(submitted?.candidate.state, "IN_REVIEW");
       assert.equal(submitted.candidate.version, 2);
       assert.equal(submitted.candidate.eventCount, 2);
+      const submitReplayRows = await tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text) as result",
+        [candidate.id, submitCandidateCommand.eventId, submitCandidateCommand.idempotencyKey, submitCandidateCommand.reason],
+      );
+      const submitReplay = decode(submitReplayRows[0].result);
+      assert.equal(submitReplay?.duplicate, true,
+        "the exact submitted-candidate command replay must return its persisted snapshot");
+      assert.equal(submitReplay.candidate.version, 2,
+        "the exact submitted-candidate replay must not increment version");
+      assert.equal(submitReplay.candidate.eventCount, 2,
+        "the exact submitted-candidate replay must not append an event");
+      await expectSqlState(tx, "23505", () => tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text)",
+        [candidate.id, submitCandidateCommand.eventId, submitCandidateCommand.idempotencyKey,
+          "حمولة مختلفة بالمفتاح نفسه."],
+      ), "learning-candidate transition idempotency payload conflict");
 
       await expectSqlState(tx, "42501", () => tx.unsafe(
         "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text)",
@@ -402,9 +507,14 @@ async function main() {
       ), "staff read denial for learning candidates");
 
       await setActor(tx, adminClaims);
+      const approveCandidateCommand = {
+        eventId: randomUUID(),
+        idempotencyKey: randomUUID(),
+        reason: "اعتماد المرشح للمراجعة دون تفعيل القاعدة.",
+      };
       const approveRows = await tx.unsafe(
         "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text) as result",
-        [candidate.id, randomUUID(), randomUUID(), "اعتماد المرشح للمراجعة دون تفعيل القاعدة."],
+        [candidate.id, approveCandidateCommand.eventId, approveCandidateCommand.idempotencyKey, approveCandidateCommand.reason],
       );
       const approved = decode(approveRows[0].result);
       assert.equal(approved?.candidate.state, "APPROVED");
@@ -412,6 +522,22 @@ async function main() {
       assert.equal(approved.candidate.reviewedByProfileId, admin.profile_id);
       assert.equal(approved.candidate.eventCount, 3);
       assert.equal(approved.candidate.candidateSnapshot.activeProfileChanged, false);
+      const approveReplayRows = await tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text) as result",
+        [candidate.id, approveCandidateCommand.eventId, approveCandidateCommand.idempotencyKey, approveCandidateCommand.reason],
+      );
+      const approveReplay = decode(approveReplayRows[0].result);
+      assert.equal(approveReplay?.duplicate, true,
+        "the exact Maker/Checker approval replay must return the persisted approval");
+      assert.equal(approveReplay.candidate.version, 3,
+        "the approval replay must not increment candidate version");
+      assert.equal(approveReplay.candidate.eventCount, 3,
+        "the approval replay must not append another review event");
+      await expectSqlState(tx, "23505", () => tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,2,'APPROVE',$4::text)",
+        [candidate.id, approveCandidateCommand.eventId, approveCandidateCommand.idempotencyKey,
+          "سبب اعتماد مختلف بالمفتاح نفسه."],
+      ), "Maker/Checker approval idempotency payload conflict");
 
       // A later memory baseline remains after the source invoice was issued,
       // but differs from the terminal measurement timestamp. The save command
@@ -533,7 +659,7 @@ async function main() {
     });
 
     process.stdout.write(
-      "PASS PostgreSQL 17 outcome learning acceptance: source-derived expected/actual metrics, complete evidence and lessons, Candidate v2, duplicate-source protection, immutable snapshots, append-only events, maker-checker approval, tenant-scoped RPC access, and preserved base rule/profile version. All fixture writes rolled back.\n",
+      "PASS PostgreSQL 17 outcome learning acceptance: source-derived expected/actual metrics, complete evidence and lessons, decision transition idempotent replay/conflict with full event snapshots, Candidate v2, duplicate-source protection, immutable snapshots, append-only events, Maker/Checker approval replay, same-role cross-tenant read/command denial, and preserved base rule/profile version. All fixture writes rolled back.\n",
     );
   } finally {
     await db.end({ timeout: 5 }).catch(() => {});

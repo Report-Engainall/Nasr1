@@ -3,6 +3,7 @@ import { timestampMicroseconds } from "./timestamp-precision";
 import type { CashflowMeasurementProof } from "./cashflow-schedule-client";
 import { parseDecisionMemorySnapshot } from "./decision-memory-client";
 import type { DecisionMemorySnapshot } from "./decision-memory";
+import type { MetricUnit } from "./types";
 
 export type DecisionOutcomeState =
   | "PROPOSED" | "IN_REVIEW" | "APPROVED" | "REJECTED" | "DEFERRED"
@@ -40,6 +41,21 @@ export interface DecisionCandidateSnapshot {
   createdAt: string;
   expiresAt: string | null;
 }
+export interface DecisionOutcomeMeasuredView {
+  metricKey: string;
+  value: number;
+  unit: MetricUnit;
+  currency: string | null;
+  period: { from: string; to: string } | null;
+  asOf: string;
+  measuredAt: string;
+  formulaId: string;
+  formulaVersion: string;
+  evidenceIds: string[];
+  status: "VERIFIED";
+  completeness: "COMPLETE";
+  quality: "ACCEPTABLE";
+}
 export interface DecisionOutcomeView {
   id: string;
   candidateId: string;
@@ -56,7 +72,7 @@ export interface DecisionOutcomeView {
   approvedAt: string | null;
   assignedAt: string | null;
   executedAt: string | null;
-  measuredOutcome: { value: number; currency: string; asOf: string } | null;
+  measuredOutcome: DecisionOutcomeMeasuredView | null;
   memorySnapshot: DecisionMemorySnapshot | null;
   candidateSnapshot: DecisionCandidateSnapshot | null;
   eventCount: number;
@@ -136,51 +152,83 @@ const eventStateByType: Record<string, DecisionOutcomeState> = {
   RESUBMIT_FOR_REVIEW: "IN_REVIEW",
 };
 
+const allowedDecisionEventTransitions: Record<DecisionOutcomeState, string[]> = {
+  PROPOSED: ["SUBMIT_FOR_REVIEW"],
+  IN_REVIEW: ["APPROVE", "REJECT", "DEFER"],
+  APPROVED: ["ASSIGN"],
+  REJECTED: [],
+  DEFERRED: ["RESUBMIT_FOR_REVIEW"],
+  ASSIGNED: ["START_EXECUTION"],
+  EXECUTING: ["COMPLETE_EXECUTION"],
+  EXECUTED: ["MEASURE"],
+  MEASURED: [],
+};
+
 function isNullableIso(value: unknown): value is string | null {
   return value === null || iso(value);
 }
 
-function parseMeasuredOutcome(value: unknown): DecisionOutcomeView["measuredOutcome"] | undefined {
+function parseMeasuredOutcome(value: unknown): DecisionOutcomeMeasuredView | null | undefined {
   if (value === null) return null;
   const measured = record(value);
-  const period = record(measured?.period);
-  const periodFrom = period?.from;
-  const periodTo = period?.to;
+  const periodIsExplicitlyNull = measured?.period === null;
+  const period = periodIsExplicitlyNull ? null : record(measured?.period);
+  const periodValid = periodIsExplicitlyNull || (
+    period !== null &&
+    isoDay(period.from) &&
+    isoDay(period.to) &&
+    period.from <= period.to
+  );
+  const unit = measured?.unit;
+  const monetary = unit === "CURRENCY" || unit === "CURRENCY_PER_UNIT";
+  const currency = measured?.currency === undefined || measured.currency === null ? null : measured.currency;
+  const evidenceIds = measured?.evidenceIds;
   const asOfTime = instant(measured?.asOf);
   const measuredAtTime = instant(measured?.measuredAt);
+  const unitValid = ["COUNT", "RATIO", "CURRENCY", "CURRENCY_PER_UNIT", "QUANTITY", "DAYS", "TEXT"].includes(String(unit));
   if (
     !measured ||
     !str(measured.metricKey, 150) ||
     typeof measured.value !== "number" ||
     !Number.isFinite(measured.value) ||
-    !str(measured.unit, 50) ||
-    !str(measured.currency, 3) ||
-    !/^[A-Z]{3}$/.test(measured.currency) ||
+    Math.abs(measured.value) > Number.MAX_SAFE_INTEGER ||
+    !unitValid ||
+    (unit === "COUNT" && (!Number.isSafeInteger(measured.value) || measured.value < 0)) ||
+    (monetary
+      ? !str(currency, 3) || !/^[A-Z]{3}$/.test(currency)
+      : currency !== null) ||
     measured.status !== "VERIFIED" ||
     measured.completeness !== "COMPLETE" ||
     measured.quality !== "ACCEPTABLE" ||
-    !period ||
-    !isoDay(periodFrom) ||
-    !isoDay(periodTo) ||
-    periodFrom > periodTo ||
+    !periodValid ||
+    (monetary && periodIsExplicitlyNull) ||
     asOfTime === null ||
     measuredAtTime === null ||
     asOfTime > measuredAtTime ||
     !str(measured.formulaId, 150) ||
     !str(measured.formulaVersion, 80) ||
-    !Array.isArray(measured.evidenceIds) ||
-    measured.evidenceIds.length < 1 ||
-    measured.evidenceIds.length > 500 ||
-    measured.evidenceIds.some(id => !str(id, 500)) ||
-    new Set(measured.evidenceIds).size !== measured.evidenceIds.length
+    !Array.isArray(evidenceIds) ||
+    evidenceIds.length < 1 ||
+    evidenceIds.length > 500 ||
+    evidenceIds.some(id => !str(id, 500)) ||
+    new Set(evidenceIds).size !== evidenceIds.length
   ) return undefined;
   return {
+    metricKey: measured.metricKey,
     value: measured.value,
-    currency: measured.currency,
+    unit: unit as MetricUnit,
+    currency: currency as string | null,
+    period: periodIsExplicitlyNull ? null : { from: period!.from as string, to: period!.to as string },
     asOf: measured.asOf as string,
+    measuredAt: measured.measuredAt as string,
+    formulaId: measured.formulaId,
+    formulaVersion: measured.formulaVersion,
+    evidenceIds: [...evidenceIds] as string[],
+    status: "VERIFIED",
+    completeness: "COMPLETE",
+    quality: "ACCEPTABLE",
   };
 }
-
 function parseCandidateSnapshot(value: unknown): DecisionCandidateSnapshot | null {
   const raw = record(value);
   const proof = record(raw?.proof);
@@ -287,6 +335,7 @@ function parseOutcome(value: unknown): DecisionOutcomeView | null {
   const history: DecisionOutcomeEventView[] = [];
   const eventIds = new Set<string>();
   let priorAt = createdAtTime;
+  let priorState: DecisionOutcomeState = "PROPOSED";
   for (let index = 0; index < raw.history.length; index += 1) {
     const event = record(raw.history[index]);
     const actor = record(event?.actor);
@@ -296,6 +345,7 @@ function parseOutcome(value: unknown): DecisionOutcomeView | null {
       !event || !actor ||
       !str(event.id, 100) || eventIds.has(event.id) ||
       typeof event.type !== "string" || !Object.prototype.hasOwnProperty.call(eventStateByType, event.type) ||
+      (index === 0 ? event.type !== "CREATE" : !allowedDecisionEventTransitions[priorState].includes(event.type)) ||
       event.version !== expectedVersion ||
       eventAtTime === null ||
       eventAtTime < priorAt ||
@@ -306,6 +356,7 @@ function parseOutcome(value: unknown): DecisionOutcomeView | null {
     ) return null;
     eventIds.add(event.id);
     priorAt = eventAtTime;
+    if (index > 0) priorState = eventStateByType[event.type]!;
     history.push({
       id: event.id,
       type: event.type,
@@ -316,9 +367,24 @@ function parseOutcome(value: unknown): DecisionOutcomeView | null {
     });
   }
 
+  const approvalEvent = raw.history.find(item => record(item)?.type === "APPROVE");
+  const approvalActor = record(record(approvalEvent)?.actor);
+  const approvalMatches = approvalEvent
+    ? raw.approvedAt === record(approvalEvent)?.at && raw.approvedBy === approvalActor?.id
+    : raw.approvedAt === null && raw.approvedBy === null;
+  const assignmentEvent = raw.history.find(item => record(item)?.type === "ASSIGN");
+  const assignmentMatches = assignmentEvent
+    ? raw.assignedAt === record(assignmentEvent)?.at
+    : raw.assignedAt === null;
+  const executionEvent = raw.history.find(item => record(item)?.type === "COMPLETE_EXECUTION");
+  const executionMatches = executionEvent
+    ? raw.executedAt === record(executionEvent)?.at
+    : raw.executedAt === null;
   const latestEvent = raw.history[raw.history.length - 1] as UnknownRecord;
   if (
     eventStateByType[String(latestEvent.type)] !== raw.state ||
+    priorState !== raw.state ||
+    !approvalMatches || !assignmentMatches || !executionMatches ||
     (raw.state === "MEASURED") !== (measuredOutcome !== null) ||
     (raw.state === "MEASURED" && (!raw.executedAt || !raw.assignedAt || !raw.approvedAt)) ||
     (["ASSIGNED", "EXECUTING", "EXECUTED"].includes(String(raw.state)) && (!raw.approvedAt || !raw.assignedAt)) ||

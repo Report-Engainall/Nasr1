@@ -1,5 +1,6 @@
 import {buildEvidencePassport} from "./evidence-passport";
 import {decimalToMinorUnits,minorUnitsToNumber,roundedPercentageHundredths} from "./financial-precision";
+import {timestampMicroseconds} from "./timestamp-precision";
 import type {DecisionCandidate,EvidencePeriod,EvidenceRecord,EvidenceStatus,MetricSnapshot} from "./types";
 
 export interface CustomerRetentionRecord {
@@ -20,16 +21,14 @@ export interface CustomerRetentionReport {
  customers:Array<{customerRef:string;orderCountCurrent:number|null;orderCountPrevious:number|null;lastOrderAt:string|null;daysSinceLastOrder:number|null;activity:"ACTIVE"|"COOLING"|"AT_RISK"|"INACTIVE"|"NO_ORDER_DATE"|"UNKNOWN";repeatCustomer:boolean|null;status:EvidenceStatus;evidenceIds:string[];metricIds:string[];metricKeys:string[];formulaVersions:string[]}>;
  warnings:string[];
 }
-function day(value:string):number|null {
- if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return null;
- const time=Date.parse(value+"T00:00:00.000Z");
- return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===value?time:null;
+function timestamp(value:string):bigint|null {
+ return timestampMicroseconds(value);
 }
-function timestamp(value:string):number|null {
- if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00))$/.test(value))return null;
- if(day(value.slice(0,10))===null)return null;
- const parsed=Date.parse(value);
- return Number.isFinite(parsed)?parsed:null;
+function timestampDayStart(value:bigint):number|null {
+ const milliseconds=Number(value>=0n?value/1000n:-((-value+999n)/1000n));
+ if(!Number.isSafeInteger(milliseconds))return null;
+ const date=new Date(milliseconds);
+ return Number.isFinite(date.getTime())?date.setUTCHours(0,0,0,0):null;
 }
 function num(value:number|string|null):number|null {
  if(typeof value==="number")return Number.isFinite(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER?value:null;
@@ -46,7 +45,8 @@ export function buildCustomerRetentionReport(input:{
  const asOfTime=timestamp(input.asOf);
  if(asOfTime===null)throw new Error("asOf must be a valid timezone-qualified timestamp");
  const reportAsOfTime=asOfTime;
- const asOfDay=new Date(reportAsOfTime).setUTCHours(0,0,0,0);
+ const asOfDay=timestampDayStart(reportAsOfTime);
+ if(asOfDay===null)throw new Error("asOf must resolve to a valid UTC calendar day");
  const customerRefs=input.customers.map(c=>c.customerRef);
  const uniqueCustomers=new Set(customerRefs);
  const uniqueSales=new Set(input.salesByCurrency.map(s=>JSON.stringify([s.customerRef,s.currency])));
@@ -60,7 +60,7 @@ export function buildCustomerRetentionReport(input:{
  const coverageEvidenceMap=new Map<string,EvidenceRecord[]>();
  for(const e of input.evidenceRecords){const group=coverageEvidenceMap.get(e.id)??[];group.push(e);coverageEvidenceMap.set(e.id,group);}
  const coverageEvidenceValid=coverageEvidenceIds.length>0&&new Set(coverageEvidenceIds).size===coverageEvidenceIds.length&&
-  Number.isFinite(asOfTime)&&coverageEvidenceIds.every(id=>{
+  coverageEvidenceIds.every(id=>{
    const matches=coverageEvidenceMap.get(id)??[];
    const sourceTime=matches.length===1?timestamp(matches[0].sourceTimestamp):null;
    return matches.length===1&&matches[0].status==="VERIFIED"&&matches[0].completeness==="COMPLETE"&&matches[0].quality==="ACCEPTABLE"&&
@@ -88,7 +88,7 @@ export function buildCustomerRetentionReport(input:{
  const mapped=input.customers.map(customer=>{
   const current=read(customer.ordersCurrentPeriod,"COUNT",input.period),previous=read(customer.ordersPreviousPeriod,"COUNT",input.previousPeriod);
   const rawTime=customer.lastOrderAt?timestamp(customer.lastOrderAt):null;
-  const lastDay=rawTime!==null?new Date(rawTime).setUTCHours(0,0,0,0):null;
+  const lastDay=rawTime!==null&&rawTime<=reportAsOfTime?timestampDayStart(rawTime):null;
   const age=lastDay!==null?Math.floor((asOfDay-lastDay)/86400000):null;
   let activity:CustomerRetentionReport["customers"][number]["activity"]="UNKNOWN";
   if(age!==null&&age>=0)activity=age<=30?"ACTIVE":age<=60?"COOLING":age<=90?"AT_RISK":"INACTIVE";
@@ -181,6 +181,7 @@ export interface CustomerRetentionAction {
 
 export interface CustomerRetentionActionQueue {
   status: EvidenceStatus;
+  asOf: string;
   actions: CustomerRetentionAction[];
   totalActionable: number;
   omittedCount: number;
@@ -203,6 +204,7 @@ export function buildCustomerRetentionActionQueue(
   if (report.status !== "VERIFIED") {
     return {
       status: report.status,
+      asOf: report.asOf,
       actions: [],
       totalActionable: 0,
       omittedCount: 0,
@@ -294,6 +296,7 @@ export function buildCustomerRetentionActionQueue(
 
   return {
     status: withheldCustomerCount === 0 ? "VERIFIED" : "NEEDS_REVIEW",
+    asOf: report.asOf,
     actions: actions.slice(0, limit),
     totalActionable: actions.length,
     omittedCount: Math.max(0, actions.length - limit),
@@ -303,16 +306,65 @@ export function buildCustomerRetentionActionQueue(
 }
 
 
+function customerDecisionReferenceKey(value: string): string {
+  let hash = 14695981039346656037n;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= BigInt(value.charCodeAt(index));
+    hash = BigInt.asUintN(64, hash * 1099511628211n);
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+function validRetentionActionSnapshot(action: CustomerRetentionAction, asOf: string): boolean {
+  if (action.action === "VERIFY_ORDER_HISTORY") {
+    return action.priority === "REVIEW" &&
+      action.activity === "NO_ORDER_DATE" &&
+      action.lastOrderAt === null &&
+      action.daysSinceLastOrder === null &&
+      action.orderCountCurrent === 0 &&
+      action.orderCountPrevious === 0;
+  }
+
+  if (typeof action.lastOrderAt !== "string") return false;
+  const lastOrderTime = timestamp(action.lastOrderAt);
+  const asOfTime = timestamp(asOf);
+  if (lastOrderTime === null || asOfTime === null || lastOrderTime > asOfTime) return false;
+  const asOfDay = timestampDayStart(asOfTime);
+  const lastOrderDay = timestampDayStart(lastOrderTime);
+  if (asOfDay === null || lastOrderDay === null) return false;
+
+  const age = Math.floor((asOfDay - lastOrderDay) / 86_400_000);
+  if (!Number.isSafeInteger(age) || age < 0 || action.daysSinceLastOrder !== age) return false;
+
+  switch (action.action) {
+    case "REACTIVATE":
+      return action.priority === "HIGH" && action.activity === "INACTIVE" && age > 90;
+    case "PREVENT_CHURN":
+      return action.priority === "HIGH" && action.activity === "AT_RISK" && age >= 61 && age <= 90;
+    case "REENGAGE":
+      return action.priority === "MEDIUM" && action.activity === "COOLING" && age >= 31 && age <= 60;
+    default:
+      return false;
+  }
+}
+
 /** Promote only a fully verified customer queue; do not infer customer value or recovered revenue. */
 export function buildCustomerRetentionDecisionCandidates(input: {
   asOf: string;
   queue: CustomerRetentionActionQueue;
 }): DecisionCandidate[] {
-  if (timestamp(input.asOf) === null || input.queue.status !== "VERIFIED" ||
-      input.queue.withheldCustomerCount !== 0 || !Array.isArray(input.queue.actions)) return [];
+  if (!input || typeof input !== "object" || timestamp(input.asOf) === null ||
+      !input.queue || input.queue.asOf !== input.asOf || input.queue.status !== "VERIFIED" ||
+      input.queue.withheldCustomerCount !== 0 || !Array.isArray(input.queue.actions) ||
+      !Number.isSafeInteger(input.queue.totalActionable) ||
+      input.queue.totalActionable < input.queue.actions.length ||
+      !Number.isSafeInteger(input.queue.omittedCount) ||
+      input.queue.omittedCount !== input.queue.totalActionable - input.queue.actions.length) return [];
   const candidates: DecisionCandidate[] = [];
   const seen = new Set<string>();
   for (const action of input.queue.actions) {
+    if (!action || typeof action !== "object" ||
+        !validRetentionActionSnapshot(action, input.asOf)) continue;
     const customerRef = typeof action.customerRef === "string" ? action.customerRef.trim() : "";
     const evidenceIds = Array.isArray(action.evidenceIds) ? [...new Set(action.evidenceIds)] : [];
     const metricIds = Array.isArray(action.metricIds) ? [...new Set(action.metricIds)] : [];
@@ -331,13 +383,13 @@ export function buildCustomerRetentionDecisionCandidates(input: {
         evidenceIds.length !== action.evidenceIds.length ||
         metricIds.length !== action.metricIds.length ||
         metricKeys.length !== action.metricKeys.length) continue;
-    const id = "customer.retention:" + customerRef + ":" + input.asOf.slice(0, 10);
-    if (id.length > 400 || seen.has(id)) continue;
+    const id = "customer.retention:" + customerDecisionReferenceKey(customerRef) + ":" + input.asOf.slice(0, 10);
+    if (id.length > 150 || seen.has(id)) continue;
     seen.add(id);
     const priority = action.priority === "HIGH" ? "P1" as const
       : action.priority === "MEDIUM" ? "P2" as const : "P3" as const;
     const priorityScore = priority === "P1" ? 300 : priority === "P2" ? 200 : 100;
-    const customerLabel = customerRef.length > 14 ? customerRef.slice(0, 7) + "…" + customerRef.slice(-4) : customerRef;
+    const customerLabel = "ضمن قائمة متابعة العملاء";
     const actionText = action.action === "REACTIVATE" ? "إعادة تنشيط العميل"
       : action.action === "PREVENT_CHURN" ? "منع فقدان العميل"
       : action.action === "REENGAGE" ? "إعادة التفاعل مع العميل"
