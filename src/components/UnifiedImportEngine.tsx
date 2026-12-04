@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, FileDown, Pause, Play, RefreshCw, ShieldCheck, Upload, XCircle } from "lucide-react";
 import {
-  applyAdminImportSnapshot, applyOnyxProductUnitSnapshot, cancelImportUploadSession, createImportJob, createImportUploadSession, ensureCustomerImportProfile, ensureSupplierImportProfile, ensureOnyxProductUnitImportProfile, ensureOnyxStockBalanceImportProfile, failImportJobSafely, fetchCentralSynonyms,
+  applyAdminImportSnapshot, applyOnyxProductUnitSnapshot, cancelImportUploadSession, createImportJob, createImportUploadSession, ensureCustomerImportProfile, ensureSupplierImportProfile, ensureOnyxProductUnitImportProfile, ensureOnyxStockBalanceImportProfile, failImportJobSafely, fetchCentralSynonyms, saveCentralSynonym,
   fetchImportJobsPage, fetchImportProfiles, fetchOnyxSnapshots, fetchOnyxSnapshotRows, rollbackImportSnapshot,
   fetchImportUploadChunks, fetchImportRowErrors, findImportDuplicate, finalizeImportJob, insertImportRows, recordImportUploadChunk, updateImportJob,
   type AdminImportApplicationResult, type ImportRowErrorDetail, type OnyxSnapshotSummary, type OnyxSnapshotRow,
@@ -410,7 +410,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     return () => { active = false; };
   }, [refreshVersion, jobsPage, jobsRefreshKey]);
   const { data: profiles } = useFetch(fetchImportProfiles, [refreshVersion]);
-  const { data: storedSynonyms } = useFetch(fetchCentralSynonyms, [refreshVersion]);
+  const { data: storedSynonyms, refetch: refetchSynonyms } = useFetch(fetchCentralSynonyms, [refreshVersion]);
   const { data: readySnapshots, loading: snapshotsLoading, error: snapshotsError, refetch: refetchSnapshots } =
     useFetch(fetchOnyxSnapshots, [refreshVersion]);
   const [stage, setStage] = useState<Stage | null>(null);
@@ -1288,6 +1288,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   function changeMappedColumn(index: number, target: string) {
     const current = mappingDraft;
     if (!current) return;
+    const previousTarget = current.columnMapping[index] ?? "";
+    const sourceHeader = current.headers[index] ?? "";
     const columnMapping = [...current.columnMapping];
     columnMapping[index] = target;
     setMappingDraft({ ...current, columnMapping, step: "mapping" });
@@ -1303,6 +1305,19 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         : queue);
     }
     setMappingError("");
+    if (target && target !== previousTarget && sourceHeader.trim() && canRollbackImport) {
+      const locale = /^[\x00-\x7f]+$/.test(sourceHeader) ? "en" : "ar";
+      void saveCentralSynonym({ sourceHeader, canonicalField: target, profileId: null, locale })
+        .then(() => {
+          void refetchSynonyms();
+          setStatusMessage("تم حفظ ربط «" + sourceHeader + "» بالحقل «" +
+            (IMPORT_FIELD_LABELS[target] ?? target) + "» في قاموس المرادفات للمؤسسة لاستخدامه لاحقًا.");
+        })
+        .catch((cause) => {
+          setMappingError("تم تطبيق الربط في الملف الحالي، لكن تعذر حفظه في قاموس المرادفات: " +
+            (cause instanceof Error ? cause.message : "خطأ غير معروف") + ".");
+        });
+    }
   }
 
   function advanceMappedImportToReview() {
@@ -2055,6 +2070,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     activeFileAvailable: Boolean(activeImportFile),
   });
 
+  const mappingCoverage = mappingDraft ? {
+    linked: mappingDraft.columnMapping.filter((field) => Boolean(field)).length,
+    ignored: mappingDraft.columnMapping.filter((field) => !field).length,
+    percent: mappingDraft.headers.length
+      ? Math.round(mappingDraft.columnMapping.filter((field) => Boolean(field)).length / mappingDraft.headers.length * 100)
+      : 0,
+  } : null;
   const qualityJobs = jobs.filter((job) => {
     const search = qualitySearch.trim().toLocaleLowerCase("ar");
     const searchMatch = !search || [job.file_name ?? "", job.source_system ?? "", job.external_source_reference ?? "", job.status].join(" ").toLocaleLowerCase("ar").includes(search);
@@ -2239,6 +2261,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           <div className="privacy-note"><ShieldCheck size={17} /><span>التعيين الآلي يعتمد المرادفات العربية والإنجليزية المعروفة. أي عمود غير مؤكد يبقى «تجاهل» حتى تعيّنه بنفسك. العمود العام «السعر» لا يُنسب تلقائيًا إلى جملة الجملة أو الجملة أو التجزئة. أرصدة المصدر لا تغيّر المخزون الفعلي عند رفع الملف.</span></div>
           {mappingDraft.step === "mapping" ? <>
             <p><strong>اربط كل عنوان مصدر بالحقل الصحيح في نصر 1.</strong> يمكنك تعديل أي قائمة يدويًا؛ قيم العينة أسفل كل الأعمدة مأخوذة من الملف نفسه.</p>
+            {mappingCoverage && <div className="import-mapping-coverage" aria-live="polite">
+              <span>تغطية الربط <strong>{formatNumber(mappingCoverage.percent)}%</strong></span>
+              <span>أعمدة مرتبطة <strong>{formatNumber(mappingCoverage.linked)}</strong></span>
+              <span>أعمدة متجاهلة <strong>{formatNumber(mappingCoverage.ignored)}</strong></span>
+              <small>تتغير النسبة فور تعديل القوائم؛ وهي تغطية تعيين الأعمدة وليست درجة ثقة تنبؤية.</small>
+            </div>}
             <TableWrap><table>
               <thead><tr>{mappingDraft.headers.map((header, index) => <th key={index} style={{ minWidth: 180, verticalAlign: "top" }}>
                 <strong>{header.trim() || "عمود بلا عنوان"}</strong>
