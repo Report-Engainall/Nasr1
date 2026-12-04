@@ -307,3 +307,28 @@ test("skips only a worksheet with a malformed data row and continues to the next
   expect(importWrites, "Skipping one worksheet and previewing the next must not create or mutate import records.")
     .toEqual([]);
 });
+
+test("shows the four import-center sections and downloads only supported templates", async ({ page }) => {
+  test.setTimeout(60_000);
+  assertDisposableLocalBackend();
+  await signInAsLocalAdministrator(page);
+  await page.getByRole("heading", { name: "محرك الاستيراد الموحد", exact: true }).waitFor();
+  await expect(page.getByRole("tab", { name: "الاستيراد الموحد", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "مركز القوالب", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "السياسات والأمن", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "السجل والجودة", exact: true })).toBeVisible();
+
+  await page.getByRole("tab", { name: "مركز القوالب", exact: true }).click();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /تنزيل القالب CSV/ }).first().click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.csv$/i);
+  await expect(page.getByText("قالب حسابات العملاء", { exact: true })).toBeVisible();
+  await expect(page.getByText(/ترحيل الأرصدة والذمم غير متاح/)).toBeVisible();
+
+  await page.getByRole("tab", { name: "السياسات والأمن", exact: true }).click();
+  await expect(page.getByText("CSV UTF-8 / نص مفصول بالفواصل، وExcel XLSX", { exact: true })).toBeVisible();
+  await expect(page.getByText(/XLS القديم، XLSM/)).toBeVisible();
+  await page.getByRole("tab", { name: "السجل والجودة", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "السجل والجودة", exact: true })).toBeVisible();
+});

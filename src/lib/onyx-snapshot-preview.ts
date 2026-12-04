@@ -1,6 +1,6 @@
 import type { OnyxSnapshotRow } from "./api";
 
-export type OnyxSnapshotPreviewKind = "products" | "customers" | "product_units";
+export type OnyxSnapshotPreviewKind = "products" | "customers" | "suppliers" | "product_units";
 export type OnyxSnapshotPreviewStatus = "valid" | "warning" | "rejected" | "unknown";
 export type OnyxSnapshotPreviewFact = { label: string; value: string };
 export type OnyxSnapshotPreviewRow = {
@@ -61,6 +61,10 @@ const SAFE_PREVIEW_FACT_LABELS: Record<OnyxSnapshotPreviewKind, Readonly<Record<
     customer_code: "رقم العميل", business_name: "اسم المؤسسة", customer_name: "اسم العميل",
     contact_name: "اسم المسؤول", phone: "الهاتف", email: "البريد الإلكتروني", address: "العنوان", tax_number: "الرقم الضريبي",
   },
+  suppliers: {
+    supplier_code: "كود المورد", contact_name: "اسم المسؤول", phone: "الهاتف",
+    email: "البريد الإلكتروني", address: "العنوان", supplier_status: "الحالة",
+  },
   product_units: {
     item_code: "كود الصنف", unit_code: "كود الوحدة", unit_name: "اسم الوحدة",
     conversion_factor: "معامل التحويل", is_base_unit: "وحدة أساسية",
@@ -103,13 +107,16 @@ export function projectOnyxSnapshotPreviewRow(
 ): OnyxSnapshotPreviewRow {
   const data = row.data;
   const matchingCode = displayValue(row.canonical_key) ??
-    (kind === "products" || kind === "product_units" ? firstValue(data, "item_code") : firstValue(data, "customer_code")) ??
+    (kind === "products" || kind === "product_units" ? firstValue(data, "item_code")
+      : kind === "suppliers" ? firstValue(data, "supplier_code") : firstValue(data, "customer_code")) ??
     "غير متاح";
   const title = kind === "products"
     ? firstValue(data, "product_name", "name") ?? "اسم الصنف غير متاح"
     : kind === "product_units"
       ? firstValue(data, "unit_name") ?? "اسم الوحدة غير متاح"
-      : firstValue(data, "business_name", "customer_name") ?? "اسم العميل غير متاح";
+      : kind === "suppliers"
+        ? firstValue(data, "supplier_name", "name") ?? "اسم المورد غير متاح"
+        : firstValue(data, "business_name", "customer_name") ?? "اسم العميل غير متاح";
   const subtitle = kind === "products"
     ? firstValue(data, "category_name", "category", "barcode")
     : kind === "product_units"

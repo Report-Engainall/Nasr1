@@ -40,6 +40,16 @@ export async function ensureCustomerImportProfile(): Promise<string> {
   return data;
 }
 
+export async function ensureSupplierImportProfile(): Promise<string> {
+  const { data, error } = await supabase.rpc("ensure_supplier_import_profile");
+  if (error) throw new Error(error.message || "تعذر تهيئة ملف استيراد الموردين.");
+  if (typeof data !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data)) {
+    throw new Error("لم يؤكد الخادم ملف استيراد الموردين.");
+  }
+  return data;
+}
+
 export async function ensureOnyxStockBalanceImportProfile(): Promise<string> {
   const { data, error } = await supabase.rpc("ensure_onyx_stock_balance_import_profile");
   if (error) throw new Error(error.message || "تعذر تهيئة ملف استيراد أرصدة أونكس.");
@@ -3534,7 +3544,7 @@ export async function fetchOnyxSnapshotRows(snapshotId: string, limit = 100, off
 
 export type AdminImportApplicationResult = {
   snapshot_id: string;
-  import_kind: "products" | "customers";
+  import_kind: "products" | "customers" | "suppliers";
   source_rows: number;
   created: number;
   updated: number;
@@ -3551,12 +3561,12 @@ export type AdminImportApplicationResult = {
 
 export async function applyAdminImportSnapshot(
   snapshotId: string,
-  importKind: "products" | "customers",
+  importKind: "products" | "customers" | "suppliers",
 ): Promise<AdminImportApplicationResult> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(snapshotId)) {
     throw new Error("معرّف لقطة الاستيراد غير صالح.");
   }
-  if (importKind !== "products" && importKind !== "customers") {
+  if (importKind !== "products" && importKind !== "customers" && importKind !== "suppliers") {
     throw new Error("نوع الاستيراد غير مسموح.");
   }
   const { data, error } = await supabase.rpc("apply_admin_import_snapshot", {

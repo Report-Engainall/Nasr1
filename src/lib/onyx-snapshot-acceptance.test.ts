@@ -34,8 +34,10 @@ describe("Onyx snapshot application gates", () => {
 
   it("keeps approved customer and product-unit application paths available", () => {
     expect(isOnyxSnapshotApplicationEnabled("customers")).toBe(true);
+    expect(isOnyxSnapshotApplicationEnabled("suppliers")).toBe(true);
     expect(isOnyxSnapshotApplicationEnabled("product_units")).toBe(true);
     expect(getOnyxSnapshotApplicationBlockedMessage("customers")).toBeNull();
+    expect(getOnyxSnapshotApplicationBlockedMessage("suppliers")).toBeNull();
     expect(getOnyxSnapshotApplicationBlockedMessage("product_units")).toBeNull();
   });
 

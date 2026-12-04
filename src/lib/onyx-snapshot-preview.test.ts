@@ -140,3 +140,29 @@ describe("safe Onyx snapshot row preview", () => {
     expect(preview.status).toBe("unknown");
   });
 });
+
+  
+  it("projects supplier directory fields without exposing unsupported supplier metadata", () => {
+    const preview = projectOnyxSnapshotPreviewRow(snapshotRow({
+      canonical_key: "SUP-001",
+      data: {
+        supplier_code: "SUP-OTHER",
+        supplier_name: "مورد مواد غذائية",
+        contact_name: "مسؤول التوريد",
+        phone: "777000000",
+        email: "supplier@example.test",
+        address: "صنعاء",
+        supplier_status: "inactive",
+        tax_number: "SECRET-TAX",
+        notes: "PRIVATE-NOTES",
+      },
+    }), "suppliers");
+
+    expect(preview.matchingCode).toBe("SUP-001");
+    expect(preview.title).toBe("مورد مواد غذائية");
+    expect(preview.subtitle).toBe("مسؤول التوريد");
+    expect(preview.facts).toContainEqual({ label: "الهاتف", value: "777000000" });
+    expect(preview.facts).toContainEqual({ label: "الحالة", value: "inactive" });
+    expect(JSON.stringify(preview)).not.toContain("SECRET-TAX");
+    expect(JSON.stringify(preview)).not.toContain("PRIVATE-NOTES");
+  });
