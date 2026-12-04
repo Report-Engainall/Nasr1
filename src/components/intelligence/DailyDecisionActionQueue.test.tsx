@@ -155,7 +155,7 @@ describe("DailyDecisionActionQueue", () => {
   it("searches saved decision reasons and owner metadata", () => {
     const savedAction = makeAction("saved-audit-search", "P1", "customer.retention", "متابعة العميل");
     const freshAction = makeAction("fresh-audit-search", "P2", "inventory.dead-stock", "مراجعة المخزون");
-    const outcome = {
+    const outcome: DecisionOutcomeView = {
       ...makeSavedOutcome("saved-audit-search", "APPROVED"),
       ownerLabel: "مسؤول المشتريات",
       reason: "اعتماد المراجعة بعد الاتصال",
