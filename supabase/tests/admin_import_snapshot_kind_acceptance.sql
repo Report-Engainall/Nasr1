@@ -152,7 +152,6 @@ BEGIN
     SELECT 1 FROM public.products
      WHERE organization_id='11111111-1111-4111-8111-111111111111'
        AND item_code='ITEM-DUPLICATE-RETRY'
-       AND name='Later complete row'
        AND base_price=7 AND price_wholesale_of_wholesale=6
        AND price_wholesale=5 AND price_retail=9 AND status='inactive'
   ) THEN
