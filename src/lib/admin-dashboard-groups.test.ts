@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getVisibleAdminNavigationGroups } from '@/lib/admin-dashboard-groups';
 
 describe('getVisibleAdminNavigationGroups', () => {
-  it('shows the seven canonical groups to an administrator without changing their membership', () => {
+  it('shows the seven canonical groups, including the export center, to an administrator', () => {
     const groups = getVisibleAdminNavigationGroups(['admin']);
     expect(groups.map(({ id }) => id)).toEqual([
       'executive', 'sales', 'catalog', 'supply', 'operations', 'finance', 'administration',
@@ -14,6 +14,13 @@ describe('getVisibleAdminNavigationGroups', () => {
     expect(groups.find(({ id }) => id === 'executive')?.views).toContain('error-log');
     expect(groups.find(({ id }) => id === 'executive')?.views).toContain('architecture');
     expect(groups.find(({ id }) => id === 'operations')?.views).toContain('engine-status');
+    expect(groups.find(({ id }) => id === 'operations')?.views).toContain('exports');
+  });
+
+  it('exposes the async export center to staff alongside the Data Center', () => {
+    const views = getVisibleAdminNavigationGroups(['staff']).flatMap(({ views }) => [...views]);
+    expect(views).toContain('data');
+    expect(views).toContain('exports');
   });
 
   it('does not expose observability pages in staff navigation', () => {

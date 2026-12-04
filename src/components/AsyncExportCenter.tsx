@@ -114,7 +114,7 @@ export function AsyncExportCenter() {
   const { user, ready, sessionRevision } = useAuth();
   if (!ready) return <main dir="rtl" role="status" className="mx-auto max-w-7xl p-6">جار التحقق من صلاحية الوصول إلى مركز التصدير…</main>;
   if (!user) return <Login />;
-  if (!rolesCanAccessView(user.roles, "data")) {
+  if (!rolesCanAccessView(user.roles, "exports")) {
     return <main dir="rtl" className="mx-auto max-w-7xl p-6"><section role="alert" className="rounded-xl border p-5"><h1 className="font-bold">الوصول إلى مركز التصدير غير متاح</h1><p className="mt-2 text-sm">يتطلب هذا المركز صلاحية الوصول إلى مساحة البيانات. تظل صلاحيات الخادم وواجهات RPC هي المرجع النهائي.</p></section></main>;
   }
   return <AsyncExportCenterWorkspace key={user.id + ":" + user.profileId + ":" + sessionRevision} />;

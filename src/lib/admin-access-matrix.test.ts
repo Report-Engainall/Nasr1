@@ -8,6 +8,7 @@ import {
 const routeTreeSource = readFileSync(new URL("../routeTree.gen.ts", import.meta.url), "utf8");
 const adminAppSource = readFileSync(new URL("../components/AghbariApp.tsx", import.meta.url), "utf8");
 const operationsBarrelSource = readFileSync(new URL("../components/admin/operations/index.ts", import.meta.url), "utf8");
+const exportsRouteSource = readFileSync(new URL("../routes/admin_.exports.tsx", import.meta.url), "utf8");
 
 const observabilityScreenBindings = [
   { view: "system-health", component: "SystemHealthScreen" },
@@ -20,11 +21,11 @@ describe("admin access presentation contract", () => {
   it("assigns every admin page to exactly one navigation group", () => {
     const ids = ADMIN_NAV_GROUPS.flatMap((group) => [...group.views]);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(28);
+    expect(ids).toHaveLength(29);
     expect(ADMIN_NAV_GROUPS.find(({ id }) => id === 'catalog')?.views).toContain('categories');
     expect(ADMIN_NAV_GROUPS.find(({ id }) => id === 'catalog')?.items).toEqual(ADMIN_NAV_ITEMS.filter(({ id }) => ['products', 'categories', 'pricing', 'offers'].includes(id)));
     expect(ADMIN_NAV_GROUPS).toHaveLength(7);
-    expect(ADMIN_NAV_ITEMS).toHaveLength(28);
+    expect(ADMIN_NAV_ITEMS).toHaveLength(29);
     expect(ADMIN_NAV_GROUPS.find(({ id }) => id === "finance")?.items).toEqual([
       { id: "finance", label: "الفواتير والتحصيل", path: "/admin/finance" },
     ]);
@@ -36,6 +37,10 @@ describe("admin access presentation contract", () => {
     expect(ADMIN_NAV_PATHS['error-log']).toBe('/admin/error-log');
     expect(ADMIN_NAV_PATHS.architecture).toBe('/admin/architecture');
     expect(ADMIN_NAV_PATHS['engine-status']).toBe('/admin/engine-status');
+    expect(ADMIN_NAV_PATHS.exports).toBe('/admin/exports');
+    expect(ADMIN_NAV_GROUPS.find(({ id }) => id === "operations")?.items).toContainEqual({
+      id: "exports", label: "مركز التصدير", path: "/admin/exports",
+    });
   });
 
 
@@ -57,6 +62,20 @@ describe("admin access presentation contract", () => {
         `export { ${component} } from "./${component}";`,
       );
     }
+  });
+
+  it("mounts the export center inside the authenticated admin shell", () => {
+    expect(adminAppSource).toContain("const AsyncExportCenter = lazy(async () => ({ default: (await import('@/components/AsyncExportCenter')).AsyncExportCenter }));");
+    expect(adminAppSource).toContain('case "exports":');
+    expect(adminAppSource).toContain("return <AsyncExportCenter />;");
+    expect(exportsRouteSource).toContain('<AdminApp initialView="exports" />');
+  });
+
+  it("keeps export access aligned with the existing Data Center roles", () => {
+    for (const role of ["admin", "manager", "staff", "accountant", "customer_manager", "customer"]) {
+      expect(roleCanAccessView(role, "exports")).toBe(roleCanAccessView(role, "data"));
+    }
+    expect(rolesCanAccessView(["staff"], "exports")).toBe(true);
   });
 
   it("keeps observability destinations restricted to administrator and manager", () => {

@@ -1,6 +1,7 @@
 export type AdminViewId =
   | "dashboard" | "products" | "customers" | "orders" | "pricing" | "offers" | "reports" | "data"
   | "operations" | "notifications" | "ai" | "suppliers" | "devices" | "settings" | "quotes"
+  | "exports"
   | "finance" | "tasks" | "audit" | "stock-count" | "inventory-transfers" | "purchase-orders"
   | "intelligence" | "service-desk" | "categories" | "system-health" | "error-log" | "architecture" | "engine-status";
 
@@ -65,6 +66,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavigationGroup[] = [
   ]),
   defineAdminNavigationGroup("operations", "البيانات والتشغيل", [
     { id: "data", label: "مركز البيانات", path: "/admin/data" },
+    { id: "exports", label: "مركز التصدير", path: "/admin/exports" },
     { id: "operations", label: "العمليات الذكية", path: "/admin/operations" },
     { id: "tasks", label: "المهام التشغيلية والطباعة", path: "/admin/tasks" },
     { id: "ai", label: "مركز الذكاء", path: "/admin/ai" },
@@ -104,7 +106,7 @@ export const ADMIN_ACCESS_ROLES: ReadonlyArray<{
 
 const GENERAL_OPERATIONS: readonly AdminViewId[] = [
   "dashboard", "products", "categories", "customers", "service-desk", "orders", "pricing", "offers", "reports",
-  "data", "operations", "notifications", "ai", "suppliers", "devices", "settings", "quotes",
+  "data", "exports", "operations", "notifications", "ai", "suppliers", "devices", "settings", "quotes",
   "tasks", "stock-count", "inventory-transfers",
 ];
 
