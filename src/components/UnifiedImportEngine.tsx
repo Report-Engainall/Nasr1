@@ -1638,7 +1638,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         detectedKind,
         applicationKind: selectedKind,
         columnMapping: selectedColumnMapping,
-        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ?? supported,
+        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ??
+          (supported || Boolean(applicationKindOverride && (extension !== "xlsx" || worksheets.length <= 1))),
         step: "mapping",
       });
       setStage(null);
