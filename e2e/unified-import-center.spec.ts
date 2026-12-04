@@ -167,6 +167,44 @@ function createWorkbookWithOneBrokenSheet(): Buffer {
   ]);
 }
 
+test("routes a one-sheet combined product and stock file through the explicit StockBalances review path", async ({ page }) => {
+  test.setTimeout(120_000);
+  assertDisposableLocalBackend();
+  await signInAsLocalAdministrator(page);
+  const importWrites = observeImportWrites(page);
+
+  await page.getByLabel("نوع البيانات في الملف").selectOption("inventory");
+  await page.locator('input[type="file"][multiple]').setInputFiles({
+    name: "combined-products-stock.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "item_code,product_name,unit,warehouse_code,quantity,as_of_date,price_wholesale_of_wholesale,price_wholesale,price_retail\n000123,دقيق فاخر,كيس,WH-01,40,2026-12-01,210,220,250",
+      "utf8",
+    ),
+  });
+
+  await expect(page.getByRole("heading", {
+    name: "المرحلة 1 — تعيين أعمدة الملف",
+    exact: true,
+  })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("تعيين العمود 1 item_code")).toHaveValue("item_code");
+  await expect(page.getByLabel("تعيين العمود 4 warehouse_code")).toHaveValue("warehouse_code");
+  await expect(page.getByLabel("تعيين العمود 5 quantity")).toHaveValue("quantity");
+  await expect(page.getByLabel("تعيين العمود 6 as_of_date")).toHaveValue("as_of_date");
+  await expect(page.getByLabel("تعيين العمود 7 price_wholesale_of_wholesale")).toHaveValue("");
+  await expect(page.getByLabel("تعيين العمود 8 price_wholesale")).toHaveValue("");
+  await expect(page.getByLabel("تعيين العمود 9 price_retail")).toHaveValue("");
+
+  await page.getByRole("button", { name: "التالي — مراجعة التعيين", exact: true }).click();
+  await expect(page.getByRole("heading", {
+    name: "المرحلة 2 — مراجعة التعيين قبل الاستيراد",
+    exact: true,
+  })).toBeVisible();
+  await expect(page.getByText("أرصدة المخزون", { exact: false })).toBeVisible();
+  expect(importWrites, "Selecting StockBalances and reviewing a combined source must not create an import job or mutate inventory.")
+    .toEqual([]);
+});
+
 test("skips an unreadable file and resumes the next selected CSV without creating an import job", async ({ page }) => {
   test.setTimeout(120_000);
   assertDisposableLocalBackend();
