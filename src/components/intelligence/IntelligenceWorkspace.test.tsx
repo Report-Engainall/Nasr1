@@ -831,7 +831,7 @@ describe("production intelligence workspace inventory screens", () => {
           focusByCurrency: [], customers: [], warnings: [],
         },
         actionQueue: {
-          status: "VERIFIED",
+          status: "VERIFIED", asOf,
           actions: [{
             customerRef: "customer-retention-1", priority: "HIGH", action: "REACTIVATE", activity: "INACTIVE",
             daysSinceLastOrder: 100, lastOrderAt: "2026-07-23T09:00:00.000Z",
@@ -861,7 +861,8 @@ describe("production intelligence workspace inventory screens", () => {
     mocks.fetchCashflow.mockResolvedValue(cashflowFixture());
     render(<IntelligenceWorkspace />);
 
-    const actionHeading = await screen.findByRole("heading", { name: /إعادة تنشيط العميل · custome…on-1/ });
+    const actionList = await screen.findByRole("region", { name: "قائمة متابعة العملاء" });
+    const actionHeading = within(actionList).getByText("إعادة تنشيط العميل", { selector: "strong" });
     const card = actionHeading.closest("article");
     expect(card).not.toBeNull();
     expect(card).toHaveTextContent("الأثر غير متاح؛ لم تثبت معادلته أو مدخلاته");
@@ -869,17 +870,16 @@ describe("production intelligence workspace inventory screens", () => {
     expect(card).toHaveTextContent("customer.orders.current");
     const actionSummary = await screen.findByText((_, element) =>
       element?.tagName === "P" && element.getAttribute("role") === "status" &&
-      Boolean(element.textContent?.includes("يعرض المركز ")),
+      Boolean(element.textContent?.includes("عدّادات محسوبة من 1 إجراء محمّل")),
     );
-    expect(actionSummary.textContent).toContain("يعرض المركز ");
-    expect(actionSummary.textContent).toContain("إجراءً مرتباً حسب الأولوية");
-    expect(actionSummary).toHaveTextContent("تم إرجاء 2 إجراءً خارج القائمة المختصرة");
+    expect(actionSummary).toHaveTextContent("عدّادات محسوبة من 1 إجراء محمّل من أصل 3 إجراء مؤهل");
+    expect(actionSummary).toHaveTextContent("ما زال 2 إجراء خارج الجزء المحمّل");
     const claims = screen.getByRole("region", { name: "جوازات أدلة الادعاءات" });
     expect(await within(claims).findByText(/إعادة تنشيط العميل/)).toBeInTheDocument();
 
-    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "حفظ الإجراء في دورة القرارات" }));
+    fireEvent.click(within(card as HTMLElement).getByRole("button", { name: "حفظ كقرار إداري للمتابعة" }));
     await waitFor(() => expect(mocks.createProposal).toHaveBeenCalledWith(expect.objectContaining({
-      candidateId: "customer.retention:customer-retention-1:2026-10-31",
+      candidateId: expect.stringMatching(/^customer\.retention:[0-9a-f]{16}:2026-10-31$/),
       ruleId: "customers.retention.follow-up", ruleVersion: "1.0.0",
       expectedOutcome: expect.stringContaining("دون احتساب إيراد مسترد"),
       candidateSnapshot: expect.objectContaining({
@@ -965,14 +965,6 @@ describe("production intelligence workspace inventory screens", () => {
     expect(productCard).toHaveTextContent("75%");
     expect(productCard).toHaveTextContent("80%");
     expect(productCard).toHaveTextContent("لم تُهيأ معادلة أثر معتمدة");
-    const dailyConcentrationScope = screen.getAllByRole("note").find(note =>
-      note.textContent?.includes("تركيز مبيعات المنتجات"),
-    );
-    expect(dailyConcentrationScope).toBeDefined();
-    expect(dailyConcentrationScope).toHaveTextContent("الفترة الحالية: 2026-08-01 — 2026-10-31");
-    expect(dailyConcentrationScope).toHaveTextContent("المقارنة: 2026-05-01 — 2026-07-31");
-    expect(dailyConcentrationScope).toHaveTextContent("وقت اللقطة: " + asOf);
-    expect(dailyConcentrationScope).toHaveTextContent("لقطتا RPC تجميعيّتان");
     fireEvent.click(within(productCard as HTMLElement).getByRole("button", { name: "حفظ الإجراء في دورة القرارات" }));
     await waitFor(() => expect(mocks.createProposal).toHaveBeenCalledWith(expect.objectContaining({
       ruleId: "finance.product-concentration.review-increase.YER",

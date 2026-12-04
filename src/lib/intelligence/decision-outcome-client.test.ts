@@ -56,6 +56,14 @@ const historyEvent = (id: string, type: string, version: number, at: string, rea
   owner: null,
   idempotencyKey: id + "-key",
 });
+const inReviewOutcome = {
+  ...outcome,
+  state: "IN_REVIEW",
+  updatedAt: "2026-10-31T10:30:00.000Z",
+  version: 2,
+  eventCount: 2,
+  history: [...outcome.history, historyEvent("submit-event", "SUBMIT_FOR_REVIEW", 2, "2026-10-31T10:30:00.000Z")],
+};
 const measuredOutcome = {
   ...outcome,
   state: "MEASURED",
@@ -206,6 +214,90 @@ describe("persisted decision outcome client", () => {
     expect(result).toMatchObject({ ok: true, outcome: { state: "MEASURED", version: 7 } });
   });
 
+  it("requires approval metadata to match the exact approval audit event", async () => {
+    const mismatchedTimestamp = {
+      ...measuredOutcome,
+      approvedAt: "2026-10-31T10:03:30.000Z",
+    };
+    rpc.mockResolvedValueOnce({ data: { items: [mismatchedTimestamp], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+
+    const mismatchedActor = {
+      ...measuredOutcome,
+      approvedBy: "33333333-3333-4333-8333-333333333333",
+    };
+    rpc.mockResolvedValueOnce({ data: { items: [mismatchedActor], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+
+    const approvalWithoutEvent = {
+      ...outcome,
+      approvedAt: "2026-10-31T10:02:00.000Z",
+      approvedBy: "22222222-2222-4222-8222-222222222222",
+    };
+    rpc.mockResolvedValueOnce({ data: { items: [approvalWithoutEvent], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+  });
+
+  it("matches assignment and execution timestamps to their audit events", async () => {
+    const mismatchedAssignment = {
+      ...measuredOutcome,
+      assignedAt: "2026-10-31T10:03:30.000Z",
+    };
+    rpc.mockResolvedValueOnce({ data: { items: [mismatchedAssignment], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+
+    const mismatchedExecution = {
+      ...measuredOutcome,
+      executedAt: "2026-10-31T10:05:30.000Z",
+    };
+    rpc.mockResolvedValueOnce({ data: { items: [mismatchedExecution], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+
+    const assignmentWithoutEvent = {
+      ...outcome,
+      assignedAt: "2026-10-31T10:03:00.000Z",
+    };
+    rpc.mockResolvedValueOnce({ data: { items: [assignmentWithoutEvent], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+  });
+
+  it("rejects an approved decision without its approval actor and timestamp", async () => {
+    const incompleteApproval = {
+      ...outcome,
+      state: "APPROVED",
+      version: 3,
+      updatedAt: "2026-10-31T10:02:00.000Z",
+      approvedAt: null,
+      approvedBy: null,
+      eventCount: 3,
+      history: [
+        outcome.history[0],
+        historyEvent("submit-event", "SUBMIT_FOR_REVIEW", 2, "2026-10-31T10:01:00.000Z"),
+        historyEvent("approve-event", "APPROVE", 3, "2026-10-31T10:02:00.000Z", "تمت مراجعة الدليل"),
+      ],
+    };
+    rpc.mockResolvedValue({ data: { items: [incompleteApproval], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+  });
+
+  it("rejects an approval event that skips the required review transition", async () => {
+    const approvedWithoutReview = {
+      ...outcome,
+      state: "APPROVED",
+      version: 2,
+      updatedAt: "2026-10-31T10:01:00.000Z",
+      approvedAt: "2026-10-31T10:01:00.000Z",
+      approvedBy: "22222222-2222-4222-8222-222222222222",
+      eventCount: 2,
+      history: [
+        outcome.history[0],
+        historyEvent("approve-event", "APPROVE", 2, "2026-10-31T10:01:00.000Z", "تمت مراجعة الدليل"),
+      ],
+    };
+    rpc.mockResolvedValue({ data: { items: [approvedWithoutReview], total: 1 }, error: null });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+  });
+
   it("rejects an event count that does not reconcile to the full append-only history", async () => {
     rpc.mockResolvedValue({
       data: { items: [{ ...outcome, eventCount: 2 }], total: 1 },
@@ -244,6 +336,89 @@ describe("persisted decision outcome client", () => {
     expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
   });
 
+  it("retains verified non-currency measurements with a null period and full lineage", async () => {
+    const countMeasurement = {
+      ...fullMeasurement,
+      metricKey: "orders.completed",
+      value: 18,
+      unit: "COUNT",
+      currency: undefined,
+      period: null,
+      formulaId: "orders.completed",
+      formulaVersion: "1.0.0",
+    };
+    rpc.mockResolvedValue({
+      data: { items: [{ ...measuredOutcome, measuredOutcome: countMeasurement }], total: 1 },
+      error: null,
+    });
+
+    const result = await fetchDecisionOutcomes();
+    expect(result).toMatchObject({
+      ok: true,
+      items: [{
+        state: "MEASURED",
+        measuredOutcome: {
+          metricKey: "orders.completed",
+          value: 18,
+          unit: "COUNT",
+          currency: null,
+          period: null,
+          formulaId: "orders.completed",
+          formulaVersion: "1.0.0",
+          evidenceIds: ["invoice:one"],
+        },
+      }],
+    });
+  });
+
+  it("rejects a missing period while retaining an explicitly null period for non-currency measures", async () => {
+    const missingPeriod = {
+      ...fullMeasurement,
+      metricKey: "orders.completed",
+      value: 18,
+      unit: "COUNT",
+      currency: undefined,
+    } as Record<string, unknown>;
+    delete missingPeriod.period;
+    rpc.mockResolvedValueOnce({
+      data: { items: [{ ...measuredOutcome, measuredOutcome: missingPeriod }], total: 1 },
+      error: null,
+    });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+
+    const explicitNullPeriod = {
+      ...fullMeasurement,
+      metricKey: "orders.completed",
+      value: 18,
+      unit: "COUNT",
+      currency: undefined,
+      period: null,
+    };
+    rpc.mockResolvedValueOnce({
+      data: { items: [{ ...measuredOutcome, measuredOutcome: explicitNullPeriod }], total: 1 },
+      error: null,
+    });
+    expect(await fetchDecisionOutcomes()).toMatchObject({
+      ok: true,
+      items: [{ measuredOutcome: { metricKey: "orders.completed", period: null } }],
+    });
+  });
+
+  it("rejects a non-currency measurement carrying a misleading currency", async () => {
+    const malformedMeasurement = {
+      ...fullMeasurement,
+      metricKey: "orders.completed",
+      value: 18,
+      unit: "COUNT",
+      currency: "YER",
+    };
+    rpc.mockResolvedValue({
+      data: { items: [{ ...measuredOutcome, measuredOutcome: malformedMeasurement }], total: 1 },
+      error: null,
+    });
+    expect(await fetchDecisionOutcomes()).toMatchObject({ ok: false, status: "ERROR" });
+  });
+
   it("rejects a measured state with missing, malformed or unverified measurement evidence", async () => {
     const withoutMeasurement = {
       ...measuredOutcome,
@@ -277,36 +452,27 @@ describe("persisted decision outcome client", () => {
   it("defers a decision through the manager-only versioned RPC with a mandatory reason", async () => {
     const reason = "المستندات الداعمة لم تكتمل";
     const deferred = {
-      ...outcome,
+      ...inReviewOutcome,
       state: "DEFERRED",
       updatedAt: "2026-10-31T11:00:00.000Z",
-      version: 2,
+      version: 3,
       reason,
-      eventCount: 2,
-      history: [...outcome.history, {
-        id: "defer-event",
-        type: "DEFER",
-        version: 2,
-        actor: { id: "22222222-2222-4222-8222-222222222222", role: "admin" },
-        at: "2026-10-31T11:00:00.000Z",
-        reason,
-        owner: null,
-        idempotencyKey: "defer-key",
-      }],
+      eventCount: 3,
+      history: [...inReviewOutcome.history, historyEvent("defer-event", "DEFER", 3, "2026-10-31T11:00:00.000Z", reason)],
     };
     rpc.mockResolvedValue({ data: { ok: true, duplicate: false, outcome: deferred }, error: null });
     const result = await deferDecisionOutcome({
-      outcomeId: outcome.id,
-      expectedVersion: 1,
+      outcomeId: inReviewOutcome.id,
+      expectedVersion: 2,
       reason,
     });
     expect(rpc).toHaveBeenCalledWith("defer_decision_outcome", expect.objectContaining({
-      p_outcome_id: outcome.id,
-      p_expected_version: 1,
+      p_outcome_id: inReviewOutcome.id,
+      p_expected_version: 2,
       p_reason: reason,
     }));
     expect(rpc.mock.calls[0][1]).not.toHaveProperty("p_organization_id");
-    expect(result).toMatchObject({ ok: true, outcome: { state: "DEFERRED", version: 2, reason } });
+    expect(result).toMatchObject({ ok: true, outcome: { state: "DEFERRED", version: 3, reason } });
   });
 
   it("parses only valid immutable candidate-priority snapshots", async () => {
@@ -360,52 +526,34 @@ describe("persisted decision outcome client", () => {
   it("resubmits a deferred decision with a new reason and expected version", async () => {
     const reason = "تم استكمال المستندات ويمكن إعادة المراجعة";
     const deferred = {
-      ...outcome,
+      ...inReviewOutcome,
       state: "DEFERRED",
       updatedAt: "2026-10-31T11:00:00.000Z",
-      version: 2,
-      eventCount: 2,
-      history: [...outcome.history, {
-        id: "defer-event",
-        type: "DEFER",
-        version: 2,
-        actor: { id: "22222222-2222-4222-8222-222222222222", role: "admin" },
-        at: "2026-10-31T11:00:00.000Z",
-        reason: "بانتظار المستندات",
-        owner: null,
-        idempotencyKey: "defer-key",
-      }],
+      version: 3,
+      eventCount: 3,
+      history: [...inReviewOutcome.history, historyEvent("defer-event", "DEFER", 3, "2026-10-31T11:00:00.000Z", "بانتظار المستندات")],
     };
     const resumed = {
       ...deferred,
       state: "IN_REVIEW",
       updatedAt: "2026-10-31T12:00:00.000Z",
-      version: 3,
+      version: 4,
       reason,
-      eventCount: 3,
-      history: [...deferred.history, {
-        id: "resume-event",
-        type: "RESUBMIT_FOR_REVIEW",
-        version: 3,
-        actor: { id: "22222222-2222-4222-8222-222222222222", role: "admin" },
-        at: "2026-10-31T12:00:00.000Z",
-        reason,
-        owner: null,
-        idempotencyKey: "resume-key",
-      }],
+      eventCount: 4,
+      history: [...deferred.history, historyEvent("resume-event", "RESUBMIT_FOR_REVIEW", 4, "2026-10-31T12:00:00.000Z", reason)],
     };
     rpc.mockResolvedValue({ data: { ok: true, duplicate: false, outcome: resumed }, error: null });
     const result = await resumeDeferredDecisionOutcome({
-      outcomeId: outcome.id,
-      expectedVersion: 2,
+      outcomeId: inReviewOutcome.id,
+      expectedVersion: 3,
       reason,
     });
     expect(rpc).toHaveBeenCalledWith("resume_deferred_decision_outcome", expect.objectContaining({
-      p_outcome_id: outcome.id,
-      p_expected_version: 2,
+      p_outcome_id: inReviewOutcome.id,
+      p_expected_version: 3,
       p_reason: reason,
     }));
-    expect(result).toMatchObject({ ok: true, outcome: { state: "IN_REVIEW", version: 3, reason } });
+    expect(result).toMatchObject({ ok: true, outcome: { state: "IN_REVIEW", version: 4, reason } });
   });
 });
 

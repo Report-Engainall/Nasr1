@@ -256,7 +256,7 @@ export async function fetchCustomerRetentionAggregate(
       signals: growthSignals,
       sourceSnapshotVerified,
     };
-    return { ok: true, data: report, actionQueue: buildCustomerRetentionActionQueue(report), growthInputs };
+    return { ok: true, data: report, actionQueue: buildCustomerRetentionActionQueue(report, 200), growthInputs };
   } catch {
     return { ok: false, status: "UNAVAILABLE", message: "تعذر الاتصال بخدمة تحليلات الاحتفاظ بالعملاء." };
   }
