@@ -53,7 +53,11 @@ describe("safe Onyx snapshot row preview", () => {
       data: { item_code: "P-1", product_name: "سكر", price_wholesale: 15 },
     }), "products");
 
-    expect(preview.facts).toEqual([{ label: "الجملة", value: "15" }]);
+    expect(preview.facts).toContainEqual({ label: "جملة الجملة", value: "غير موجود في صف المصدر" });
+    expect(preview.facts).toContainEqual({ label: "الجملة", value: "15" });
+    expect(preview.facts).toContainEqual({ label: "التجزئة", value: "غير موجود في صف المصدر" });
+    expect(preview.facts).toContainEqual({ label: "رصيد المصدر — غير معتمد", value: "غير موجود في صف المصدر" });
+    expect(preview.facts.some((fact) => fact.value === "0")).toBe(false);
   });
 
   it("projects customer identity and contact fields without source tier or credit data", () => {

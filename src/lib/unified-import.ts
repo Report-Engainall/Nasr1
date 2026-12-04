@@ -528,6 +528,27 @@ export type ImportDatasetDetection = {
 
 export type MappedImportKind = "products" | "customers" | "inventory" | "product_units";
 
+/**
+ * An explicit one-sheet import choice overrides header detection so a combined
+ * product/stock worksheet can be staged once as Products and again as StockBalances.
+ * Multi-sheet workbooks remain independently classified sheet-by-sheet.
+ */
+export function resolveImportApplicationKind(
+  detectedKind: ImportDatasetDetectionKind,
+  explicitKind: MappedImportKind | null,
+  fallbackKind: MappedImportKind,
+  worksheetCount: number,
+): MappedImportKind {
+  if (explicitKind && worksheetCount <= 1 &&
+      (detectedKind === "products" || detectedKind === "inventory" || detectedKind === "unknown")) {
+    return explicitKind;
+  }
+  if (["products", "customers", "inventory", "product_units"].includes(detectedKind)) {
+    return detectedKind as MappedImportKind;
+  }
+  return fallbackKind;
+}
+
 const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
   products: [
     "item_code", "product_name", "unit", "barcode", "category_name", "description",

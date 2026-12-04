@@ -29,7 +29,7 @@ import {
   DataQualityAccumulator, assertImportFileSignature, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
   applyImportProfileRules, normalizeHeader, parseXlsxFirstWorksheet, resolveImportProfileMapping, shouldPersistParsedImportRow, stableJsonStringify, validateCsvRow, validateImportProfileRules, validateVerifiedImportChunkPrefix,
-  suggestImportColumnMapping, validateImportColumnMapping,
+  resolveImportApplicationKind, suggestImportColumnMapping, validateImportColumnMapping,
   type MappedImportKind, type ImportDatasetDetectionKind, type ParsedImportRow, type QualityResult,
 } from "@/lib/unified-import";
 import type { ImportJob, ImportProfile } from "@/lib/types";
@@ -400,7 +400,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const workbookQueueStorageKey = getImportWorkbookQueueStorageKey(user?.id, user?.profileId);
   const [mappingBusy, setMappingBusy] = useState(false);
   const [mappingError, setMappingError] = useState("");
-  const [applicationKind, setApplicationKind] = useState<"products" | "customers">("products");
+  const [applicationKind, setApplicationKind] = useState<MappedImportKind>("products");
+  const [applicationKindOverride, setApplicationKindOverride] = useState<MappedImportKind | null>(null);
   const [applicationBusyId, setApplicationBusyId] = useState<string | null>(null);
   const [applicationNotice, setApplicationNotice] = useState<{ snapshotId: string; importKind: "products" | "customers"; result: AdminImportApplicationResult } | null>(null);
   const [snapshotPreview, setSnapshotPreview] = useState<SnapshotPreviewState | null>(null);
@@ -1605,7 +1606,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       const detectedKind = detectImportDatasetKind(preview.headers, synonymMap).kind;
       const supported = ["products", "customers", "inventory", "product_units"].includes(detectedKind);
       const selectedKind = selectedQueueSheet?.mapping?.applicationKind ??
-        (supported ? detectedKind as MappedImportKind : applicationKind);
+        resolveImportApplicationKind(
+          detectedKind,
+          extension === "xlsx" && worksheets.length > 1 ? null : applicationKindOverride,
+          extension === "xlsx" && worksheets.length > 1 ? "products" : applicationKind,
+          extension === "xlsx" ? worksheets.length : 1,
+        );
       const savedMapping = selectedQueueSheet?.mapping?.columnMapping;
       const selectedColumnMapping = savedMapping?.length === preview.headers.length
         ? [...savedMapping]
@@ -1632,7 +1638,12 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         detectedKind,
         applicationKind: selectedKind,
         columnMapping: selectedColumnMapping,
-        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ?? supported,
+        kindConfirmed: selectedQueueSheet?.mapping?.kindConfirmed ??
+          (supported || Boolean(
+            applicationKindOverride &&
+            detectedKind === "unknown" &&
+            (extension !== "xlsx" || worksheets.length <= 1),
+          )),
         step: "mapping",
       });
       setStage(null);
@@ -1989,15 +2000,24 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة حاليًا: الأصناف، العملاء، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الأنواع الأخرى مثل الموردين والطلبات وقوائم الأسعار المستقلة لا تُعتمد حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
-              <select value={applicationKind} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
+              <select value={applicationKindOverride ?? "auto"} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
                 onChange={(event) => {
-                  setApplicationKind(event.target.value as "products" | "customers");
+                  const next = event.target.value;
+                  const selected = next === "auto" ? null : next as MappedImportKind;
+                  setApplicationKindOverride(selected);
+                  setApplicationKind(selected ?? "products");
+                  if (selected && selected !== "products") setProfileId("");
                   setApplicationNotice(null);
                 }}>
-                <option value="products">أصناف المنتجات</option>
+                <option value="auto">اكتشاف تلقائي حسب عناوين الأعمدة</option>
+                <option value="products">أصناف المنتجات والأسعار</option>
                 <option value="customers" disabled={!canRollbackImport}>دليل العملاء</option>
+                <option value="inventory" disabled={!canRollbackImport}>أرصدة المخزون — StockBalances</option>
+                <option value="product_units" disabled={!canRollbackImport}>وحدات الأصناف — ProductUnits</option>
               </select>
-              <small>يُستخدم الاختيار اليدوي لملفات CSV غير المعروفة فقط. مصنف XLSX يُصنف ورقةً بورقة، ويُحدد نوع اللقطة من سجل الدفعة المصدر.</small><small>في المصنف الواحد تُرحّل ورقة واحدة لكل نوع: أصناف، عملاء، وStockBalances. لقطة المخزون تتطلب product_code وwarehouse_code وquantity_on_hand وas_of_date؛ وتُرفض صفوف الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية لأن المصالحة الحالية تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن. لا يعتمد رفع المخزون الرصيد مباشرة.</small>
+              <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو مصنف XLSX ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
+              <small>إذا كان ملفك في ورقة واحدة ويجمع الأصناف والأسعار والمخزون، استورده مرتين: اختر «أصناف المنتجات والأسعار» أولًا، ثم أغلق قائمة أوراق المصنف المكتملة وأعد اختيار الملف نفسه مع «أرصدة المخزون — StockBalances». يتطلب مسار المخزون رقم الصنف وكود المخزن والكمية وتاريخ الرصيد؛ لا تُرحّل الأرصدة بمجرد الرفع، بل تبقى للمصالحة والاعتماد المستقل.</small>
+              <small>في المصنف متعدد الأوراق تُعالج أوراق Products وCustomers وStockBalances كلٌ على حدة. تُرفض بيانات الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية من مسار StockBalances الحالي لأن المصالحة تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن.</small>
             </label>
             <label className="form-field"><span>مصدر البيانات</span>
               <select value={sourceSystem} disabled={stage !== null || Boolean(duplicatePrompt)} onChange={(event) => { setSourceSystem(event.target.value); setExternalSourceReference(""); }}>
@@ -2015,7 +2035,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <small>حتى 200 حرف. يدخل المرجع في هوية الطلب وبصمة المعالجة وسجل الدفعة؛ لا تُرسل أي مزامنة خارجية.</small>
             </label>}
             <label className="form-field"><span>الملف التعريفي</span>
-              <select value={profileId} onChange={(event) => setProfileId(event.target.value)}>
+              <select value={profileId} disabled={applicationKindOverride === "customers" || applicationKindOverride === "inventory" || applicationKindOverride === "product_units"}
+                onChange={(event) => setProfileId(event.target.value)}>
                 <option value="">الملف الموحد (تلقائي)</option>
                 {(profiles ?? []).filter((profile: ImportProfile) => profile.status === "active").map((profile: ImportProfile) =>
                   <option key={profile.id} value={profile.id}>{profile.profile_name} — v{profile.version}</option>,
