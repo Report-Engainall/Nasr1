@@ -322,30 +322,30 @@ export function ErpReadSyncPanel({ canManage, vendorTransportReady }: ErpReadSyn
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           النظام المحاسبي
-          <select value={provider} onChange={(event) => { setProvider(event.target.value as ErpReadSyncProvider); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy>
+          <select value={provider} onChange={(event) => { setProvider(event.target.value as ErpReadSyncProvider); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy}>
             <option value="onyx_pro">Onyx Pro</option>
             <option value="al_mutakamel">المتكامل</option>
           </select>
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           معرّف الشركة في ERP
-          <input value={companyExternalId} onChange={(event) => { setCompanyExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={256} autoComplete="off" />
+          <input value={companyExternalId} onChange={(event) => { setCompanyExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy} maxLength={256} autoComplete="off" />
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           معرّف الفرع في ERP
-          <input value={branchExternalId} onChange={(event) => { setBranchExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={256} autoComplete="off" />
+          <input value={branchExternalId} onChange={(event) => { setBranchExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy} maxLength={256} autoComplete="off" />
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           معرّف المستودع (اختياري)
-          <input value={warehouseExternalId} onChange={(event) => { setWarehouseExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={256} autoComplete="off" />
+          <input value={warehouseExternalId} onChange={(event) => { setWarehouseExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy} maxLength={256} autoComplete="off" />
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           العملة (اختياري)
-          <input value={currencyCode} onChange={(event) => { setCurrencyCode(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={3} autoComplete="off" />
+          <input value={currencyCode} onChange={(event) => { setCurrencyCode(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy} maxLength={3} autoComplete="off" />
         </label>
       </div>
 
-      <fieldset disabled={!canManage || !vendorTransportReady || busy || previewBusy
+      <fieldset disabled={!canManage || !vendorTransportReady || busy || previewBusy}
         aria-label="أنواع البيانات المحددة للمزامنة"
         style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, display: "grid", gap: 9 }}>
         <legend style={{ fontWeight: 800, padding: "0 6px" }}>أنواع البيانات للمزامنة</legend>
