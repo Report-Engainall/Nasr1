@@ -237,6 +237,8 @@ async function main() {
       // Reuse the existing foreign customer auth fixture as a different-tenant manager
       // only inside this rollback-only transaction, so the same-role tenant boundary is
       // tested against a real authenticated principal rather than a staff/customer denial.
+      // Fixture role DML runs as the local database owner, never as authenticated.
+      await tx.unsafe("reset role");
       await tx.unsafe(
         "delete from public.user_roles where profile_id=$1::uuid and role='customer'",
         [foreignProfile.profile_id],
