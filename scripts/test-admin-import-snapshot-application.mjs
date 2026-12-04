@@ -69,15 +69,19 @@ async function main() {
       readFile("supabase/migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql", "utf8"),
     ]);
 
-    const includeLine = /^\\ir \.\.\/migrations\/20261111230620_enforce_admin_import_snapshot_kind\.sql\s*$/m;
-    const stopLine = /^\\set ON_ERROR_STOP on\s*$/m;
-    assert.equal((acceptance.match(includeLine) ?? []).length, 1,
-      "the snapshot acceptance must have exactly one canonical migration include");
+    const sourceInclude = String.raw`\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql`;
+    const guardInclude = String.raw`\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql`;
+    const stopLine = /^\\\\set ON_ERROR_STOP on\\s*$/m;
+    assert.equal(acceptance.split(sourceInclude).length - 1, 1,
+      "the snapshot acceptance must include the canonical source-kind migration exactly once");
+    assert.equal(acceptance.split(guardInclude).length - 1, 1,
+      "the snapshot acceptance must include the row/replay guard migration exactly once");
     assert.equal((acceptance.match(stopLine) ?? []).length, 1,
       "the snapshot acceptance must have exactly one psql error-stop directive");
     const runnable = acceptance
       .replace(stopLine, "")
-      .replace(includeLine, sourceMigration + "\n" + guardMigration);
+      .replace(sourceInclude, sourceMigration)
+      .replace(guardInclude, guardMigration);
 
     const output = psql(container, database, runnable);
     assert.match(output, /PASS: PostgreSQL 17 snapshot source-kind binding, later-valid duplicate row, price fail-closed, same-snapshot replay-key binding, cross-snapshot key conflict rollback, tenant isolation, audit and customer pending state/,
