@@ -41,6 +41,26 @@ function psql(container, database, sql) {
   ], sql);
 }
 
+function writeSqlFile(container, path, sql) {
+  const result = spawnSync("docker", ["exec", "-i", container, "sh", "-c", "cat > " + path], {
+    input: sql,
+    encoding: "utf8",
+    timeout: 120_000,
+    maxBuffer: 12 * 1024 * 1024,
+  });
+  if (result.error || result.status !== 0) {
+    throw new Error("Disposable SQL file upload failed: " +
+      String(result.error?.message ?? result.stderr ?? result.stdout ?? "unknown Docker error").slice(-12_000));
+  }
+}
+
+function psqlFile(container, database, path) {
+  return docker([
+    "exec", container,
+    "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database, "-f", path,
+  ]);
+}
+
 async function main() {
   assertLocalEndpoint(requiredEnv("SUPABASE_URL"), "Local Supabase API", "54321");
   assertLocalEndpoint(requiredEnv("TEST_DATABASE_URL"), "Local PostgreSQL connection");
@@ -58,7 +78,9 @@ async function main() {
     "snapshot acceptance must execute on PostgreSQL 17, got " + version);
 
   const database = "p2_import_apply_" + randomUUID().replaceAll("-", "").slice(0, 16);
+  const sqlFile = "/tmp/" + database + ".sql";
   let created = false;
+  let sqlFileCreated = false;
   try {
     psql(container, "postgres", "CREATE DATABASE " + database + " WITH TEMPLATE template0 ENCODING 'UTF8';");
     created = true;
@@ -83,13 +105,21 @@ async function main() {
       .replace(sourceInclude, sourceMigration)
       .replace(guardInclude, guardMigration);
 
-    const output = psql(container, database, runnable);
+    // Upload SQL to a file first, then let psql read the file. This avoids
+    // streaming a large migration bundle through docker exec directly into psql,
+    // which can close stdin early and surface only a generic EPIPE on the host.
+    writeSqlFile(container, sqlFile, runnable);
+    sqlFileCreated = true;
+    const output = psqlFile(container, database, sqlFile);
     assert.match(output, /PASS: PostgreSQL 17 snapshot source-kind binding, later-valid duplicate row, price fail-closed, same-snapshot replay-key binding, cross-snapshot key conflict rollback, tenant isolation, audit and customer pending state/,
       "the isolated PostgreSQL acceptance must print its full pass boundary");
     process.stdout.write(output);
     process.stdout.write("PASS isolated PostgreSQL 17 product/customer snapshot application acceptance; disposable database=" +
       database + "; no application database rows or production systems were changed.\n");
   } finally {
+    if (sqlFileCreated) {
+      docker(["exec", container, "rm", "-f", sqlFile]);
+    }
     if (created) {
       psql(container, "postgres", "DROP DATABASE IF EXISTS " + database + " WITH (FORCE);");
     }
