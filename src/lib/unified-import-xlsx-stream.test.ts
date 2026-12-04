@@ -84,7 +84,7 @@ function createStoredZip(
   endView.setUint32(12, centralSize, true);
   endView.setUint32(16, centralOffset, true);
   endView.setUint16(20, 0, true);
-  return new Blob([...localParts, centralBytes, end]);
+  return new Blob([...localParts, centralBytes, end] as BlobPart[]);
 }
 
 describe("XLSX worksheet streaming", () => {
@@ -120,7 +120,7 @@ describe("XLSX worksheet streaming", () => {
       ["xl/worksheets/sheet1.xml", worksheet],
     ];
     const rows: string[][] = [];
-    const result = await parseXlsxFirstWorksheet(createStoredZip(entries), (values) => rows.push(values));
+    const result = await parseXlsxFirstWorksheet(createStoredZip(entries), (values) => { rows.push(values); });
     expect(result.worksheetName).toBe("Products");
     expect(rows).toEqual([["رقم الصنف", "اسم الصنف"], ["000125", "دقيق فاخر"]]);
 
@@ -282,7 +282,7 @@ describe("XLSX worksheet streaming", () => {
       ["xl/worksheets/sheet1.xml", worksheet],
     ]);
     const rows: string[][] = [];
-    const result = await parseXlsxFirstWorksheet(file, (values) => rows.push(values));
+    const result = await parseXlsxFirstWorksheet(file, (values) => { rows.push(values); });
     expect(result.rowCount).toBe(2);
     expect(rows).toEqual([
       ["item_code", "product_name"],
@@ -300,7 +300,7 @@ describe("XLSX worksheet streaming", () => {
       ["xl/worksheets/sheet1.xml", validWorksheet],
     ]);
     const rows: string[][] = [];
-    const parsed = await parseXlsxFirstWorksheet(validFile, (values) => rows.push(values));
+    const parsed = await parseXlsxFirstWorksheet(validFile, (values) => { rows.push(values); });
     expect(parsed.worksheetName).toBe("Products & Stock");
     expect(rows).toEqual([["ملح & سكر"]]);
 
@@ -505,7 +505,7 @@ describe("XLSX worksheet streaming", () => {
       ["xl/worksheets/sheet1.xml", worksheet],
     ]);
     const rows: string[][] = [];
-    await parseXlsxFirstWorksheet(file, (values) => rows.push(values));
+    await parseXlsxFirstWorksheet(file, (values) => { rows.push(values); });
     expect(rows).toEqual([["رقم الصنف", "اسم الصنف"], ["000125", "دقيق فاخر"]]);
   });
 
@@ -658,7 +658,7 @@ describe("XLSX cell type and style integrity", () => {
     const file = createWorkbookWithCell('<c r="A2" t="str" s="0"><v>000125</v></c>', styles);
     const rows: string[][] = [];
 
-    await parseXlsxFirstWorksheet(file, (row) => rows.push(row));
+    await parseXlsxFirstWorksheet(file, (row) => { rows.push(row); });
 
     expect(rows).toEqual([["item_code"], ["000125"]]);
   });
@@ -716,7 +716,7 @@ describe("XLSX cell type and style integrity", () => {
     const file = createWorkbookWithCell('<c r="A2" t="n" s="0"><v>125</v></c>', styles);
     const rows: string[][] = [];
 
-    await parseXlsxFirstWorksheet(file, (row) => rows.push(row));
+    await parseXlsxFirstWorksheet(file, (row) => { rows.push(row); });
 
     expect(rows).toEqual([["item_code"], ["000125"]]);
   });

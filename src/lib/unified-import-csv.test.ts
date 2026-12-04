@@ -39,7 +39,7 @@ describe("ERP CSV dialect detection", () => {
     expect(dialect.delimiter).toBe(";");
     const parser = new StreamingCsvParser(dialect.delimiter);
     const rows: string[][] = [];
-    await parser.push(source, (row) => rows.push(row), true);
+    await parser.push(source, (row) => { rows.push(row); }, true);
     expect(rows).toEqual([
       ["رقم الصنف", "الوصف"],
       ["001", "أرز"],
@@ -49,7 +49,7 @@ describe("ERP CSV dialect detection", () => {
   it("honors Excel's sep directive and parses the following rows with the declared delimiter", async () => {
     const parser = new StreamingCsvParser(",");
     const rows: string[][] = [];
-    await parser.push('sep=;\r\nرقم الصنف;الوصف\r\n001;"قيمة فيها , وفاصلة منقوطة ;"\r\n', (row) => rows.push(row), true);
+    await parser.push('sep=;\r\nرقم الصنف;الوصف\r\n001;"قيمة فيها , وفاصلة منقوطة ;"\r\n', (row) => { rows.push(row); }, true);
     expect(rows).toEqual([
       ["رقم الصنف", "الوصف"],
       ["001", "قيمة فيها , وفاصلة منقوطة ;"],
@@ -66,8 +66,8 @@ describe("ERP CSV dialect detection", () => {
   it("rejects text appended after a closing quote, including across chunk boundaries", async () => {
     const parser = new StreamingCsvParser(";");
     const rows: string[][] = [];
-    await parser.push('code;note\n001;"quoted"', (row) => rows.push(row));
-    await expect(parser.push("suffix\n", (row) => rows.push(row), true))
+    await parser.push('code;note\n001;"quoted"', (row) => { rows.push(row); });
+    await expect(parser.push("suffix\n", (row) => { rows.push(row); }, true))
       .rejects.toThrow("أحرف بعد إغلاق علامة الاقتباس");
     expect(rows).toEqual([["code", "note"]]);
   });
@@ -75,15 +75,15 @@ describe("ERP CSV dialect detection", () => {
   it("allows quoted empty cells and exact RFC4180 closing boundaries", async () => {
     const parser = new StreamingCsvParser(";");
     const rows: string[][] = [];
-    await parser.push('code;note\n001;""\n002;"valid"\n', (row) => rows.push(row), true);
+    await parser.push('code;note\n001;""\n002;"valid"\n', (row) => { rows.push(row); }, true);
     expect(rows).toEqual([["code", "note"], ["001", ""], ["002", "valid"]]);
   });
 
   it("preserves quoted newlines and escaped quotes when a chunk splits a field", async () => {
     const parser = new StreamingCsvParser(";");
     const rows: string[][] = [];
-    await parser.push('code;note\r\n001;"first line\r\nsecond ', (row) => rows.push(row));
-    await parser.push('line with ""quote"""\r\n002;done', (row) => rows.push(row), true);
+    await parser.push('code;note\r\n001;"first line\r\nsecond ', (row) => { rows.push(row); });
+    await parser.push('line with ""quote"""\r\n002;done', (row) => { rows.push(row); }, true);
     expect(rows).toEqual([
       ["code", "note"],
       ["001", 'first line\r\nsecond line with "quote"'],
