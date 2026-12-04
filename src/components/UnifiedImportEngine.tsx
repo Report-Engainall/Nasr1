@@ -1212,7 +1212,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     try {
       const preview = await readImportFilePreview(current.file, "xlsx", worksheetName);
       const detection = detectImportDatasetKind(preview.headers, synonymMap);
-      const supported = ["products", "customers", "inventory", "product_units"].includes(detection.kind);
+      const supported = ["products", "customers", "suppliers", "inventory", "product_units"].includes(detection.kind);
       const nextKind = targetSheet?.mapping?.applicationKind ??
         (supported ? detection.kind as MappedImportKind : current.applicationKind);
       const savedMapping = targetSheet?.mapping?.columnMapping;
@@ -1680,7 +1680,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         preview = await readImportFilePreview(file, "csv");
       }
       const detectedKind = detectImportDatasetKind(preview.headers, synonymMap).kind;
-      const supported = ["products", "customers", "inventory", "product_units"].includes(detectedKind);
+      const supported = ["products", "customers", "suppliers", "inventory", "product_units"].includes(detectedKind);
       const selectedKind = selectedQueueSheet?.mapping?.applicationKind ??
         resolveImportApplicationKind(
           detectedKind,
@@ -2438,7 +2438,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           {applicationNotice && <div className="privacy-note" role="status">
             <ShieldCheck size={17} /><span>
               {applicationNotice.result.idempotent_replay ? "هذه اللقطة سبق اعتمادها؛ أعاد الخادم النتيجة المحفوظة دون تكرار." : "نتيجة الاعتماد المحفوظة: "}
-              أُنشئ {formatNumber(applicationNotice.result.created)}، التكرارات {formatNumber(applicationNotice.result.skipped_duplicates)}،
+              أُنشئ {formatNumber(applicationNotice.result.created)}، حُدّث {formatNumber(applicationNotice.result.updated)}، التكرارات {formatNumber(applicationNotice.result.skipped_duplicates)}،
               المرفوض {formatNumber(applicationNotice.result.rejected)}.
               {applicationNotice.importKind === "products" && " أسعار تحتاج مراجعة: " + formatNumber(applicationNotice.result.products_needing_price_review) +
                 "؛ تصنيفات تحتاج مراجعة: " + formatNumber(applicationNotice.result.products_needing_category_review) +
