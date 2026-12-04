@@ -103,6 +103,9 @@ async function main() {
   const staffClaims = await signIn(
     apiUrl, publishableKey, requiredEnv("E2E_STAFF_EMAIL"), requiredEnv("E2E_STAFF_PASSWORD"),
   );
+  const foreignManagerClaims = await signIn(
+    apiUrl, publishableKey, requiredEnv("E2E_EMAIL_B"), requiredEnv("E2E_PASSWORD_B"),
+  );
   const productId = requiredEnv("E2E_PRODUCT_ID");
   const db = postgres(databaseUrl, { max: 1, prepare: false, idle_timeout: 5 });
   class RollbackAcceptance extends Error {}
@@ -118,6 +121,17 @@ async function main() {
     const admin = actors.find(row => row.role === "admin" && row.organization_id === manager?.organization_id);
     assert.ok(manager, "an active same-tenant manager fixture is required");
     assert.ok(admin, "a separate same-tenant administrator is required for Maker/Checker approval");
+    const foreignProfiles = await db.unsafe(
+      "select p.id::text as profile_id,p.organization_id::text as organization_id " +
+      "from public.profiles p join public.user_roles r on r.profile_id=p.id and r.role='customer' " +
+      "where p.auth_user_id=$1::uuid and p.is_active",
+      [foreignManagerClaims.sub],
+    );
+    assert.equal(foreignProfiles.length, 1,
+      "the local seed must expose one active user in a different organization");
+    const foreignProfile = foreignProfiles[0];
+    assert.notEqual(foreignProfile.organization_id, manager.organization_id,
+      "the tenant-isolation actor must belong to a different organization");
 
     await db.begin(async (tx) => {
       const start = await tx.unsafe(
@@ -219,6 +233,31 @@ async function main() {
       const proposal = decode(proposalRows[0].result);
       assert.equal(proposal?.ok, true, "the manager must create the snapshot-backed decision");
       const outcomeId = proposal.outcome.id;
+
+      // Reuse the existing foreign customer auth fixture as a different-tenant manager
+      // only inside this rollback-only transaction, so the same-role tenant boundary is
+      // tested against a real authenticated principal rather than a staff/customer denial.
+      await tx.unsafe(
+        "delete from public.user_roles where profile_id=$1::uuid and role='customer'",
+        [foreignProfile.profile_id],
+      );
+      await tx.unsafe(
+        "insert into public.user_roles(profile_id,role) values($1::uuid,'manager')",
+        [foreignProfile.profile_id],
+      );
+      await setActor(tx, foreignManagerClaims);
+      const foreignOutcomeRows = await tx.unsafe(
+        "select public.fetch_decision_outcomes(100,0) as result",
+      );
+      const foreignOutcomeRead = decode(foreignOutcomeRows[0].result);
+      assert.ok(Array.isArray(foreignOutcomeRead?.items));
+      assert.ok(!foreignOutcomeRead.items.some(item => item.id === outcomeId),
+        "a manager from another organization must not read the target decision or its snapshot");
+      await expectSqlState(tx, "42501", () => tx.unsafe(
+        "select public.command_decision_outcome($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text,NULL::uuid,NULL::jsonb)",
+        [outcomeId, randomUUID(), randomUUID(), "رفض الوصول عبر مؤسسة مختلفة."],
+      ), "cross-tenant decision transition denial");
+      await setActor(tx, managerClaims);
 
       async function transition(eventType, expectedVersion, measuredOutcome = null, ownerProfileId = null, command = {}) {
         const eventId = command.eventId ?? randomUUID();
@@ -356,6 +395,19 @@ async function main() {
       assert.equal(created?.ok, true, "a verified measured decision must produce a learning candidate");
       assert.equal(created.duplicate, false);
       const candidate = created.candidate;
+      await setActor(tx, foreignManagerClaims);
+      const foreignLearningRows = await tx.unsafe(
+        "select public.fetch_decision_policy_learning_candidates(20,0) as result",
+      );
+      const foreignLearningList = decode(foreignLearningRows[0].result);
+      assert.ok(Array.isArray(foreignLearningList?.items));
+      assert.ok(!foreignLearningList.items.some(item => item.id === candidate.id),
+        "a manager from another organization must not read the target learning candidate");
+      await expectSqlState(tx, "42501", () => tx.unsafe(
+        "select public.command_decision_policy_learning_candidate($1::uuid,$2::text,$3::text,1,'SUBMIT_FOR_REVIEW',$4::text)",
+        [candidate.id, randomUUID(), randomUUID(), "رفض الوصول لمرشح مؤسسة أخرى."],
+      ), "cross-tenant learning-candidate command denial");
+      await setActor(tx, managerClaims);
       assert.equal(candidate.candidateVersion, 2, "first learning candidate must be Candidate v2");
       assert.equal(candidate.baseProfileVersion, ruleVersion, "the base profile version must remain pinned");
       assert.equal(candidate.state, "DRAFT");
