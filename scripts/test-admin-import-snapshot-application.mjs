@@ -92,11 +92,11 @@ async function main() {
       readFile("supabase/migrations/20261205093000_admin_import_product_snapshot_upsert.sql", "utf8"),
     ]);
 
-    const sourceInclude = String.raw\`\\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql\`;
-    const guardInclude = String.raw\`\\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql\`;
-    const upsertInclude = String.raw\`\\ir ../migrations/20261205093000_admin_import_product_snapshot_upsert.sql\`;
+    const sourceInclude = "\\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql";
+    const guardInclude = "\\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql";
+    const upsertInclude = "\\ir ../migrations/20261205093000_admin_import_product_snapshot_upsert.sql";
     const stopDirective = "\\set ON_ERROR_STOP on";
-    assert.ok(acceptance.startsWith(stopDirective + "\\n"),
+    assert.ok(acceptance.startsWith(stopDirective + "\n"),
       "the snapshot acceptance must begin with the psql error-stop directive");
     for (const include of [sourceInclude, guardInclude, upsertInclude]) {
       assert.equal(acceptance.split(include).length - 1, 1,
@@ -117,7 +117,7 @@ async function main() {
       "the isolated PostgreSQL acceptance must print its full pass boundary");
     process.stdout.write(output);
     process.stdout.write("PASS isolated PostgreSQL 17 product/customer snapshot application acceptance; disposable database=" +
-      database + "; no application database rows or production systems were changed.\\n");
+      database + "; no application database rows or production systems were changed.\n");
   } finally {
     if (sqlFileCreated) docker(["exec", container, "rm", "-f", sqlFile]);
     if (created) psql(container, "postgres", "DROP DATABASE IF EXISTS " + database + " WITH (FORCE);");
@@ -125,6 +125,6 @@ async function main() {
 }
 
 main().catch(error => {
-  process.stderr.write(String(error?.stack ?? error) + "\\n");
+  process.stderr.write(String(error?.stack ?? error) + "\n");
   process.exitCode = 1;
 });
