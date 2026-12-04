@@ -45,6 +45,7 @@ END;
 $f$;
 
 \ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql
+\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql
 
 INSERT INTO public.organizations VALUES
 ('11111111-1111-4111-8111-111111111111',true),
