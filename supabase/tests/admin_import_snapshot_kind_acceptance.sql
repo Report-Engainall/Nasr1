@@ -191,6 +191,15 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'existing product upsert overwrote missing price tiers or optional metadata';
   END IF;
+  IF NOT EXISTS(
+    SELECT 1 FROM public.audit_logs
+     WHERE organization_id='11111111-1111-4111-8111-111111111111'
+       AND action='catalog.product_updated'
+       AND entity_type='product'
+       AND entity_id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'
+  ) THEN
+    RAISE EXCEPTION 'existing product upsert must go through the audited canonical catalog writer';
+  END IF;
   v_replay:=public.apply_admin_import_snapshot('66666666-6666-4666-8666-666666666666','products','product-snapshot-replay-key-001');
   IF v_replay->>'idempotent_replay'<>'true' THEN RAISE EXCEPTION 'product replay not idempotent'; END IF;
 
