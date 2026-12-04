@@ -483,7 +483,8 @@ export function OnyxProExchangeWorkspace({ onBack, onOpenImport, canManageImport
         )}
       </section>
 
-      {canManageImports && <ErpReadSyncPanel canManage={canManageImports} />}
+      {/* Status reads remain available; starting/resuming vendor transport needs verified edition, licence, API and sandbox evidence. */}
+      {canManageImports && <ErpReadSyncPanel canManage={canManageImports} vendorTransportReady={false} />}
 
       {canManageImports && (
         <section className="panel" style={{ display: "grid", gap: 12 }} aria-label="تصدير بيانات الأغبري الحالية إلى Onyx">

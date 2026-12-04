@@ -116,7 +116,9 @@ const PREVIEW_FIELD_LABELS: Record<string, string> = {
 };
 
 
-export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
+type ErpReadSyncPanelProps = { canManage: boolean; vendorTransportReady: boolean };
+
+export function ErpReadSyncPanel({ canManage, vendorTransportReady }: ErpReadSyncPanelProps) {
   const [provider, setProvider] = useState<ErpReadSyncProvider>("onyx_pro");
   const [selectedObjectTypes, setSelectedObjectTypes] = useState<ErpReadSyncObject[]>(["products"]);
   const [companyExternalId, setCompanyExternalId] = useState("");
@@ -188,7 +190,7 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
   }
 
   async function runSync() {
-    if (!canManage || busy || previewBusy) return;
+    if (!canManage || !vendorTransportReady || busy || previewBusy) return;
     if (!companyExternalId.trim() || !branchExternalId.trim()) {
       setError("أدخل معرّف الشركة والفرع كما هما معتمدان في إعداد اتصال ERP على الخادم.");
       return;
@@ -229,7 +231,7 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
   }
 
   async function retryOrResumeTask(task: ErpReadSyncTaskState) {
-    if (!canManage || busy || previewBusy ||
+    if (!canManage || !vendorTransportReady || busy || previewBusy ||
         (task.status !== "failed" && task.status !== "continuation_required" && task.status !== "stopped")) return;
     stopRequestedRef.current = false;
     setBusy(true);
@@ -248,7 +250,7 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
   }
 
   async function loadPreview(nextOffset: number) {
-    if (!canManage || busy || previewBusy || !activeRequest || !result?.preview) return;
+    if (!canManage || !vendorTransportReady || busy || previewBusy || !activeRequest || !result?.preview) return;
     setPreviewBusy(true);
     setError("");
     try {
@@ -277,7 +279,7 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
   }
 
   async function loadReceiptHistory(nextOffset: number) {
-    if (!canManage || busy || previewBusy || !activeRequest || !result) return;
+    if (!canManage || !vendorTransportReady || busy || previewBusy || !activeRequest || !result) return;
     setPreviewBusy(true);
     setError("");
     try {
@@ -310,34 +312,40 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
         </div>
         <Activity size={23} />
       </div>
+      {!vendorTransportReady && (
+        <div className="privacy-note" role="note" aria-live="polite">
+          <ShieldCheck size={17} />
+          <span>النقل الخارجي متوقف حالياً؛ لم تثبت بعد نسخة النظام والترخيص والواجهة الرسمية وبيئة الاختبار. المتاح هو قراءة حالة السجل المحفوظ فقط. لن نرسل طلب مزامنة أو استئناف قبل اعتماد جاهزية النقل من الخادم.</span>
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 10 }}>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           النظام المحاسبي
-          <select value={provider} onChange={(event) => { setProvider(event.target.value as ErpReadSyncProvider); clearPreviousScope(); }} disabled={busy || previewBusy}>
+          <select value={provider} onChange={(event) => { setProvider(event.target.value as ErpReadSyncProvider); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy>
             <option value="onyx_pro">Onyx Pro</option>
             <option value="al_mutakamel">المتكامل</option>
           </select>
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           معرّف الشركة في ERP
-          <input value={companyExternalId} onChange={(event) => { setCompanyExternalId(event.target.value); clearPreviousScope(); }} disabled={busy || previewBusy} maxLength={256} autoComplete="off" />
+          <input value={companyExternalId} onChange={(event) => { setCompanyExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={256} autoComplete="off" />
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           معرّف الفرع في ERP
-          <input value={branchExternalId} onChange={(event) => { setBranchExternalId(event.target.value); clearPreviousScope(); }} disabled={busy || previewBusy} maxLength={256} autoComplete="off" />
+          <input value={branchExternalId} onChange={(event) => { setBranchExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={256} autoComplete="off" />
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           معرّف المستودع (اختياري)
-          <input value={warehouseExternalId} onChange={(event) => { setWarehouseExternalId(event.target.value); clearPreviousScope(); }} disabled={busy || previewBusy} maxLength={256} autoComplete="off" />
+          <input value={warehouseExternalId} onChange={(event) => { setWarehouseExternalId(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={256} autoComplete="off" />
         </label>
         <label style={{ display: "grid", gap: 5, fontSize: 13, fontWeight: 700 }}>
           العملة (اختياري)
-          <input value={currencyCode} onChange={(event) => { setCurrencyCode(event.target.value); clearPreviousScope(); }} disabled={busy || previewBusy} maxLength={3} autoComplete="off" />
+          <input value={currencyCode} onChange={(event) => { setCurrencyCode(event.target.value); clearPreviousScope(); }} disabled={!canManage || !vendorTransportReady || busy || previewBusy maxLength={3} autoComplete="off" />
         </label>
       </div>
 
-      <fieldset disabled={!canManage || busy || previewBusy}
+      <fieldset disabled={!canManage || !vendorTransportReady || busy || previewBusy
         aria-label="أنواع البيانات المحددة للمزامنة"
         style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 12, display: "grid", gap: 9 }}>
         <legend style={{ fontWeight: 800, padding: "0 6px" }}>أنواع البيانات للمزامنة</legend>
@@ -365,7 +373,7 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <button type="button" className="btn primary" onClick={() => void runSync()} disabled={!canManage || busy || previewBusy || selectedObjectTypes.length === 0 || !companyExternalId.trim() || !branchExternalId.trim()}>
+        <button type="button" className="btn primary" onClick={() => void runSync()} disabled={!canManage || !vendorTransportReady || busy || previewBusy || selectedObjectTypes.length === 0 || !companyExternalId.trim() || !branchExternalId.trim()}>
           <RefreshCw size={16} />
           {busy ? "جار تنفيذ تدفقات المزامنة…" : selectedObjectTypes.length > 1 ? "تنفيذ المزامنة متعددة الأنواع" : "تنفيذ مزامنة القراءة"}
         </button>
@@ -409,7 +417,7 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
                   </button>
                 )}
                 {(task.status === "failed" || task.status === "continuation_required" || task.status === "stopped") && (
-                  <button type="button" className="btn secondary" onClick={() => void retryOrResumeTask(task)} disabled={busy || previewBusy}>
+                  <button type="button" className="btn secondary" onClick={() => void retryOrResumeTask(task)} disabled={!vendorTransportReady || busy || previewBusy}>
                     {task.status === "continuation_required" ? "استئناف هذا النوع فقط" : task.status === "stopped" ? "متابعة هذا النوع فقط" : "إعادة محاولة هذا النوع فقط"}
                   </button>
                 )}
@@ -452,13 +460,13 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
                   type="button"
                   className="btn secondary"
                   onClick={() => void loadReceiptHistory(Math.max(0, result.receipts!.offset - result.receipts!.limit))}
-                  disabled={!activeRequest || busy || previewBusy || result.receipts.offset <= 0}
+                  disabled={!vendorTransportReady || !activeRequest || busy || previewBusy || result.receipts.offset <= 0}
                 >السابق</button>
                 <button
                   type="button"
                   className="btn secondary"
                   onClick={() => void loadReceiptHistory(result.receipts!.offset + result.receipts!.limit)}
-                  disabled={!activeRequest || busy || previewBusy || result.receipts.offset + result.receipts.limit >= result.receipts.total}
+                  disabled={!vendorTransportReady || !activeRequest || busy || previewBusy || result.receipts.offset + result.receipts.limit >= result.receipts.total}
                 >التالي</button>
                 {previewBusy && <span className="report-note" role="status">جار تحميل سجل الإيصالات دون إعادة المزامنة…</span>}
               </div>
@@ -494,13 +502,13 @@ export function ErpReadSyncPanel({ canManage }: { canManage: boolean }) {
                   type="button"
                   className="btn secondary"
                   onClick={() => void loadPreview(Math.max(0, result.preview!.offset - result.preview!.limit))}
-                  disabled={!activeRequest || busy || previewBusy || result.preview.offset <= 0}
+                  disabled={!vendorTransportReady || !activeRequest || busy || previewBusy || result.preview.offset <= 0}
                 >السابق</button>
                 <button
                   type="button"
                   className="btn secondary"
                   onClick={() => void loadPreview(result.preview!.offset + result.preview!.limit)}
-                  disabled={!activeRequest || busy || previewBusy || result.preview.offset + result.preview.limit >= result.preview.total}
+                  disabled={!vendorTransportReady || !activeRequest || busy || previewBusy || result.preview.offset + result.preview.limit >= result.preview.total}
                 >التالي</button>
                 {previewBusy && <span className="report-note" role="status">جار تحميل الصفحة دون إعادة المزامنة…</span>}
                 {!activeRequest && <span className="report-note">غيّر نطاق الإدخال؛ أعد المزامنة لتفعيل التنقل لهذا النطاق.</span>}

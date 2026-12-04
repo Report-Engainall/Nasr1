@@ -78,14 +78,25 @@ describe("ErpReadSyncPanel", () => {
   afterEach(() => cleanup());
 
   it("keeps the control disabled without manager permission", () => {
-    render(<ErpReadSyncPanel canManage={false} />);
+    render(<ErpReadSyncPanel canManage={false} vendorTransportReady />);
     expect(screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" })).toBeDisabled();
     expect(screen.getByText("تشغيل المزامنة متاح للمدير ومدير النظام فقط.")).toBeInTheDocument();
     expect(mocks.runErpReadSync).not.toHaveBeenCalled();
   });
 
+  it("blocks sync and resume until official vendor transport evidence is verified", () => {
+    render(<ErpReadSyncPanel canManage vendorTransportReady={false} />);
+    const runButton = screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" });
+    expect(runButton).toBeDisabled();
+    expect(screen.getByText(/لم تثبت بعد نسخة النظام والترخيص والواجهة الرسمية وبيئة الاختبار/)).toBeInTheDocument();
+    expect(screen.getByLabelText("النظام المحاسبي")).toBeDisabled();
+    expect(screen.getByLabelText("معرّف الشركة في ERP")).toBeDisabled();
+    fireEvent.click(runButton);
+    expect(mocks.runErpReadSync).not.toHaveBeenCalled();
+  });
+
   it("runs the selected bounded provider scope and renders the actual result", async () => {
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.change(screen.getByLabelText("النظام المحاسبي"), { target: { value: "al_mutakamel" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "الأصناف" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "العملاء" }));
@@ -126,7 +137,7 @@ describe("ErpReadSyncPanel", () => {
   });
 
   it("pages through ERP receipt history without resynchronizing or replacing sync totals", async () => {
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" }));
@@ -174,7 +185,7 @@ describe("ErpReadSyncPanel", () => {
   });
 
   it("pages through staged records with preview-only reads and preserves original sync counters", async () => {
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" }));
@@ -224,7 +235,7 @@ describe("ErpReadSyncPanel", () => {
   });
 
   it("supports staging customer invoices, payment receipts and statement entries without posting them", async () => {
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.click(screen.getByRole("checkbox", { name: "الأصناف" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "حركات كشوف الحساب" }));
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
@@ -245,7 +256,7 @@ describe("ErpReadSyncPanel", () => {
       .mockResolvedValueOnce({ ...result, status: "complete" })
       .mockResolvedValueOnce({ ...result, status: "complete" });
 
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "العملاء" }));
@@ -281,7 +292,7 @@ describe("ErpReadSyncPanel", () => {
       finishFirst = resolve;
     }));
 
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "العملاء" }));
@@ -300,14 +311,14 @@ describe("ErpReadSyncPanel", () => {
   });
 
   it("refuses to run with missing mandatory company and branch identifiers", () => {
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     expect(screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" })).toBeDisabled();
     expect(mocks.runErpReadSync).not.toHaveBeenCalled();
   });
 
   it("renders a safe configuration failure without exposing provider credentials", async () => {
     mocks.runErpReadSync.mockRejectedValueOnce(new Error("لم يثبت ترخيص أو تفعيل واجهة ERP؛ أبقينا الاتصال متوقفًا."));
-    render(<ErpReadSyncPanel canManage />);
+    render(<ErpReadSyncPanel canManage vendorTransportReady />);
     fireEvent.change(screen.getByLabelText("معرّف الشركة في ERP"), { target: { value: "COMPANY-01" } });
     fireEvent.change(screen.getByLabelText("معرّف الفرع في ERP"), { target: { value: "BRANCH-01" } });
     fireEvent.click(screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" }));
