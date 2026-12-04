@@ -5,6 +5,9 @@ on:
     branches:
       - main
     paths:
+      - "e2e/**"
+      - "src/components/intelligence/**"
+      - "src/lib/intelligence/**"
       - "src/routes/index.tsx"
       - "src/routes/admin.tsx"
       - "src/lib/aghbari-brand.ts"
@@ -533,6 +536,9 @@ on:
     branches:
       - main
     paths:
+      - "e2e/**"
+      - "src/components/intelligence/**"
+      - "src/lib/intelligence/**"
       - "src/routes/index.tsx"
       - "src/routes/admin.tsx"
       - "src/lib/aghbari-brand.ts"
