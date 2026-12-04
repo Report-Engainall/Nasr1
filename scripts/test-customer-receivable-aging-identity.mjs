@@ -42,7 +42,14 @@ async function main(){
   "($7::uuid,$8::uuid,$9,$10,$10,'retail',0,0,'approved',now())",
   [ids.customers[0],ids.customers[1],organizationId,"P2-AGING-A-"+suffix,sameName,"P2-AGING-B-"+suffix,ids.foreignCustomer,foreignOrganizationId,"P2-AGING-X-"+suffix,"P2 Foreign tenant customer "+suffix]
  );
- fixturesStarted=true;
+ const insertedCustomerFixtureRows=await db.unsafe(
+   "select id::text,organization_id::text from public.customers where id=any($1::uuid[]) order by id",
+   [[...ids.customers,ids.foreignCustomer]]
+  );
+  assert.equal(insertedCustomerFixtureRows.length,3,"all same-tenant and foreign customer fixtures must persist before invoice FK checks");
+  assert.equal(insertedCustomerFixtureRows.filter(row=>row.organization_id===organizationId).length,2,"both receivable customers must belong to target organization");
+  assert.ok(insertedCustomerFixtureRows.some(row=>row.id===ids.foreignCustomer&&row.organization_id===foreignOrganizationId),"foreign fixture must remain in foreign organization");
+  fixturesStarted=true;
  await db.unsafe(
   "insert into public.orders(id,organization_id,customer_id,order_number,status,total_amount,total_items) values"+
   "($1::uuid,$2::uuid,$3::uuid,$4,'draft',$5::numeric,1),"+
@@ -59,6 +66,11 @@ async function main(){
   ids.invoices[1],ids.customers[1],ids.orders[1],"P2-AGING-INVOICE-B-"+suffix,amounts[1]
  ];
  await db.unsafe(invoiceSql,invoiceParams);
+  const insertedInvoiceFixtureRows=await db.unsafe(
+   "select id::text from public.customer_invoices where id=any($1::uuid[])",
+   [[ids.invoices[0],ids.invoices[1]]]
+  );
+  assert.equal(insertedInvoiceFixtureRows.length,2,"both valid same-tenant invoice fixtures must persist");
 
  // Source-linked fixtures: one posted credit, one draft, one reversed.
  const requestFixtures=[
@@ -116,6 +128,14 @@ async function main(){
  assert.deepEqual(invoiceTenantConstraint[0].referencing_columns,["customer_id","organization_id"],"tenant FK must map the invoice customer and organization columns in key order");
  assert.deepEqual(invoiceTenantConstraint[0].referenced_columns,["id","organization_id"],"tenant FK must reference the matching customer identity and organization in key order");
 
+ const invoiceSourceGuard=await db.unsafe(
+   "select trigger_row.tgenabled,pg_catalog.pg_get_triggerdef(trigger_row.oid) as definition "+
+   "from pg_catalog.pg_trigger trigger_row "+
+   "where trigger_row.tgrelid='public.customer_invoices'::regclass "+
+   "and trigger_row.tgname='customer_invoices_app_only_financial_source_guard' and not trigger_row.tgisinternal"
+  );
+  assert.equal(invoiceSourceGuard.length,1,"APP_ONLY invoice financial write guard must be installed");
+  assert.ok(["O","A"].includes(invoiceSourceGuard[0].tgenabled),"APP_ONLY invoice guard must be enabled before cross-tenant rejection");
  let crossTenantInsertError=null;
  try{
   await db.unsafe(
@@ -124,6 +144,11 @@ async function main(){
    [ids.invoices[2],organizationId,ids.foreignCustomer,ids.orders[2],"P2-AGING-INVOICE-X-"+suffix]
   );
  }catch(error){crossTenantInsertError=error;}
+ process.stdout.write("P2_RECEIVABLE_SOURCE_GUARD_RESULT "+JSON.stringify({
+  code:crossTenantInsertError?.code??null,
+  constraint:crossTenantInsertError?.constraint_name??null,
+  message:crossTenantInsertError?.message??null
+ })+"\\n");
  assert.ok(crossTenantInsertError,"cross-tenant invoice/customer ownership must be rejected by PostgreSQL");
  assert.equal(crossTenantInsertError.code,"55000","APP_ONLY source write guard rejects the invalid invoice before any ledger insert");
  assert.match(crossTenantInsertError.message,/active APP_ONLY financial source/i);
@@ -131,24 +156,24 @@ async function main(){
  assert.equal(rejectedInvoice[0].count,0,"rejected cross-tenant invoice must not persist");
 
  // Prove the tenant composite FK itself is the rejecting boundary, independently
- // of the APP_ONLY source guard above. The isolated test database is loopback-only;
- // disable only this business trigger, run one statement outside a transaction,
- // and always restore the trigger before checking the result.
- // PostgreSQL's internal RI constraint triggers remain enabled throughout.
+ // of the APP_ONLY source guard above. Use a second connection and autocommit statements
+ // against the disposable local PG17 database to capture the SQLSTATE cleanly.
+ // Only the named business trigger is disabled; internal RI constraint triggers stay enabled.
  let tenantFkOnlyInsertError=null;
- await db.unsafe(
-  "ALTER TABLE public.customer_invoices DISABLE TRIGGER customer_invoices_app_only_financial_source_guard"
- );
+ const fkProbeDb=postgres(connectionString,{max:1,prepare:false,idle_timeout:5});
  try{
-  const sourceGuardState=await db.unsafe(
+  await fkProbeDb.unsafe(
+   "ALTER TABLE public.customer_invoices DISABLE TRIGGER customer_invoices_app_only_financial_source_guard"
+  );
+  const sourceGuardState=await fkProbeDb.unsafe(
    "select tgenabled from pg_catalog.pg_trigger "+
    "where tgrelid='public.customer_invoices'::regclass "+
    "and tgname='customer_invoices_app_only_financial_source_guard' and not tgisinternal"
   );
   assert.equal(sourceGuardState.length,1,"only the APP_ONLY invoice source guard is disabled for the FK-only probe");
-  assert.equal(sourceGuardState[0].tgenabled,"D","APP_ONLY source guard must be disabled only for this isolated probe");
+  assert.equal(sourceGuardState[0].tgenabled,"D","APP_ONLY source guard is disabled for this isolated probe");
 
-  const tenantFkRuntime=await db.unsafe(
+  const tenantFkRuntime=await fkProbeDb.unsafe(
    "select constraint_row.convalidated, "+
    "count(trigger_row.oid)::integer as trigger_count, "+
    "count(trigger_row.oid) filter(where trigger_row.tgenabled='D')::integer as disabled_trigger_count "+
@@ -158,13 +183,13 @@ async function main(){
    "and constraint_row.conname='tenant_integrity_invoices_customer_org_fk' "+
    "group by constraint_row.oid,constraint_row.convalidated"
   );
-  assert.equal(tenantFkRuntime.length,1,"tenant composite FK must remain installed during the isolated probe");
+  assert.equal(tenantFkRuntime.length,1,"tenant composite FK must remain installed");
   assert.equal(tenantFkRuntime[0].convalidated,true,"tenant composite FK must remain validated");
   assert.ok(tenantFkRuntime[0].trigger_count>0,"PostgreSQL internal RI triggers must remain attached");
-  assert.equal(tenantFkRuntime[0].disabled_trigger_count,0,"no internal tenant FK trigger may be disabled");
+  assert.equal(tenantFkRuntime[0].disabled_trigger_count,0,"no internal FK trigger may be disabled");
 
   try{
-   await db.unsafe(
+   await fkProbeDb.unsafe(
     "insert into public.customer_invoices(id,organization_id,customer_id,order_id,invoice_number,status,issued_at,due_at,currency,subtotal,tax_amount,total_amount) "+
     "values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'issued',now()-interval '60 days',now()-interval '45 days','YER',333.33,0,333.33)",
     [ids.invoices[2],organizationId,ids.foreignCustomer,ids.orders[2],"P2-AGING-INVOICE-FK-X-"+suffix]
@@ -173,17 +198,19 @@ async function main(){
    tenantFkOnlyInsertError=error;
   }
  }finally{
-  await db.unsafe(
+  await fkProbeDb.unsafe(
    "ALTER TABLE public.customer_invoices ENABLE TRIGGER customer_invoices_app_only_financial_source_guard"
-  );
+  ).catch(()=>{});
+  await fkProbeDb.end({timeout:5});
  }
- assert.ok(tenantFkOnlyInsertError,"tenant composite FK must reject a cross-organization customer reference after the source guard is bypassed");
- assert.equal(tenantFkOnlyInsertError.code,"23503","the independent tenant FK must raise SQLSTATE 23503");
- assert.equal(
-  tenantFkOnlyInsertError.constraint_name,
-  "tenant_integrity_invoices_customer_org_fk",
-  "the validated customer/organization composite FK must be the exact rejecting constraint"
- );
+ process.stdout.write("P2_RECEIVABLE_TENANT_FK_RESULT "+JSON.stringify({
+  code:tenantFkOnlyInsertError?.code??null,
+  constraint:tenantFkOnlyInsertError?.constraint_name??null,
+  message:tenantFkOnlyInsertError?.message??null
+ })+"\\n");
+ assert.ok(tenantFkOnlyInsertError,"tenant composite FK must reject the cross-organization reference after the APP_ONLY guard is bypassed");
+ assert.equal(tenantFkOnlyInsertError.code,"23503","independent tenant FK must raise SQLSTATE 23503");
+ assert.equal(tenantFkOnlyInsertError.constraint_name,"tenant_integrity_invoices_customer_org_fk","exact tenant FK must be the rejecting constraint");
  const fkRejectedInvoice=await db.unsafe(
   "select count(*)::integer as count from public.customer_invoices where id=$1::uuid",
   [ids.invoices[2]]
@@ -196,6 +223,7 @@ async function main(){
  );
  assert.equal(restoredSourceGuard.length,1,"APP_ONLY source guard must exist after FK-only probe");
  assert.equal(restoredSourceGuard[0].tgenabled,"O","APP_ONLY source guard must be restored before further tests");
+
 
  await setIdentity(managerDb,manager.auth_user_id,manager.email);
  const invoiceFixtureDiagnostics=await db.unsafe(
