@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ONYX_ORDER_COLUMNS } from "@/lib/onyx-export";
-import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
+import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportApplicationKind, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
 
 describe("default Onyx and bulk business import headers", () => {
   it("maps every one of the 27 official Onyx order-template column labels", () => {
@@ -92,6 +92,23 @@ describe("default Onyx and bulk business import headers", () => {
 
   it("keeps product sheets with product details and optional warehouse quantities in the product path", () => {
     expect(detectImportDatasetKind(["item_code", "product_name", "unit", "warehouse_name", "quantity"]).kind).toBe("products");
+  });
+
+  it("allows a one-sheet combined source to be staged separately as products and stock balances", () => {
+    const detected = detectImportDatasetKind(["item_code", "product_name", "unit", "warehouse_code", "quantity", "as_of_date"]).kind;
+    expect(detected).toBe("products");
+    expect(resolveImportApplicationKind(detected, "inventory", "products", 1)).toBe("inventory");
+    expect(resolveImportApplicationKind(detected, "products", "products", 1)).toBe("products");
+  });
+
+  it("keeps multi-sheet workbooks on per-sheet automatic detection despite a global override", () => {
+    expect(resolveImportApplicationKind("inventory", "products", "products", 3)).toBe("inventory");
+    expect(resolveImportApplicationKind("products", "inventory", "products", 3)).toBe("products");
+  });
+
+  it("uses the explicit choice for unknown single-sheet files and the fallback when automatic", () => {
+    expect(resolveImportApplicationKind("unknown", "inventory", "products", 1)).toBe("inventory");
+    expect(resolveImportApplicationKind("unknown", null, "customers", 1)).toBe("customers");
   });
 
   it("fails closed when a file mixes product/customer identities or customer and stock columns", () => {
