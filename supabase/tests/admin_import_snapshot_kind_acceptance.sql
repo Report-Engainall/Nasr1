@@ -200,8 +200,21 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'existing product upsert must go through the audited canonical catalog writer';
   END IF;
-  v_replay:=public.apply_admin_import_snapshot('66666666-6666-4666-8666-666666666666','products','product-snapshot-replay-key-001');
-  IF v_replay->>'idempotent_replay'<>'true' THEN RAISE EXCEPTION 'product replay not idempotent'; END IF;
+  -- Legacy applications persisted UUID keys and did not return the newer update counter.
+  -- A retry from the current API must resolve to the same saved application safely.
+  UPDATE public.admin_import_application_runs
+     SET idempotency_key='123e4567-e89b-12d3-a456-426614174000',
+         result=result-'updated'
+   WHERE snapshot_id='66666666-6666-4666-8666-666666666666'
+     AND import_kind='products'
+     AND organization_id='11111111-1111-4111-8111-111111111111';
+  v_replay:=public.apply_admin_import_snapshot(
+    '66666666-6666-4666-8666-666666666666','products',
+    'import_snapshot_66666666-6666-4666-8666-666666666666_products'
+  );
+  IF v_replay->>'idempotent_replay'<>'true' OR v_replay->>'updated'<>'0' THEN
+    RAISE EXCEPTION 'legacy UUID snapshot replay was not compatible with deterministic retries: %',v_replay;
+  END IF;
 
   -- A previously applied product snapshot must still reject a customer apply attempt.
   BEGIN
