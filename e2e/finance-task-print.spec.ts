@@ -947,7 +947,6 @@ test("manager records one receipt across two same-currency customer invoices and
     const receiptSelect = receiptSection.getByLabel("سند القبض متعدد الفواتير", { exact: true });
     // Playwright retries reuse the same disposable local database; never post twice.
     const existingFixtureReceipts = multiInvoiceReceiptFixtureOption(receiptSelect, customerName);
-    const existingFixtureReceipts = receiptSelect.locator("option").filter({ hasText: customerName });
     const existingFixtureReceiptCount = await existingFixtureReceipts.count();
     expect(existingFixtureReceiptCount, "A retry must never find more than one saved receipt for this unique local customer.").toBeLessThanOrEqual(1);
     const privateNote = "PRIVATE-P2-MULTI-RECEIPT-" + Date.now().toString(36).toUpperCase();
@@ -979,8 +978,7 @@ test("manager records one receipt across two same-currency customer invoices and
 
     await expectInvoicePaidAndOutstanding(manager, invoiceANumber, 25, 75);
     await expectInvoicePaidAndOutstanding(manager, invoiceBNumber, 35, 165);
-    const savedReceiptOptions = existingFixtureReceipts;
-    const savedReceiptOptions = receiptSelect.locator("option").filter({ hasText: /SND-\d{6}/ });
+    const savedReceiptOptions = multiInvoiceReceiptFixtureOption(receiptSelect, customerName);
     await expect(savedReceiptOptions).toHaveCount(1, { timeout: 30_000 });
     const receiptLabel = await savedReceiptOptions.first().innerText();
     const receiptNumberMatch = receiptLabel.match(/SND-\d{6}/);
