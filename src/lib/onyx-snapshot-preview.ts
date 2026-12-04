@@ -67,11 +67,29 @@ const SAFE_PREVIEW_FACT_LABELS: Record<OnyxSnapshotPreviewKind, Readonly<Record<
   },
 };
 
+const PRODUCT_SOURCE_COMPLETENESS_FIELDS = new Set([
+  "price_wholesale_of_wholesale",
+  "price_wholesale",
+  "price_retail",
+  "warehouse_code",
+  "warehouse_name",
+  "quantity",
+  "available_quantity",
+  "reserved_quantity",
+  "as_of_date",
+]);
+
 function collectSafeFacts(data: Record<string, unknown>, kind: OnyxSnapshotPreviewKind): OnyxSnapshotPreviewFact[] {
   const labels = SAFE_PREVIEW_FACT_LABELS[kind];
   return Object.entries(labels).flatMap(([field, label]) => {
     const value = displayValue(data[field]);
-    return value === null ? [] : [{ label, value }];
+    if (value !== null) return [{ label, value }];
+    // A blank source field is materially different from a zero price or stock balance.
+    // Make the missing source evidence visible to the manager instead of silently hiding it.
+    if (kind === "products" && PRODUCT_SOURCE_COMPLETENESS_FIELDS.has(field)) {
+      return [{ label, value: "غير موجود في صف المصدر" }];
+    }
+    return [];
   });
 }
 
