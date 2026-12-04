@@ -232,7 +232,7 @@ test("skips an unreadable file and resumes the next selected CSV without creatin
     name: "تجاوز الملف المتعذر ومتابعة القائمة",
     exact: true,
   })).toBeVisible();
-  await expect(page.getByText(/توقيعه الداخلي|توقيع الملف/)).toBeVisible();
+  await expect(page.locator(".form-error").filter({ hasText: /توقيعه الداخلي|توقيع الملف/ })).toBeVisible();
 
   await page.getByRole("button", {
     name: "تجاوز الملف المتعذر ومتابعة القائمة",
