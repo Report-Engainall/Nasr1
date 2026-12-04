@@ -61,7 +61,7 @@ describe("storefront product card accessibility", () => {
     fireEvent.click(imageButton);
     fireEvent.click(favoriteButton);
     fireEvent.click(compareButton);
-    fireEvent.click(screen.getByRole("button", { name: "إضافة رز بسمتي قابل للوصول إلى السلة" }));
+    fireEvent.click(screen.getByRole("button", { name: "إضافة رز بسمتي قابل للوصول إلى الطلب" }));
 
     expect(onOpen).toHaveBeenCalledWith(product);
     expect(onWishlist).toHaveBeenCalledWith(productId);
@@ -99,9 +99,90 @@ describe("storefront product card accessibility", () => {
     fireEvent.change(quantity, { target: { value: "٦" } });
     fireEvent.blur(quantity);
     expect(quantity).toHaveValue("6");
-    fireEvent.click(screen.getByRole("button", { name: "إضافة رز بسمتي قابل للوصول إلى السلة" }));
+    fireEvent.click(screen.getByRole("button", { name: "إضافة رز بسمتي قابل للوصول إلى الطلب" }));
 
     expect(onAdd).toHaveBeenCalledWith(policyProduct, 6);
+  });
+
+  it("keeps the complete product image and places title then one horizontal purchase row", () => {
+    render(
+      <ProductGrid
+        products={[product]}
+        priceVisibilityPolicy={false}
+        wishlist={[]}
+        compare={[]}
+        emptyTitle="لا توجد منتجات"
+        emptyDescription=""
+        onOpen={vi.fn()}
+        onAdd={vi.fn()}
+        onWishlist={vi.fn()}
+        onCompare={vi.fn()}
+      />,
+    );
+
+    const imageButton = screen.getByRole("button", { name: "عرض تفاصيل رز بسمتي قابل للوصول" });
+    const image = imageButton.querySelector("img");
+    expect(image).toHaveStyle({ objectFit: "contain", padding: "12px" });
+
+    const details = imageButton.closest("article")?.querySelector(".sf-product-details");
+    expect(details?.children[0]).toHaveClass("sf-product-title-button");
+    expect(details?.children[1]).toHaveClass("sf-card-purchase");
+    expect(details?.children[2]).toHaveClass("sf-product-meta");
+
+    const purchaseRow = details?.querySelector(".sf-card-purchase-row");
+    expect(purchaseRow?.querySelector(".sf-cart-qty input")).not.toBeNull();
+    expect(purchaseRow?.querySelector(".sf-add-btn")).not.toBeNull();
+  });
+
+  it("highlights the add-order button immediately on quantity edits and resets after add or quantity reset", () => {
+    const onAdd = vi.fn();
+    const policyProduct = {
+      ...product,
+      min_order_quantity: 2,
+      order_quantity_multiple: 2,
+    } as ProductWithInventory;
+    render(
+      <ProductGrid
+        products={[policyProduct]}
+        priceVisibilityPolicy={false}
+        wishlist={[]}
+        compare={[]}
+        emptyTitle="لا توجد منتجات"
+        emptyDescription=""
+        onOpen={vi.fn()}
+        onAdd={onAdd}
+        onWishlist={vi.fn()}
+        onCompare={vi.fn()}
+      />,
+    );
+
+    const quantity = screen.getByRole("textbox", { name: "كمية رز بسمتي قابل للوصول" });
+    const addButton = screen.getByRole("button", { name: "إضافة رز بسمتي قابل للوصول إلى الطلب" });
+    expect(addButton).toHaveTextContent("أضف الطلب");
+    expect(addButton).not.toHaveClass("sf-add-btn--quantity-edited");
+
+    fireEvent.change(quantity, { target: { value: "٦" } });
+    expect(quantity).toHaveValue("6");
+    expect(addButton).toHaveClass("sf-add-btn--quantity-edited");
+    expect(addButton).toHaveStyle({ backgroundColor: "#FACC15", color: "#111827" });
+
+    fireEvent.change(quantity, { target: { value: "2" } });
+    expect(addButton).not.toHaveClass("sf-add-btn--quantity-edited");
+
+    fireEvent.change(quantity, { target: { value: "6" } });
+    fireEvent.blur(quantity);
+    expect(quantity).toHaveValue("6");
+    expect(addButton).toHaveClass("sf-add-btn--quantity-edited");
+    fireEvent.click(addButton);
+    expect(onAdd).toHaveBeenCalledWith(policyProduct, 6);
+    expect(addButton).not.toHaveClass("sf-add-btn--quantity-edited");
+    expect(addButton).not.toHaveStyle({ backgroundColor: "#FACC15" });
+
+    fireEvent.change(quantity, { target: { value: "0" } });
+    expect(addButton).not.toHaveClass("sf-add-btn--quantity-edited");
+    fireEvent.blur(quantity);
+    expect(quantity).toHaveValue("6");
+    expect(addButton).not.toHaveClass("sf-add-btn--quantity-edited");
   });
 
   it("shows an explicit category-aware illustration when no original image is linked", () => {
@@ -202,7 +283,7 @@ describe("storefront product card accessibility", () => {
     expect(quantityInput).toHaveValue("5");
 
     const addButton = screen.getByRole("button", {
-      name: "إضافة رز بسمتي قابل للوصول إلى السلة",
+      name: "إضافة رز بسمتي قابل للوصول إلى الطلب",
     });
     expect(addButton).toBeDisabled();
     expect(addButton).toHaveTextContent("التوفر غير مؤكد");
@@ -233,7 +314,7 @@ describe("storefront product card accessibility", () => {
 
     expect(screen.getByText("نفد المخزون")).toBeInTheDocument();
     expect(screen.getByRole("button", {
-      name: "إضافة رز بسمتي قابل للوصول إلى السلة",
+      name: "إضافة رز بسمتي قابل للوصول إلى الطلب",
     })).toBeDisabled();
   });
 });

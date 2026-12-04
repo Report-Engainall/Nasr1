@@ -8,6 +8,8 @@ export type CartQuantityControlProps = {
   minimum?: number;
   multiple?: number;
   available?: number;
+  compact?: boolean;
+  onDraftChange?: (value: string) => void;
   onCommit: (quantity: number) => void;
 };
 
@@ -54,6 +56,8 @@ export function CartQuantityControl({
   minimum: minimumValue,
   multiple: multipleValue,
   available,
+  compact = false,
+  onDraftChange,
   onCommit,
 }: CartQuantityControlProps) {
   const minimum = positiveInteger(minimumValue, 1);
@@ -75,16 +79,19 @@ export function CartQuantityControl({
   const commitDraft = () => {
     if (draft === String(quantity)) {
       setError(maximum !== null && quantity > maximum ? `المتاح حاليًا ${maximum} فقط؛ خفّض الكمية قبل المتابعة.` : null);
+      onDraftChange?.(String(quantity));
       return;
     }
     const result = validateCartQuantity(draft, minimum, multiple, maximum);
     if (!result.valid) {
       setDraft(String(quantity));
       setError(result.message);
+      onDraftChange?.("");
       return;
     }
     setDraft(String(result.quantity));
     setError(null);
+    onDraftChange?.(String(result.quantity));
     if (result.quantity !== quantity) onCommit(result.quantity);
   };
 
@@ -104,13 +111,14 @@ export function CartQuantityControl({
     }
     setDraft(String(result.quantity));
     setError(null);
+    onDraftChange?.(String(result.quantity));
     onCommit(result.quantity);
   };
 
   const buttonStyle = {
-    width: 34,
-    minWidth: 34,
-    height: 36,
+    width: compact ? 18 : 34,
+    minWidth: compact ? 18 : 34,
+    height: compact ? 30 : 36,
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -122,7 +130,7 @@ export function CartQuantityControl({
   } as const;
 
   return (
-    <div className="sf-cart-qty" style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, flexWrap: "nowrap" }}>
+    <div className="sf-cart-qty" style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center", gap: compact ? 3 : 6, flexWrap: "nowrap" }}>
       <button
         type="button"
         aria-label={`تقليل كمية ${productName}`}
@@ -144,6 +152,7 @@ export function CartQuantityControl({
           if (value === "" || /^\d+$/.test(value)) {
             setDraft(value);
             setError(null);
+            onDraftChange?.(value);
           }
         }}
         onBlur={commitDraft}
@@ -153,7 +162,7 @@ export function CartQuantityControl({
             commitDraft();
           }
         }}
-        style={{ width: 76, minWidth: 58, minHeight: 36, boxSizing: "border-box", textAlign: "center", border: "1px solid var(--border, #cfdddd)", borderRadius: 8, padding: "6px 4px", background: "var(--card, #fff)", color: "var(--foreground, #18383c)" }}
+        style={{ width: compact ? 34 : 76, minWidth: compact ? 32 : 58, minHeight: compact ? 30 : 36, boxSizing: "border-box", textAlign: "center", border: "1px solid var(--border, #cfdddd)", borderRadius: 8, padding: "6px 4px", background: "var(--card, #fff)", color: "var(--foreground, #18383c)" }}
       />
       <button
         type="button"
