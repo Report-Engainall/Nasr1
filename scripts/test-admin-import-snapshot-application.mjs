@@ -37,7 +37,7 @@ function docker(args, input = undefined) {
 function psql(container, database, sql) {
   return docker([
     "exec", "-i", container,
-    "psql", "-X", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database,
+    "psql", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", database,
   ], sql);
 }
 
