@@ -46,17 +46,23 @@ $f$;
 
 \ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql
 
-INSERT INTO public.organizations VALUES('11111111-1111-4111-8111-111111111111',true);
+INSERT INTO public.organizations VALUES
+('11111111-1111-4111-8111-111111111111',true),
+('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true);
 INSERT INTO public.profiles VALUES('22222222-2222-4222-8222-222222222222','33333333-3333-4333-8333-333333333333','11111111-1111-4111-8111-111111111111',true);
 INSERT INTO public.user_roles VALUES('22222222-2222-4222-8222-222222222222','admin');
 
 INSERT INTO public.import_jobs VALUES
 ('44444444-4444-4444-8444-444444444444','11111111-1111-4111-8111-111111111111','completed','unified_import_products'),
-('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111','completed','unified_import_customers');
+('55555555-5555-4555-8555-555555555555','11111111-1111-4111-8111-111111111111','completed','unified_import_customers'),
+('eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','completed','unified_import_products');
 INSERT INTO public.onyx_snapshots VALUES
 ('66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',2),
 ('77777777-7777-4777-8777-777777777777','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',1),
-('88888888-8888-4888-8888-888888888888','11111111-1111-4111-8111-111111111111','ready',95,'55555555-5555-4555-8555-555555555555',1);
+('88888888-8888-4888-8888-888888888888','11111111-1111-4111-8111-111111111111','ready',95,'55555555-5555-4555-8555-555555555555',1),
+('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',2),
+('cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','ready',95,'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',1),
+('dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111','ready',95,'44444444-4444-4444-8444-444444444444',1);
 INSERT INTO public.onyx_snapshot_rows(id,snapshot_id,organization_id,row_number,canonical_key,row_hash,status,data)
 VALUES
 ('99999999-9999-4999-8999-999999999991','66666666-6666-4666-8666-666666666666','11111111-1111-4111-8111-111111111111',1,'000125','hash-complete','valid',
@@ -66,10 +72,18 @@ VALUES
 ('99999999-9999-4999-8999-999999999992','77777777-7777-4777-8777-777777777777','11111111-1111-4111-8111-111111111111',1,'ITEM-UNPRICED','hash-unpriced','valid',
  '{"item_code":"ITEM-UNPRICED","product_name":"صنف ناقص التسعير","unit":"كرتون","base_price":"5.00","price_wholesale_of_wholesale":"4.50","price_wholesale":"4.20"}'::jsonb),
 ('99999999-9999-4999-8999-999999999993','88888888-8888-4888-8888-888888888888','11111111-1111-4111-8111-111111111111',1,'C-001','hash-customer','valid',
- '{"customer_code":"C-001","business_name":"مؤسسة اختبار","source_customer_tier":"vip","credit_limit":"90000"}'::jsonb);
+ '{"customer_code":"C-001","business_name":"مؤسسة اختبار","source_customer_tier":"vip","credit_limit":"90000"}'::jsonb),
+('99999999-9999-4999-8999-999999999995','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111',1,'ITEM-DUPLICATE-RETRY','hash-unpriced-first','valid',
+ '{"item_code":"ITEM-DUPLICATE-RETRY","product_name":"First row missing tier price","unit":"piece","base_price":"7.00","price_wholesale_of_wholesale":"6.00","price_wholesale":"5.00"}'::jsonb),
+('99999999-9999-4999-8999-999999999996','bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','11111111-1111-4111-8111-111111111111',2,'ITEM-DUPLICATE-RETRY','hash-valid-second','valid',
+ '{"item_code":"ITEM-DUPLICATE-RETRY","product_name":"Later complete row","unit":"piece","base_price":"7.00","price_wholesale_of_wholesale":"6.00","price_wholesale":"5.00","price_retail":"9.00"}'::jsonb),
+('99999999-9999-4999-8999-999999999997','cccccccc-cccc-4ccc-8ccc-cccccccccccc','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',1,'FOREIGN-SNAPSHOT-PRODUCT','hash-foreign','valid',
+ '{"item_code":"FOREIGN-SNAPSHOT-PRODUCT","product_name":"Foreign tenant product","unit":"piece","base_price":"7.00","price_wholesale_of_wholesale":"6.00","price_wholesale":"5.00","price_retail":"9.00"}'::jsonb),
+('99999999-9999-4999-8999-999999999998','dddddddd-dddd-4ddd-8ddd-dddddddddddd','11111111-1111-4111-8111-111111111111',1,'ITEM-IDEMPOTENCY-KEY-COLLISION','hash-key-collision','valid',
+ '{"item_code":"ITEM-IDEMPOTENCY-KEY-COLLISION","product_name":"Key collision product","unit":"piece","base_price":"8.00","price_wholesale_of_wholesale":"7.00","price_wholesale":"6.00","price_retail":"10.00"}'::jsonb);
 
 DO $acceptance$
-DECLARE v_result jsonb; v_replay jsonb; v_message text; v_state text; v_products integer; v_customers integer;
+DECLARE v_result jsonb; v_replay jsonb; v_message text; v_state text; v_products integer; v_customers integer; v_mixed_rows integer;
 BEGIN
   BEGIN
     PERFORM public.apply_admin_import_snapshot('66666666-6666-4666-8666-666666666666','customers','wrong-kind-product-snapshot-01');
@@ -124,6 +138,90 @@ BEGIN
     RAISE EXCEPTION 'unpriced source row was not preserved for snapshot review';
   END IF;
 
+  -- A rejected first row must not reserve the SKU and suppress a later complete row.
+  v_result:=public.apply_admin_import_snapshot(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','products','mixed-product-retry-key-001'
+  );
+  IF v_result->>'created'<>'1' OR v_result->>'rejected'<>'1'
+     OR v_result->>'products_needing_price_review'<>'1'
+     OR v_result->>'skipped_duplicates'<>'0' OR v_result->>'status'<>'applied' THEN
+    RAISE EXCEPTION 'valid later duplicate product row was suppressed or missing price was not withheld: %',v_result;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.products
+     WHERE organization_id='11111111-1111-4111-8111-111111111111'
+       AND item_code='ITEM-DUPLICATE-RETRY'
+       AND name='Later complete row'
+       AND base_price=7 AND price_wholesale_of_wholesale=6
+       AND price_wholesale=5 AND price_retail=9 AND status='inactive'
+  ) THEN
+    RAISE EXCEPTION 'the later complete duplicate product row did not preserve its exact tier prices';
+  END IF;
+  SELECT count(*) INTO v_mixed_rows
+    FROM public.onyx_snapshot_rows
+   WHERE snapshot_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  IF v_mixed_rows<>2 THEN
+    RAISE EXCEPTION 'the original mixed snapshot rows must remain immutable for review';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.audit_logs
+     WHERE organization_id='11111111-1111-4111-8111-111111111111'
+       AND action='catalog.import_snapshot_applied'
+       AND entity_id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  ) THEN
+    RAISE EXCEPTION 'successful mixed snapshot application must append an audit record';
+  END IF;
+  v_replay:=public.apply_admin_import_snapshot(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','products','mixed-product-retry-key-001'
+  );
+  IF v_replay->>'idempotent_replay'<>'true' OR v_replay->>'created'<>'1' THEN
+    RAISE EXCEPTION 'mixed product snapshot replay did not return the original application result';
+  END IF;
+
+  BEGIN
+    PERFORM public.apply_admin_import_snapshot(
+      'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','products','mixed-product-other-key-002'
+    );
+    RAISE EXCEPTION 'same snapshot unexpectedly accepted a different idempotency key';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message=MESSAGE_TEXT, v_state=RETURNED_SQLSTATE;
+    IF v_state<>'22023' OR v_message NOT LIKE '%already applied%' THEN
+      RAISE EXCEPTION 'snapshot replay key mismatch was not rejected (%): %',v_state,v_message;
+    END IF;
+  END;
+
+  BEGIN
+    PERFORM public.apply_admin_import_snapshot(
+      'dddddddd-dddd-4ddd-8ddd-dddddddddddd','products','product-snapshot-replay-key-001'
+    );
+    RAISE EXCEPTION 'idempotency key unexpectedly reused for a different snapshot';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message=MESSAGE_TEXT, v_state=RETURNED_SQLSTATE;
+    IF v_state<>'23505' THEN
+      RAISE EXCEPTION 'cross-snapshot idempotency key collision must be rejected (%): %',v_state,v_message;
+    END IF;
+  END;
+  IF EXISTS (
+    SELECT 1 FROM public.products WHERE item_code='ITEM-IDEMPOTENCY-KEY-COLLISION'
+  ) THEN
+    RAISE EXCEPTION 'a key collision must roll back all product writes from the second snapshot';
+  END IF;
+
+  BEGIN
+    PERFORM public.apply_admin_import_snapshot(
+      'cccccccc-cccc-4ccc-8ccc-cccccccccccc','products','foreign-snapshot-apply-key-001'
+    );
+    RAISE EXCEPTION 'a foreign-organization snapshot unexpectedly applied';
+  EXCEPTION WHEN OTHERS THEN
+    GET STACKED DIAGNOSTICS v_message=MESSAGE_TEXT, v_state=RETURNED_SQLSTATE;
+    IF v_state<>'22023' OR v_message NOT LIKE '%ready Onyx snapshot%' THEN
+      RAISE EXCEPTION 'foreign organization snapshot must remain unavailable (%): %',v_state,v_message;
+    END IF;
+  END;
+  IF EXISTS (SELECT 1 FROM public.products WHERE item_code='FOREIGN-SNAPSHOT-PRODUCT') THEN
+    RAISE EXCEPTION 'foreign snapshot rows must not create products in the active organization';
+  END IF;
+
   BEGIN
     PERFORM public.apply_admin_import_snapshot('88888888-8888-4888-8888-888888888888','products','wrong-kind-customer-snapshot-01');
     RAISE EXCEPTION 'expected customer/product mismatch to be rejected';
@@ -157,4 +255,4 @@ BEGIN
 END;
 $acl$;
 
-SELECT 'PASS: PostgreSQL 17 snapshot kind, price fail-closed, customer pending state and idempotent replay' AS result;
+SELECT 'PASS: PostgreSQL 17 snapshot source-kind binding, later-valid duplicate row, price fail-closed, same-snapshot replay-key binding, cross-snapshot key conflict rollback, tenant isolation, audit and customer pending state' AS result;
