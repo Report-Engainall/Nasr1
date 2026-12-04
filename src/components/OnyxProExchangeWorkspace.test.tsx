@@ -243,4 +243,19 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
     expect(mocks.invokeErpReadSync).not.toHaveBeenCalled();
     expect(mocks.fetchActiveInventoryWarehouses).not.toHaveBeenCalled();
   });
+
+  it("mounts the staged ERP read workflow inside the existing Onyx workspace for authorized operators", () => {
+    render(
+      <OnyxProExchangeWorkspace
+        onBack={vi.fn()}
+        onOpenImport={vi.fn()}
+        canManageImports
+        onOpenSnapshots={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("region", { name: "تشغيل مزامنة قراءة ERP" })).toBeInTheDocument();
+    expect(mocks.invokeErpReadSync).not.toHaveBeenCalled();
+  });
+
 });

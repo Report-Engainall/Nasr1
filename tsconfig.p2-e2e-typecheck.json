@@ -12,6 +12,7 @@
     "e2e/admin-category-tree.spec.ts",
     "e2e/product-image-upload-admin.spec.ts",
     "e2e/profile-session-isolation.spec.ts",
-    "e2e/unified-import-center.spec.ts"
+    "e2e/unified-import-center.spec.ts",
+    "e2e/finance-task-print.spec.ts"
   ]
 }
