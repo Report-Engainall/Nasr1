@@ -205,6 +205,34 @@ test("routes a one-sheet combined product and stock file through the explicit St
     .toEqual([]);
 });
 
+test("auto-detects supplier CSV and maps supplier identity and contact fields before staging", async ({ page }) => {
+  test.setTimeout(60_000);
+  assertDisposableLocalBackend();
+  await signInAsLocalAdministrator(page);
+  const importWrites = observeImportWrites(page);
+
+  await page.locator('input[type="file"][multiple]').setInputFiles({
+    name: "suppliers-auto-detect.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "supplier_code,supplier_name,contact_name,phone,email,address,supplier_status\\nSUP-001,مورد تجريبي,مسؤول المبيعات,770000001,supplier@example.test,صنعاء,active",
+      "utf8",
+    ),
+  });
+
+  await expect(page.getByRole("heading", {
+    name: "المرحلة 1 — تعيين أعمدة الملف",
+    exact: true,
+  })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("نوع البيانات في الملف")).toHaveValue("suppliers");
+  await expect(page.getByLabel("تعيين العمود 1 supplier_code")).toHaveValue("supplier_code");
+  await expect(page.getByLabel("تعيين العمود 2 supplier_name")).toHaveValue("supplier_name");
+  await expect(page.getByLabel("تعيين العمود 3 contact_name")).toHaveValue("contact_name");
+  await expect(page.getByLabel("تعيين العمود 7 supplier_status")).toHaveValue("supplier_status");
+  expect(importWrites, "Supplier detection and manual mapping review must not create an import job or mutate supplier records.")
+    .toEqual([]);
+});
+
 test("skips an unreadable file and resumes the next selected CSV without creating an import job", async ({ page }) => {
   test.setTimeout(120_000);
   assertDisposableLocalBackend();
@@ -318,7 +346,7 @@ test("shows the four import-center sections and downloads only supported templat
   await expect(page.getByRole("tab", { name: "السياسات والأمن", exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "السجل والجودة", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "مركز القوالب", exact: true }).click();
-  await expect(page.getByText(/قالب متاح • الاستيراد ينتظر تفعيل القاعدة/)).toBeVisible();
+  await expect(page.getByText("مدعوم", { exact: true }).first()).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: /تنزيل القالب CSV/ }).first().click();
   const download = await downloadPromise;
