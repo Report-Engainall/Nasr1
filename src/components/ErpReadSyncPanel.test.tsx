@@ -88,7 +88,7 @@ describe("ErpReadSyncPanel", () => {
     render(<ErpReadSyncPanel canManage vendorTransportReady={false} />);
     const runButton = screen.getByRole("button", { name: "تنفيذ مزامنة القراءة" });
     expect(runButton).toBeDisabled();
-    expect(screen.getByText(/لم تثبت بعد نسخة النظام والترخيص والواجهة الرسمية وبيئة الاختبار/)).toBeInTheDocument();
+    expect(screen.getByText(/لم تثبت بعد جاهزية النقل/)).toBeInTheDocument();
     expect(screen.getByLabelText("النظام المحاسبي")).toBeDisabled();
     expect(screen.getByLabelText("معرّف الشركة في ERP")).toBeDisabled();
     fireEvent.click(runButton);
