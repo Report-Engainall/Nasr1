@@ -961,7 +961,12 @@ test("manager records one receipt across two same-currency customer invoices and
       await invoiceBAllocation.check();
       await paymentForm.getByLabel("مبلغ التخصيص على الفاتورة " + invoiceBNumber, { exact: true }).fill("35.00");
       await paymentForm.locator("textarea").first().fill(privateNote);
-      await paymentForm.getByRole("button", { name: "تسجيل سند القبض وتوزيعه", exact: true }).click();
+      const submitReceipt = paymentForm.getByRole("button", { name: "تسجيل سند القبض وتوزيعه", exact: true });
+      await expect(
+        submitReceipt,
+        "Receipt submission must be enabled only after the server verifies the customer financial source; a disabled control indicates the P2 source-routing contract is unavailable.",
+      ).toBeEnabled({ timeout: 30_000 });
+      await submitReceipt.click();
       await expect(manager.getByText("تم تسجيل سند القبض وتوزيعه على 2 فواتير مع تحديث أرصدتها.", { exact: true })).toBeVisible({ timeout: 30_000 });
     }
 
