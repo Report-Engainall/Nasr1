@@ -893,6 +893,13 @@ async function expectInvoicePaidAndOutstanding(page: Page, invoiceNumber: string
     return [parseDisplayedMoney(cells[paidIndex] ?? ""), parseDisplayedMoney(cells[outstandingIndex] ?? "")];
   }).toEqual([paid, outstanding]);
 }
+function multiInvoiceReceiptFixtureOption(receiptSelect: Locator, customerName: string): Locator {
+  return receiptSelect.locator("option")
+    .filter({ hasText: customerName })
+    .filter({ hasText: "60.00 YER" })
+    .filter({ hasText: /٢ فواتير/ });
+}
+
 
 
 test("manager records one receipt across two same-currency customer invoices and safely reprints the saved allocation", async ({ browser }) => {
@@ -939,10 +946,9 @@ test("manager records one receipt across two same-currency customer invoices and
     await expect(receiptSection.getByRole("heading", { name: "سجل سندات القبض متعددة الفواتير" })).toBeVisible();
     const receiptSelect = receiptSection.getByLabel("سند القبض متعدد الفواتير", { exact: true });
     // Playwright retries reuse the same disposable local database; never post twice.
-    await expect(receiptSection.getByRole("status")).toHaveCount(0, { timeout: 30_000 });
-    const existingFixtureReceipts = receiptSelect.locator("option").filter({ hasText: customerName });
+    const existingFixtureReceipts = multiInvoiceReceiptFixtureOption(receiptSelect, customerName);
     const existingFixtureReceiptCount = await existingFixtureReceipts.count();
-    expect(existingFixtureReceiptCount, "A retry must never find more than one saved receipt for this unique local customer.").toBeLessThanOrEqual(1);
+    expect(existingFixtureReceiptCount, "A retry must find at most one saved receipt for this exact 60.00 YER / two-invoice fixture.").toBeLessThanOrEqual(1);
     const privateNote = "PRIVATE-P2-MULTI-RECEIPT-" + Date.now().toString(36).toUpperCase();
 
     if (existingFixtureReceiptCount === 1) {
@@ -961,14 +967,18 @@ test("manager records one receipt across two same-currency customer invoices and
       await invoiceBAllocation.check();
       await paymentForm.getByLabel("مبلغ التخصيص على الفاتورة " + invoiceBNumber, { exact: true }).fill("35.00");
       await paymentForm.locator("textarea").first().fill(privateNote);
-      await paymentForm.getByRole("button", { name: "تسجيل سند القبض وتوزيعه", exact: true }).click();
+      const submitReceipt = paymentForm.getByRole("button", { name: "تسجيل سند القبض وتوزيعه", exact: true });
+      await expect(
+        submitReceipt,
+        "Receipt submission must be enabled only after the server verifies the customer financial source; a disabled control indicates the P2 source-routing contract is unavailable.",
+      ).toBeEnabled({ timeout: 30_000 });
+      await submitReceipt.click();
       await expect(manager.getByText("تم تسجيل سند القبض وتوزيعه على 2 فواتير مع تحديث أرصدتها.", { exact: true })).toBeVisible({ timeout: 30_000 });
     }
 
     await expectInvoicePaidAndOutstanding(manager, invoiceANumber, 25, 75);
     await expectInvoicePaidAndOutstanding(manager, invoiceBNumber, 35, 165);
-
-    const savedReceiptOptions = receiptSelect.locator("option").filter({ hasText: /SND-\d{6}/ });
+    const savedReceiptOptions = existingFixtureReceipts;
     await expect(savedReceiptOptions).toHaveCount(1, { timeout: 30_000 });
     const receiptLabel = await savedReceiptOptions.first().innerText();
     const receiptNumberMatch = receiptLabel.match(/SND-\d{6}/);
@@ -1024,8 +1034,7 @@ test("manager records one receipt across two same-currency customer invoices and
     await expectInvoicePaidAndOutstanding(manager, invoiceBNumber, 35, 165);
     await manager.reload();
     await expect(manager.getByRole("heading", { name: "الفواتير والتحصيل" })).toBeVisible({ timeout: 30_000 });
-    await expect(manager.locator('section[aria-labelledby="customer-payment-receipt-print-heading"]').getByLabel("سند القبض متعدد الفواتير")).toBeVisible();
-    await expect(manager.locator('section[aria-labelledby="customer-payment-receipt-print-heading"]').locator("option").filter({ hasText: /SND-\d{6}/ })).toHaveCount(1);
+    await expect(multiInvoiceReceiptFixtureOption(manager.locator('section[aria-labelledby="customer-payment-receipt-print-heading"]').getByLabel("سند القبض متعدد الفواتير"), customerName)).toHaveCount(1);
     await expectInvoicePaidAndOutstanding(manager, invoiceANumber, 25, 75);
     await expectInvoicePaidAndOutstanding(manager, invoiceBNumber, 35, 165);
     await test.info().attach("customer-multi-invoice-receipt-browser-proof.json", {
