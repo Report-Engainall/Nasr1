@@ -46,7 +46,7 @@ import { loadOfflineCartDraft, offlineCartStorageKey, saveOfflineCartDraft } fro
 import { CUSTOMER_CART_SYNCED_EVENT, fetchCustomerCart, saveCustomerCart } from '@/lib/customer-cart';
 import type { ProductWithInventory, Category, Promotion } from '@/lib/types';
 import { StorefrontAnnouncementSlider } from '@/components/StorefrontAnnouncementSlider';
-import { StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
+import { shouldShowCustomerHomeHub, StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
 import { StorefrontPredictiveSearch } from '@/components/StorefrontPredictiveSearch';
 import { StorefrontMobileSearch } from '@/components/StorefrontMobileSearch';
 import { useAuth } from '@/lib/auth';
@@ -1263,10 +1263,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
       )}
 
       <main className="sf-main">
-        {view === 'shop' && user?.profileId && user?.isStaff !== true &&
-          Array.isArray(user.roles) && user.roles.includes('customer') && (
-            <StorefrontCustomerHub />
-        )}
+        {view === 'shop' && shouldShowCustomerHomeHub(user) && <StorefrontCustomerHub />}
         {view === 'shop' && (
           <>
             <section className="sf-hero" style={{ background: `linear-gradient(120deg, ${(settings?.theme_primary as string) ?? '#087f8d'}, ${(settings?.theme_accent as string) ?? '#0eaa97'})` }}>
