@@ -310,11 +310,11 @@ export function CustomerFinanceCenterPage() {
               {appSummary.map((item) => (
                 <section key={item.currency} aria-label={"ملخص عملة " + item.currency}
                   style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
-                  {[
+                  {([
                     ["إجمالي الفواتير", item.invoiced],
                     ["المدفوعات المؤكدة", item.paid],
                     ["المتبقي المستحق", item.outstanding],
-                  ].map(([label, value]) => (
+                  ] as const).map(([label, value]) => (
                     <article key={label} style={{ border: "1px solid var(--border, #d8e1e8)", borderRadius: 10, padding: 12 }}>
                       <small style={{ color: "var(--muted-foreground, #64748b)" }}>{label} · {item.currency}</small>
                       <strong style={{ display: "block", fontSize: 21, marginTop: 7, direction: "ltr", textAlign: "right" }}>
