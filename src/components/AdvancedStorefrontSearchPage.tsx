@@ -160,10 +160,10 @@ function SearchUnitSelect({
   );
 }
 
-function SearchPriceDisplayableField({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+function SearchPriceDisplayableField({ checked, disabled, onChange }: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label style={{ display: "flex", alignItems: "center", gap: 9 }}>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط
     </label>
   );
@@ -247,10 +247,13 @@ function AdvancedSearchForm({
           <button type="button" className="sf-btn-secondary" onClick={onFiltersRetry}>إعادة تحميل خيارات الفلاتر</button>
         </div>
       ) : null}
-      <SearchBrandSelect brands={filters.brands} value={brandId} disabled={filtersLoading || Boolean(filtersError)} onChange={onBrandChange} />
-      <SearchUnitSelect units={filters.units} value={unit} disabled={filtersLoading || Boolean(filtersError)} onChange={onUnitChange} />
+      <SearchBrandSelect brands={filters.brands} value={brandId} disabled={filtersLoading || Boolean(filtersError) || filters.supportsBrandFilter !== true} onChange={onBrandChange} />
+      <SearchUnitSelect units={filters.units} value={unit} disabled={filtersLoading || Boolean(filtersError) || filters.supportsUnitFilter !== true} onChange={onUnitChange} />
       <SearchAvailabilityField checked={availableOnly} onChange={onAvailabilityChange} />
-      <SearchPriceDisplayableField checked={priceDisplayableOnly} onChange={onPriceDisplayableChange} />
+      <SearchPriceDisplayableField checked={priceDisplayableOnly} disabled={filters.supportsPriceDisplayableOnly !== true} onChange={onPriceDisplayableChange} />
+      <p role="note" style={{ margin: 0, color: "#657b7d", fontSize: 13 }}>
+        البحث بالعلامة التجارية ووحدة البيع وتصفية السعر غير متاح في خدمة الكتالوج الحالية؛ استخدم الاسم أو الرمز أو التصنيف أو التوفر.
+      </p>
       <SearchFormError message={formError} />
       <button type="submit" className="sf-btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
         <Search size={17} /> عرض النتائج
@@ -283,8 +286,8 @@ export function AdvancedStorefrontSearchPage() {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalizedQuery = normalizeCatalogSearchQuery(query).trim();
-    if (!normalizedQuery && !categoryId && !availableOnly && !brandId && !unit && !priceDisplayableOnly) {
-      setFormError("أدخل اسمًا أو رمز صنف أو اختر تصنيفًا أو علامة أو وحدة أو فعّل أحد فلاتر التوفر والسعر.");
+    if (!normalizedQuery && !categoryId && !availableOnly) {
+      setFormError("أدخل اسمًا أو رمز صنف أو اختر تصنيفًا أو فعّل فلتر الأصناف المتاحة.");
       return;
     }
 
@@ -295,9 +298,6 @@ export function AdvancedStorefrontSearchPage() {
         ...(normalizedQuery ? { q: normalizedQuery } : {}),
         ...(categoryId ? { category: categoryId } : {}),
         ...(availableOnly ? { available: "1" as const } : {}),
-        ...(brandId ? { brand: brandId } : {}),
-        ...(unit ? { unit } : {}),
-        ...(priceDisplayableOnly ? { priced: "1" as const } : {}),
       },
     });
   }
