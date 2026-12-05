@@ -6,6 +6,7 @@ import {
   Headphones,
   Headset,
   Heart,
+  ListChecks,
   MapPin,
   PackageCheck,
   RotateCcw,
@@ -53,10 +54,15 @@ const shoppingShortcuts: readonly CustomerShortcut[] = [
   { to: "/orders", title: "طلباتي", description: "متابعة حالة الطلبات والتسليم", icon: PackageCheck },
   { to: "/wishlist", title: "المفضلة", description: "الأصناف المحفوظة لحسابك", icon: Heart },
   { to: "/barcode", title: "ماسح الباركود", description: "اعثر على الصنف من خلال رمزه", icon: Search },
+  { to: "/shopping-lists", title: "قوائم الشراء الدورية", description: "احفظ القوائم وشاركها واستوردها من Excel", icon: ListChecks },
+  { to: "/assistant", title: "المساعد الذكي", description: "استفسارات التسوق والخدمات", icon: Search },
 ];
 
 const accountShortcuts: readonly CustomerShortcut[] = [
-  { to: "/finance", title: "مركزي المالي", description: "حسابك وكشوفك وفق مصدر الحساب المعتمد", icon: Wallet },
+  { to: "/finance", title: "مركزي المالي", description: "مصدر الحساب والمزامنة والرصيد المعتمد", icon: Wallet },
+  { to: "/invoices", title: "فواتيري", description: "الفواتير المتاحة وفق مصدر الحساب وصلاحيته", icon: ClipboardList },
+  { to: "/statement", title: "كشف حسابي", description: "الكشف المالي المسموح لهذا المصدر", icon: Wallet },
+  { to: "/payments", title: "مدفوعاتي", description: "سجل الدفعات المعتمدة والطلبات المتاحة", icon: Wallet },
   { to: "/returns", title: "المرتجعات", description: "تقديم طلب ومتابعة قرار المعالجة", icon: RotateCcw },
   { to: "/addresses", title: "عناوين التوصيل", description: "إدارة مواقع وعناوين الاستلام", icon: MapPin },
   { to: "/company/members", title: "مستخدمو المنشأة", description: "إدارة أعضاء الحساب وصلاحياتهم المصرح بها", icon: Users },
