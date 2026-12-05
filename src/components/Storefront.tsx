@@ -48,6 +48,7 @@ import type { ProductWithInventory, Category, Promotion } from '@/lib/types';
 import { StorefrontAnnouncementSlider } from '@/components/StorefrontAnnouncementSlider';
 import { shouldShowCustomerHomeHub, StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
 import { StorefrontPromotionHighlights } from '@/components/StorefrontPromotionHighlights';
+import { selectFeaturedCustomerProducts } from '@/lib/storefront-customer-discovery';
 import { StorefrontPredictiveSearch } from '@/components/StorefrontPredictiveSearch';
 import { StorefrontMobileSearch } from '@/components/StorefrontMobileSearch';
 import { useAuth } from '@/lib/auth';
@@ -1126,6 +1127,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     if (availableOnly) list = list.filter((p) => typeof p.inventory?.quantity_available === 'number' && Number.isFinite(p.inventory.quantity_available) && p.inventory.quantity_available > 0);
     return list;
   }, [isPagedView, pageSnapshotReady, products, activeCat, query, availableOnly]);
+  const featuredCustomerProducts = useMemo(() => selectFeaturedCustomerProducts(products ?? [], 8), [products]);
   const catalogCount = isPagedView ? (pageSnapshotReady && pageInfo ? pageInfo.totalCount : 0) : products.length;
   const predictiveSearchQuery = normalizeCatalogSearchQuery(query).trim();
   const predictiveSearchHasQuery = predictiveSearchQuery.length >= 2;
@@ -1273,6 +1275,38 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
             </section>
 
             <StorefrontPromotionHighlights promotions={promotions ?? []} />
+
+            {shouldShowCustomerHomeHub(user) && featuredCustomerProducts.length > 0 && (
+              <section
+                aria-labelledby="sf-featured-customer-products-title"
+                data-testid="storefront-featured-customer-products"
+                className="sf-collection"
+                style={{ margin: "18px 0 22px" }}
+              >
+                <div className="sf-products-head">
+                  <div>
+                    <h2 id="sf-featured-customer-products-title">منتجات مميزة متاحة الآن</h2>
+                    <span>اختيارات منشورة من كتالوج الأغبري وبمخزون متاح معروف</span>
+                  </div>
+                  <Link to="/catalog" style={{ color: "#087f8d", fontWeight: 800, fontSize: 12, textDecoration: "none" }}>
+                    تصفح الكتالوج
+                  </Link>
+                </div>
+                <ProductGrid
+                  products={featuredCustomerProducts}
+                  priceVisibilityPolicy={settings?.show_price_on_cards}
+                  wishlist={wishlist}
+                  compare={compare}
+                  emptyTitle="لا توجد منتجات مميزة متاحة"
+                  emptyDescription="ستظهر هنا الأصناف التي ينشرها المتجر كمنتجات مميزة."
+                  onOpen={openProduct}
+                  onAdd={(product, quantity) => addToCart(product, quantity)}
+                  cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))}
+                  onWishlist={toggleWishlist}
+                  onCompare={toggleCompare}
+                />
+              </section>
+            )}
 
             <section className="sf-products">
               {isPagedView ? (
