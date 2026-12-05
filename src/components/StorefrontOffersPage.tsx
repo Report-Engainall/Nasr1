@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft, BadgePercent, CalendarDays, Package, RefreshCw, Tag } from "lucide-react";
-import { fetchProducts, fetchStorefrontPromotions } from "@/lib/api";
+import { fetchProducts, fetchSettingsMap, fetchStorefrontPromotions } from "@/lib/api";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import { StorefrontPricePresentation } from "@/components/StorefrontPricePresentation";
 import { isSafeStorefrontImageUrl } from "@/lib/storefront-image-url";
 import { useFetch } from "@/lib/useFetch";
 
@@ -78,9 +79,21 @@ function promotionProducts(promotion: StorePromotion, products: StoreProduct[]):
   });
 }
 
-function OfferIncludedProductItem({ product }: { product: StoreProduct }) {
+function OfferIncludedProductItem({
+  product,
+  priceVisibilityPolicy,
+}: {
+  product: StoreProduct;
+  priceVisibilityPolicy: unknown;
+}) {
   const imageUrl = isSafeStorefrontImageUrl(product.image_url) ? product.image_url : null;
   const productCode = product.item_code || product.sku || null;
+  const availableQuantity = product.inventory?.quantity_available;
+  const stockLabel = typeof availableQuantity === "number" && Number.isFinite(availableQuantity) && availableQuantity >= 0
+    ? availableQuantity > 0
+      ? "المتاح: " + formatNumber(availableQuantity) + (product.unit ? " " + product.unit : "")
+      : "غير متوفر حاليًا"
+    : "توافر المخزون غير مؤكد";
 
   return (
     <li style={{ listStyle: "none", marginTop: 8 }}>
@@ -93,6 +106,7 @@ function OfferIncludedProductItem({ product }: { product: StoreProduct }) {
           alignItems: "center",
           gap: 10,
           minWidth: 0,
+          flexWrap: "wrap",
           padding: 9,
           border: "1px solid #e7ece8",
           borderRadius: 11,
@@ -119,11 +133,19 @@ function OfferIncludedProductItem({ product }: { product: StoreProduct }) {
             <Package size={21} />
           </span>
         )}
-        <span style={{ display: "grid", gap: 3, minWidth: 0, flex: 1 }}>
+        <span style={{ display: "grid", gap: 3, minWidth: 0, flex: "1 1 130px" }}>
           <strong style={{ fontSize: 13, lineHeight: 1.6 }}>{product.name}</strong>
           {productCode ? <small style={{ color: "#718487", fontSize: 11 }}>رمز الصنف: {productCode}</small> : null}
         </span>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flex: "0 0 auto", color: "#087f8d", fontSize: 11, fontWeight: 800 }}>
+        <span style={{ display: "grid", gap: 4, minWidth: 100 }}>
+          <StorefrontPricePresentation
+            policyValue={priceVisibilityPolicy}
+            serverUnitPrice={product.display_price}
+            unitLabel={product.unit}
+          />
+          <small style={{ color: availableQuantity === 0 ? "#a14835" : "#647b73", fontSize: 11 }}>{stockLabel}</small>
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flex: "0 0 auto", marginInlineStart: "auto", color: "#087f8d", fontSize: 11, fontWeight: 800 }}>
           التفاصيل <ArrowLeft size={13} aria-hidden="true" />
         </span>
       </Link>
@@ -134,9 +156,11 @@ function OfferIncludedProductItem({ product }: { product: StoreProduct }) {
 function OfferIncludedProducts({
   targetProducts,
   hasExplicitScope,
+  priceVisibilityPolicy,
 }: {
   targetProducts: StoreProduct[];
   hasExplicitScope: boolean;
+  priceVisibilityPolicy: unknown;
 }) {
   if (targetProducts.length > 0) {
     return (
@@ -146,7 +170,7 @@ function OfferIncludedProducts({
         </span>
         <ul style={{ margin: 0, padding: 0 }}>
           {targetProducts.slice(0, 5).map((product) => (
-            <OfferIncludedProductItem key={product.id} product={product} />
+            <OfferIncludedProductItem key={product.id} product={product} priceVisibilityPolicy={priceVisibilityPolicy} />
           ))}
         </ul>
         {targetProducts.length > 5 ? (
@@ -166,9 +190,11 @@ function OfferIncludedProducts({
 function OfferCard({
   promotion,
   products,
+  priceVisibilityPolicy,
 }: {
   promotion: StorePromotion;
   products: StoreProduct[];
+  priceVisibilityPolicy: unknown;
 }) {
   const productIds = promotion.product_ids ?? [];
   const categoryIds = promotion.category_ids ?? [];
@@ -191,6 +217,7 @@ function OfferCard({
       <OfferIncludedProducts
         targetProducts={targetProducts}
         hasExplicitScope={productIds.length > 0 || categoryIds.length > 0}
+        priceVisibilityPolicy={priceVisibilityPolicy}
       />
       <Link to="/catalog" style={{ marginTop: "auto", textDecoration: "none", color: "#087f8d", fontWeight: 800, display: "inline-flex", gap: 7, alignItems: "center" }}>
         استعراض الكتالوج <ArrowLeft size={15} />
@@ -199,11 +226,19 @@ function OfferCard({
   );
 }
 
-function OfferList({ promotions, products }: { promotions: StorePromotion[]; products: StoreProduct[] }) {
+function OfferList({
+  promotions,
+  products,
+  priceVisibilityPolicy,
+}: {
+  promotions: StorePromotion[];
+  products: StoreProduct[];
+  priceVisibilityPolicy: unknown;
+}) {
   return (
     <section aria-label="قائمة العروض المنشورة" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(270px,1fr))", gap: 14 }}>
       {promotions.map((promotion) => (
-        <OfferCard key={promotion.id} promotion={promotion} products={products} />
+        <OfferCard key={promotion.id} promotion={promotion} products={products} priceVisibilityPolicy={priceVisibilityPolicy} />
       ))}
     </section>
   );
@@ -220,6 +255,8 @@ function OfferPricingDisclosure() {
 export function StorefrontOffersPage() {
   const promotionsQuery = useFetch(fetchStorefrontPromotions);
   const productsQuery = useFetch(fetchProducts);
+  const settingsQuery = useFetch(fetchSettingsMap);
+  const priceVisibilityPolicy = settingsQuery.data?.show_price_on_cards;
   const promotions = (promotionsQuery.data ?? []).filter((promotion) => promotion.is_active);
   const products = productsQuery.data ?? [];
   const loading = promotionsQuery.loading || productsQuery.loading;
@@ -243,7 +280,7 @@ export function StorefrontOffersPage() {
       {!loading && error ? <OffersErrorState title={errorTitle} details={errorDetails || error} onRetry={refresh} /> : null}
       {!loading && !error && promotions.length === 0 ? <OffersEmptyState /> : null}
       {!loading && !error && promotions.length > 0 ? (
-        <OfferList promotions={promotions} products={products} />
+        <OfferList promotions={promotions} products={products} priceVisibilityPolicy={priceVisibilityPolicy} />
       ) : null}
       <OfferPricingDisclosure />
     </main>
