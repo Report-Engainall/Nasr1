@@ -416,7 +416,6 @@ function CustomerAccountProfileContent({
         { to: "/shopping-lists", title: "قوائم الشراء الدورية", description: "حفظ القوائم ومشاركتها ومراجعتها قبل الطلب", icon: ListChecks },
         { to: "/invoices", title: "فواتيري", description: "عرض الفواتير المتاحة وحالاتها", icon: ReceiptText },
         { to: "/quotes", title: "عروض الأسعار", description: "متابعة طلبات عروض الأسعار وردود الإدارة", icon: ClipboardList },
-        { to: "/my-devices", title: "أجهزتي وأصولي", description: "عرض أجهزتك والضمان وسجل الصيانة والملكية", icon: Smartphone },
         { to: "/returns", title: "مرتجعاتي", description: "متابعة طلبات الإرجاع وقراراتها", icon: RotateCcw },
         { to: "/payments", title: "دفعاتي", description: "عرض حركات السداد المسجلة", icon: Wallet },
         { to: "/statement", title: "كشف الحساب", description: "الأرصدة والفواتير والمدفوعات حسب العملة", icon: FileText },
