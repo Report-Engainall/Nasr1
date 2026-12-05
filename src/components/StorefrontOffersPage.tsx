@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, BadgePercent, CalendarDays, Package, RefreshCw, Tag } from "lucide-react";
 import { fetchProducts, fetchStorefrontPromotions } from "@/lib/api";
 import { formatCurrency, formatNumber } from "@/lib/format";
+import { isSafeStorefrontImageUrl } from "@/lib/storefront-image-url";
 import { useFetch } from "@/lib/useFetch";
 
 type StoreProduct = Awaited<ReturnType<typeof fetchProducts>>[number];
@@ -78,7 +79,56 @@ function promotionProducts(promotion: StorePromotion, products: StoreProduct[]):
 }
 
 function OfferIncludedProductItem({ product }: { product: StoreProduct }) {
-  return <li>{product.name} · {product.item_code}</li>;
+  const imageUrl = isSafeStorefrontImageUrl(product.image_url) ? product.image_url : null;
+  const productCode = product.item_code || product.sku || null;
+
+  return (
+    <li style={{ listStyle: "none", marginTop: 8 }}>
+      <Link
+        to="/product/$id"
+        params={{ id: product.id }}
+        aria-label={"عرض المنتج " + product.name}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+          minWidth: 0,
+          padding: 9,
+          border: "1px solid #e7ece8",
+          borderRadius: 11,
+          background: "#ffffff",
+          color: "#214b4a",
+          textDecoration: "none",
+        }}
+      >
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            width={54}
+            height={54}
+            style={{ width: 54, height: 54, flex: "0 0 54px", objectFit: "contain", borderRadius: 8, background: "#f5f8f6" }}
+          />
+        ) : (
+          <span
+            aria-hidden="true"
+            style={{ width: 54, height: 54, flex: "0 0 54px", display: "grid", placeItems: "center", borderRadius: 8, background: "#edf5f1", color: "#568176" }}
+          >
+            <Package size={21} />
+          </span>
+        )}
+        <span style={{ display: "grid", gap: 3, minWidth: 0, flex: 1 }}>
+          <strong style={{ fontSize: 13, lineHeight: 1.6 }}>{product.name}</strong>
+          {productCode ? <small style={{ color: "#718487", fontSize: 11 }}>رمز الصنف: {productCode}</small> : null}
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flex: "0 0 auto", color: "#087f8d", fontSize: 11, fontWeight: 800 }}>
+          التفاصيل <ArrowLeft size={13} aria-hidden="true" />
+        </span>
+      </Link>
+    </li>
+  );
 }
 
 function OfferIncludedProducts({
@@ -94,7 +144,7 @@ function OfferIncludedProducts({
         <span style={{ display: "flex", alignItems: "center", gap: 7, fontWeight: 800 }}>
           <Package size={16} /> الأصناف المشمولة في سجل الحملة
         </span>
-        <ul>
+        <ul style={{ margin: 0, padding: 0 }}>
           {targetProducts.slice(0, 5).map((product) => (
             <OfferIncludedProductItem key={product.id} product={product} />
           ))}
