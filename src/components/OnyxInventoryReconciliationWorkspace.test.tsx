@@ -13,7 +13,7 @@ vi.mock("@/lib/auth", () => ({ useAuth: mocks.useAuth }));
 vi.mock("@/lib/api", () => ({ fetchOnyxSnapshots: mocks.fetchOnyxSnapshots }));
 vi.mock("@/components/OnyxInventoryReconciliationActions", () => ({
   OnyxInventoryReconciliationActions: ({ snapshotId }: { snapshotId: string }) => (
-    <button type="button" data-testid="reconciliation-snapshot-id">{snapshotId}</button>
+    <button type="button" aria-label="تأكيد مصالحة اختبارية" data-testid="reconciliation-snapshot-id">{snapshotId}</button>
   ),
 }));
 
