@@ -52,8 +52,13 @@ describe("storefront customer home hub", () => {
       ["/profile", "ملفي التجاري"],
     ] as const;
 
+    const renderedLinks = Array.from(navigation.querySelectorAll<HTMLAnchorElement>("a"));
+    expect(renderedLinks).toHaveLength(expectedLinks.length);
+
     for (const [path, label] of expectedLinks) {
-      expect(within(navigation).getByRole("link", { name: new RegExp(label) })).toHaveAttribute("href", path);
+      const customerLink = renderedLinks.find((item) => item.getAttribute("href") === path);
+      expect(customerLink, `missing customer link: ${path}`).toBeDefined();
+      expect(customerLink?.textContent).toContain(label);
     }
 
     expect(navigation.querySelector('a[href^="/admin"]')).not.toBeInTheDocument();
