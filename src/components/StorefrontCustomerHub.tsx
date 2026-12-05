@@ -22,6 +22,23 @@ type CustomerShortcut = {
   icon: LucideIcon;
 };
 
+export type CustomerHomeHubIdentity = {
+  profileId: string;
+  isStaff: boolean;
+  roles: readonly string[];
+};
+
+export function shouldShowCustomerHomeHub(user: CustomerHomeHubIdentity | null | undefined): boolean {
+  return Boolean(
+    user &&
+    typeof user.profileId === "string" &&
+    user.profileId.trim().length > 0 &&
+    user.isStaff === false &&
+    Array.isArray(user.roles) &&
+    user.roles.includes("customer")
+  );
+}
+
 export const CUSTOMER_HOME_SHORTCUTS: readonly CustomerShortcut[] = [
   { to: "/orders", title: "طلباتي", description: "متابعة حالة الطلبات والتسليم", icon: PackageCheck },
   { to: "/finance", title: "مركزي المالي", description: "حسابك وكشوفك وفق مصدر الحساب المعتمد", icon: Wallet },
