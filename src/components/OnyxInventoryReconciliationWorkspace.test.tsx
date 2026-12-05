@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => ({ useAuth: mocks.useAuth }));
 vi.mock("@/lib/api", () => ({ fetchOnyxSnapshots: mocks.fetchOnyxSnapshots }));
 vi.mock("@/components/OnyxInventoryReconciliationActions", () => ({
-  OnyxInventoryReconciliationActions: () => (
-    <button type="button">تأكيد مصالحة اختبارية</button>
+  OnyxInventoryReconciliationActions: ({ snapshotId }: { snapshotId: string }) => (
+    <button type="button" data-testid="reconciliation-snapshot-id">{snapshotId}</button>
   ),
 }));
 
@@ -29,6 +29,13 @@ const snapshot = {
   created_at: "2026-11-13T00:00:00.000Z",
 } as unknown as OnyxSnapshotSummary;
 
+const targetSnapshot = {
+  ...snapshot,
+  id: "a1000000-0000-0000-0000-000000000072",
+  source_file_name: "stock-balances-target.tsv",
+  period_key: "2026-12",
+} as unknown as OnyxSnapshotSummary;
+
 describe("Onyx inventory reconciliation dialog accessibility", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -36,7 +43,7 @@ describe("Onyx inventory reconciliation dialog accessibility", () => {
       ready: true,
       user: { roles: ["admin"] },
     });
-    mocks.fetchOnyxSnapshots.mockResolvedValue([snapshot]);
+    mocks.fetchOnyxSnapshots.mockResolvedValue([snapshot, targetSnapshot]);
     document.body.style.overflow = "";
   });
 
@@ -75,6 +82,31 @@ describe("Onyx inventory reconciliation dialog accessibility", () => {
     expect(launcher).toHaveAttribute("aria-expanded", "false");
     expect(document.activeElement).toBe(launcher);
     expect(document.body.style.overflow).toBe("");
+  });
+
+  it("opens directly on the selected import snapshot without showing a second launcher", async () => {
+    const onClose = vi.fn();
+    render(
+      <OnyxInventoryReconciliationWorkspace
+        initialSnapshotId={targetSnapshot.id}
+        autoOpen
+        showLauncher={false}
+        onClose={onClose}
+      />,
+    );
+
+    expect(await screen.findByRole("dialog", {
+      name: "مصالحة المخزون مع لقطة أونكس المعتمدة",
+    })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("لقطة Onyx الجاهزة للمصالحة")).toHaveValue(targetSnapshot.id);
+      expect(screen.getByTestId("reconciliation-snapshot-id")).toHaveTextContent(targetSnapshot.id);
+    });
+    expect(screen.queryByRole("button", { name: "مصالحة مخزون أونكس" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "إغلاق مصالحة مخزون أونكس" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("does not expose the reconciliation write workspace to staff", () => {
