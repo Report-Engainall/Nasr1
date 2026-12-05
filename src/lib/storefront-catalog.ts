@@ -50,13 +50,7 @@ function finiteNumber(value: unknown, fallback = 0): number {
 export function parseStorefrontCatalogFilters(value: unknown): StorefrontCatalogFilters {
   const filters = asRecord(value);
   if (value === undefined || value === null) {
-    return {
-      brands: [],
-      units: [],
-      supportsBrandFilter: false,
-      supportsUnitFilter: false,
-      supportsPriceDisplayableOnly: false,
-    };
+    return { brands: [], units: [] };
   }
   if (!filters || !Array.isArray(filters.brands) || !Array.isArray(filters.units)
       || filters.brands.length > 2000 || filters.units.length > 2000) {
@@ -93,16 +87,7 @@ export function parseStorefrontCatalogFilters(value: unknown): StorefrontCatalog
     throw new Error('أعاد الخادم وحدات بيع مكررة؛ لم تُعرض.');
   }
 
-  return {
-    brands,
-    units,
-    // The currently deployed RPC has only five arguments and does not implement
-    // brand, unit, or price-displayability filters. Do not infer support from
-    // option lists returned by an older or partially upgraded schema.
-    supportsBrandFilter: false,
-    supportsUnitFilter: false,
-    supportsPriceDisplayableOnly: false,
-  };
+  return { brands, units };
 }
 
 export function parseStorefrontCartProductDetailsRow(value: unknown): ProductWithInventory {
