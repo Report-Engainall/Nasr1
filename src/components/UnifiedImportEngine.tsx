@@ -2349,13 +2349,19 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
 
         <section className="panel">
           <div className="panel-head">
-            <div><h2>اعتماد البيانات إلى الكتالوج والعملاء ووحدات الأصناف</h2><p>تطبيق لقطة مراجعة جاهزة دون إعادة تحليل الملف أو تعديل السجلات الموجودة.</p></div>
+            <div><h2>اعتماد البيانات إلى الكتالوج والعملاء والموردين ووحدات الأصناف</h2><p>تطبيق لقطة مراجعة جاهزة دون إعادة تحليل الملف أو تعديل السجلات الموجودة.</p></div>
 
           </div>
           <div className="privacy-note"><ShieldCheck size={17} /><span>
             {applicationKind === "products"
               ? "الأصناف الجديدة تُحفظ غير منشورة. أسعار جملة الجملة والجملة والتجزئة تُقرأ فقط من أعمدتها الصريحة؛ السعر المفرد لا يُعمّم على الفئات. أرصدة المخزون تبقى لقطة بانتظار مطابقة المخزن عبر تسوية أونكس."
-              : "العميل يُنشأ pending وبشريحة retail افتراضية. لا تُقرأ شريحة أونكس أو رصيد العميل أو حد الائتمان كصلاحية معتمدة؛ يحدد المدير الشريحة لاحقاً من سجل العميل."}
+              : applicationKind === "suppliers"
+                ? "يرتبط المورد بكود المورد داخل المؤسسة. تُحفظ بيانات الاتصال التي لم يرسلها المصدر، ويُنشأ المورد الجديد غير نشط حتى يراجعه المدير؛ لا تُعتمد أرصدة الموردين من هذا المسار."
+                : applicationKind === "inventory"
+                  ? "هذه لقطة لأرصدة المصدر مرتبطة بالصنف والمخزن وتاريخ الرصيد. لا تغيّر الرصيد الفعلي؛ تعتمد فقط من مسار المصالحة المستقل لكل مخزن."
+                  : applicationKind === "product_units"
+                    ? "تُراجع تحويلات الوحدات بعد اعتماد الصنف الأساسي. لا تُعتمد أسعار الوحدة أو خصائص البيع والشراء من مسار تحويل الوحدات."
+                    : "يُنشأ العملاء الجدد بحالة انتظار وبشريحة تجزئة افتراضية. لا تُستورد أرصدة أو حدود ائتمان أو صلاحيات تجارية معتمدة من ملف المصدر."}
           </span></div>
           {!canRollbackImport && <ErrorBox message="اعتماد اللقطات متاح للمدير أو المدير العام فقط." />}
           {snapshotsLoading ? <Loading /> : snapshotsError ? <ErrorBox message={String(snapshotsError)} /> :
@@ -2541,7 +2547,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <div className="import-policy-warning"><strong>صيغ غير مفعّلة:</strong> XLS القديم، XLSM، TSV وTXT المنفصل، JSON، PDF، PNG، JPG/JPEG وWEBP. ارفع CSV أو XLSX حقيقيًا؛ لن تُقبل هذه الصيغ بمجرد تغيير الامتداد.</div>
         <div className="import-policy-grid">
           <article className="import-policy-card"><strong>الأصناف والأسعار</strong><span>تحديث بكود الصنف</span><small>يحافظ على أسعار الشرائح غير المرسلة. إنشاء الصنف الجديد يتطلب اكتمال شرائح الأسعار الإلزامية.</small></article>
-          <article className="import-policy-card"><strong>الموردون</strong><span>الربط بكود المورد جاهز في التطبيق</span><small>تطبيق قاعدة الموردين غير مفعّل على قاعدة الإنتاج بعد؛ لن يسمح المركز بالتشغيل حتى يتاح ملف الموردين ومعاملة الاعتماد في قاعدة البيانات.</small></article>
+          <article className="import-policy-card"><strong>الموردون</strong><span>اعتماد الموردين مفعّل بكود المورد</span><small>يحدّث المورد المطابق داخل المؤسسة، ويحافظ على حقول الاتصال التي لم يرسلها المصدر، ويسجل الإنشاء والتحديث في سجل التدقيق. يتطلب الاعتماد صلاحية المدير أو مدير النظام.</small></article>
           <article className="import-policy-card"><strong>المخزون</strong><span>لقطة تنتظر التسوية</span><small>لا يوجد ترحيل مباشر للرصيد عند الرفع أو اعتماد بيانات الأصناف.</small></article>
         </div>
       </section>
