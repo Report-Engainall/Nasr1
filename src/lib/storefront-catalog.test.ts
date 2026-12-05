@@ -80,32 +80,116 @@ describe("storefront catalog category filter boundary", () => {
     });
   });
 
-  it("accepts the legacy production payload without an advanced filters object", () => {
+  it("keeps advanced filters disabled for an older server response without a filters projection", () => {
     expect(parseStorefrontCatalogFilters(undefined)).toEqual({
       brands: [],
       units: [],
+      supportsBrandFilter: false,
+      supportsUnitFilter: false,
+      supportsPriceDisplayableOnly: false,
     });
   });
 
-  it("does not call the legacy RPC with unsupported brand, unit, price, or product filters", async () => {
-    const base = {
+  it("enables supported facets when the current server returns complete tenant-wide filter arrays", () => {
+    expect(parseStorefrontCatalogFilters({
+      brands: [{ id: "a2000000-0000-4000-8000-000000000002", name: "الأغبري", name_en: null }],
+      units: ["كيس", "كرتون"],
+    })).toEqual({
+      brands: [{ id: "a2000000-0000-4000-8000-000000000002", name: "الأغبري", name_en: null }],
+      units: ["كيس", "كرتون"],
+      supportsBrandFilter: true,
+      supportsUnitFilter: true,
+      supportsPriceDisplayableOnly: true,
+    });
+  });
+
+  it("forwards brand, base/alternate unit, price-displayability and product scope to the same server RPC", async () => {
+    mocks.rpc.mockReset().mockResolvedValueOnce({
+      data: {
+        page: 2,
+        page_size: 1,
+        total_count: 2,
+        total_pages: 2,
+        filters: { brands: [], units: ["كيس", "كرتون"] },
+        items: [{ ...baseRow, id: "a2000000-0000-4000-8000-000000000009", display_price: 42.75 }],
+      },
+      error: null,
+    });
+
+    const brandId = "a2000000-0000-4000-8000-000000000002";
+    const productId = "a2000000-0000-4000-8000-000000000003";
+    const result = await fetchStorefrontCatalogPage({
+      search: "أرز",
+      categoryId: null,
+      page: 2,
+      pageSize: 1,
+      availableOnly: true,
+      brandId,
+      unit: " كرتون ",
+      priceDisplayableOnly: true,
+      productId,
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith("get_storefront_catalog_page", {
+      p_search: "أرز",
+      p_category_id: null,
+      p_page: 2,
+      p_page_size: 1,
+      p_available_only: true,
+      p_brand_id: brandId,
+      p_unit: "كرتون",
+      p_price_displayable_only: true,
+      p_product_id: productId,
+    });
+    expect(result).toMatchObject({
+      page: 2,
+      pageSize: 1,
+      totalCount: 2,
+      totalPages: 2,
+      filters: {
+        supportsBrandFilter: true,
+        supportsUnitFilter: true,
+        supportsPriceDisplayableOnly: true,
+      },
+    });
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].display_price).toBe(42.75);
+  });
+
+  it("forwards cleared advanced filters as null/false rather than retaining stale URL values", async () => {
+    mocks.rpc.mockReset().mockResolvedValueOnce({
+      data: {
+        page: 1,
+        page_size: 24,
+        total_count: 0,
+        total_pages: 0,
+        filters: { brands: [], units: [] },
+        items: [],
+      },
+      error: null,
+    });
+
+    await fetchStorefrontCatalogPage({
       search: "",
       categoryId: null,
       page: 1,
       availableOnly: false,
-    };
-    const unsupportedFilters = [
-      { brandId: "a2000000-0000-4000-8000-000000000002" },
-      { unit: "كرتون" },
-      { priceDisplayableOnly: true },
-      { productId: "a2000000-0000-4000-8000-000000000003" },
-    ];
+      brandId: "",
+      unit: " ",
+      priceDisplayableOnly: false,
+      productId: "",
+    });
 
-    for (const filter of unsupportedFilters) {
-      mocks.rpc.mockReset();
-      await expect(fetchStorefrontCatalogPage({ ...base, ...filter }))
-        .rejects.toThrow("غير متاحة في خدمة الكتالوج الحالية");
-      expect(mocks.rpc).not.toHaveBeenCalled();
-    }
+    expect(mocks.rpc).toHaveBeenCalledWith("get_storefront_catalog_page", {
+      p_search: "",
+      p_category_id: null,
+      p_page: 1,
+      p_page_size: 24,
+      p_available_only: false,
+      p_brand_id: null,
+      p_unit: null,
+      p_price_displayable_only: false,
+      p_product_id: null,
+    });
   });
 });
