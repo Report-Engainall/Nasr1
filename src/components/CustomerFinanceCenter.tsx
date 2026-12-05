@@ -82,7 +82,10 @@ function ExternalStatementOverview({ statement }: { statement: CustomerExternalS
                     <tr key={entry.entry_reference + ":" + index}>
                       <td style={{ padding: "9px 8px", whiteSpace: "nowrap" }}><time dateTime={entry.entry_date}>{dateOnly(entry.entry_date)}</time></td>
                       <td style={{ padding: "9px 8px", direction: "ltr", textAlign: "right" }}>{entry.source_document_number || entry.entry_reference}</td>
-                      <td style={{ padding: "9px 8px" }}>{customerExternalStatementEntryTypeLabel(entry.entry_type)}</td>
+                      <td style={{ padding: "9px 8px" }}>
+                        <div>{customerExternalStatementEntryTypeLabel(entry.entry_type)}</div>
+                        {entry.description ? <small style={{ display: "block", color: "var(--muted-foreground, #64748b)", marginTop: 3 }}>{entry.description}</small> : null}
+                      </td>
                       <td style={{ padding: "9px 8px", direction: "ltr", textAlign: "right", whiteSpace: "nowrap" }}>{formatCustomerExternalStatementAmount(entry.debit_amount, currency.currency_code)}</td>
                       <td style={{ padding: "9px 8px", direction: "ltr", textAlign: "right", whiteSpace: "nowrap" }}>{formatCustomerExternalStatementAmount(entry.credit_amount, currency.currency_code)}</td>
                       <td style={{ padding: "9px 8px", direction: "ltr", textAlign: "right", whiteSpace: "nowrap" }}>{formatCustomerExternalStatementAmount(entry.running_balance, currency.currency_code)}</td>
