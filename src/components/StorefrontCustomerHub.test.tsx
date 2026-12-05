@@ -10,29 +10,40 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-import { CUSTOMER_HOME_SHORTCUTS, shouldShowCustomerHomeHub, StorefrontCustomerHub } from "./StorefrontCustomerHub";
+import {
+  CUSTOMER_HOME_SECTIONS,
+  CUSTOMER_HOME_SHORTCUTS,
+  shouldShowCustomerHomeHub,
+  StorefrontCustomerHub,
+} from "./StorefrontCustomerHub";
 
 afterEach(() => cleanup());
 
 describe("storefront customer home hub", () => {
-  it("exposes the existing customer self-service routes without internal workspaces", () => {
+  it("exposes the existing shopping, finance and self-service routes without internal workspaces", () => {
     render(<StorefrontCustomerHub />);
 
-    const navigation = screen.getByRole("navigation", { name: "روابط حساب التاجر" });
+    const navigation = screen.getByRole("navigation", { name: "خدمات حساب التاجر" });
     expect(within(navigation).getAllByRole("link")).toHaveLength(CUSTOMER_HOME_SHORTCUTS.length);
 
     const expectedLinks = [
-      ["/orders", "طلباتي"],
-      ["/finance", "مركزي المالي"],
+      ["/catalog", "تسوق وابدأ طلباً"],
+      ["/categories", "تصنيفات المنتجات"],
+      ["/cart", "سلة المشتريات"],
       ["/offers", "العروض التجارية"],
       ["/quotes", "عروض الأسعار"],
       ["/reorder", "إعادة الطلب"],
+      ["/orders", "طلباتي"],
       ["/wishlist", "المفضلة"],
+      ["/barcode", "ماسح الباركود"],
+      ["/finance", "مركزي المالي"],
       ["/returns", "المرتجعات"],
       ["/addresses", "عناوين التوصيل"],
+      ["/company/members", "مستخدمو المنشأة"],
+      ["/company/contacts", "جهات اتصال المنشأة"],
       ["/service-cases", "خدمة العملاء"],
       ["/notifications", "التنبيهات"],
-      ["/company/contacts", "جهات اتصال المنشأة"],
+      ["/help", "مركز المساعدة"],
       ["/profile", "ملفي التجاري"],
     ] as const;
 
@@ -41,7 +52,8 @@ describe("storefront customer home hub", () => {
     }
 
     expect(navigation.querySelector('a[href^="/admin"]')).not.toBeInTheDocument();
-    expect(navigation.querySelector('a[href*="supplier"], a[href*="warehouse"], a[href*="finance"]')).not.toBeInTheDocument();
+    expect(navigation.querySelector('a[href*="supplier"], a[href*="warehouse"], a[href*="admin"]')).not.toBeInTheDocument();
+    expect(CUSTOMER_HOME_SECTIONS).toHaveLength(2);
   });
 
   it("provides a useful Arabic title and explanation for every destination", () => {
