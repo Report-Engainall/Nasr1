@@ -202,15 +202,15 @@ describe("customer shopping list catalog server pagination", () => {
 describe("customer shopping list route authorization", () => {
   it("denies staff and unclassified profiles before reading company lists or catalog", async () => {
     mocks.user = { profileId: "staff-profile", roles: ["manager"], isStaff: true };
-    const { rerender } = render(<CustomerShoppingListsWorkspace />);
+    const staffRender = render(<CustomerShoppingListsWorkspace />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("هذه الصفحة مخصصة لحسابات العملاء");
     expect(mocks.fetchLists).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
+    staffRender.unmount();
 
-    cleanup();
     mocks.user = { profileId: "unclassified-profile", roles: [], isStaff: false };
-    rerender(<CustomerShoppingListsWorkspace />);
+    render(<CustomerShoppingListsWorkspace />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("هذه الصفحة مخصصة لحسابات العملاء");
     expect(mocks.fetchLists).not.toHaveBeenCalled();
