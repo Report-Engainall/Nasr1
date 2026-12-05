@@ -23,6 +23,7 @@ describe("storefront customer home hub", () => {
 
     const expectedLinks = [
       ["/orders", "طلباتي"],
+      ["/finance", "مركزي المالي"],
       ["/offers", "العروض التجارية"],
       ["/quotes", "عروض الأسعار"],
       ["/reorder", "إعادة الطلب"],
