@@ -11,6 +11,7 @@ import {
   ShoppingBag,
   Tag,
   UserRound,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ type CustomerShortcut = {
 
 export const CUSTOMER_HOME_SHORTCUTS: readonly CustomerShortcut[] = [
   { to: "/orders", title: "طلباتي", description: "متابعة حالة الطلبات والتسليم", icon: PackageCheck },
+  { to: "/finance", title: "مركزي المالي", description: "حسابك وكشوفك وفق مصدر الحساب المعتمد", icon: Wallet },
   { to: "/offers", title: "العروض التجارية", description: "الحملات المنشورة والأصناف المشمولة", icon: Tag },
   { to: "/quotes", title: "عروض الأسعار", description: "طلبات التسعير وردود فريق الأغبري", icon: ClipboardList },
   { to: "/reorder", title: "إعادة الطلب", description: "تجهيز طلب جديد من مشترياتك السابقة", icon: ShoppingBag },
