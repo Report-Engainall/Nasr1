@@ -2541,7 +2541,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <div className="import-policy-warning"><strong>صيغ غير مفعّلة:</strong> XLS القديم، XLSM، TSV وTXT المنفصل، JSON، PDF، PNG، JPG/JPEG وWEBP. ارفع CSV أو XLSX حقيقيًا؛ لن تُقبل هذه الصيغ بمجرد تغيير الامتداد.</div>
         <div className="import-policy-grid">
           <article className="import-policy-card"><strong>الأصناف والأسعار</strong><span>تحديث بكود الصنف</span><small>يحافظ على أسعار الشرائح غير المرسلة. إنشاء الصنف الجديد يتطلب اكتمال شرائح الأسعار الإلزامية.</small></article>
-          <article className="import-policy-card"><strong>الموردون</strong><span>الربط بكود المورد جاهز في التطبيق</span><small>تطبيق قاعدة الموردين غير مفعّل على قاعدة الإنتاج بعد؛ لن يسمح المركز بالتشغيل حتى يتاح ملف الموردين ومعاملة الاعتماد في قاعدة البيانات.</small></article>
+          <article className="import-policy-card"><strong>الموردون</strong><span>اعتماد الموردين مفعّل بكود المورد</span><small>يحدّث المورد المطابق داخل المؤسسة، ويحافظ على حقول الاتصال التي لم يرسلها المصدر، ويسجل الإنشاء والتحديث في سجل التدقيق. يتطلب الاعتماد صلاحية المدير أو مدير النظام.</small></article>
           <article className="import-policy-card"><strong>المخزون</strong><span>لقطة تنتظر التسوية</span><small>لا يوجد ترحيل مباشر للرصيد عند الرفع أو اعتماد بيانات الأصناف.</small></article>
         </div>
       </section>
