@@ -1329,6 +1329,14 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
                 </nav>
               )}
             </section>
+            {shouldShowCustomerHomeHub(user) && (
+              <StorefrontRecentlyViewed
+                products={products}
+                currentProductId=""
+                priceVisibilityPolicy={settings?.show_price_on_cards}
+                onOpen={openProduct}
+              />
+            )}
           </>
         )}
 
