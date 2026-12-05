@@ -11,6 +11,9 @@ describe("server-backed storefront catalog filters", () => {
     })).toEqual({
       brands: [{ id: brandId, name: "علامة الأغبري", name_en: "Aghbari" }],
       units: ["كيس", "كرتون"],
+      supportsBrandFilter: true,
+      supportsUnitFilter: true,
+      supportsPriceDisplayableOnly: true,
     });
   });
 
