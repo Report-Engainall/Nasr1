@@ -1,6 +1,6 @@
 import { ClientOnly, Link, createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowLeft, Bell, Building2, ClipboardList, FileText, GitCompareArrows, Headphones, Heart, History, KeyRound, LogOut, MapPin, MessageCircle, Package, ReceiptText, RotateCcw, ShieldCheck, Smartphone, UserRound, Wallet } from "lucide-react";
+import { ArrowLeft, Bell, Building2, ClipboardList, FileText, ListChecks, GitCompareArrows, Headphones, Heart, History, KeyRound, LogOut, MapPin, MessageCircle, Package, ReceiptText, RotateCcw, ShieldCheck, Smartphone, UserRound, Wallet } from "lucide-react";
 import { Login } from "@/components/Login";
 import { AccountPersonalizationSettings } from "@/components/AccountPersonalizationSettings";
 import { useAuth } from "@/lib/auth";
@@ -412,6 +412,8 @@ function CustomerAccountProfileContent({
       ]
     : profileAccessMode === "customer" ? [
         { to: "/orders", title: "طلباتي", description: "متابعة الطلبات وحالاتها", icon: Package },
+        { to: "/finance", title: "المركز المالي", description: "مصدر الحساب المالي وحالة مزامنته", icon: Wallet },
+        { to: "/shopping-lists", title: "قوائم الشراء الدورية", description: "حفظ القوائم ومشاركتها ومراجعتها قبل الطلب", icon: ListChecks },
         { to: "/invoices", title: "فواتيري", description: "عرض الفواتير المتاحة وحالاتها", icon: ReceiptText },
         { to: "/quotes", title: "عروض الأسعار", description: "متابعة طلبات عروض الأسعار وردود الإدارة", icon: ClipboardList },
         { to: "/my-devices", title: "أجهزتي وأصولي", description: "عرض أجهزتك والضمان وسجل الصيانة والملكية", icon: Smartphone },
