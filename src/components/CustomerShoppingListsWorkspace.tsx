@@ -260,7 +260,13 @@ export function CustomerShoppingListsWorkspace() {
   }, [catalogCursor, catalogOrganizationId, hasMoreCatalogProducts, loadingMoreCatalogProducts, user?.profileId]);
 
   useEffect(() => {
-    if (!ready || !user?.profileId) {
+    if (
+      !ready ||
+      !user?.profileId ||
+      user.isStaff ||
+      !Array.isArray(user.roles) ||
+      !user.roles.includes("customer")
+    ) {
       setLoading(false);
       return;
     }
@@ -272,7 +278,7 @@ export function CustomerShoppingListsWorkspace() {
     setIsCompanyOwner(false);
     void load();
     return () => { loadRevision.current += 1; };
-  }, [ready, user?.profileId, load]);
+  }, [ready, user?.profileId, user?.isStaff, user?.roles, load]);
 
   const filteredProducts = useMemo(() => filterCustomerShoppingListCatalog(products, search), [products, search]);
   const visibleProductPage = useMemo(() => projectCustomerShoppingListCatalogPage(filteredProducts, visibleProductCount), [filteredProducts, visibleProductCount]);
@@ -564,11 +570,32 @@ export function CustomerShoppingListsWorkspace() {
     } finally { setBusy(false); }
   }
 
-  if (!ready || loading) {
+  if (!ready) {
+    return <main className="storefront" dir="rtl" style={{ padding: 24 }} role="status">جار التحقق من الحساب...</main>;
+  }
+  if (!user) {
+    return <main className="storefront" dir="rtl" style={{ padding: 20 }}><Login /></main>;
+  }
+  if (user.isStaff || !Array.isArray(user.roles) || !user.roles.includes("customer")) {
+    return (
+      <main className="storefront" dir="rtl" style={{ padding: 24, maxWidth: 760, margin: "0 auto" }}>
+        <section role="alert" className="sf-empty">
+          <strong>هذه الصفحة مخصصة لحسابات العملاء</strong>
+          <small>لا يملك هذا الحساب صلاحية استخدام قوائم مشتريات المنشأة من بوابة العميل.</small>
+          <a href="/store">العودة إلى المتجر</a>
+        </section>
+      </main>
+    );
+  }
+  if (loading) {
     return <main className="storefront" dir="rtl" style={{ padding: 24 }} role="status">جار تحميل قوائم المشتريات وكتالوج الشركة...</main>;
   }
-  if (!user?.profileId) {
-    return <main className="storefront" dir="rtl" style={{ padding: 20 }}><Login /></main>;
+  if (!user.profileId.trim()) {
+    return (
+      <main className="storefront" dir="rtl" style={{ padding: 20 }}>
+        <section role="alert" className="sf-empty">تعذر تحديد ملف العميل الحالي؛ لم تُحمّل قوائم المشتريات.</section>
+      </main>
+    );
   }
 
   return (
