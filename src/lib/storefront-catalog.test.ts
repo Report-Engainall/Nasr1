@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: mocks.rpc } }));
 
-import { fetchStorefrontCatalogPage, parseStorefrontCartProductDetailsRow } from "./storefront-catalog";
+import { fetchStorefrontCatalogPage, parseStorefrontCartProductDetailsRow, parseStorefrontCatalogFilters } from "./storefront-catalog";
 
 const baseRow = {
   id: "a2000000-0000-4000-8000-000000000001",
@@ -59,7 +59,6 @@ describe("storefront catalog category filter boundary", () => {
         total_count: 0,
         total_pages: 0,
         items: [],
-        filters: { brands: [], units: [] },
       },
       error: null,
     });
@@ -78,10 +77,38 @@ describe("storefront catalog category filter boundary", () => {
       p_page: 1,
       p_page_size: 1,
       p_available_only: false,
-      p_brand_id: null,
-      p_unit: null,
-      p_price_displayable_only: false,
-      p_product_id: null,
     });
+  });
+
+  it("accepts the legacy production payload without an advanced filters object", () => {
+    expect(parseStorefrontCatalogFilters(undefined)).toEqual({
+      brands: [],
+      units: [],
+      supportsBrandFilter: false,
+      supportsUnitFilter: false,
+      supportsPriceDisplayableOnly: false,
+    });
+  });
+
+  it("does not call the legacy RPC with unsupported brand, unit, price, or product filters", async () => {
+    const base = {
+      search: "",
+      categoryId: null,
+      page: 1,
+      availableOnly: false,
+    };
+    const unsupportedFilters = [
+      { brandId: "a2000000-0000-4000-8000-000000000002" },
+      { unit: "كرتون" },
+      { priceDisplayableOnly: true },
+      { productId: "a2000000-0000-4000-8000-000000000003" },
+    ];
+
+    for (const filter of unsupportedFilters) {
+      mocks.rpc.mockReset();
+      await expect(fetchStorefrontCatalogPage({ ...base, ...filter }))
+        .rejects.toThrow("غير متاحة في خدمة الكتالوج الحالية");
+      expect(mocks.rpc).not.toHaveBeenCalled();
+    }
   });
 });
