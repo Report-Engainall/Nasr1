@@ -77,6 +77,10 @@ describe("storefront catalog category filter boundary", () => {
       p_page: 1,
       p_page_size: 1,
       p_available_only: false,
+      p_brand_id: null,
+      p_unit: null,
+      p_price_displayable_only: false,
+      p_product_id: null,
     });
   });
 
