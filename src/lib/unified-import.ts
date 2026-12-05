@@ -60,7 +60,7 @@ export function normalizeOnyxStockBalanceHeader(value: string): string {
 }
 
 
-export type SupportedImportFileExtension = "csv" | "xlsx";
+export type SupportedImportFileExtension = "csv" | "tsv" | "txt" | "xlsx";
 
 /** Reject renamed binary/workbook files before any import job or upload session is created. */
 export function assertImportFileSignature(
@@ -78,7 +78,7 @@ export function assertImportFileSignature(
     if (isPdf) throw new Error("محتوى الملف PDF وليس مصنف XLSX؛ لا يمكن قراءته كجدول.");
     throw new Error("امتداد الملف XLSX لا يطابق توقيعه الداخلي؛ تم رفضه قبل إنشاء دفعة الاستيراد.");
   }
-  if (extension === "csv" && (isZip || isLegacyOle || isPdf)) {
+  if ((extension === "csv" || extension === "tsv" || extension === "txt") && (isZip || isLegacyOle || isPdf)) {
     const actualFormat = isZip ? "XLSX/ZIP" : isLegacyOle ? "XLS ثنائي" : "PDF";
     throw new Error("محتوى الملف " + actualFormat + " وليس CSV نصيًا؛ غيّر الصيغة إلى CSV أو اختر الامتداد الصحيح.");
   }

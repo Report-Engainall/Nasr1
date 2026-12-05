@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, resolveXlsxSheetPath, validateCsvRow } from "@/lib/unified-import";
+import { assertImportFileSignature, detectCsvDialect, isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, resolveXlsxSheetPath, StreamingCsvParser, validateCsvRow } from "@/lib/unified-import";
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {
   const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
@@ -87,7 +87,52 @@ function createStoredZip(
   return new Blob([...localParts, centralBytes, end] as BlobPart[]);
 }
 
+
+describe("delimited text import safety", () => {
+  it("detects and streams TSV without losing leading-zero identifiers", async () => {
+    const source = "item_code\tproduct_name\tquantity\r\n000125\tدقيق فاخر\t10.5\r\n";
+    const bytes = new TextEncoder().encode(source);
+    expect(() => assertImportFileSignature("tsv", bytes.subarray(0, 8))).not.toThrow();
+    expect(detectCsvDialect(bytes).delimiter).toBe("\t");
+
+    const parser = new StreamingCsvParser("\t");
+    const rows: string[][] = [];
+    await parser.push(new TextDecoder().decode(bytes), (row) => { rows.push(row); }, true);
+    expect(rows).toEqual([
+      ["item_code", "product_name", "quantity"],
+      ["000125", "دقيق فاخر", "10.5"],
+    ]);
+  });
+
+  it("accepts delimited TXT as text but rejects binary content disguised as TSV/TXT", () => {
+    const source = new TextEncoder().encode("item_code;product_name\n000125;دقيق فاخر\n");
+    expect(() => assertImportFileSignature("txt", source.subarray(0, 8))).not.toThrow();
+    const zipSignature = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+    expect(() => assertImportFileSignature("tsv", zipSignature)).toThrow(/ليس CSV نصيًا/);
+    expect(() => assertImportFileSignature("txt", zipSignature)).toThrow(/ليس CSV نصيًا/);
+  });
+});
+
 describe("XLSX worksheet streaming", () => {
+
+  it("reads worksheets from an XLSM package while ignoring the VBA project payload", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c><c r='B1' t='inlineStr'><is><t>product_name</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c><c r='B2' t='inlineStr'><is><t>دقيق فاخر</t></is></c></row></sheetData></worksheet>";
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+      ["xl/vbaProject.bin", "MACRO-CODE-MUST-REMAIN-UNREAD"],
+    ]);
+    const rows: string[][] = [];
+    await expect(parseXlsxFirstWorksheet(file, (values) => { rows.push(values); })).resolves.toMatchObject({
+      worksheetName: "Products",
+      rowCount: 2,
+    });
+    expect(rows[1]).toEqual(["000125", "دقيق فاخر"]);
+  });
+
 
   it("rejects incomplete and nested cell XML instead of silently dropping source cells", async () => {
     const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
