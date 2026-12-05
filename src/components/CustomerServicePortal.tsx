@@ -118,6 +118,6 @@ export function CustomerServicePortal(){
  const{user,ready,sessionRevision}=useAuth();
  if(!ready)return <main className="customer-service-portal" dir="rtl"><p role="status">جار التحقق من الحساب...</p></main>;
  if(!user)return <Login/>;
- if(user.isStaff||!user.roles.includes("customer"))return <main className="customer-service-portal" dir="rtl"><section className="customer-service-portal-empty"><AlertCircle size={22}/><h1>بوابة العملاء</h1><p>هذه الصفحة مخصصة لحسابات العملاء. استخدم مساحة الإدارة لمتابعة الحالات والردود.</p><a href="/admin/service-desk" className="btn primary">فتح مكتب خدمة العملاء</a></section></main>;
+ if(user.isStaff||!user.roles.includes("customer"))return <main className="customer-service-portal" dir="rtl"><section className="customer-service-portal-empty" role="alert"><AlertCircle size={22}/><h1>بوابة خدمة العملاء متاحة لحسابات العملاء فقط</h1><p>لا تتوفر لهذا الحساب صلاحية الوصول إلى بوابة خدمة العملاء.</p><a href="/" className="btn primary">العودة إلى الصفحة الرئيسية</a></section></main>;
  return <Workspace key={user.id+":"+user.profileId+":"+sessionRevision}/>;
 }
