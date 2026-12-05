@@ -40,3 +40,7 @@ export function getOnyxSnapshotApplicationBlockedMessage(
   }
   return null;
 }
+
+
+export const PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE =
+  "اعتماد لقطة الأصناف متوقف؛ تحقق من صلاحية المدير واتصال قاعدة البيانات ثم أعد المحاولة.";
