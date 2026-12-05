@@ -153,11 +153,11 @@ type DuplicatePrompt = {
   worksheetCollisionSafeMode: boolean;
 };
 
-async function readCsvDialect(file: Blob): Promise<ReturnType<typeof detectCsvDialect>> {
+async function readCsvDialect(file: File): Promise<ReturnType<typeof detectCsvDialect>> {
   const sniffBytes = new Uint8Array(await file.slice(0, Math.min(file.size, 128 * 1024)).arrayBuffer());
   const detected = detectCsvDialect(sniffBytes);
   // TSV is a format contract, not a best-effort delimiter guess.
-  return file instanceof File && file.name.toLocaleLowerCase("en").endsWith(".tsv")
+  return file.name.toLocaleLowerCase("en").endsWith(".tsv")
     ? { ...detected, delimiter: "\t" }
     : detected;
 }
@@ -1637,10 +1637,6 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       return;
     }
     const extension: "csv" | "xlsx" = sourceExtension === "xlsx" ? "xlsx" : "csv";
-    if (false) {
-      setErrorMessage("لم يتم قبول امتداد الملف.");
-      return;
-    }
     setErrorMessage("");
     setMappingError("");
     setMappingDraft(null);
@@ -2115,7 +2111,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <section className="panel import-upload-panel">
           <div className="import-upload-icon"><Upload size={26} /></div>
           <h2>رفع ملف للمعالجة</h2>
-          <p>اقرأ ملفات CSV وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الطلبات وقوائم الأسعار المستقلة وحركة الأصناف لا تُوجّه إلى مسار الأصناف؛ تبقى منفصلة حتى تتوفر لها معاملات خادمية مخصصة.</p>
+          <p>اقرأ ملفات CSV وTSV وTXT المفصول وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الطلبات وقوائم الأسعار المستقلة وحركة الأصناف لا تُوجّه إلى مسار الأصناف؛ تبقى منفصلة حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
               <select value={applicationKindOverride ?? "auto"} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
