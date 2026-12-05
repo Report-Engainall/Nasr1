@@ -361,6 +361,8 @@ test("shows the four import-center sections and downloads only supported templat
   await expect(page.getByText("اعتماد الموردين مفعّل بكود المورد", { exact: true })).toBeVisible();
   await expect(page.getByText(/يحافظ على حقول الاتصال التي لم يرسلها المصدر/)).toBeVisible();
   await expect(page.getByText(/تطبيق قاعدة الموردين غير مفعّل/)).toHaveCount(0);
+  await page.getByRole("tab", { name: "الاستيراد الموحد", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "اعتماد البيانات إلى الكتالوج والعملاء والموردين ووحدات الأصناف", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "السجل والجودة", exact: true }).click();
   await expect(page.getByRole("heading", { name: "السجل والجودة", exact: true })).toBeVisible();
 });
