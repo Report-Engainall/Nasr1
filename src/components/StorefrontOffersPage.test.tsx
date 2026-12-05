@@ -9,6 +9,7 @@ const hookMocks = vi.hoisted(() => ({ useFetch: vi.fn() }));
 vi.mock("@/lib/useFetch", () => ({ useFetch: hookMocks.useFetch }));
 vi.mock("@/lib/api", () => ({
   fetchProducts: vi.fn(),
+  fetchSettingsMap: vi.fn(),
   fetchStorefrontPromotions: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -28,7 +29,7 @@ vi.mock("@tanstack/react-router", () => ({
   },
 }));
 
-import { fetchProducts, fetchStorefrontPromotions } from "@/lib/api";
+import { fetchProducts, fetchSettingsMap, fetchStorefrontPromotions } from "@/lib/api";
 import { useFetch } from "@/lib/useFetch";
 import { StorefrontOffersPage } from "./StorefrontOffersPage";
 
@@ -41,6 +42,9 @@ const baseProduct = {
   category_id: null,
   is_active: true,
   status: "active",
+  unit: "كيس",
+  display_price: 5700,
+  inventory: { quantity_available: 37 },
 };
 const promotion = {
   id: "promo-1",
@@ -55,7 +59,7 @@ const promotion = {
   is_active: true,
 };
 
-function setQueryData(product: Record<string, unknown>) {
+function setQueryData(product: Record<string, unknown>, showPrices = true) {
   const productState = {
     data: [product],
     loading: false,
@@ -70,10 +74,19 @@ function setQueryData(product: Record<string, unknown>) {
     refreshError: null,
     refetch: vi.fn(),
   };
+  const settingsState = {
+    data: { show_price_on_cards: showPrices },
+    loading: false,
+    error: null,
+    refreshError: null,
+    refetch: vi.fn(),
+  };
 
-  hookMocks.useFetch.mockImplementation(((fetcher: unknown) =>
-    fetcher === fetchStorefrontPromotions ? promotionState : productState
-  ) as typeof useFetch);
+  hookMocks.useFetch.mockImplementation(((fetcher: unknown) => {
+    if (fetcher === fetchStorefrontPromotions) return promotionState;
+    if (fetcher === fetchSettingsMap) return settingsState;
+    return productState;
+  }) as typeof useFetch);
 }
 
 beforeEach(() => {
@@ -87,7 +100,7 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("customer published offers", () => {
-  it("opens each included product and renders only a safe public product image", () => {
+  it("opens included products and shows only server-authorized customer price and stock", () => {
     render(<StorefrontOffersPage />);
 
     const productLink = screen.getByRole("link", { name: "عرض المنتج قهوة الأغبري" });
@@ -96,7 +109,22 @@ describe("customer published offers", () => {
       "src",
       "https://images.example.test/coffee.png",
     );
+    expect(productLink.textContent).toMatch(/٥٬٧٠٠|5,700/);
+    expect(productLink.textContent).toMatch(/المتاح: ٣٧ كيس|المتاح: 37 كيس/);
     expect(screen.getByRole("heading", { name: "عرض القهوة" })).toBeInTheDocument();
+  });
+
+  it("never renders a product price when the public price-card policy is disabled", () => {
+    cleanup();
+    setQueryData({
+      ...baseProduct,
+      image_url: "https://images.example.test/coffee.png",
+    }, false);
+    render(<StorefrontOffersPage />);
+
+    const productLink = screen.getByRole("link", { name: "عرض المنتج قهوة الأغبري" });
+    expect(productLink.textContent).not.toMatch(/٥٬٧٠٠|5,700/);
+    expect(productLink.textContent).toMatch(/المتاح: ٣٧ كيس|المتاح: 37 كيس/);
   });
 
   it("withholds signed or non-HTTPS product image URLs and keeps the product reachable", () => {
