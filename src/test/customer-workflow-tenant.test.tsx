@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
     isStaff: boolean;
   },
   getCurrentTenantScope: vi.fn(),
+  fetchMyCustomerFinancialSource: vi.fn(),
   fetchProducts: vi.fn(),
   fetchResolvedProductPrices: vi.fn(),
   fetchSettingsMap: vi.fn(),
@@ -48,6 +49,14 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/components/Login", () => ({
   Login: () => <div data-testid="login-required">تسجيل الدخول مطلوب</div>,
+}));
+
+vi.mock("@/lib/customer-financial-source", () => ({
+  fetchMyCustomerFinancialSource: mocks.fetchMyCustomerFinancialSource,
+  canReadCustomerAppLedger: (source: any) => Boolean(
+    source && source.source_mode === "APP_ONLY" && source.source_status === "active" &&
+    !source.is_stale && source.can_read_app_ledger
+  ),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -178,6 +187,16 @@ describe("customer quote workspace tenant boundary", () => {
       }],
       sales_quotes: [],
     };
+    mocks.fetchMyCustomerFinancialSource.mockResolvedValue({
+      source_mode: "APP_ONLY",
+      source_status: "active",
+      source_as_of: null,
+      last_synced_at: null,
+      verified_at: null,
+      revision: 1,
+      is_stale: false,
+      can_read_app_ledger: true,
+    });
     mocks.getCurrentTenantScope.mockResolvedValue({
       profileId: PROFILE_ID,
       organizationId: ORGANIZATION_ID,
