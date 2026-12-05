@@ -141,8 +141,9 @@ function Gate({ children }: { children: React.ReactNode }) {
     return (
       <Shell>
         <div style={card} role="alert">
-          هذه الصفحة مخصصة لحسابات العملاء. استخدم مساحة الإدارة للوصول إلى طلبات المؤسسة.
-          <Link to="/admin/orders" className="sf-link">فتح إدارة الطلبات</Link>
+          <strong>الطلبات متاحة لحسابات العملاء فقط</strong>
+          <p style={{ margin: "8px 0 12px" }}>لا تتوفر لهذا الحساب صلاحية عرض طلبات العملاء.</p>
+          <Link to="/" className="sf-link">العودة إلى الصفحة الرئيسية</Link>
         </div>
       </Shell>
     );
