@@ -40,8 +40,8 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as ReturnsRouteImport } from './routes/returns'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as ServiceCasesRouteImport } from './routes/service-cases'
-import { Route as StatementRouteImport } from './routes/statement'
 import { Route as ShoppingListsRouteImport } from './routes/shopping-lists'
+import { Route as StatementRouteImport } from './routes/statement'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AccountPasswordRouteImport } from './routes/account.password'
@@ -1243,6 +1243,13 @@ declare module '@tanstack/react-router' {
       path: '/service-cases'
       fullPath: '/service-cases'
       preLoaderRoute: typeof ServiceCasesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shopping-lists': {
+      id: '/shopping-lists'
+      path: '/shopping-lists'
+      fullPath: '/shopping-lists'
+      preLoaderRoute: typeof ShoppingListsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/statement': {
