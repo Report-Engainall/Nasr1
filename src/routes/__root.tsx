@@ -247,6 +247,15 @@ function RootNavigation() {
     <nav className="no-print" aria-label="التنقل الرئيسي" style={{ display: "flex", gap: 6, justifyContent: "center", flexWrap: "wrap", padding: "6px 10px", background: "var(--foreground, #0f172a)", fontSize: 13 }}>
       {ROOT_NAV_ITEMS.map((item) => <RootNavigationLink key={item[0]} item={item} />)}
       {user?.roles?.includes("customer") ? (
+        <Link
+          to="/finance"
+          style={{ color: "var(--background, #fff)", padding: "4px 12px", borderRadius: 999, textDecoration: "none" }}
+          activeProps={{ style: { background: "var(--primary, #0e7c66)", color: "var(--primary-foreground, #fff)", padding: "4px 12px", borderRadius: 999, textDecoration: "none" } }}
+        >
+          المركز المالي
+        </Link>
+      ) : null}
+      {user?.roles?.includes("customer") ? (
         <a href="/service-cases" style={{ color: "var(--background, #fff)", padding: "4px 12px", borderRadius: 999, textDecoration: "none" }}>خدمة العملاء</a>
       ) : null}
       {user ? (

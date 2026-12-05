@@ -51,6 +51,7 @@ import {
 import { fetchProducts, fetchResolvedProductPrices, fetchSettingsMap } from "@/lib/api";
 import { FinanceDocumentPrintActions } from "@/components/FinanceDocumentPrintActions";
 import { CustomerPaymentReceiptPrintActions } from "@/components/CustomerPaymentReceiptPrintActions";
+import { CustomerAppLedgerGate } from "@/components/CustomerAppLedgerGate";
 import { downloadCustomerAccountStatementWorkbookXlsx } from "@/lib/customer-account-statement-xlsx";
 import { downloadReceivablesAgingWorkbookXlsx } from "@/lib/receivables-aging-xlsx";
 import { projectCustomerQuotePrintDocument, type CustomerQuotePrintDocument } from "@/lib/customer-quote-print";
@@ -575,7 +576,9 @@ function EmptyBox({ children }: { children: React.ReactNode }) {
 export function CustomerInvoicesPage() {
   return (
     <CustomerAccountGate>
-      <Invoices />
+      <CustomerAppLedgerGate>
+        <Invoices />
+      </CustomerAppLedgerGate>
     </CustomerAccountGate>
   );
 }
@@ -1095,7 +1098,9 @@ function Invoices() {
 export function CustomerStatementPage() {
   return (
     <CustomerAccountGate>
-      <Statement />
+      <CustomerAppLedgerGate>
+        <Statement />
+      </CustomerAppLedgerGate>
     </CustomerAccountGate>
   );
 }
@@ -1443,7 +1448,9 @@ function Statement() {
 export function CustomerPaymentsPage() {
   return (
     <CustomerAccountGate>
-      <CustomerPayments />
+      <CustomerAppLedgerGate>
+        <CustomerPayments />
+      </CustomerAppLedgerGate>
     </CustomerAccountGate>
   );
 }
