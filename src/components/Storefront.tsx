@@ -47,6 +47,7 @@ import { CUSTOMER_CART_SYNCED_EVENT, fetchCustomerCart, saveCustomerCart } from 
 import type { ProductWithInventory, Category, Promotion } from '@/lib/types';
 import { StorefrontAnnouncementSlider } from '@/components/StorefrontAnnouncementSlider';
 import { shouldShowCustomerHomeHub, StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
+import { StorefrontPromotionHighlights } from '@/components/StorefrontPromotionHighlights';
 import { StorefrontPredictiveSearch } from '@/components/StorefrontPredictiveSearch';
 import { StorefrontMobileSearch } from '@/components/StorefrontMobileSearch';
 import { useAuth } from '@/lib/auth';
@@ -1271,9 +1272,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               <div className="sf-hero-badge"><Package size={28} /><div><strong>{productsLoading && !products.length ? '…' : formatNumber(catalogCount)}</strong><span>{productsLoading && !products.length ? 'جار تحميل الكتالوج' : 'منتج في الكتالوج'}</span></div></div>
             </section>
 
-            {promotions && promotions.filter((p: Promotion) => p.is_active).length > 0 && (
-              <section className="sf-promos">{promotions.filter((p) => p.is_active).map((p: Promotion) => <div className="sf-promo" key={p.id}><Tag size={16} /> <strong>{p.title}</strong> <span>حملة ترويجية</span></div>)}</section>
-            )}
+            <StorefrontPromotionHighlights promotions={promotions ?? []} />
 
             <section className="sf-products">
               {isPagedView ? (
