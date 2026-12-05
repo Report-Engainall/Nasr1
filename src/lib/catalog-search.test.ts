@@ -27,7 +27,7 @@ describe("catalog route search", () => {
     expect(parseCatalogSearch({
       category: "not-a-uuid",
       brand: "//another-tenant",
-      unit: " ".repeat(41),
+      unit: "ك".repeat(41),
       priced: "yes",
       available: "true",
     })).toEqual({});
