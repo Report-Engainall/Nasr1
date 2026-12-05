@@ -68,10 +68,6 @@ async function routeAdvancedSearchFixture(
         page_size: 1,
         total_count: 0,
         total_pages: 0,
-        filters: {
-          brands: [{ id: "a1000000-0000-4000-8000-000000000777", name: "علامة اختبار", name_en: "Test Brand" }],
-          units: ["كيس", "كرتون"],
-        },
         items: [],
       }),
     });
@@ -378,10 +374,12 @@ test("advanced search recovers from a category-source failure", async ({ page })
     .filter({ hasText: "تعذر تحميل التصنيفات:" });
   await expect(categoryError).toBeVisible();
   await expect(categorySelect).toBeDisabled();
-  await expect(page.locator("#advanced-storefront-brand")).toBeEnabled();
-  await expect(page.locator("#advanced-storefront-brand").getByRole("option", { name: "علامة اختبار", exact: true })).toHaveCount(1);
-  await expect(page.locator("#advanced-storefront-unit").getByRole("option", { name: "كرتون", exact: true })).toHaveCount(1);
-  await expect(page.getByLabel("إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط")).toBeVisible();
+  await expect(page.locator("#advanced-storefront-brand")).toBeDisabled();
+  await expect(page.locator("#advanced-storefront-brand").getByRole("option", { name: "علامة اختبار", exact: true })).toHaveCount(0);
+  await expect(page.locator("#advanced-storefront-unit")).toBeDisabled();
+  await expect(page.locator("#advanced-storefront-unit").getByRole("option", { name: "كرتون", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط")).toBeDisabled();
+  await expect(page.getByRole("note")).toContainText("غير متاح في خدمة الكتالوج الحالية");
   // Prove the category endpoint itself was hit for all automatic transient retries.
   expect(fixtureState.categoryReads).toBeGreaterThanOrEqual(3);
 
@@ -394,10 +392,9 @@ test("advanced search recovers from a category-source failure", async ({ page })
   expect(pageErrors).toEqual([]);
 });
 
-test("advanced search sends brand, sale-unit and price-display filters to server catalog", async ({ page }) => {
+test("catalog page uses the deployed five-argument RPC and ignores stale unsupported filters", async ({ page }) => {
   const pageErrors: string[] = [];
   const organizationId = "11111111-1111-4111-8111-111111111111";
-  const brandId = "a1000000-0000-4000-8000-000000000777";
   const catalogCalls: Array<Record<string, unknown>> = [];
   const headers = {
     "access-control-allow-origin": "*",
@@ -426,8 +423,8 @@ test("advanced search sends brand, sale-unit and price-display filters to server
       return;
     }
     if (rpcName === "get_storefront_catalog_page" && request.method() === "POST") {
-      const catalogRequest = request.postDataJSON() as { p_page?: unknown; p_page_size?: unknown };
-      catalogCalls.push(catalogRequest as Record<string, unknown>);
+      const catalogRequest = request.postDataJSON() as Record<string, unknown>;
+      catalogCalls.push(catalogRequest);
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -437,10 +434,7 @@ test("advanced search sends brand, sale-unit and price-display filters to server
           page_size: typeof catalogRequest.p_page_size === "number" ? catalogRequest.p_page_size : 24,
           total_count: 0,
           total_pages: 0,
-          filters: {
-            brands: [{ id: brandId, name: "علامة اختبار", name_en: "Test Brand" }],
-            units: ["كيس", "كرتون"],
-          },
+          // This matches the live Supabase payload: there is no advanced filters object.
           items: [],
         }),
       });
@@ -469,46 +463,47 @@ test("advanced search sends brand, sale-unit and price-display filters to server
 
   await page.goto("/search/advanced");
   await expect(page.getByRole("heading", { name: "البحث المتقدم", exact: true })).toBeVisible();
-  const brand = page.locator("#advanced-storefront-brand");
-  const unit = page.locator("#advanced-storefront-unit");
-  await expect(brand).toBeEnabled();
-  await expect(unit).toBeEnabled();
-  await brand.selectOption(brandId);
-  await unit.selectOption("كرتون");
-  await page.getByLabel("إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط").check();
+  await expect(page.locator("#advanced-storefront-brand")).toBeDisabled();
+  await expect(page.locator("#advanced-storefront-unit")).toBeDisabled();
+  await expect(page.getByLabel("إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط")).toBeDisabled();
+
+  await page.getByLabel("اسم الصنف أو رمز الصنف أو SKU أو الباركود").fill("رز");
+  await page.getByLabel("عرض الأصناف ذات الرصيد المتاح المعروف فقط").check();
   await page.getByRole("button", { name: "عرض النتائج" }).click();
 
   await expect(page).toHaveURL(/\/catalog(?:\?|$)/);
-  await expect.poll(() => catalogCalls.some((call) =>
-    call.p_brand_id === brandId &&
-    call.p_unit === "كرتون" &&
-    call.p_price_displayable_only === true
-  )).toBe(true);
-
-  // The predictive header search must preserve the active advanced-search filters.
-  const headerSearch = page.getByRole("combobox", { name: "ابحث عن منتج", exact: true }).first();
-  await expect(headerSearch).toBeVisible();
-  await headerSearch.fill("رز");
-  await headerSearch.press("Enter");
-  await expect.poll(() => {
-    const params = new URL(page.url()).searchParams;
-    return [
-      params.get("brand"),
-      params.get("unit"),
-      params.get("priced"),
-      params.get("q"),
-    ];
-  }).toEqual([brandId, "كرتون", '"1"', "رز"]);
+  await expect(page.getByRole("heading", { name: "المنتجات", exact: true })).toBeVisible();
+  await expect(page.getByText("تعذر تحميل صفحة الكتالوج من الخادم.")).toHaveCount(0);
   await expect.poll(() => catalogCalls.some((call) =>
     call.p_search === "رز" &&
-    call.p_brand_id === brandId &&
-    call.p_unit === "كرتون" &&
-    call.p_price_displayable_only === true
+    call.p_category_id === null &&
+    call.p_available_only === true &&
+    Object.keys(call).sort().join(",") === [
+      "p_available_only",
+      "p_category_id",
+      "p_page",
+      "p_page_size",
+      "p_search",
+    ].sort().join(",")
+  )).toBe(true);
+
+  // Legacy links may still contain filters from a previous release; they must not break catalog loading.
+  await page.goto("/catalog?q=رز&brand=a1000000-0000-4000-8000-000000000777&unit=%D9%83%D8%B1%D8%AA%D9%88%D9%86&priced=1");
+  await expect(page.getByRole("heading", { name: "المنتجات", exact: true })).toBeVisible();
+  await expect(page.getByText("تعذر تحميل صفحة الكتالوج من الخادم.")).toHaveCount(0);
+  await expect.poll(() => catalogCalls.some((call) =>
+    call.p_search === "رز" &&
+    Object.keys(call).sort().join(",") === [
+      "p_available_only",
+      "p_category_id",
+      "p_page",
+      "p_page_size",
+      "p_search",
+    ].sort().join(",")
   )).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });
-
 test("reset-password rejects an invalid password without reporting success", async ({ page }) => {
   await page.route("https://tfdwtuwkdddnzgyhcoyy.supabase.co/**", (route) =>
     route.abort("blockedbyclient"),
