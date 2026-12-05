@@ -50,7 +50,14 @@ function finiteNumber(value: unknown, fallback = 0): number {
 export function parseStorefrontCatalogFilters(value: unknown): StorefrontCatalogFilters {
   const filters = asRecord(value);
   if (value === undefined || value === null) {
-    return { brands: [], units: [] };
+    // A missing filters projection is an older server contract. Keep advanced controls disabled.
+    return {
+      brands: [],
+      units: [],
+      supportsBrandFilter: false,
+      supportsUnitFilter: false,
+      supportsPriceDisplayableOnly: false,
+    };
   }
   if (!filters || !Array.isArray(filters.brands) || !Array.isArray(filters.units)
       || filters.brands.length > 2000 || filters.units.length > 2000) {
@@ -87,7 +94,15 @@ export function parseStorefrontCatalogFilters(value: unknown): StorefrontCatalog
     throw new Error('أعاد الخادم وحدات بيع مكررة؛ لم تُعرض.');
   }
 
-  return { brands, units };
+  // The current RPC returns tenant-wide brand and unit facets, including empty lists.
+  // Their presence proves this is the extended contract; never enable filters from a legacy payload.
+  return {
+    brands,
+    units,
+    supportsBrandFilter: true,
+    supportsUnitFilter: true,
+    supportsPriceDisplayableOnly: true,
+  };
 }
 
 export function parseStorefrontCartProductDetailsRow(value: unknown): ProductWithInventory {
@@ -183,9 +198,9 @@ export async function fetchStorefrontCatalogPage(input: {
   const pageSize = Math.min(100, Math.max(1, requestedPageSize));
   const search = normalizeCatalogSearchQuery(input.search).slice(0, MAX_CATALOG_SEARCH_LENGTH);
   const categoryId = input.categoryId?.trim() || null;
-  const brandId = input.brandId ?? null;
+  const brandId = input.brandId?.trim() || null;
   const unit = input.unit?.trim() || null;
-  const productId = input.productId ?? null;
+  const productId = input.productId?.trim() || null;
   const priceDisplayableOnly = input.priceDisplayableOnly ?? false;
   if (categoryId !== null && !UUID.test(categoryId)) {
     throw new Error('معرّف التصنيف المستخدم في تصفية الكتالوج غير صالح.');
@@ -199,18 +214,22 @@ export async function fetchStorefrontCatalogPage(input: {
   if (typeof priceDisplayableOnly !== 'boolean') {
     throw new Error('خيار تصفية المنتجات ذات الأسعار الظاهرة غير صالح.');
   }
-  // Production currently exposes get_storefront_catalog_page(text, uuid, int, int, boolean).
-  // Refuse unsupported filters rather than silently returning a broader, incorrect result.
-  if (brandId !== null || unit !== null || priceDisplayableOnly || productId !== null) {
-    throw new Error('فلاتر العلامة التجارية ووحدة البيع والسعر غير متاحة في خدمة الكتالوج الحالية. أزل الفلاتر ثم أعد المحاولة.');
+  if (typeof input.availableOnly !== 'boolean') {
+    throw new Error('خيار تصفية الأصناف المتاحة غير صالح.');
   }
 
+  // These named arguments match the extended SECURITY DEFINER RPC already deployed
+  // in the repository migration. Filtering, counts and pagination stay server-side.
   const { data, error } = await invokeCatalogRpc('get_storefront_catalog_page', {
     p_search: search,
     p_category_id: categoryId,
     p_page: page,
     p_page_size: pageSize,
     p_available_only: input.availableOnly,
+    p_brand_id: brandId,
+    p_unit: unit,
+    p_price_displayable_only: priceDisplayableOnly,
+    p_product_id: productId,
   });
   if (error) {
     if (
