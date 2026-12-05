@@ -642,7 +642,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       ? storedImportSummary.column_mapping
       : null;
     const effectiveColumnMapping = requestedColumnMapping ?? storedColumnMapping;
-    const isXlsxImport = file.name.toLocaleLowerCase("en").endsWith(".xlsx");
+    const isXlsxImport = /\.(xlsx|xlsm)$/i.test(file.name);
     const defaultWorksheetName = isXlsxImport
       ? selectedImportKind === "inventory" ? "StockBalances" : selectedImportKind === "product_units" ? "ProductUnits" : selectedImportKind === "customers" ? "Customers" : selectedImportKind === "suppliers" ? "Suppliers" : "Products"
       : null;
@@ -723,7 +723,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       selectedProfile = job.profile_id ?? selectedProfile ?? activeProfileId;
 
       const sourceExtension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
-      if (sourceExtension !== "csv" && sourceExtension !== "tsv" && sourceExtension !== "txt" && sourceExtension !== "xlsx") {
+      if (sourceExtension !== "csv" && sourceExtension !== "tsv" && sourceExtension !== "txt" && sourceExtension !== "xlsx" && sourceExtension !== "xlsm") {
         const unsupported = unsupportedImportFormatDetails(sourceExtension);
         await updateImportJob(job.id, {
           status: "manual_mapping_required",
@@ -735,7 +735,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         await refetch();
         return false;
       }
-      const extension: "csv" | "xlsx" = sourceExtension === "xlsx" ? "xlsx" : "csv";
+      const extension: "csv" | "xlsx" = (sourceExtension === "xlsx" || sourceExtension === "xlsm") ? "xlsx" : "csv";
       const csvDialect = extension === "csv" ? await readCsvDialect(file) : null;
 
       const currentProfiles = await fetchImportProfiles();
@@ -1632,11 +1632,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       return;
     }
     const sourceExtension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
-    if (sourceExtension !== "csv" && sourceExtension !== "tsv" && sourceExtension !== "txt" && sourceExtension !== "xlsx") {
-      setErrorMessage("القراءة البنيوية المدعومة حاليًا هي CSV وTSV وTXT المفصول وXLSX. صيغة XLS الثنائية وXLSM وJSON وPDF والصور لا تُقرأ كجداول في هذا المسار؛ لن ننشئ منها صفوفًا مفترضة.");
+    if (sourceExtension !== "csv" && sourceExtension !== "tsv" && sourceExtension !== "txt" && sourceExtension !== "xlsx" && sourceExtension !== "xlsm") {
+      setErrorMessage("القراءة البنيوية المدعومة حاليًا هي CSV وTSV وTXT المفصول وXLSX. صيغة XLS الثنائية وJSON وPDF والصور لا تُقرأ كجداول في هذا المسار؛ لا يتم تشغيل وحدات ماكرو XLSM.");
       return;
     }
-    const extension: "csv" | "xlsx" = sourceExtension === "xlsx" ? "xlsx" : "csv";
+    const extension: "csv" | "xlsx" = (sourceExtension === "xlsx" || sourceExtension === "xlsm") ? "xlsx" : "csv";
     setErrorMessage("");
     setMappingError("");
     setMappingDraft(null);
@@ -2100,7 +2100,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   });
 
   return (
-    <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وTSV وTXT المفصول وExcel XLSX، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
+    <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وTSV وTXT المفصول وExcel XLSX/XLSM، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
       <nav className="import-center-tabs" role="tablist" aria-label="أقسام مركز البيانات الموحد">
         <button type="button" role="tab" aria-selected={activeCenterTab === "import"} className="import-center-tab" onClick={() => setActiveCenterTab("import")}>الاستيراد الموحد</button>
         <button type="button" role="tab" aria-selected={activeCenterTab === "templates"} className="import-center-tab" onClick={() => setActiveCenterTab("templates")}>مركز القوالب</button>
@@ -2111,7 +2111,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <section className="panel import-upload-panel">
           <div className="import-upload-icon"><Upload size={26} /></div>
           <h2>رفع ملف للمعالجة</h2>
-          <p>اقرأ ملفات CSV وTSV وTXT المفصول وExcel XLSX مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الطلبات وقوائم الأسعار المستقلة وحركة الأصناف لا تُوجّه إلى مسار الأصناف؛ تبقى منفصلة حتى تتوفر لها معاملات خادمية مخصصة.</p>
+          <p>اقرأ ملفات CSV وTSV وTXT المفصول وExcel XLSX/XLSM مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الطلبات وقوائم الأسعار المستقلة وحركة الأصناف لا تُوجّه إلى مسار الأصناف؛ تبقى منفصلة حتى تتوفر لها معاملات خادمية مخصصة.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
               <select value={applicationKindOverride ?? "auto"} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
@@ -2130,7 +2130,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                 <option value="inventory" disabled={!canRollbackImport}>أرصدة المخزون — StockBalances</option>
                 <option value="product_units" disabled={!canRollbackImport}>وحدات الأصناف — ProductUnits</option>
               </select>
-              <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو TSV أو TXT المفصول أو مصنف XLSX ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
+              <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو TSV أو TXT المفصول أو مصنف XLSX/XLSM ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
               {!isOnyxSnapshotApplicationEnabled("suppliers") && <small className="privacy-note" role="status">{getOnyxSnapshotApplicationBlockedMessage("suppliers")}</small>}
               <small>إذا كان ملفك في ورقة واحدة ويجمع الأصناف والأسعار والمخزون، استورده مرتين: اختر «أصناف المنتجات والأسعار» أولًا، ثم أغلق قائمة أوراق المصنف المكتملة وأعد اختيار الملف نفسه مع «أرصدة المخزون — StockBalances». يتطلب مسار المخزون رقم الصنف وكود المخزن والكمية وتاريخ الرصيد؛ لا تُرحّل الأرصدة بمجرد الرفع، بل تبقى للمصالحة والاعتماد المستقل.</small>
               <small>في المصنف متعدد الأوراق تُعالج أوراق Products وCustomers وStockBalances كلٌ على حدة. تُرفض بيانات الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية من مسار StockBalances الحالي لأن المصالحة تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن.</small>
@@ -2171,14 +2171,14 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           <label className="import-dropzone">
             <input
               type="file"
-              accept=".csv,.tsv,.txt,.xlsx"
+              accept=".csv,.tsv,.txt,.xlsx,.xlsm"
               multiple
               onChange={handleFile}
               disabled={Boolean(stage && stage !== "complete") || mappingBusy || Boolean(mappingDraft) ||
                 Boolean(duplicatePrompt) || selectedImportFiles.length > selectedImportFileIndex + 1 ||
                 Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && activeImportFile)}
             />
-            <FileDown size={22} /><strong>اختر ملفات CSV أو TSV أو TXT المفصول أو Excel XLSX</strong>
+            <FileDown size={22} /><strong>اختر ملفات CSV أو TSV أو TXT المفصول أو Excel XLSX/XLSM</strong>
             <span>حتى 20 ملفًا • 100MB لكل ملف • معالجة متتابعة مستقلة مع معاينة واعتماد لكل ملف</span>
           </label>
           {(selectedImportFiles.length > 1 ||
@@ -2490,7 +2490,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                 <td>{formatNumber(job.processed_rows)} / {formatNumber(job.total_rows)}</td>
                 <td>{new Date(job.created_at).toLocaleDateString("ar")}</td>
                 <td>{["staging", "failed"].includes(job.status) && job.upload_session_id &&
-                  <label className="sf-link" style={{ cursor: "pointer" }}>اختر الملف الأصلي<input type="file" accept=".csv,.tsv,.txt,.xlsx" style={{ display: "none" }} onChange={(event) => void resumeFromHistory(event, job)} /></label>}</td>
+                  <label className="sf-link" style={{ cursor: "pointer" }}>اختر الملف الأصلي<input type="file" accept=".csv,.tsv,.txt,.xlsx,.xlsm" style={{ display: "none" }} onChange={(event) => void resumeFromHistory(event, job)} /></label>}</td>
                 <td>{(Number(job.failed_rows ?? 0) > 0 || ["failed", "rejected"].includes(job.status)) &&
                   <Button variant="outline" onClick={() => void toggleRowErrors(job)}>
                     {rowErrorState?.jobId === job.id && !rowErrorState.loading ? "إخفاء التفاصيل" : "عرض الأسباب"}
