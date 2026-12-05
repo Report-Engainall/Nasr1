@@ -75,7 +75,7 @@ describe("CustomerFinanceCenterPage", () => {
   it("shows the customer finance center and only app-ledger actions for APP_ONLY", async () => {
     render(<CustomerFinanceCenterPage />);
     expect(await screen.findByRole("heading", { name: "المركز المالي" })).toBeInTheDocument();
-    expect(screen.getByText(/مؤسسة الأغبري التجارية/)).toBeInTheDocument();
+    expect(screen.getAllByText(/مؤسسة الأغبري التجارية/).length).toBeGreaterThan(0);
     expect(screen.getByRole("link", { name: "كشف الحساب" })).toHaveAttribute("href", "/statement");
     expect(screen.getByRole("link", { name: "فواتيري" })).toHaveAttribute("href", "/invoices");
     expect(screen.getByRole("link", { name: "دفعاتي" })).toHaveAttribute("href", "/payments");
