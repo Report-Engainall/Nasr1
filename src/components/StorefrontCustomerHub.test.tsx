@@ -15,23 +15,35 @@ import { CUSTOMER_HOME_SHORTCUTS, StorefrontCustomerHub } from "./StorefrontCust
 afterEach(() => cleanup());
 
 describe("storefront customer home hub", () => {
-  it("exposes only customer self-service destinations", () => {
+  it("exposes the existing customer self-service routes without internal workspaces", () => {
     render(<StorefrontCustomerHub />);
 
     const navigation = screen.getByRole("navigation", { name: "روابط حساب التاجر" });
     expect(within(navigation).getAllByRole("link")).toHaveLength(CUSTOMER_HOME_SHORTCUTS.length);
-    for (const path of [
-      "/orders", "/offers", "/quotes", "/reorder", "/wishlist", "/returns",
-      "/addresses", "/service-cases", "/notifications", "/company/contacts", "/profile",
-    ]) {
-      expect(within(navigation).getByRole("link", { name: new RegExp(path === "/orders" ? "طلباتي" : path === "/offers" ? "العروض التجارية" : path === "/quotes" ? "عروض الأسعار" : path === "/reorder" ? "إعادة الطلب" : path === "/wishlist" ? "المفضلة" : path === "/returns" ? "المرتجعات" : path === "/addresses" ? "عناوين التوصيل" : path === "/service-cases" ? "خدمة العملاء" : path === "/notifications" ? "التنبيهات" : path === "/company/contacts" ? "جهات اتصال المنشأة" : "ملفي التجاري") })).toHaveAttribute("href", path);
+
+    const expectedLinks = [
+      ["/orders", "طلباتي"],
+      ["/offers", "العروض التجارية"],
+      ["/quotes", "عروض الأسعار"],
+      ["/reorder", "إعادة الطلب"],
+      ["/wishlist", "المفضلة"],
+      ["/returns", "المرتجعات"],
+      ["/addresses", "عناوين التوصيل"],
+      ["/service-cases", "خدمة العملاء"],
+      ["/notifications", "التنبيهات"],
+      ["/company/contacts", "جهات اتصال المنشأة"],
+      ["/profile", "ملفي التجاري"],
+    ] as const;
+
+    for (const [path, label] of expectedLinks) {
+      expect(within(navigation).getByRole("link", { name: new RegExp(label) })).toHaveAttribute("href", path);
     }
+
     expect(navigation.querySelector('a[href^="/admin"]')).not.toBeInTheDocument();
     expect(navigation.querySelector('a[href*="supplier"], a[href*="warehouse"], a[href*="finance"]')).not.toBeInTheDocument();
   });
 
-  it("provides usable Arabic labels and descriptions for every shortcut", () => {
+  it("provides a useful Arabic title and explanation for every destination", () => {
     expect(CUSTOMER_HOME_SHORTCUTS.every((item) => item.title.trim() && item.description.trim())).toBe(true);
-    expect(CUSTOMER_HOME_SHORTCUTS.some((item) => item.to === "/profile")).toBe(true);
   });
 });
