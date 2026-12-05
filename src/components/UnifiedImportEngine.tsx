@@ -2126,11 +2126,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                 <option value="auto">اكتشاف تلقائي حسب عناوين الأعمدة</option>
                 <option value="products">أصناف المنتجات والأسعار</option>
                 <option value="customers" disabled={!canRollbackImport}>دليل العملاء</option>
-                <option value="suppliers" disabled={!canRollbackImport || !isOnyxSnapshotApplicationEnabled("suppliers")}>دليل الموردين — قيد تفعيل قاعدة البيانات</option>
+                <option value="suppliers" disabled={!canRollbackImport || !isOnyxSnapshotApplicationEnabled("suppliers")}>دليل الموردين — اعتماد آمن وتدقيق</option>
                 <option value="inventory" disabled={!canRollbackImport}>أرصدة المخزون — StockBalances</option>
                 <option value="product_units" disabled={!canRollbackImport}>وحدات الأصناف — ProductUnits</option>
               </select>
-              <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو مصنف XLSX ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
+              <small>تلقائي افتراضيًا. يمكنك فرض نوع الاستيراد لملف CSV أو TSV أو TXT المفصول أو مصنف XLSX ذي ورقة واحدة. المصنف متعدد الأوراق يُصنف كل ورقة فيه بصورة مستقلة.</small>
               {!isOnyxSnapshotApplicationEnabled("suppliers") && <small className="privacy-note" role="status">{getOnyxSnapshotApplicationBlockedMessage("suppliers")}</small>}
               <small>إذا كان ملفك في ورقة واحدة ويجمع الأصناف والأسعار والمخزون، استورده مرتين: اختر «أصناف المنتجات والأسعار» أولًا، ثم أغلق قائمة أوراق المصنف المكتملة وأعد اختيار الملف نفسه مع «أرصدة المخزون — StockBalances». يتطلب مسار المخزون رقم الصنف وكود المخزن والكمية وتاريخ الرصيد؛ لا تُرحّل الأرصدة بمجرد الرفع، بل تبقى للمصالحة والاعتماد المستقل.</small>
               <small>في المصنف متعدد الأوراق تُعالج أوراق Products وCustomers وStockBalances كلٌ على حدة. تُرفض بيانات الوحدات/الدفعات/التشغيلات/الأرقام التسلسلية من مسار StockBalances الحالي لأن المصالحة تعتمد كمية الوحدة الأساسية المجمعة لكل صنف ومخزن.</small>
