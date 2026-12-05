@@ -115,6 +115,25 @@ describe("delimited text import safety", () => {
 
 describe("XLSX worksheet streaming", () => {
 
+  it("reads worksheets from an XLSM package while ignoring the VBA project payload", async () => {
+    const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
+    const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
+    const worksheet = "<worksheet><sheetData><row r='1'><c r='A1' t='inlineStr'><is><t>item_code</t></is></c><c r='B1' t='inlineStr'><is><t>product_name</t></is></c></row><row r='2'><c r='A2' t='inlineStr'><is><t>000125</t></is></c><c r='B2' t='inlineStr'><is><t>دقيق فاخر</t></is></c></row></sheetData></worksheet>";
+    const file = createStoredZip([
+      ["xl/workbook.xml", workbook],
+      ["xl/_rels/workbook.xml.rels", relationships],
+      ["xl/worksheets/sheet1.xml", worksheet],
+      ["xl/vbaProject.bin", "MACRO-CODE-MUST-REMAIN-UNREAD"],
+    ]);
+    const rows: string[][] = [];
+    await expect(parseXlsxFirstWorksheet(file, (values) => { rows.push(values); })).resolves.toMatchObject({
+      worksheetName: "Products",
+      rowCount: 2,
+    });
+    expect(rows[1]).toEqual(["000125", "دقيق فاخر"]);
+  });
+
+
   it("rejects incomplete and nested cell XML instead of silently dropping source cells", async () => {
     const workbook = "<?xml version='1.0'?><workbook xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships'><sheets><sheet name='Products' sheetId='1' r:id='rId1'/></sheets></workbook>";
     const relationships = "<Relationships><Relationship Id='rId1' Type='http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet' Target='worksheets/sheet1.xml'/></Relationships>";
