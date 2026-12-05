@@ -84,9 +84,6 @@ describe("storefront catalog category filter boundary", () => {
     expect(parseStorefrontCatalogFilters(undefined)).toEqual({
       brands: [],
       units: [],
-      supportsBrandFilter: false,
-      supportsUnitFilter: false,
-      supportsPriceDisplayableOnly: false,
     });
   });
 
