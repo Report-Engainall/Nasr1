@@ -17,6 +17,18 @@ import {
 } from "@/lib/customer-external-statement";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
+import { summarizeAccount, type InvoiceAmount, type PaymentAmount } from "@/lib/commerce-utils";
+
+type CustomerAppFinanceCurrencySummary = {
+  currency: string;
+  invoiced: number;
+  paid: number;
+  outstanding: number;
+};
+
+function formatAppFinanceMoney(value: number, currency: string): string {
+  return `${new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 2 }).format(value)} ${currency}`;
+}
 
 function dateTime(value: string): string {
   const date = new Date(value);
@@ -131,6 +143,7 @@ function CustomerFinanceLinks({ sourceMode }: { sourceMode: CustomerFinancialSou
         { to: "/reorder" as const, label: "إعادة الطلب" },
         { to: "/addresses" as const, label: "عناوين التوصيل" },
         { to: "/service-cases" as const, label: "خدمة العملاء" },
+        { to: "/assistant" as const, label: "المساعد الذكي" },
       ]
     : [
         { to: "/orders" as const, label: "طلباتي" },
@@ -138,6 +151,7 @@ function CustomerFinanceLinks({ sourceMode }: { sourceMode: CustomerFinancialSou
         { to: "/reorder" as const, label: "إعادة الطلب" },
         { to: "/addresses" as const, label: "عناوين التوصيل" },
         { to: "/service-cases" as const, label: "خدمة العملاء" },
+        { to: "/assistant" as const, label: "المساعد الذكي" },
       ];
   return <nav aria-label="خدمات الحساب المالي" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
     {links.map((item) => <Link key={item.to} to={item.to} style={actionStyle}>{item.label}</Link>)}
@@ -149,6 +163,8 @@ export function CustomerFinanceCenterPage() {
   const [profile, setProfile] = useState<CustomerAccountProfile | null>(null);
   const [source, setSource] = useState<CustomerFinancialSource | null>(null);
   const [externalStatement, setExternalStatement] = useState<CustomerExternalStatement | null>(null);
+  const [appSummary, setAppSummary] = useState<CustomerAppFinanceCurrencySummary[] | null>(null);
+  const [appSummaryError, setAppSummaryError] = useState("");
   const [sourceError, setSourceError] = useState("");
   const [statementError, setStatementError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -160,6 +176,8 @@ export function CustomerFinanceCenterPage() {
     setProfile(null);
     setSource(null);
     setExternalStatement(null);
+    setAppSummary(null);
+    setAppSummaryError("");
     try {
       const [accountProfile, sourceSnapshot] = await Promise.all([
         fetchMyCustomerAccountProfile().catch(() => null),
@@ -170,6 +188,40 @@ export function CustomerFinanceCenterPage() {
       if (sourceSnapshot.source_status !== "active") return;
       if (sourceSnapshot.source_mode === "APP_ONLY") {
         if (!canReadCustomerAppLedger(sourceSnapshot)) throw new Error("لم يؤكد الخادم صلاحية قراءة دفتر التطبيق؛ أوقفنا عرض الروابط المالية.");
+        try {
+          const response = await supabase.rpc("get_customer_account_statement");
+          if (response.error || !response.data || typeof response.data !== "object" || Array.isArray(response.data)) {
+            throw new Error("تعذر تحميل ملخص سجلات التطبيق؛ كشف الحساب التفصيلي متاح من روابط الحساب.");
+          }
+          const payload = response.data as Record<string, unknown>;
+          if (payload.source_mode !== "APP_ONLY" || !Array.isArray(payload.invoices) ||
+              payload.invoices.length > 200 || !Array.isArray(payload.payments) || payload.payments.length > 500) {
+            throw new Error("بيانات ملخص التطبيق غير متوافقة مع مصدر الحساب أو تجاوزت حدود القراءة.");
+          }
+          const totals = summarizeAccount(payload.invoices as InvoiceAmount[], payload.payments as PaymentAmount[]);
+          if (!totals.valid) {
+            setAppSummaryError("تعذر احتساب الأرصدة بدقة بسبب قيمة مالية غير صالحة؛ لم نعرض أرقامًا تقديرية.");
+            return;
+          }
+          let verification;
+          try {
+            verification = await revalidateMyCustomerFinancialSourceSnapshot(sourceSnapshot);
+          } catch {
+            setSource(null);
+            setSourceError("تعذر إعادة التحقق من مصدر الحساب بعد قراءة الملخص؛ أوقفنا عرض الأرقام والروابط المالية.");
+            return;
+          }
+          if (!verification.unchanged) {
+            setSource(null);
+            setSourceError("تغير مصدر الحساب أثناء قراءة الملخص؛ لم نعرض أرقام الدفتر السابق. حدّث المركز المالي للتحقق من المصدر الجديد.");
+            return;
+          }
+          setAppSummary(totals.currencies.map(({ currency, invoiced, paid, outstanding }) => ({
+            currency, invoiced, paid, outstanding,
+          })));
+        } catch (cause) {
+          setAppSummaryError(cause instanceof Error ? cause.message : "تعذر تحميل ملخص سجلات التطبيق.");
+        }
         return;
       }
       if (sourceSnapshot.is_stale || !sourceSnapshot.source_as_of) return;
@@ -243,10 +295,39 @@ export function CustomerFinanceCenterPage() {
       ) : null}
 
       {source?.source_mode === "APP_ONLY" && canReadCustomerAppLedger(source) ? (
-        <section className="panel" style={{ display: "grid", gap: 10 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>حركات حسابك في متجر الأغبري</h2>
-          <p style={{ margin: 0, color: "var(--muted-foreground, #64748b)", lineHeight: 1.8 }}>
-            تُقرأ الفواتير والدفعات من دفتر التطبيق فقط. استخدم الشاشات التالية لمراجعة المستندات وتنزيل كشف الحساب.
+        <section className="panel" style={{ display: "grid", gap: 14 }}>
+          <header>
+            <h2 style={{ margin: "0 0 6px", fontSize: 19 }}>ملخص سجلات التطبيق</h2>
+            <p style={{ margin: 0, color: "var(--muted-foreground, #64748b)", lineHeight: 1.8 }}>
+              هذه الأرقام تخص الفواتير والدفعات المؤكدة في دفتر متجر الأغبري فقط: {businessName}
+              {profile?.customer_code ? " (" + profile.customer_code + ")" : ""}. لا تشمل رصيدًا افتتاحيًا أو مديونية خارجية.
+            </p>
+          </header>
+          {appSummaryError ? <p role="alert" style={{ margin: 0, color: "#9b4e22" }}>{appSummaryError}</p> :
+            appSummary === null ? <p role="status" style={{ margin: 0 }}>جارٍ تحميل ملخص الحساب...</p> :
+            appSummary.length === 0 ? <p style={{ margin: 0, color: "var(--muted-foreground, #64748b)" }}>لا توجد فواتير أو دفعات مسجلة لحسابك في التطبيق بعد.</p> :
+            <div style={{ display: "grid", gap: 12 }}>
+              {appSummary.map((item) => (
+                <section key={item.currency} aria-label={"ملخص عملة " + item.currency}
+                  style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
+                  {[
+                    ["إجمالي الفواتير", item.invoiced],
+                    ["المدفوعات المؤكدة", item.paid],
+                    ["المتبقي المستحق", item.outstanding],
+                  ].map(([label, value]) => (
+                    <article key={label} style={{ border: "1px solid var(--border, #d8e1e8)", borderRadius: 10, padding: 12 }}>
+                      <small style={{ color: "var(--muted-foreground, #64748b)" }}>{label} · {item.currency}</small>
+                      <strong style={{ display: "block", fontSize: 21, marginTop: 7, direction: "ltr", textAlign: "right" }}>
+                        {formatAppFinanceMoney(value, item.currency)}
+                      </strong>
+                    </article>
+                  ))}
+                </section>
+              ))}
+            </div>
+          }
+          <p style={{ margin: 0, color: "var(--muted-foreground, #64748b)", fontSize: 12 }}>
+            كشف الحساب التفصيلي ومستندات الفواتير والدفعات متاحة من روابط الحساب بعد التحقق من المصدر.
           </p>
         </section>
       ) : null}

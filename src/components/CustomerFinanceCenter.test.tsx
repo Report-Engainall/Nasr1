@@ -19,6 +19,9 @@ vi.mock("@/lib/customer-financial-source", () => ({
   revalidateMyCustomerFinancialSourceSnapshot: mocks.revalidate,
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: { rpc: mocks.rpc } }));
+vi.mock("@/lib/commerce-utils", () => ({
+  summarizeAccount: vi.fn(() => ({ valid: true, currencies: [{ currency: "YER", invoiced: 1500, paid: 500, outstanding: 1000 }] })),
+}));
 vi.mock("@/components/Login", () => ({ Login: () => <div>تسجيل الدخول</div> }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, ...props }: any) => <a href={String(to)} {...props}>{children}</a>,
@@ -62,6 +65,7 @@ beforeEach(() => {
   mocks.profile.mockResolvedValue(profile);
   mocks.source.mockResolvedValue(appOnlySource());
   mocks.revalidate.mockReset();
+  mocks.revalidate.mockImplementation(async (source: any) => ({ source, unchanged: true }));
   mocks.rpc.mockReset();
 });
 afterEach(() => cleanup());
@@ -74,7 +78,10 @@ describe("CustomerFinanceCenterPage", () => {
     expect(screen.getByRole("link", { name: "كشف الحساب" })).toHaveAttribute("href", "/statement");
     expect(screen.getByRole("link", { name: "فواتيري" })).toHaveAttribute("href", "/invoices");
     expect(screen.getByRole("link", { name: "دفعاتي" })).toHaveAttribute("href", "/payments");
-    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(await screen.findByText("إجمالي الفواتير · YER")).toBeInTheDocument();
+    expect(await screen.findByText("1,500 YER")).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledWith("get_customer_account_statement");
+    expect(mocks.revalidate).toHaveBeenCalled();
   });
 
   it("reads an external statement from the selected ERP and revalidates its source revision", async () => {
