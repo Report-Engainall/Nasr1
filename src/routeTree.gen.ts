@@ -41,6 +41,7 @@ import { Route as ReturnsRouteImport } from './routes/returns'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as ServiceCasesRouteImport } from './routes/service-cases'
 import { Route as StatementRouteImport } from './routes/statement'
+import { Route as ShoppingListsRouteImport } from './routes/shopping-lists'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AccountPasswordRouteImport } from './routes/account.password'
@@ -239,6 +240,11 @@ const SearchRoute = SearchRouteImport.update({
 const ServiceCasesRoute = ServiceCasesRouteImport.update({
   id: '/service-cases',
   path: '/service-cases',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShoppingListsRoute = ShoppingListsRouteImport.update({
+  id: '/shopping-lists',
+  path: '/shopping-lists',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StatementRoute = StatementRouteImport.update({
@@ -500,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/returns': typeof ReturnsRoute
   '/search': typeof SearchRouteWithChildren
   '/service-cases': typeof ServiceCasesRoute
+  '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
   '/wishlist': typeof WishlistRoute
@@ -577,6 +584,7 @@ export interface FileRoutesByTo {
   '/returns': typeof ReturnsRoute
   '/search': typeof SearchRouteWithChildren
   '/service-cases': typeof ServiceCasesRoute
+  '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
   '/wishlist': typeof WishlistRoute
@@ -656,6 +664,7 @@ export interface FileRoutesById {
   '/returns': typeof ReturnsRoute
   '/search': typeof SearchRouteWithChildren
   '/service-cases': typeof ServiceCasesRoute
+  '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
   '/wishlist': typeof WishlistRoute
@@ -736,6 +745,7 @@ export interface FileRouteTypes {
     | '/returns'
     | '/search'
     | '/service-cases'
+    | '/shopping-lists'
     | '/statement'
     | '/store'
     | '/wishlist'
@@ -813,6 +823,7 @@ export interface FileRouteTypes {
     | '/returns'
     | '/search'
     | '/service-cases'
+    | '/shopping-lists'
     | '/statement'
     | '/store'
     | '/wishlist'
@@ -891,6 +902,7 @@ export interface FileRouteTypes {
     | '/returns'
     | '/search'
     | '/service-cases'
+    | '/shopping-lists'
     | '/statement'
     | '/store'
     | '/wishlist'
@@ -970,6 +982,7 @@ export interface RootRouteChildren {
   ReturnsRoute: typeof ReturnsRoute
   SearchRoute: typeof SearchRouteWithChildren
   ServiceCasesRoute: typeof ServiceCasesRoute
+  ShoppingListsRoute: typeof ShoppingListsRoute
   StatementRoute: typeof StatementRoute
   StoreRoute: typeof StoreRoute
   WishlistRoute: typeof WishlistRoute
@@ -1619,6 +1632,7 @@ const rootRouteChildren: RootRouteChildren = {
   ReturnsRoute: ReturnsRoute,
   SearchRoute: SearchRouteWithChildren,
   ServiceCasesRoute: ServiceCasesRoute,
+  ShoppingListsRoute: ShoppingListsRoute,
   StatementRoute: StatementRoute,
   StoreRoute: StoreRoute,
   WishlistRoute: WishlistRoute,
