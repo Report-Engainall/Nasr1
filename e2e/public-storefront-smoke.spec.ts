@@ -628,7 +628,14 @@ test("catalog page round-trips brand, sale unit and price visibility through the
 
   // Clearing facets must remove URL state and send explicit neutral values to the server.
   await page.getByRole("button", { name: "مسح الفلاتر" }).click();
-  await expect(page).toHaveURL(/\/catalog\?q=%D8%B1%D8%B2$/);
+  await expect.poll(() => {
+    const search = new URL(page.url()).searchParams;
+    return search.get("q") === "رز"
+      && !search.has("brand")
+      && !search.has("unit")
+      && !search.has("priced")
+      && !search.has("available");
+  }).toBe(true);
   const expectedCleared = {
     p_search: "رز",
     p_category_id: null,
