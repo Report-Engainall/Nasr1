@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, resolveXlsxSheetPath, validateCsvRow } from "@/lib/unified-import";
+import { assertImportFileSignature, detectCsvDialect, isXlsxFormulaCellMarker, parseXlsxFirstWorksheet, resolveXlsxSheetPath, StreamingCsvParser, validateCsvRow } from "@/lib/unified-import";
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {
   const totalLength = parts.reduce((sum, part) => sum + part.length, 0);
@@ -86,6 +86,32 @@ function createStoredZip(
   endView.setUint16(20, 0, true);
   return new Blob([...localParts, centralBytes, end] as BlobPart[]);
 }
+
+
+describe("delimited text import safety", () => {
+  it("detects and streams TSV without losing leading-zero identifiers", async () => {
+    const source = "item_code\tproduct_name\tquantity\r\n000125\tدقيق فاخر\t10.5\r\n";
+    const bytes = new TextEncoder().encode(source);
+    expect(() => assertImportFileSignature("tsv", bytes.subarray(0, 8))).not.toThrow();
+    expect(detectCsvDialect(bytes).delimiter).toBe("\t");
+
+    const parser = new StreamingCsvParser("\t");
+    const rows: string[][] = [];
+    await parser.push(new TextDecoder().decode(bytes), (row) => { rows.push(row); }, true);
+    expect(rows).toEqual([
+      ["item_code", "product_name", "quantity"],
+      ["000125", "دقيق فاخر", "10.5"],
+    ]);
+  });
+
+  it("accepts delimited TXT as text but rejects binary content disguised as TSV/TXT", () => {
+    const source = new TextEncoder().encode("item_code;product_name\n000125;دقيق فاخر\n");
+    expect(() => assertImportFileSignature("txt", source.subarray(0, 8))).not.toThrow();
+    const zipSignature = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+    expect(() => assertImportFileSignature("tsv", zipSignature)).toThrow(/ليس CSV نصيًا/);
+    expect(() => assertImportFileSignature("txt", zipSignature)).toThrow(/ليس CSV نصيًا/);
+  });
+});
 
 describe("XLSX worksheet streaming", () => {
 
