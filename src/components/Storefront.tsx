@@ -48,7 +48,7 @@ import type { ProductWithInventory, Category, Promotion } from '@/lib/types';
 import { StorefrontAnnouncementSlider } from '@/components/StorefrontAnnouncementSlider';
 import { shouldShowCustomerHomeHub, StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
 import { StorefrontPromotionHighlights } from '@/components/StorefrontPromotionHighlights';
-import { selectFeaturedCustomerProducts } from '@/lib/storefront-customer-discovery';
+import { selectCampaignCustomerProducts, selectFeaturedCustomerProducts, selectLatestCustomerProducts } from '@/lib/storefront-customer-discovery';
 import { StorefrontPredictiveSearch } from '@/components/StorefrontPredictiveSearch';
 import { StorefrontMobileSearch } from '@/components/StorefrontMobileSearch';
 import { useAuth } from '@/lib/auth';
@@ -1128,6 +1128,11 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     return list;
   }, [isPagedView, pageSnapshotReady, products, activeCat, query, availableOnly]);
   const featuredCustomerProducts = useMemo(() => selectFeaturedCustomerProducts(products ?? [], 8), [products]);
+  const latestCustomerProducts = useMemo(() => selectLatestCustomerProducts(products ?? [], 8), [products]);
+  const campaignCustomerProducts = useMemo(
+    () => selectCampaignCustomerProducts(products ?? [], promotions ?? [], 8),
+    [products, promotions],
+  );
   const catalogCount = isPagedView ? (pageSnapshotReady && pageInfo ? pageInfo.totalCount : 0) : products.length;
   const predictiveSearchQuery = normalizeCatalogSearchQuery(query).trim();
   const predictiveSearchHasQuery = predictiveSearchQuery.length >= 2;
@@ -1299,6 +1304,70 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
                   compare={compare}
                   emptyTitle="لا توجد منتجات مميزة متاحة"
                   emptyDescription="ستظهر هنا الأصناف التي ينشرها المتجر كمنتجات مميزة."
+                  onOpen={openProduct}
+                  onAdd={(product, quantity) => addToCart(product, quantity)}
+                  cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))}
+                  onWishlist={toggleWishlist}
+                  onCompare={toggleCompare}
+                />
+              </section>
+            )}
+
+            {shouldShowCustomerHomeHub(user) && campaignCustomerProducts.length > 0 && (
+              <section
+                aria-labelledby="sf-campaign-products-title"
+                data-testid="storefront-campaign-products"
+                className="sf-collection"
+                style={{ margin: "18px 0 22px" }}
+              >
+                <div className="sf-products-head">
+                  <div>
+                    <h2 id="sf-campaign-products-title">أصناف ضمن الحملات المنشورة</h2>
+                    <span>النطاق من الحملات المتاحة لحسابك؛ يعتمد الخصم النهائي على الخادم عند تأكيد الطلب</span>
+                  </div>
+                  <Link to="/offers" style={{ color: "#087f8d", fontWeight: 800, fontSize: 12, textDecoration: "none" }}>
+                    تفاصيل العروض
+                  </Link>
+                </div>
+                <ProductGrid
+                  products={campaignCustomerProducts}
+                  priceVisibilityPolicy={settings?.show_price_on_cards}
+                  wishlist={wishlist}
+                  compare={compare}
+                  emptyTitle="لا توجد أصناف مشمولة متاحة الآن"
+                  emptyDescription="لا توجد أصناف متاحة ضمن نطاق الحملات المنشورة لهذا الحساب."
+                  onOpen={openProduct}
+                  onAdd={(product, quantity) => addToCart(product, quantity)}
+                  cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))}
+                  onWishlist={toggleWishlist}
+                  onCompare={toggleCompare}
+                />
+              </section>
+            )}
+
+            {shouldShowCustomerHomeHub(user) && latestCustomerProducts.length > 0 && (
+              <section
+                aria-labelledby="sf-latest-customer-products-title"
+                data-testid="storefront-latest-customer-products"
+                className="sf-collection"
+                style={{ margin: "18px 0 22px" }}
+              >
+                <div className="sf-products-head">
+                  <div>
+                    <h2 id="sf-latest-customer-products-title">وصل حديثاً</h2>
+                    <span>أحدث الأصناف المنشورة ذات الرصيد المتاح المعروف</span>
+                  </div>
+                  <Link to="/catalog" style={{ color: "#087f8d", fontWeight: 800, fontSize: 12, textDecoration: "none" }}>
+                    عرض الكتالوج
+                  </Link>
+                </div>
+                <ProductGrid
+                  products={latestCustomerProducts}
+                  priceVisibilityPolicy={settings?.show_price_on_cards}
+                  wishlist={wishlist}
+                  compare={compare}
+                  emptyTitle="لا توجد أصناف حديثة متاحة"
+                  emptyDescription="ستظهر الأصناف هنا بعد نشرها وتوفر رصيدها للطلب."
                   onOpen={openProduct}
                   onAdd={(product, quantity) => addToCart(product, quantity)}
                   cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))}
