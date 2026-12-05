@@ -189,8 +189,7 @@ export function CustomerFinanceCenterPage() {
         );
         const verification = await revalidateMyCustomerFinancialSourceSnapshot(sourceSnapshot);
         if (!verification.unchanged) {
-          setSource(verification.source);
-          throw new Error("تغير مصدر الحساب أو توقيت مزامنته أثناء القراءة؛ لم نعرض الكشف ولم نرجع إلى دفتر التطبيق.");
+          throw new Error("تغير مصدر الحساب أو توقيت مزامنته أثناء القراءة؛ لم نعرض الكشف ولم نرجع إلى دفتر التطبيق. حدّث المركز المالي للتحقق من المصدر الجديد.");
         }
         setExternalStatement(parsedStatement);
       } catch (cause) {
