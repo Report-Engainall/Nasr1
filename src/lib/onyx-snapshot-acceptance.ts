@@ -1,4 +1,4 @@
-export type OnyxStagedSnapshotKind = "products" | "customers" | "inventory" | "product_units";
+export type OnyxStagedSnapshotKind = "products" | "customers" | "suppliers" | "inventory" | "product_units";
 
 /**
  * ProductUnits snapshots may contain review-only metadata warnings; the
@@ -15,23 +15,32 @@ export function isOnyxSnapshotReadyForApplication(
   return kind === "product_units" && status === "completed_with_warnings";
 }
 
-// Product application remains fail-closed until P2 supplies a server-authoritative
-// tenant-scoped, idempotent and audited upsert that preserves unknown prices.
-export const PRODUCT_SNAPSHOT_APPLICATION_ENABLED = false;
-
-export const PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE =
-  "حُفظت لقطة الأصناف وأصبحت متاحة للمعاينة، لكن تطبيقها إلى الكتالوج متوقف مؤقتًا. لن تُعدّل سجلات الأصناف حتى يتوفر مسار اعتماد آمن يحدّث كود الصنف الموجود ويحافظ على الأسعار غير المحددة دون تحويلها إلى صفر.";
+// The canonical Nasr1 production database now has the tenant-scoped product
+// upsert and supplier snapshot/profile migrations applied and verified on
+// PostgreSQL 17.11. These gates are enabled only after the server contract exists.
+export const PRODUCT_SNAPSHOT_APPLICATION_ENABLED = true;
+export const SUPPLIER_SNAPSHOT_APPLICATION_ENABLED = true;
 
 export function isOnyxSnapshotApplicationEnabled(
   kind: OnyxStagedSnapshotKind,
 ): boolean {
-  return kind !== "products" || PRODUCT_SNAPSHOT_APPLICATION_ENABLED;
+  if (kind === "products") return PRODUCT_SNAPSHOT_APPLICATION_ENABLED;
+  if (kind === "suppliers") return SUPPLIER_SNAPSHOT_APPLICATION_ENABLED;
+  return true;
 }
 
 export function getOnyxSnapshotApplicationBlockedMessage(
   kind: OnyxStagedSnapshotKind,
 ): string | null {
-  return kind === "products" && !PRODUCT_SNAPSHOT_APPLICATION_ENABLED
-    ? PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE
-    : null;
+  if (kind === "products" && !PRODUCT_SNAPSHOT_APPLICATION_ENABLED) {
+    return "تطبيق لقطة الأصناف متوقف حتى يتوفر مسار اعتماد خادمي آمن.";
+  }
+  if (kind === "suppliers" && !SUPPLIER_SNAPSHOT_APPLICATION_ENABLED) {
+    return "تطبيق لقطة الموردين متوقف حتى يتوفر ملف الموردين وقيد الاعتماد في قاعدة البيانات.";
+  }
+  return null;
 }
+
+
+export const PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE =
+  "اعتماد لقطة الأصناف متوقف؛ تحقق من صلاحية المدير واتصال قاعدة البيانات ثم أعد المحاولة.";

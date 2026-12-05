@@ -3,7 +3,6 @@ import {
   getOnyxSnapshotApplicationBlockedMessage,
   isOnyxSnapshotApplicationEnabled,
   isOnyxSnapshotReadyForApplication,
-  PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
 } from "./onyx-snapshot-acceptance";
 
 describe("Onyx staged snapshot application readiness", () => {
@@ -25,21 +24,18 @@ describe("Onyx staged snapshot application readiness", () => {
 });
 
 describe("Onyx snapshot application gates", () => {
-  it("fails closed for product snapshots until the safe server upsert exists", () => {
-    expect(isOnyxSnapshotApplicationEnabled("products")).toBe(false);
-    expect(getOnyxSnapshotApplicationBlockedMessage("products")).toBe(
-      PRODUCT_SNAPSHOT_APPLICATION_BLOCKED_MESSAGE,
-    );
-  });
-
-  it("keeps approved customer and product-unit application paths available", () => {
+  it("enables product and supplier snapshot application only after the matching server migrations are deployed", () => {
+    expect(isOnyxSnapshotApplicationEnabled("products")).toBe(true);
     expect(isOnyxSnapshotApplicationEnabled("customers")).toBe(true);
+    expect(isOnyxSnapshotApplicationEnabled("suppliers")).toBe(true);
     expect(isOnyxSnapshotApplicationEnabled("product_units")).toBe(true);
+    expect(getOnyxSnapshotApplicationBlockedMessage("products")).toBeNull();
+    expect(getOnyxSnapshotApplicationBlockedMessage("suppliers")).toBeNull();
     expect(getOnyxSnapshotApplicationBlockedMessage("customers")).toBeNull();
-    expect(getOnyxSnapshotApplicationBlockedMessage("product_units")).toBeNull();
   });
 
-  it("does not block the inventory snapshot reconciliation kind", () => {
+  it("keeps inventory approval in its separate reconciliation workflow", () => {
     expect(isOnyxSnapshotApplicationEnabled("inventory")).toBe(true);
+    expect(getOnyxSnapshotApplicationBlockedMessage("inventory")).toBeNull();
   });
 });

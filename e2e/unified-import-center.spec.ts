@@ -167,6 +167,73 @@ function createWorkbookWithOneBrokenSheet(): Buffer {
   ]);
 }
 
+test("routes a one-sheet combined product and stock file through the explicit StockBalances review path", async ({ page }) => {
+  test.setTimeout(120_000);
+  assertDisposableLocalBackend();
+  await signInAsLocalAdministrator(page);
+  const importWrites = observeImportWrites(page);
+
+  await page.getByLabel("نوع البيانات في الملف").selectOption("inventory");
+  await page.locator('input[type="file"][multiple]').setInputFiles({
+    name: "combined-products-stock.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "item_code,product_name,unit,warehouse_code,quantity,as_of_date,price_wholesale_of_wholesale,price_wholesale,price_retail\n000123,دقيق فاخر,كيس,WH-01,40,2026-12-01,210,220,250",
+      "utf8",
+    ),
+  });
+
+  await expect(page.getByRole("heading", {
+    name: "المرحلة 1 — تعيين أعمدة الملف",
+    exact: true,
+  })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("تعيين العمود 1 item_code")).toHaveValue("item_code");
+  await expect(page.getByLabel("تعيين العمود 4 warehouse_code")).toHaveValue("warehouse_code");
+  await expect(page.getByLabel("تعيين العمود 5 quantity")).toHaveValue("quantity");
+  await expect(page.getByLabel("تعيين العمود 6 as_of_date")).toHaveValue("as_of_date");
+  await expect(page.getByLabel("تعيين العمود 7 price_wholesale_of_wholesale")).toHaveValue("");
+  await expect(page.getByLabel("تعيين العمود 8 price_wholesale")).toHaveValue("");
+  await expect(page.getByLabel("تعيين العمود 9 price_retail")).toHaveValue("");
+
+  await page.getByRole("button", { name: "التالي — مراجعة التعيين", exact: true }).click();
+  await expect(page.getByRole("heading", {
+    name: "المرحلة 2 — مراجعة التعيين قبل الاستيراد",
+    exact: true,
+  })).toBeVisible();
+  await expect(page.getByLabel(/نوع السجلات المراد استيرادها/)).toHaveValue("inventory");
+  expect(importWrites, "Selecting StockBalances and reviewing a combined source must not create an import job or mutate inventory.")
+    .toEqual([]);
+});
+
+test("auto-detects supplier CSV and maps supplier identity and contact fields before staging", async ({ page }) => {
+  test.setTimeout(60_000);
+  assertDisposableLocalBackend();
+  await signInAsLocalAdministrator(page);
+  const importWrites = observeImportWrites(page);
+
+  await page.locator('input[type="file"][multiple]').setInputFiles({
+    name: "suppliers-auto-detect.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "supplier_code,supplier_name,contact_name,phone,email,address,supplier_status\nSUP-001,مورد تجريبي,مسؤول المبيعات,770000001,supplier@example.test,صنعاء,active",
+      "utf8",
+    ),
+  });
+
+  await expect(page.getByRole("heading", {
+    name: "المرحلة 1 — تعيين أعمدة الملف",
+    exact: true,
+  })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel("نوع البيانات في الملف")).toHaveValue("auto");
+  await expect(page.getByLabel("نوع السجلات المراد استيرادها")).toHaveValue("suppliers");
+  await expect(page.getByLabel("تعيين العمود 1 supplier_code")).toHaveValue("supplier_code");
+  await expect(page.getByLabel("تعيين العمود 2 supplier_name")).toHaveValue("supplier_name");
+  await expect(page.getByLabel("تعيين العمود 3 contact_name")).toHaveValue("contact_name");
+  await expect(page.getByLabel("تعيين العمود 7 supplier_status")).toHaveValue("supplier_status");
+  expect(importWrites, "Supplier detection and manual mapping review must not create an import job or mutate supplier records.")
+    .toEqual([]);
+});
+
 test("skips an unreadable file and resumes the next selected CSV without creating an import job", async ({ page }) => {
   test.setTimeout(120_000);
   assertDisposableLocalBackend();
@@ -194,7 +261,7 @@ test("skips an unreadable file and resumes the next selected CSV without creatin
     name: "تجاوز الملف المتعذر ومتابعة القائمة",
     exact: true,
   })).toBeVisible();
-  await expect(page.getByText(/توقيعه الداخلي|توقيع الملف/)).toBeVisible();
+  await expect(page.locator(".form-error").filter({ hasText: /توقيعه الداخلي|توقيع الملف/ })).toBeVisible();
 
   await page.getByRole("button", {
     name: "تجاوز الملف المتعذر ومتابعة القائمة",
@@ -268,4 +335,29 @@ test("skips only a worksheet with a malformed data row and continues to the next
   ]);
   expect(importWrites, "Skipping one worksheet and previewing the next must not create or mutate import records.")
     .toEqual([]);
+});
+
+test("shows the four import-center sections and downloads only supported templates", async ({ page }) => {
+  test.setTimeout(60_000);
+  assertDisposableLocalBackend();
+  await signInAsLocalAdministrator(page);
+  await page.getByRole("heading", { name: "محرك الاستيراد الموحد", exact: true }).waitFor();
+  await expect(page.getByRole("tab", { name: "الاستيراد الموحد", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "مركز القوالب", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "السياسات والأمن", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "السجل والجودة", exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "مركز القوالب", exact: true }).click();
+  await expect(page.getByText("مدعوم", { exact: true }).first()).toBeVisible();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: /تنزيل القالب CSV/ }).first().click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.csv$/i);
+  await expect(page.getByText("قالب حسابات العملاء", { exact: true })).toBeVisible();
+  await expect(page.getByText(/ترحيل الأرصدة والذمم غير متاح/)).toBeVisible();
+
+  await page.getByRole("tab", { name: "السياسات والأمن", exact: true }).click();
+  await expect(page.getByText("CSV UTF-8 / نص مفصول بالفواصل، وExcel XLSX", { exact: true })).toBeVisible();
+  await expect(page.getByText(/XLS القديم، XLSM/)).toBeVisible();
+  await page.getByRole("tab", { name: "السجل والجودة", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "السجل والجودة", exact: true })).toBeVisible();
 });

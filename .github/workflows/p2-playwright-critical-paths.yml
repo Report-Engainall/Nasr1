@@ -71,7 +71,7 @@ permissions:
 
 concurrency:
   group: p2-playwright-critical-paths-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   e2e-infrastructure-gate:
@@ -706,6 +706,12 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/critical-path.spec.ts"
+      - name: Test unified import file and worksheet recovery in Chromium
+        timeout-minutes: 8
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/unified-import-center.spec.ts"
       - name: Run warehouse stock-count XLSX download acceptance in Chromium
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
@@ -785,12 +791,6 @@ jobs:
           E2E_PROOF_PATH: ${{ runner.temp }}/admin-category-tree-browser-proof.json
           TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-category-tree.spec.ts"
-      - name: Test unified import file and worksheet recovery in Chromium
-        timeout-minutes: 8
-        env:
-          E2E_BASE_URL: http://127.0.0.1:4173
-          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
-        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/unified-import-center.spec.ts"
       - name: Test AI prompt lifecycle, four-eyes, tenant isolation and append-only audit
         run: node scripts/test-ai-prompt-governance.mjs
       # This acceptance creates a second legitimate receipt for the shared E2E customer.
