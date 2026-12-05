@@ -10,7 +10,6 @@ import {
   MapPin,
   PackageCheck,
   RotateCcw,
-  Search,
   ShoppingBag,
   ShoppingCart,
   Tag,
@@ -53,9 +52,7 @@ const shoppingShortcuts: readonly CustomerShortcut[] = [
   { to: "/reorder", title: "إعادة الطلب", description: "تجهيز طلب جديد من مشترياتك السابقة", icon: PackageCheck },
   { to: "/orders", title: "طلباتي", description: "متابعة حالة الطلبات والتسليم", icon: PackageCheck },
   { to: "/wishlist", title: "المفضلة", description: "الأصناف المحفوظة لحسابك", icon: Heart },
-  { to: "/barcode", title: "ماسح الباركود", description: "اعثر على الصنف من خلال رمزه", icon: Search },
   { to: "/shopping-lists", title: "قوائم الشراء الدورية", description: "احفظ القوائم وشاركها واستوردها من Excel", icon: ListChecks },
-  { to: "/assistant", title: "المساعد الذكي", description: "استفسارات التسوق والخدمات", icon: Search },
 ];
 
 const accountShortcuts: readonly CustomerShortcut[] = [
