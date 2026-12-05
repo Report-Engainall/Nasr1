@@ -140,6 +140,10 @@ describe("default Onyx and bulk business import headers", () => {
       "supplier_code", "supplier_name", "contact_name", "phone", "email", "address", "supplier_status",
     ]);
     expect(validateImportColumnMapping(headers, suggestImportColumnMapping(headers, "suppliers"), "suppliers")).toEqual([]);
+    expect(suggestImportColumnMapping(
+      ["supplier_code", "supplier_name", "contact_name", "supplier_status"],
+      "suppliers",
+    )).toEqual(["supplier_code", "supplier_name", "contact_name", "supplier_status"]);
   });
 
   it("requires a manual type selection when headers do not establish a known dataset", () => {
