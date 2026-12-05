@@ -22,6 +22,9 @@ export interface StorefrontCatalogBrandOption {
 export interface StorefrontCatalogFilters {
   brands: StorefrontCatalogBrandOption[];
   units: string[];
+  supportsBrandFilter?: boolean;
+  supportsUnitFilter?: boolean;
+  supportsPriceDisplayableOnly?: boolean;
 }
 
 export interface StorefrontCatalogPage {
@@ -46,6 +49,15 @@ function finiteNumber(value: unknown, fallback = 0): number {
 
 export function parseStorefrontCatalogFilters(value: unknown): StorefrontCatalogFilters {
   const filters = asRecord(value);
+  if (value === undefined || value === null) {
+    return {
+      brands: [],
+      units: [],
+      supportsBrandFilter: false,
+      supportsUnitFilter: false,
+      supportsPriceDisplayableOnly: false,
+    };
+  }
   if (!filters || !Array.isArray(filters.brands) || !Array.isArray(filters.units)
       || filters.brands.length > 2000 || filters.units.length > 2000) {
     throw new Error('قوائم فلاتر الكتالوج غير مكتملة أو غير صالحة.');
@@ -81,7 +93,16 @@ export function parseStorefrontCatalogFilters(value: unknown): StorefrontCatalog
     throw new Error('أعاد الخادم وحدات بيع مكررة؛ لم تُعرض.');
   }
 
-  return { brands, units };
+  return {
+    brands,
+    units,
+    // The currently deployed RPC has only five arguments and does not implement
+    // brand, unit, or price-displayability filters. Do not infer support from
+    // option lists returned by an older or partially upgraded schema.
+    supportsBrandFilter: false,
+    supportsUnitFilter: false,
+    supportsPriceDisplayableOnly: false,
+  };
 }
 
 export function parseStorefrontCartProductDetailsRow(value: unknown): ProductWithInventory {
@@ -193,16 +214,18 @@ export async function fetchStorefrontCatalogPage(input: {
   if (typeof priceDisplayableOnly !== 'boolean') {
     throw new Error('خيار تصفية المنتجات ذات الأسعار الظاهرة غير صالح.');
   }
+  // Production currently exposes get_storefront_catalog_page(text, uuid, int, int, boolean).
+  // Refuse unsupported filters rather than silently returning a broader, incorrect result.
+  if (brandId !== null || unit !== null || priceDisplayableOnly || productId !== null) {
+    throw new Error('فلاتر العلامة التجارية ووحدة البيع والسعر غير متاحة في خدمة الكتالوج الحالية. أزل الفلاتر ثم أعد المحاولة.');
+  }
+
   const { data, error } = await invokeCatalogRpc('get_storefront_catalog_page', {
     p_search: search,
     p_category_id: categoryId,
     p_page: page,
     p_page_size: pageSize,
     p_available_only: input.availableOnly,
-    p_brand_id: brandId,
-    p_unit: unit,
-    p_price_displayable_only: priceDisplayableOnly,
-    p_product_id: productId,
   });
   if (error) {
     if (
