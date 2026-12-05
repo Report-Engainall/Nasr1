@@ -155,7 +155,11 @@ type DuplicatePrompt = {
 
 async function readCsvDialect(file: Blob): Promise<ReturnType<typeof detectCsvDialect>> {
   const sniffBytes = new Uint8Array(await file.slice(0, Math.min(file.size, 128 * 1024)).arrayBuffer());
-  return detectCsvDialect(sniffBytes);
+  const detected = detectCsvDialect(sniffBytes);
+  // TSV is a format contract, not a best-effort delimiter guess.
+  return file instanceof File && file.name.toLocaleLowerCase("en").endsWith(".tsv")
+    ? { ...detected, delimiter: "\t" }
+    : detected;
 }
 
 async function readImportFileHeaders(
@@ -213,6 +217,9 @@ async function readImportFileHeaders(
   const headers = capturedHeaderRows[0];
   if (!headers || headers.length === 0 || headers.every((value) => !String(value ?? "").trim())) {
     throw new Error("تعذر قراءة صف العناوين من الملف؛ لم تُنشأ دفعة استيراد.");
+  }
+  if (file.name.toLocaleLowerCase("en").endsWith(".txt") && headers.length < 2) {
+    throw new Error("ملف TXT لا يحتوي على فاصل جدولي واضح. استخدم ملفًا مفصولًا بأعمدة مثل Tab أو فاصلة أو فاصلة منقوطة؛ لم تُنشأ دفعة.");
   }
   return {
     headers: headers.map((value, index) => index === 0 ? value.replace(/^\uFEFF/, "") : value),
@@ -305,6 +312,9 @@ async function readImportFilePreview(
   const headers = parsedHeaders.value;
   if (!headers || headers.length === 0 || headers.every((header) => !String(header ?? "").trim())) {
     throw new Error("لم يعثر القارئ على صف عناوين صالح في الورقة المختارة.");
+  }
+  if (file.name.toLocaleLowerCase("en").endsWith(".txt") && headers.length < 2) {
+    throw new Error("ملف TXT لا يحتوي على فاصل جدولي واضح. استخدم ملفًا مفصولًا بأعمدة مثل Tab أو فاصلة أو فاصلة منقوطة.");
   }
   return { headers, sampleRows, worksheetName, worksheetNames, hiddenWorksheetNames };
 }
@@ -712,10 +722,9 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       // that persisted profile, not to a possibly stale/empty React query cache.
       selectedProfile = job.profile_id ?? selectedProfile ?? activeProfileId;
 
-      const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
-      const csvDialect = extension === "csv" ? await readCsvDialect(file) : null;
-      if (extension !== "csv" && extension !== "xlsx") {
-        const unsupported = unsupportedImportFormatDetails(extension);
+      const sourceExtension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+      if (sourceExtension !== "csv" && sourceExtension !== "tsv" && sourceExtension !== "txt" && sourceExtension !== "xlsx") {
+        const unsupported = unsupportedImportFormatDetails(sourceExtension);
         await updateImportJob(job.id, {
           status: "manual_mapping_required",
           data_quality_score: 0,
@@ -726,6 +735,8 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         await refetch();
         return false;
       }
+      const extension: "csv" | "xlsx" = sourceExtension === "xlsx" ? "xlsx" : "csv";
+      const csvDialect = extension === "csv" ? await readCsvDialect(file) : null;
 
       const currentProfiles = await fetchImportProfiles();
       const currentSynonyms = await fetchCentralSynonyms();
@@ -1083,7 +1094,10 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           period_key: selectedPeriod,
           source_system: selectedSource,
           external_source_reference: selectedExternalSourceReference,
-          parser: extension === "csv" ? "streaming-csv" : "xlsx-selected-worksheet",
+          parser: extension === "xlsx" ? "xlsx-selected-worksheet"
+            : sourceExtension === "tsv" ? "streaming-tsv"
+              : sourceExtension === "txt" ? "streaming-delimited-text" : "streaming-csv",
+          source_file_extension: sourceExtension,
           worksheet_name: xlsxWorksheetName,
           worksheet_names: xlsxWorksheetNames,
           source_headers: sourceHeaders ?? [],
@@ -1617,9 +1631,14 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       setErrorMessage("مرجع المصدر الخارجي/رقم الدفعة مطلوب عند الاستيراد من Onyx Pro أو ERP أو ملف مورد؛ لم يتم إنشاء دفعة.");
       return;
     }
-    const extension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
-    if (extension !== "csv" && extension !== "xlsx") {
-      setErrorMessage("القراءة البنيوية المدعومة حاليًا هي CSV وXLSX فقط. صيغة XLS الثنائية وPDF لا تُقرأ كجداول في هذا المسار، ولن ننشئ منها صفوفًا مفترضة.");
+    const sourceExtension = file.name.split(".").pop()?.toLocaleLowerCase("en") ?? "";
+    if (sourceExtension !== "csv" && sourceExtension !== "tsv" && sourceExtension !== "txt" && sourceExtension !== "xlsx") {
+      setErrorMessage("القراءة البنيوية المدعومة حاليًا هي CSV وTSV وTXT المفصول وXLSX. صيغة XLS الثنائية وXLSM وJSON وPDF والصور لا تُقرأ كجداول في هذا المسار؛ لن ننشئ منها صفوفًا مفترضة.");
+      return;
+    }
+    const extension: "csv" | "xlsx" = sourceExtension === "xlsx" ? "xlsx" : "csv";
+    if (false) {
+      setErrorMessage("لم يتم قبول امتداد الملف.");
       return;
     }
     setErrorMessage("");
@@ -2085,7 +2104,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   });
 
   return (
-    <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وExcel XLSX، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
+    <AdminPage eyebrow="البيانات والذكاء" title="محرك الاستيراد الموحد" description="قراءة CSV وTSV وTXT المفصول وExcel XLSX، اكتشاف النوع، تعيين أعمدة آلي ويدوي، معاينة ومراجعة قبل اعتماد اللقطة." icon={Upload} note="ملف خام لا يغادر المتصفح؛ الحفظ في الخادم يقتصر على الميتاداتا والصفوف المنظمة واللقطات.">
       <nav className="import-center-tabs" role="tablist" aria-label="أقسام مركز البيانات الموحد">
         <button type="button" role="tab" aria-selected={activeCenterTab === "import"} className="import-center-tab" onClick={() => setActiveCenterTab("import")}>الاستيراد الموحد</button>
         <button type="button" role="tab" aria-selected={activeCenterTab === "templates"} className="import-center-tab" onClick={() => setActiveCenterTab("templates")}>مركز القوالب</button>
@@ -2156,14 +2175,14 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
           <label className="import-dropzone">
             <input
               type="file"
-              accept=".csv,.xlsx"
+              accept=".csv,.tsv,.txt,.xlsx"
               multiple
               onChange={handleFile}
               disabled={Boolean(stage && stage !== "complete") || mappingBusy || Boolean(mappingDraft) ||
                 Boolean(duplicatePrompt) || selectedImportFiles.length > selectedImportFileIndex + 1 ||
                 Boolean(workbookQueue && summarizeImportWorkbookQueue(workbookQueue).reviewableSheetNames.length > 0 && activeImportFile)}
             />
-            <FileDown size={22} /><strong>اختر ملفًا أو عدة ملفات CSV / Excel XLSX</strong>
+            <FileDown size={22} /><strong>اختر ملفات CSV أو TSV أو TXT المفصول أو Excel XLSX</strong>
             <span>حتى 20 ملفًا • 100MB لكل ملف • معالجة متتابعة مستقلة مع معاينة واعتماد لكل ملف</span>
           </label>
           {(selectedImportFiles.length > 1 ||
@@ -2475,7 +2494,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                 <td>{formatNumber(job.processed_rows)} / {formatNumber(job.total_rows)}</td>
                 <td>{new Date(job.created_at).toLocaleDateString("ar")}</td>
                 <td>{["staging", "failed"].includes(job.status) && job.upload_session_id &&
-                  <label className="sf-link" style={{ cursor: "pointer" }}>اختر الملف الأصلي<input type="file" accept=".csv,.xlsx" style={{ display: "none" }} onChange={(event) => void resumeFromHistory(event, job)} /></label>}</td>
+                  <label className="sf-link" style={{ cursor: "pointer" }}>اختر الملف الأصلي<input type="file" accept=".csv,.tsv,.txt,.xlsx" style={{ display: "none" }} onChange={(event) => void resumeFromHistory(event, job)} /></label>}</td>
                 <td>{(Number(job.failed_rows ?? 0) > 0 || ["failed", "rejected"].includes(job.status)) &&
                   <Button variant="outline" onClick={() => void toggleRowErrors(job)}>
                     {rowErrorState?.jobId === job.id && !rowErrorState.loading ? "إخفاء التفاصيل" : "عرض الأسباب"}
