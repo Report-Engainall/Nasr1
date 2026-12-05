@@ -224,7 +224,8 @@ test("auto-detects supplier CSV and maps supplier identity and contact fields be
     name: "المرحلة 1 — تعيين أعمدة الملف",
     exact: true,
   })).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByLabel("نوع البيانات في الملف")).toHaveValue("suppliers");
+  await expect(page.getByLabel("نوع البيانات في الملف")).toHaveValue("auto");
+  await expect(page.getByLabel("نوع السجلات المراد استيرادها")).toHaveValue("suppliers");
   await expect(page.getByLabel("تعيين العمود 1 supplier_code")).toHaveValue("supplier_code");
   await expect(page.getByLabel("تعيين العمود 2 supplier_name")).toHaveValue("supplier_name");
   await expect(page.getByLabel("تعيين العمود 3 contact_name")).toHaveValue("contact_name");
