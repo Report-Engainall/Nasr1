@@ -8,11 +8,13 @@ const mocks = vi.hoisted(() => ({
   productPageRequests: [] as Array<{ afterId: string | null; start: number; end: number }>,
   products: [] as Array<Record<string, unknown>>,
   lists: [] as Array<Record<string, unknown>>,
+  user: { profileId: "shopping-customer-profile", roles: ["customer"], isStaff: false } as null | { profileId: string; roles: string[]; isStaff: boolean },
+  fetchLists: vi.fn(async () => mocks.lists),
 }));
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({
-    user: { profileId: "shopping-customer-profile", roles: ["customer"], isStaff: false },
+    user: mocks.user,
     ready: true,
   }),
 }));
@@ -25,7 +27,7 @@ vi.mock("@/lib/customer-cart", () => ({
   fetchCustomerCart: vi.fn(async () => ({ items: [] })),
 }));
 vi.mock("@/lib/customer-shopping-lists", () => ({
-  fetchCustomerShoppingLists: vi.fn(async () => mocks.lists),
+  fetchCustomerShoppingLists: mocks.fetchLists,
   fetchCompanyMembershipWorkspace: vi.fn(async () => null),
   applyCustomerShoppingListRunToCart: vi.fn(),
   createCustomerShoppingListRun: vi.fn(),
@@ -97,6 +99,7 @@ function productQuery() {
 describe("customer shopping list catalog server pagination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.user = { profileId: "shopping-customer-profile", roles: ["customer"], isStaff: false };
     mocks.productPageRequests = [];
     mocks.lists = [];
     mocks.products = Array.from({ length: 405 }, (_, index) => makeProduct(index));
@@ -193,4 +196,28 @@ describe("customer shopping list catalog server pagination", () => {
     expect(await within(screen.getByRole("table")).findByText("صنف اختبار 404")).toBeInTheDocument();
   });
 
+});
+
+
+describe("customer shopping list route authorization", () => {
+  it("denies staff and unclassified profiles before reading company lists or catalog", async () => {
+    mocks.fetchLists.mockClear();
+    mocks.from.mockClear();
+    mocks.user = { profileId: "staff-profile", roles: ["manager"], isStaff: true };
+    const staffRender = render(<CustomerShoppingListsWorkspace />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("هذه الصفحة مخصصة لحسابات العملاء");
+    expect(mocks.fetchLists).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
+    staffRender.unmount();
+
+    mocks.fetchLists.mockClear();
+    mocks.from.mockClear();
+    mocks.user = { profileId: "unclassified-profile", roles: [], isStaff: false };
+    render(<CustomerShoppingListsWorkspace />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("هذه الصفحة مخصصة لحسابات العملاء");
+    expect(mocks.fetchLists).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
 });
