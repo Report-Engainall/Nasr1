@@ -2513,7 +2513,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       <section className="panel import-center-page" role="tabpanel" hidden={activeCenterTab !== "templates"} aria-label="مركز القوالب">
         <div className="panel-head">
           <div><h2>مركز القوالب</h2><p>قوالب CSV جاهزة بعناوين الحقول الرسمية. حمّل القالب المتوافق مع نوع البيانات، ولا تستخدم قالبًا غير مدعوم لترحيل أرصدة أو حركات.</p></div>
-          <span className="badge success">6 قوالب قابلة للتنزيل</span>
+          <span className="badge success">{IMPORT_TEMPLATE_CATALOG.filter((template) => template.supported).length} قوالب قابلة للتنزيل</span>
         </div>
         <div className="import-template-grid">
           {IMPORT_TEMPLATE_CATALOG.map((template) => <article className="import-template-card" key={template.id}>
