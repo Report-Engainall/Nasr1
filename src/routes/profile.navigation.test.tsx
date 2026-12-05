@@ -98,6 +98,8 @@ const CUSTOMER_B = {
 };
 
 const CUSTOMER_ONLY_ROUTES = [
+  { path: "/finance", label: /المركز المالي/ },
+  { path: "/shopping-lists", label: /قوائم الشراء الدورية/ },
   { path: "/invoices", label: /فواتيري/ },
   { path: "/quotes", label: /عروض الأسعار/ },
   { path: "/wishlist", label: /المفضلة/ },
@@ -165,7 +167,7 @@ describe("My Aghbari customer account navigation", () => {
     expect(mocks.signOutEverywhere).not.toHaveBeenCalled();
   });
 
-  it("links the customer account hub to existing invoice, quote, saved-product and support routes", async () => {
+  it("links the customer account hub to financial, shopping-list, invoice, quote, saved-product and support routes", async () => {
     render(<CustomerAccountProfilePage />);
 
     expect(screen.getByRole("heading", { name: "ملفي الشخصي" })).toBeInTheDocument();
