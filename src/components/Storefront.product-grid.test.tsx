@@ -44,7 +44,10 @@ describe("storefront product card accessibility", () => {
       />,
     );
 
-    expect(screen.getByText("الوحدة: كيس")).toBeInTheDocument();
+    // Compact cards intentionally omit secondary stock identifiers and descriptions.
+    expect(screen.queryByText("الوحدة: كيس")).not.toBeInTheDocument();
+    expect(screen.queryByText("غير مصنف · RICE-ACCESS-071")).not.toBeInTheDocument();
+    expect(screen.queryByText(/SKU:/)).not.toBeInTheDocument();
     expect(screen.queryByText("السعر غير متاح")).not.toBeInTheDocument();
 
     const imageButton = screen.getByRole("button", { name: "عرض تفاصيل رز بسمتي قابل للوصول" });
@@ -126,8 +129,9 @@ describe("storefront product card accessibility", () => {
 
     const details = imageButton.closest("article")?.querySelector(".sf-product-details");
     expect(details?.children[0]).toHaveClass("sf-product-title-button");
-    expect(details?.children[1]).toHaveClass("sf-card-purchase");
-    expect(details?.children[2]).toHaveClass("sf-product-meta");
+    expect(details?.children[1]).toHaveClass("sf-product-meta");
+    expect(details?.children[2]).toHaveClass("sf-card-purchase");
+    expect(details?.lastElementChild).toHaveClass("sf-card-purchase");
 
     const purchaseRow = details?.querySelector(".sf-card-purchase-row");
     expect(purchaseRow?.querySelector(".sf-cart-qty input")).not.toBeNull();
@@ -205,7 +209,7 @@ describe("storefront product card accessibility", () => {
     expect(screen.getByText("صورة توضيحية مؤقتة")).toBeInTheDocument();
   });
 
-  it("shows the server-backed minimum and quantity multiple without exposing hidden prices", () => {
+  it("keeps the server-backed minimum and quantity multiple in the selector, not as extra card text", () => {
     const policyProduct = {
       ...product,
       min_order_quantity: 2,
@@ -226,7 +230,9 @@ describe("storefront product card accessibility", () => {
       />,
     );
 
-    expect(screen.getByText("الحد الأدنى للطلب: ٢ · مضاعف الطلب: ٢")).toBeInTheDocument();
+    expect(screen.queryByText(/الحد الأدنى للطلب/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/مضاعف الطلب/)).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "كمية رز بسمتي قابل للوصول" })).toHaveValue("2");
     expect(screen.queryByText("السعر غير متاح")).not.toBeInTheDocument();
   });
 

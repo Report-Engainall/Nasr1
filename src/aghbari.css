@@ -97,16 +97,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .sf-product-img { width: 100%; aspect-ratio: 4 / 3; min-height: 132px; display: grid; place-items: center; color: #b0d0d3; background: linear-gradient(140deg, var(--aghbari-surface-soft), #e8f2fc); border: 0; padding: 0; cursor: pointer; font: inherit; line-height: inherit; }
 .sf-product-img:focus-visible { outline: 3px solid var(--aghbari-brand); outline-offset: -3px; }
 .sf-product-body { padding: 14px 16px; flex: 1; }
-.sf-product-details { display: flex; flex: 1; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; }
+.sf-product-details { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; padding: 10px; }
 .sf-product-title-button { display: block; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; text-align: start; cursor: pointer; }
 .sf-product-title-button h3 { display: -webkit-box; min-height: 2.8em; margin: 0; overflow: hidden; color: var(--aghbari-text); font-size: 14px; font-weight: 800; line-height: 1.4; text-overflow: ellipsis; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .sf-product-title-button:focus-visible { outline: 2px solid var(--aghbari-brand); outline-offset: 3px; border-radius: 5px; }
-.sf-product-meta { display: grid; gap: 4px; min-width: 0; }
+.sf-product-meta { display: grid; gap: 3px; min-width: 0; }
 .sf-product-meta p { margin: 0; }
 .sf-product-body p { color: var(--aghbari-text-muted); font-size: 11px; margin: 0 0 10px; }
 .sf-product-unit { display: inline-flex; width: fit-content; margin: -5px 0 9px; padding: 4px 8px; border: 1px solid var(--aghbari-border); border-radius: 999px; color: var(--aghbari-text-muted); background: var(--aghbari-surface-soft); font-size: 10px; font-weight: 700; }
 .sf-product-order-policy { display: block; margin: -3px 0 9px; color: var(--aghbari-text-muted); font-size: 10px; font-weight: 600; line-height: 1.6; }
-.sf-product-price { display: flex; align-items: baseline; gap: 6px; margin-bottom: 8px; }
+.sf-product-price { display: flex; align-items: baseline; gap: 6px; margin: 0; }
 .sf-product-price strong { color: var(--aghbari-brand); font-size: 18px; }
 .sf-product-price span { color: var(--aghbari-text-muted); font-size: 11px; }
 .sf-product-stock { font-size: 11px; }
@@ -117,7 +117,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .sf-add-btn:disabled { background: #e0e8ea; color: #a0b5b9; cursor: not-allowed; }
 .sf-add-btn--quantity-edited:not(:disabled),
 .sf-add-btn--quantity-edited:not(:disabled):hover { background: #FACC15; color: #111827; }
-.sf-card-purchase { display: grid; gap: 6px; min-width: 0; }
+.sf-card-purchase { display: grid; gap: 6px; min-width: 0; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--aghbari-border); }
 .sf-card-purchase-row { display: flex; align-items: center; gap: 6px; min-width: 0; direction: rtl; }
 .sf-card-purchase-row .sf-cart-qty { flex: 0 0 auto; }
 .sf-card-purchase-row .sf-add-btn { flex: 1 1 auto; min-width: 0; height: 36px; margin: 0; padding: 0 7px; white-space: nowrap; font-size: 11px; }

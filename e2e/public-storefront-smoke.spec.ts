@@ -106,6 +106,136 @@ test("public storefront and login routes render without external backend writes"
   expect(pageErrors, "The public storefront routes must not throw uncaught browser errors.").toEqual([]);
 });
 
+
+test("catalog product cards omit redundant descriptors and end with the order bar", async ({ page }) => {
+  const productId = "a1000000-0000-4000-8000-000000000901";
+  const organizationId = "11111111-1111-4111-8111-111111111111";
+  const headers = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-headers":
+      "apikey,authorization,content-type,x-client-info,prefer,accept-profile,content-profile,range",
+    "access-control-allow-methods": "GET,POST,OPTIONS",
+  };
+
+  await page.route("https://tfdwtuwkdddnzgyhcoyy.supabase.co/**", async (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 200, headers });
+      return;
+    }
+    if (path === "/rest/v1/rpc/get_public_storefront_context") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers,
+        body: JSON.stringify({ organization_id: organizationId, warehouse_id: null }),
+      });
+      return;
+    }
+    if (path === "/rest/v1/rpc/get_public_storefront_categories") {
+      await route.fulfill({ status: 200, contentType: "application/json", headers, body: "[]" });
+      return;
+    }
+    if (path === "/rest/v1/rpc/get_storefront_catalog_page") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers,
+        body: JSON.stringify({
+          page: 1,
+          page_size: 24,
+          total_count: 1,
+          total_pages: 1,
+          items: [{
+            id: productId,
+            name: "قمح تجريبي",
+            name_en: "Experimental Wheat",
+            item_code: "WHEAT-003",
+            sku: "WHEAT-003",
+            barcode: null,
+            category_id: null,
+            brand_id: null,
+            unit: "كيس",
+            description: "وصف تفصيلي لا يجب أن يظهر داخل البطاقة المختصرة",
+            image_url: null,
+            is_active: true,
+            is_featured: false,
+            sort_order: 1,
+            status: "active",
+            created_at: "2026-12-01T00:00:00Z",
+            display_price: 5700,
+            min_order_quantity: 5,
+            order_quantity_multiple: 1,
+            inventory: { product_id: productId, quantity_available: 37 },
+          }],
+        }),
+      });
+      return;
+    }
+    if (path === "/rest/v1/rpc/get_public_storefront_settings") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers,
+        body: JSON.stringify({
+          show_price_on_cards: true,
+          show_price_in_cart: false,
+          show_price_in_orders: false,
+        }),
+      });
+      return;
+    }
+    if (path === "/rest/v1/rpc/get_storefront_announcements" ||
+        path === "/rest/v1/rpc/get_storefront_promotions") {
+      await route.fulfill({ status: 200, contentType: "application/json", headers, body: "[]" });
+      return;
+    }
+    if (path.startsWith("/rest/v1/") && request.method() === "GET") {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        headers: { ...headers, "content-range": "0-0/0" },
+        body: "[]",
+      });
+      return;
+    }
+    if (path.startsWith("/rest/v1/rpc/") && request.method() === "POST") {
+      await route.fulfill({ status: 200, contentType: "application/json", headers, body: "[]" });
+      return;
+    }
+    await route.abort("blockedbyclient");
+  });
+
+  await page.goto("/catalog");
+  const card = page.locator(".sf-product-card").filter({
+    has: page.getByRole("heading", { name: "قمح تجريبي", exact: true }),
+  });
+  await expect(card).toHaveCount(1, { timeout: 30_000 });
+  await expect(card.locator(".sf-product-price")).toBeVisible();
+  await expect(card.locator(".sf-product-price")).toContainText("كيس");
+  await expect(card.locator(".sf-product-stock")).toContainText(/٣٧|37/);
+
+  const cardDetails = card.locator(".sf-product-details");
+  const visibleCardText = await cardDetails.innerText();
+  for (const hiddenDescriptor of [
+    "غير مصنف",
+    "WHEAT-003",
+    "SKU:",
+    "الوحدة:",
+    "الحد الأدنى للطلب",
+    "Experimental Wheat",
+    "وصف تفصيلي",
+  ]) {
+    expect(visibleCardText).not.toContain(hiddenDescriptor);
+  }
+
+  const orderBar = card.locator(".sf-card-purchase");
+  await expect(orderBar).toBeVisible();
+  await expect(cardDetails.locator("> :last-child")).toHaveClass(/sf-card-purchase/);
+  await expect(orderBar.getByRole("button", { name: "إضافة قمح تجريبي إلى الطلب" })).toBeVisible();
+});
+
 test("the storefront header cart button opens the real cart route", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
