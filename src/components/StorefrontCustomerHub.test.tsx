@@ -10,7 +10,7 @@ vi.mock("@tanstack/react-router", () => ({
   ),
 }));
 
-import { CUSTOMER_HOME_SHORTCUTS, StorefrontCustomerHub } from "./StorefrontCustomerHub";
+import { CUSTOMER_HOME_SHORTCUTS, shouldShowCustomerHomeHub, StorefrontCustomerHub } from "./StorefrontCustomerHub";
 
 afterEach(() => cleanup());
 
@@ -46,5 +46,18 @@ describe("storefront customer home hub", () => {
 
   it("provides a useful Arabic title and explanation for every destination", () => {
     expect(CUSTOMER_HOME_SHORTCUTS.every((item) => item.title.trim() && item.description.trim())).toBe(true);
+  });
+});
+
+describe("customer home hub access policy", () => {
+  const customer = { profileId: "customer-profile", isStaff: false, roles: ["customer"] };
+
+  it("requires a real customer profile and excludes staff identities", () => {
+    expect(shouldShowCustomerHomeHub(customer)).toBe(true);
+    expect(shouldShowCustomerHomeHub(null)).toBe(false);
+    expect(shouldShowCustomerHomeHub({ ...customer, profileId: "  " })).toBe(false);
+    expect(shouldShowCustomerHomeHub({ ...customer, roles: [] })).toBe(false);
+    expect(shouldShowCustomerHomeHub({ ...customer, isStaff: true, roles: ["customer", "manager"] })).toBe(false);
+    expect(shouldShowCustomerHomeHub({ ...customer, roles: ["customer_manager"] })).toBe(false);
   });
 });
