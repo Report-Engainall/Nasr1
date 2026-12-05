@@ -201,6 +201,8 @@ describe("customer shopping list catalog server pagination", () => {
 
 describe("customer shopping list route authorization", () => {
   it("denies staff and unclassified profiles before reading company lists or catalog", async () => {
+    mocks.fetchLists.mockClear();
+    mocks.from.mockClear();
     mocks.user = { profileId: "staff-profile", roles: ["manager"], isStaff: true };
     const staffRender = render(<CustomerShoppingListsWorkspace />);
 
@@ -209,6 +211,8 @@ describe("customer shopping list route authorization", () => {
     expect(mocks.from).not.toHaveBeenCalled();
     staffRender.unmount();
 
+    mocks.fetchLists.mockClear();
+    mocks.from.mockClear();
     mocks.user = { profileId: "unclassified-profile", roles: [], isStaff: false };
     render(<CustomerShoppingListsWorkspace />);
 
