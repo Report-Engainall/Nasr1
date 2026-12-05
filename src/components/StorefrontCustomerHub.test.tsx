@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, ...props }: { to: string; children: React.ReactNode; [key: string]: unknown }) => (
+  Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) => (
     <a href={to} {...props}>{children}</a>
   ),
 }));
