@@ -164,7 +164,8 @@ describe("buildOperationsExceptions", () => {
 
 describe("buildSupplierDueDateExceptions", () => {
   const invoiceId = "8d319a2e-1f6e-4ac2-9df4-7ec4ec4b6e11";
-  const evidenceId = "b7a2b5d1-4897-4d6b-a978-94e24813c120";
+  const evidenceRecordId = "b7a2b5d1-4897-4d6b-a978-94e24813c120";
+  const evidenceId = "supplier-invoice-due-date:" + evidenceRecordId;
   const asOf = "2026-12-07T02:00:00.000Z";
   const schedule = (): CashflowScheduleResult => ({
     ok: true,
@@ -206,7 +207,7 @@ describe("buildSupplierDueDateExceptions", () => {
       evidenceCount: 1,
       evidenceRecords: [{
         id: evidenceId,
-        source: { kind: "TABLE", name: "purchase_supplier_invoice_due_dates", recordId: evidenceId },
+        source: { kind: "TABLE", name: "purchase_supplier_invoice_due_dates", recordId: evidenceRecordId },
         sourceTimestamp: "2026-12-07T01:55:00.000Z",
         asOf,
         period: { from: "2026-12-07", to: "2027-01-06" },
