@@ -84,6 +84,7 @@
     "src/components/OperationsExceptionCenter.tsx",
     "src/components/Storefront.tsx",
     "src/components/SupplierInvoiceWorkspace.test.tsx",
+    "src/components/SupplierFinancialWorkspaceHub.test.tsx",
     "src/components/SupplierInvoiceWorkspace.tsx",
     "src/components/UnifiedImportEngine.tsx",
     "src/lib/admin-access-matrix.test.ts",

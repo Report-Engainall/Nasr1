@@ -123,6 +123,28 @@ describe("supplier financial workspace hub", () => {
     expect(screen.getByRole("tab", { name: "مراجعة فروقات الأسعار" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("exposes the existing finance workspace to an accountant-only session", async () => {
+    mocks.useAuth.mockReturnValue({
+      ready: true,
+      sessionRevision: 1,
+      user: { id: "accountant-1", profileId: "accountant-profile-1", roles: ["accountant"] },
+    });
+
+    render(createElement(SupplierFinancialWorkspaceHub));
+
+    expect(await screen.findByText("supplier-payment-workspace-mounted")).toBeInTheDocument();
+    expect(screen.getByRole("tablist", { name: "مساحات العمل المالية للموردين" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "المدفوعات والتسويات" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("fetch_general_ledger", {
+      p_from: null, p_to: null, p_account_id: null, p_limit: 1, p_offset: 0,
+    }));
+
+    fireEvent.click(screen.getByRole("tab", { name: "إدخال فواتير الموردين" }));
+    expect(await screen.findByText("supplier-invoice-capture-mounted")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "كشف حساب المورد" }));
+    expect(await screen.findByText("supplier-account-activity-mounted")).toBeInTheDocument();
+  });
+
   it("reloads ledger account options after an authenticated session change", async () => {
     const { rerender } = render(createElement(SupplierFinancialWorkspaceHub));
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledTimes(1));
