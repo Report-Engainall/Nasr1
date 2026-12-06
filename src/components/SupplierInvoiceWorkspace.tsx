@@ -412,7 +412,7 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
       const exactInvoiceFound = exactLinkedInvoiceLookup &&
         result.invoices.some((invoice) => invoice.id === initialInvoiceId);
       const displayedResult = exactLinkedInvoiceLookup && !exactInvoiceFound
-        ? { ...result, invoices: [], invoiceCount: 0, hasMore: false }
+        ? { ...result, purchaseOrders: [], receivableLines: [], invoices: [], invoiceCount: 0, hasMore: false }
         : result;
       setWorkspace(displayedResult);
       setOrderOptions(result.purchaseOrders);
