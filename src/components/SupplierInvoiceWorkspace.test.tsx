@@ -137,6 +137,25 @@ describe("supplier invoice server-side register search", () => {
     });
     mocks.fetchDueDates.mockResolvedValue([]);
     mocks.fetchEvidence.mockResolvedValue([]);
+    mocks.fetchAccountingStatus.mockImplementation(async (invoiceId: string) => ({
+      invoiceId,
+      accountingStatus: "not_prepared",
+      currency: "YER",
+      sourceMerchandiseAmount: "100.00",
+      merchandiseVarianceAmount: "0.00",
+      taxAmount: "0.00",
+      invoiceTotalAmount: "100.00",
+      handoffSequence: null,
+      handoffId: null,
+      journalEntryId: null,
+      journalEntryNumber: null,
+      journalStatus: null,
+      sourcePayableAccountId: null,
+      taxAccountId: null,
+      merchandiseVarianceAccountId: null,
+      createdByProfileId: null,
+      createdAt: null,
+    }));
   });
 
   async function mountWorkspace(initialInvoiceId?: string, mode: "capture" | "review" = "capture") {
