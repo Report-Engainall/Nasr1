@@ -1,6 +1,7 @@
 import type { ImportJob, OperationalTask } from "./types";
+import type { CashflowScheduleResult } from "./intelligence/cashflow-schedule-client";
 
-export type OperationsExceptionKind = "task" | "import" | "reconciliation";
+export type OperationsExceptionKind = "task" | "import" | "reconciliation" | "supplier_due_date";
 export type OperationsExceptionPriority = "low" | "medium" | "high" | "critical";
 
 export interface OperationsException {
@@ -267,5 +268,120 @@ export function buildOperationsExceptions(
     || Number(b.isOverdue) - Number(a.isOverdue)
     || timestamp(b.createdAt) - timestamp(a.createdAt)
     || a.id.localeCompare(b.id),
+  );
+}
+
+
+const SUPPLIER_OUTFLOW_PREFIX = "supplier-invoice-outflow:";
+const SUPPLIER_INVOICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const STRICT_ISO_INSTANT = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/;
+
+function strictInstant(value: unknown): number | null {
+  if (typeof value !== "string" || !STRICT_ISO_INSTANT.test(value)) return null;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Read-only projection of supplier due dates. Every row must be backed by a
+ * complete, verified schedule and its exact stored due-date evidence record.
+ * Monetary amounts, currencies, metric IDs and evidence IDs are never copied
+ * into the operations screen model.
+ */
+export function buildSupplierDueDateExceptions(
+  result: CashflowScheduleResult | null,
+  nowMs = Date.now(),
+): OperationsException[] {
+  if (!result?.ok || !Number.isFinite(nowMs)) return [];
+  const data = result.data;
+  const asOfMs = strictInstant(data.asOf);
+  if (
+    data.status !== "OK" ||
+    data.completeness !== "COMPLETE" ||
+    data.quality !== "ACCEPTABLE" ||
+    data.schedule.status !== "VERIFIED" ||
+    data.schedule.completeness !== "COMPLETE" ||
+    data.schedule.quality !== "ACCEPTABLE" ||
+    asOfMs === null ||
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(data.period.from) ||
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(data.period.to) ||
+    !Number.isFinite(Date.parse(data.period.from + "T00:00:00.000Z")) ||
+    !Number.isFinite(Date.parse(data.period.to + "T00:00:00.000Z")) ||
+    data.period.from > data.period.to
+  ) return [];
+
+  const evidenceById = new Map(data.evidenceRecords.map((evidence) => [evidence.id, evidence]));
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const todayStart = Date.parse(today + "T00:00:00.000Z");
+
+  return data.schedule.entries.flatMap((entry): OperationsException[] => {
+    const amount = entry.amount;
+    const invoiceId = entry.id.startsWith(SUPPLIER_OUTFLOW_PREFIX)
+      ? entry.id.slice(SUPPLIER_OUTFLOW_PREFIX.length)
+      : "";
+    const dueDateMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.dueDate)
+      ? Date.parse(entry.dueDate + "T00:00:00.000Z")
+      : Number.NaN;
+    if (
+      entry.direction !== "OUTFLOW" ||
+      amount.key !== "supplier.payable.outstanding" ||
+      amount.lineage.formulaId !== "nasr1.supplier-posted-payable-after-settlements" ||
+      amount.lineage.formulaVersion !== "1" ||
+      !Array.isArray(amount.lineage.evidenceIds) ||
+      !SUPPLIER_INVOICE_UUID.test(invoiceId) ||
+      !Number.isFinite(dueDateMs) ||
+      new Date(dueDateMs).toISOString().slice(0, 10) !== entry.dueDate ||
+      entry.dueDate < data.period.from ||
+      entry.dueDate > data.period.to ||
+      !Number.isFinite(amount.value) ||
+      amount.value <= 0 ||
+      !/^[A-Z]{3}$/.test(amount.currency) ||
+      amount.status !== "VERIFIED" ||
+      amount.completeness !== "COMPLETE" ||
+      amount.quality !== "ACCEPTABLE" ||
+      strictInstant(amount.asOf) !== asOfMs
+    ) return [];
+
+    const sourceEvidence = amount.lineage.evidenceIds
+      .map((id) => evidenceById.get(id))
+      .find((evidence) =>
+        evidence?.source.kind === "TABLE" &&
+        evidence.source.name === "purchase_supplier_invoice_due_dates" &&
+        evidence.source.recordId === evidence.id &&
+        evidence.status === "VERIFIED" &&
+        evidence.completeness === "COMPLETE" &&
+        evidence.quality === "ACCEPTABLE" &&
+        strictInstant(evidence.asOf) === asOfMs &&
+        evidence.currency === amount.currency &&
+        evidence.period?.from === data.period.from &&
+        evidence.period?.to === data.period.to
+      );
+    const sourceTimestamp = sourceEvidence ? strictInstant(sourceEvidence.sourceTimestamp) : null;
+    if (!sourceEvidence || sourceTimestamp === null || sourceTimestamp > asOfMs) return [];
+
+    const dueOffsetDays = Math.floor((dueDateMs - todayStart) / 86_400_000);
+    const priority: OperationsExceptionPriority =
+      dueOffsetDays <= 7 ? "high" : dueOffsetDays <= 30 ? "medium" : "low";
+
+    return [{
+      id: "supplier_due_date:" + invoiceId,
+      kind: "supplier_due_date",
+      category: "التزامات الموردين",
+      title: "استحقاق فاتورة مورد",
+      reason: "تاريخ الاستحقاق مرتبط بدليل فاتورة مورد محفوظ ومتحقق بالكامل. افتح الفاتورة لمراجعة المستند والحالة.",
+      evidence: "تاريخ الاستحقاق: " + entry.dueDate + " • وقت التحقق: " + data.asOf,
+      sourceId: invoiceId,
+      sourceReference: "purchase_supplier_invoice_due_dates",
+      sourceLabel: "فاتورة مورد — تاريخ موثق",
+      ownerLabel: "غير محدد في سجل الاستحقاق",
+      dueAt: entry.dueDate + "T00:00:00.000Z",
+      createdAt: sourceEvidence.sourceTimestamp,
+      statusLabel: "موثق ومكتمل",
+      priority,
+      isOverdue: entry.dueDate < today,
+      actionLabel: "فتح فاتورة المورد",
+    }];
+  }).sort((left, right) =>
+    timestamp(left.dueAt) - timestamp(right.dueAt) || left.id.localeCompare(right.id),
   );
 }
