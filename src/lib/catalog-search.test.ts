@@ -44,6 +44,17 @@ describe("catalog route search", () => {
     })).toEqual({ q: "أرز", category: categoryId, available: "1" });
   });
 
+  it("normalizes numeric and string search flags to the same route state", () => {
+    expect(parseCatalogSearch({ available: 1, priced: 1 })).toEqual({
+      available: "1",
+      priced: "1",
+    });
+    expect(parseCatalogSearch({ available: "1", priced: "1" })).toEqual({
+      available: "1",
+      priced: "1",
+    });
+  });
+
   it("bounds search text before putting it back in the route state", () => {
     expect(parseCatalogSearch({ q: "أ".repeat(500) }).q?.length).toBeLessThanOrEqual(120);
   });
