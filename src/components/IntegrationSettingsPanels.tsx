@@ -314,6 +314,15 @@ export function OnyxIntegrationSettingsPanel() {
         <p style={{ ...quiet, marginTop: 8 }}>
           هذه الشاشة تحفظ بيانات الملف التشغيلي فقط. حالة الجاهزية والقراءة الآمنة تُراجع من مساحة Onyx الحالية؛ حفظ بيانات الاتصال لا يعني أن المزامنة الحية مفعّلة.
         </p>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 12, padding: '10px 12px', borderRadius: 8, border: '1px solid var(--border, #cbd5e1)' }}>
+          <div>
+            <strong style={{ fontSize: 13 }}>وضع التشغيل المهيأ</strong>
+            <p style={quiet}>هذه قيمة إعداد محفوظة وليست دليلاً على نجاح الاتصال أو تنفيذ مزامنة حية.</p>
+          </div>
+          <span style={{ padding: '6px 10px', borderRadius: 999, background: editor.values.onyx_live_mode === true ? 'var(--warning, #fef3c7)' : 'var(--muted, #f1f5f9)', color: 'var(--foreground, #0f172a)', fontSize: 12, fontWeight: 750 }}>
+            {editor.values.onyx_live_mode === true ? 'Live مُهيأ — غير متحقق' : 'Safe Read-Only / Mock Mode'}
+          </span>
+        </div>
       </div>
       <EditorBody editor={editor}>
         <IntegrationSection title="بيانات الاتصال غير السرية">
