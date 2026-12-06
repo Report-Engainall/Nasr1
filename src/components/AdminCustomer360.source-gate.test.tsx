@@ -136,7 +136,9 @@ describe("AdminCustomer360 financial source gate", () => {
     await waitFor(() => expect(mocks.fetchFinancialSource).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/مصدر الحساب المحدد: Onyx Pro/)).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("تغير مصدر الحساب المالي أثناء تحميل ملخص Customer 360");
-    expect(screen.queryByText(/ملخص Customer 360 المالي/)).not.toBeInTheDocument();
+    expect(screen.queryByText("التحليل الكامل لملف العميل")).not.toBeInTheDocument();
+    expect(screen.queryByText("ملخص الفواتير والتحصيل الكامل حسب العملة")).not.toBeInTheDocument();
+    expect(mocks.fetchSummary).toHaveBeenCalledTimes(1);
   });
 
   it("submits a source-change request with the selected customer, ERP scope and current revision", async () => {
