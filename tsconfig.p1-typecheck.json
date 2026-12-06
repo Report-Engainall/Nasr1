@@ -54,6 +54,7 @@
     "src/components/intelligence/EvidencePassport.tsx",
     "src/components/intelligence/EvidenceSourceComparisonPanel.test.tsx",
     "src/components/intelligence/ExecutiveLiquidityCommandCenter.tsx",
+    "src/components/intelligence/ExecutiveLiquidityCommandCenter.test.tsx",
     "src/lib/intelligence/cash-account-balance-evidence.test.ts",
     "src/lib/intelligence/cash-account-balance-evidence.ts",
     "src/components/intelligence/GrowthOpportunityRadar.test.tsx",
