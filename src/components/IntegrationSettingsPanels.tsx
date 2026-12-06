@@ -128,7 +128,7 @@ function useIntegrationEditor() {
     } catch (cause) {
       setFeedback({
         kind: 'error',
-        text: cause instanceof Error ? cause.message : 'تعذر حفظ الإعداد. حاول مجدداً.',
+        text: 'تعذر حفظ الإعداد. تحقق من الصلاحية والاتصال ثم حاول مجدداً.',
       });
     } finally {
       setSavingKey(null);
@@ -182,7 +182,7 @@ function EditorToolbar({ editor, label }: { editor: Editor; label: string }) {
         <strong style={{ fontSize: 14 }}>{label}</strong>
         <p style={quiet}>تُقرأ الإعدادات من نطاق المؤسسة الحالية فقط.</p>
       </div>
-      <button type="button" style={actionStyle} onClick={() => { editor.setDraft('__refresh__', ''); void editor.refetch(); }} disabled={editor.loading || Boolean(editor.savingKey)}>
+      <button type="button" style={actionStyle} onClick={() => void editor.refetch()} disabled={editor.loading || Boolean(editor.savingKey)}>
         <RefreshCw size={15} /> تحديث
       </button>
     </div>
@@ -232,12 +232,12 @@ function SettingSecretRow({
           type="password"
           autoComplete="new-password"
           value={draft}
-          placeholder={configured ? 'مخزّن — أدخل قيمة جديدة للاستبدال' : 'غير مضبوط — أدخل القيمة'}
+          placeholder={configured ? 'يوجد إعداد مسجل — أدخل قيمة جديدة للاستبدال' : 'لا يوجد إعداد مسجل — أدخل القيمة'}
           disabled={!editor.canEdit || Boolean(editor.savingKey)}
           onChange={(event) => editor.setDraft(spec.key, event.target.value)}
           style={fieldStyle}
         />
-        <small style={quiet}>{configured ? 'توجد قيمة محفوظة؛ لا تُعرض لأسباب أمنية.' : 'لا توجد قيمة محفوظة.'}</small>
+        <small style={quiet}>{configured ? 'يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.' : 'لا يوجد سجل إعداد لهذا المفتاح.'}</small>
       </label>
       <button
         type="button"
