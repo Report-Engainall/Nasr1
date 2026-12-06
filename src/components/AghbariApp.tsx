@@ -82,6 +82,7 @@ import { validateCustomerInput } from '@/lib/customer-input';
 const StaffQuotesPage = lazy(async () => ({ default: (await import('@/components/CustomerWorkflows')).StaffQuotesPage }));
 const StaffFinancePage = lazy(async () => ({ default: (await import('@/components/CustomerWorkflows')).StaffFinancePage }));
 const GeneralLedgerWorkspace = lazy(async () => ({ default: (await import('@/components/GeneralLedgerWorkspace')).GeneralLedgerWorkspace }));
+const SupplierFinancialWorkspaceHub = lazy(async () => ({ default: (await import('@/components/SupplierFinancialWorkspaceHub')).SupplierFinancialWorkspaceHub }));
 import {
   CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
 } from '@/components/ui/command';
@@ -376,6 +377,10 @@ function AdminWorkspaceContent({
           <StaffFinancePage initialInvoiceId={recordContext?.kind === "invoice" ? recordContext.id : undefined} />
           {user.roles.some((role) => role === "admin" || role === "manager" || role === "accountant")
             ? <GeneralLedgerWorkspace />
+            : null}
+          {user.roles.includes("accountant") &&
+            !user.roles.some((role) => role === "admin" || role === "manager" || role === "staff")
+            ? <SupplierFinancialWorkspaceHub />
             : null}
         </>
       );

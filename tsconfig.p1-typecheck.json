@@ -270,6 +270,8 @@
     "src/lib/intelligence/unavailable-product-search-demand-client.ts",
     "src/lib/intelligence/unavailable-product-search-demand-client.test.ts",
     "src/lib/intelligence/evidence-passport.ts",
-    "src/lib/intelligence/evidence-passport.test.ts"
+    "src/lib/intelligence/evidence-passport.test.ts",
+    "src/components/SupplierFinancialWorkspaceHub.test.tsx",
+    "src/lib/admin-access-matrix.test.ts"
   ]
 }
