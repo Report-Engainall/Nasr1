@@ -265,6 +265,8 @@
     "src/lib/intelligence/unavailable-product-search-demand-client.ts",
     "src/lib/intelligence/unavailable-product-search-demand-client.test.ts",
     "src/lib/intelligence/evidence-passport.ts",
-    "src/lib/intelligence/evidence-passport.test.ts"
+    "src/lib/intelligence/evidence-passport.test.ts",
+    "src/components/AdminCustomer360.source-gate.test.tsx",
+    "src/components/CustomerFinancialSourceNotice.test.tsx"
   ]
 }
