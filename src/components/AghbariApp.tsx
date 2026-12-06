@@ -42,6 +42,7 @@ const ErrorLogScreen = lazy(async () => ({ default: (await import('@/components/
 const ArchitectureScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).ArchitectureScreen }));
 const EngineStatusScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).EngineStatusScreen }));
 const AdminAiGovernanceWorkspace = lazy(async () => ({ default: (await import('@/components/AdminAiGovernanceWorkspace')).AdminAiGovernanceWorkspace }));
+const AsyncExportCenter = lazy(async () => ({ default: (await import('@/components/AsyncExportCenter')).AsyncExportCenter }));
 
 import {
   Field, Loading, ErrorBox, Empty, Button,
@@ -94,7 +95,7 @@ import { adminRecordContextStorageKey, previousAdminRecordContextStorageKey, get
 
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 
-export type AdminView = 'dashboard' | 'products' | 'categories' | 'customers' | 'orders' | 'pricing' | 'offers' | 'reports' | 'data' | 'operations' | 'notifications' | 'ai' | 'suppliers' | 'devices' | 'settings' | 'quotes' | 'finance' | 'tasks' | 'audit' | 'stock-count' | 'inventory-transfers' | 'purchase-orders' | 'intelligence' | 'service-desk' | 'system-health' | 'error-log' | 'architecture' | 'engine-status';
+export type AdminView = 'dashboard' | 'products' | 'categories' | 'customers' | 'orders' | 'pricing' | 'offers' | 'reports' | 'data' | 'exports' | 'operations' | 'notifications' | 'ai' | 'suppliers' | 'devices' | 'settings' | 'quotes' | 'finance' | 'tasks' | 'audit' | 'stock-count' | 'inventory-transfers' | 'purchase-orders' | 'intelligence' | 'service-desk' | 'system-health' | 'error-log' | 'architecture' | 'engine-status';
 export type AdminAppProps = { initialView?: AdminView };
 type View = AdminView;
 
@@ -112,6 +113,7 @@ const ADMIN_NAV_ICONS: Readonly<Record<View, IconType>> = {
   offers: Tag,
   reports: BarChart3,
   data: Database,
+  exports: Download,
   operations: Zap,
   'system-health': Activity,
   'error-log': AlertTriangle,
@@ -345,6 +347,8 @@ function AdminWorkspaceContent({
       />;
     case "data":
       return <DataCenter onNotice={onNotice} onNavigate={onNavigate} initialImportJobId={recordContext?.kind === "import" ? recordContext.id : undefined} />;
+    case "exports":
+      return <AsyncExportCenter />;
     case "operations":
       return <OperationsCenter onNotice={onNotice} onOpenTask={(taskId) => { setNotificationTaskId(taskId); onNavigate("tasks"); }} />;
     case "system-health":
