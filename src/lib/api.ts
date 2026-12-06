@@ -15,6 +15,7 @@ import { calculateBusinessInventoryValue } from './business-inventory-valuation'
 import { summarizeDashboardOrders } from './dashboard-metrics';
 import { retryRead } from './retry';
 import { isStorefrontArtworkKey } from './storefront-artwork';
+import { ADMIN_INTEGRATION_SECRET_SETTING_KEYS, INTEGRATION_SETTING_VALUE_KEYS, assertAdminIntegrationSettingWritable } from './admin-integration-settings';
 import { resolveOnyxSnapshotImportKind, type OnyxSnapshotImportKind } from './onyx-snapshot-import-kind';
 import { PRODUCT_IMAGE_MAX_BYTES } from './product-image';
 import { extractOwnedProductImageObjectPath } from './product-image-security';
@@ -2391,31 +2392,6 @@ export async function markAllNotificationsRead(): Promise<void> {
 }
 
 // ─── Admin Settings ───
-// Integration credential rows are excluded from ordinary settings reads and writes.
-// This client-side guard is defense-in-depth only; P2 must enforce the same boundary in RLS.
-const ADMIN_INTEGRATION_SECRET_SETTING_KEYS = [
-  'onyx_client_key',
-  'onyx_app_key',
-  'onyx_token',
-  'onyx_private_key',
-  'whatsapp_meta_access_token',
-  'whatsapp_webhook_verify_token',
-] as const;
-
-const INTEGRATION_SETTING_VALUE_KEYS = [
-  'onyx_api_url', 'onyx_client_id', 'onyx_channel_id', 'onyx_public_key', 'onyx_webhook_url',
-  'onyx_register_new_items', 'onyx_refresh_price', 'onyx_refresh_avl_qty', 'onyx_storefront_orders_ingestion',
-  'onyx_order_storage_method', 'onyx_pricing_currency', 'onyx_price_level', 'onyx_stock_sync_percent',
-  'onyx_reservation_hours', 'onyx_order_expiry_days', 'onyx_order_type', 'onyx_priority_fulfillment',
-  'onyx_warehouse_mapping', 'onyx_default_warehouse', 'onyx_groups', 'onyx_accounts', 'onyx_sales_rep',
-  'onyx_collector', 'onyx_authorized_user', 'whatsapp_business_phone', 'whatsapp_business_phone_number_id',
-  'whatsapp_webhook_url', 'whatsapp_notify_order_created', 'whatsapp_notify_order_status', 'whatsapp_notify_admin_sales',
-] as const;
-
-export interface IntegrationSettingsSnapshot {
-  values: Record<string, unknown>;
-  configured: Record<string, boolean>;
-}
 export async function fetchSettings(): Promise<AdminSetting[]> {
   const { organizationId: orgId } = await getCurrentTenantScope();
   const excludedSecrets = `(${ADMIN_INTEGRATION_SECRET_SETTING_KEYS.map((key) => `"${key}"`).join(',')})`;
@@ -2453,9 +2429,7 @@ export async function fetchIntegrationSettings(): Promise<IntegrationSettingsSna
 }
 
 export async function updateSetting(key: string, value: unknown, category: string): Promise<void> {
-  if ((ADMIN_INTEGRATION_SECRET_SETTING_KEYS as readonly string[]).includes(key)) {
-    throw new Error('تعديل مفاتيح التكامل السرية موقوف حتى اعتماد صلاحيات قاعدة البيانات.');
-  }
+  assertAdminIntegrationSettingWritable(key);
   const { organizationId: orgId } = await getCurrentTenantScope();
   const { error } = await supabase
     .from('admin_settings')
