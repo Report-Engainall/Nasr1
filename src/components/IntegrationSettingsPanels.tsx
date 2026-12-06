@@ -103,6 +103,8 @@ function settingText(value: unknown): string {
 function useIntegrationEditor() {
   const { user } = useAuth();
   const canEdit = Boolean(user?.roles.some((role) => role === 'admin' || role === 'manager'));
+  // Secret editing remains disabled until P2's database authorization contract is accepted.
+  const canEditSecrets = false;
   const { data, loading, error, refreshError, refetch } = useFetch(fetchIntegrationSettings);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -137,6 +139,7 @@ function useIntegrationEditor() {
 
   return {
     canEdit,
+    canEditSecrets,
     values: data?.values ?? {},
     configured: data?.configured ?? {},
     loading,
@@ -202,7 +205,7 @@ function SettingTextRow({
           type="text"
           value={draft}
           placeholder={spec.placeholder}
-          disabled={!editor.canEdit || Boolean(editor.savingKey)}
+          disabled={!editor.canEdit || !editor.canEditSecrets || Boolean(editor.savingKey)}
           onChange={(event) => editor.setDraft(spec.key, event.target.value)}
           style={fieldStyle}
         />
@@ -223,6 +226,7 @@ function SettingSecretRow({
   spec, configured, editor, category,
 }: { spec: TextSpec; configured: boolean; editor: Editor; category: string }) {
   const draft = editor.drafts[spec.key] ?? '';
+  const isConfigured = editor.canEdit && configured;
   const saving = editor.savingKey === spec.key;
   return (
     <div className="setting-row">
@@ -234,17 +238,17 @@ function SettingSecretRow({
           type="password"
           autoComplete="new-password"
           value={draft}
-          placeholder={configured ? 'يوجد إعداد مسجل — أدخل قيمة جديدة للاستبدال' : 'لا يوجد إعداد مسجل — أدخل القيمة'}
+          placeholder={isConfigured ? 'يوجد إعداد مسجل' : 'التحرير موقوف مؤقتاً'}
           disabled={!editor.canEdit || Boolean(editor.savingKey)}
           onChange={(event) => editor.setDraft(spec.key, event.target.value)}
           style={fieldStyle}
         />
-        <small style={quiet}>{configured ? 'يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.' : 'لا يوجد سجل إعداد لهذا المفتاح.'}</small>
+        <small style={quiet}>{isConfigured ? 'يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.' : 'حالة المفتاح السرّي غير معروضة لهذا الدور.'}</small>
       </label>
       <button
         type="button"
-        style={editor.canEdit && !editor.savingKey && draft.trim() ? actionStyle : disabledActionStyle}
-        disabled={!editor.canEdit || Boolean(editor.savingKey) || !draft.trim()}
+        style={editor.canEdit && editor.canEditSecrets && !editor.savingKey && draft.trim() ? actionStyle : disabledActionStyle}
+        disabled={!editor.canEdit || !editor.canEditSecrets || Boolean(editor.savingKey) || !draft.trim()}
         onClick={() => void editor.save(spec.key, draft, category)}
       >
         <Save size={14} /> {saving ? 'جارٍ الحفظ…' : configured ? 'استبدال' : 'حفظ'}
@@ -292,6 +296,9 @@ function EditorBody({ editor, children }: { editor: Editor; children: ReactNode 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       {!editor.canEdit && <p role="status" style={quiet}>هذه الإعدادات للمدير أو مسؤول المؤسسة فقط؛ العرض للقراءة دون تعديل.</p>}
+      <p role="status" style={{ ...quiet, padding: '9px 11px', border: '1px solid var(--border, #cbd5e1)', borderRadius: 8 }}>
+        تعديل مفاتيح الاتصال السرية موقوف مؤقتاً حتى اعتماد صلاحيات القراءة والكتابة في قاعدة البيانات. تبقى القيم الحالية مخفية ولا يمكن استبدالها من هذه الشاشة بعد.
+      </p>
       {children}
       <EditorFeedback editor={editor} />
     </div>

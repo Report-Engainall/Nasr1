@@ -14,6 +14,8 @@
     "src/components/AdminAiGovernanceWorkspace.tsx",
     "src/components/AdminCategoryTree.tsx",
     "src/components/AdminCustomer360.tsx",
+    "src/components/AdminCustomer360.source-gate.test.tsx",
+    "src/components/CustomerFinancialSourceNotice.test.tsx",
     "src/components/AdminOrderCreationDialog.test.tsx",
     "src/components/AdminOrderCreationDialog.tsx",
     "src/components/AdminPages.settings-architecture.test.tsx",
@@ -54,6 +56,9 @@
     "src/components/intelligence/EvidencePassport.tsx",
     "src/components/intelligence/EvidenceSourceComparisonPanel.test.tsx",
     "src/components/intelligence/ExecutiveLiquidityCommandCenter.tsx",
+    "src/components/intelligence/ExecutiveLiquidityCommandCenter.test.tsx",
+    "src/lib/intelligence/cash-account-balance-evidence.test.ts",
+    "src/lib/intelligence/cash-account-balance-evidence.ts",
     "src/components/intelligence/GrowthOpportunityRadar.test.tsx",
     "src/components/intelligence/GrowthOpportunityRadar.tsx",
     "src/components/intelligence/index.ts",
@@ -265,6 +270,8 @@
     "src/lib/intelligence/unavailable-product-search-demand-client.ts",
     "src/lib/intelligence/unavailable-product-search-demand-client.test.ts",
     "src/lib/intelligence/evidence-passport.ts",
-    "src/lib/intelligence/evidence-passport.test.ts"
+    "src/lib/intelligence/evidence-passport.test.ts",
+    "src/components/SupplierFinancialWorkspaceHub.test.tsx",
+    "src/lib/admin-access-matrix.test.ts"
   ]
 }

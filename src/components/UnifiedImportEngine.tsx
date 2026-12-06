@@ -25,6 +25,7 @@ import { useFetch } from "@/lib/useFetch";
 import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from "@/components/AdminPages";
+import { OnyxInventoryReconciliationWorkspace } from "@/components/OnyxInventoryReconciliationWorkspace";
 import {
   DataQualityAccumulator, assertImportFileSignature, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
@@ -455,6 +456,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
   const [applicationBusyId, setApplicationBusyId] = useState<string | null>(null);
   const [applicationNotice, setApplicationNotice] = useState<{ snapshotId: string; importKind: "products" | "customers" | "suppliers"; result: AdminImportApplicationResult } | null>(null);
   const [snapshotPreview, setSnapshotPreview] = useState<SnapshotPreviewState | null>(null);
+  const [reconciliationSnapshotId, setReconciliationSnapshotId] = useState<string | null>(null);
   const snapshotPreviewRequestId = useRef(0);
   const [duplicatePrompt, setDuplicatePrompt] = useState<DuplicatePrompt | null>(null);
   const [rowErrorState, setRowErrorState] = useState<{ jobId: string; rows: ImportRowErrorDetail[]; loading: boolean; error: string; offset: number; hasMore: boolean } | null>(null);
@@ -2395,7 +2397,13 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
                       {snapshotPreview?.snapshotId === snapshot.id ? "إغلاق المعاينة" : "معاينة الصفوف"}
                     </Button>
                     {snapshot.report_type === "inventory_stock" ? (
-                      <span className="privacy-note">تُعاين وتُعتمد تسوية هذا الرصيد من مركز لقطات أونكس، لكل مخزن على حدة.</span>
+                      <>
+                        <Button variant="outline" disabled={!canRollbackImport}
+                          onClick={() => setReconciliationSnapshotId(snapshot.id)}>
+                          مصالحة هذا الرصيد
+                        </Button>
+                        <span className="privacy-note">تفتح اللقطة المحددة مباشرة؛ لا يتغير رصيد المستودع قبل اعتماد المصالحة.</span>
+                      </>
                     ) : (
                       <>
                         <Button disabled={!canRollbackImport || Boolean(applicationBusyId) || snapshot.data_quality_score < 75 || !snapshot.import_kind || !isOnyxSnapshotApplicationEnabled(snapshot.import_kind)}
@@ -2614,6 +2622,15 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
             </tr>)}</tbody></table></TableWrap> : <Empty text="لا توجد لقطات جاهزة للمراجعة." />}
         </div>
       </section>
+      {reconciliationSnapshotId && (
+        <OnyxInventoryReconciliationWorkspace
+          key={reconciliationSnapshotId}
+          initialSnapshotId={reconciliationSnapshotId}
+          autoOpen
+          showLauncher={false}
+          onClose={() => setReconciliationSnapshotId(null)}
+        />
+      )}
     </AdminPage>
   );
 }

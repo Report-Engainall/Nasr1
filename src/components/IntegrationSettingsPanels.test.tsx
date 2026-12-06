@@ -70,25 +70,36 @@ describe("admin integration settings", () => {
     expect(container).not.toHaveTextContent("a-real-secret-value");
   });
 
-  it("writes a replacement secret only after the operator supplies a non-empty value", async () => {
+  it("keeps secret credential editing disabled until database authorization is accepted", () => {
     render(<WhatsAppIntegrationSettingsPanel />);
 
     const token = screen.getByLabelText("Meta Access Token");
     expect(token).toHaveValue("");
+    expect(token).toBeDisabled();
 
-    fireEvent.change(token, { target: { value: "replacement-token" } });
     const row = token.closest(".setting-row");
     if (!row) throw new Error("Expected the secret field to be inside its setting row.");
-    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "استبدال" }));
+    expect(within(row as HTMLElement).getByRole("button", { name: "استبدال" })).toBeDisabled();
+    expect(screen.getByText(/تعديل مفاتيح الاتصال السرية موقوف مؤقتاً حتى اعتماد صلاحيات القراءة والكتابة/)).toBeInTheDocument();
+    expect(mocks.updateSetting).not.toHaveBeenCalled();
+  });
+
+  it("saves a non-secret integration value through the existing settings service", async () => {
+    render(<WhatsAppIntegrationSettingsPanel />);
+
+    const phone = screen.getByLabelText("رقم المتجر الرسمي");
+    fireEvent.change(phone, { target: { value: "+967711111111" } });
+    const row = phone.closest(".setting-row");
+    if (!row) throw new Error("Expected the phone field to be inside its setting row.");
+    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "حفظ" }));
 
     await waitFor(() => {
       expect(mocks.updateSetting).toHaveBeenCalledWith(
-        "whatsapp_meta_access_token",
-        "replacement-token",
+        "whatsapp_business_phone",
+        "+967711111111",
         "integrations",
       );
       expect(mocks.refetch).toHaveBeenCalled();
-      expect(token).toHaveValue("");
     });
   });
 
