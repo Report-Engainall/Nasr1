@@ -17,7 +17,7 @@ import type { CustomerRetentionReport } from '@/lib/intelligence/customer-retent
 import { CustomerServiceCases } from '@/components/CustomerServiceCases';
 import { CustomerAssetsPanel } from '@/components/CustomerAssetsPanel';
 import { CustomerFinancialSourceNotice } from '@/components/CustomerFinancialSourceNotice';
-import { canReadCustomerAppLedger, fetchCustomerFinancialSourceChangeHistoryPage, fetchStaffCustomerFinancialSource, requestCustomerFinancialSourceChange, reviewCustomerFinancialSourceChange, type CustomerFinancialSource, type CustomerFinancialSourceMode, type CustomerFinancialSourceChangeHistoryItem, type CustomerFinancialSourceChangeHistoryCursor, type CustomerFinancialSourceReviewDecision } from '@/lib/customer-financial-source';
+import { canReadCustomerAppLedger, fetchCustomerFinancialSourceChangeHistoryPage, fetchStaffCustomerFinancialSource, isSameCustomerFinancialSourceVersion, requestCustomerFinancialSourceChange, reviewCustomerFinancialSourceChange, type CustomerFinancialSource, type CustomerFinancialSourceMode, type CustomerFinancialSourceChangeHistoryItem, type CustomerFinancialSourceChangeHistoryCursor, type CustomerFinancialSourceReviewDecision } from '@/lib/customer-financial-source';
 
 const CUSTOMER_SCOPE_BLOCKED_MESSAGE = 'العميل غير موجود في المؤسسة الحالية؛ تم إيقاف عرض ملفه.';
 const CUSTOMER360_LOAD_ERROR_MESSAGE = 'تعذر تحميل ملف العميل. تحقق من الاتصال والصلاحية ثم أعد المحاولة.';
@@ -1330,6 +1330,27 @@ export function AdminCustomer360({ customer, onClose }: { customer: Pick<Custome
       }
       const customerSummary = await fetchStaffCustomer360Summary(customer.id);
       if (!isCurrentRequest()) return;
+
+      // Bind the summary response to the exact source revision that authorized the read.
+      // A source cutover while the SECURITY DEFINER projection is in flight must drop
+      // the old APP_ONLY result before it can be rendered.
+      let confirmedSource: CustomerFinancialSource;
+      try {
+        confirmedSource = await fetchStaffCustomerFinancialSource(customer.id);
+      } catch {
+        if (!isCurrentRequest()) return;
+        setSummary(null);
+        setFinancialSourceError('تعذر إعادة التحقق من مصدر الحساب بعد تحميل الملخص المالي؛ أوقفنا عرضه حتى يؤكد الخادم المصدر نفسه.');
+        return;
+      }
+      if (!isCurrentRequest()) return;
+      if (!isSameCustomerFinancialSourceVersion(selectedSource, confirmedSource) ||
+          !canReadCustomerAppLedger(confirmedSource)) {
+        setFinancialSource(confirmedSource);
+        setSummary(null);
+        setFinancialSourceError('تغير مصدر الحساب المالي أثناء تحميل ملخص Customer 360؛ أسقطنا البيانات القديمة وأوقفنا العرض.');
+        return;
+      }
       setSummary(customerSummary);
     } catch (cause) {
       if (!isCurrentRequest()) return;

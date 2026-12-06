@@ -43,6 +43,13 @@ vi.mock("@/lib/supabase", () => ({
 }));
 vi.mock("@/lib/customer-financial-source", () => ({
   fetchStaffCustomerFinancialSource: mocks.fetchFinancialSource,
+  isSameCustomerFinancialSourceVersion: (expected: any, actual: any) => Boolean(
+    expected && actual && expected.revision === actual.revision &&
+    expected.source_mode === actual.source_mode && expected.source_status === actual.source_status &&
+    expected.source_as_of === actual.source_as_of && expected.last_synced_at === actual.last_synced_at &&
+    expected.verified_at === actual.verified_at && expected.is_stale === actual.is_stale &&
+    expected.can_read_app_ledger === actual.can_read_app_ledger
+  ),
   requestCustomerFinancialSourceChange: mocks.requestFinancialSourceChange,
   reviewCustomerFinancialSourceChange: mocks.reviewFinancialSourceChange,
   fetchCustomerFinancialSourceChangeHistoryPage: mocks.fetchFinancialSourceHistory,
@@ -111,6 +118,26 @@ describe("AdminCustomer360 financial source gate", () => {
   });
 
 
+
+  it("drops the APP_ONLY summary when the server source changes while the summary is loading", async () => {
+    let resolveSummary!: (value: unknown) => void;
+    mocks.fetchFinancialSource
+      .mockResolvedValueOnce(appOnlySource)
+      .mockResolvedValueOnce(onyxSource);
+    mocks.fetchSummary.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveSummary = resolve;
+    }));
+
+    render(<AdminCustomer360 customer={{ id: customerId }} onClose={vi.fn()} />);
+    await waitFor(() => expect(mocks.fetchSummary).toHaveBeenCalledWith(customerId));
+
+    await act(async () => { resolveSummary({ customer: { id: customerId }, finance_by_currency: [] }); });
+
+    await waitFor(() => expect(mocks.fetchFinancialSource).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/مصدر الحساب المحدد: Onyx Pro/)).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("تغير مصدر الحساب المالي أثناء تحميل ملخص Customer 360");
+    expect(screen.queryByText(/ملخص Customer 360 المالي/)).not.toBeInTheDocument();
+  });
 
   it("submits a source-change request with the selected customer, ERP scope and current revision", async () => {
     mocks.requestFinancialSourceChange.mockResolvedValue({
