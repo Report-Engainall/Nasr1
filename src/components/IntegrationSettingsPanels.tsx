@@ -97,7 +97,7 @@ function settingText(value: unknown): string {
   if (value == null) return '';
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  try { return JSON.stringify(value); } catch { return ''; }
+  try { return JSON.stringify(value) ?? ''; } catch { return ''; }
 }
 
 function useIntegrationEditor() {
@@ -168,7 +168,7 @@ function EditorFeedback({ editor }: { editor: Editor }) {
       )}
       {editor.refreshError && (
         <p role="alert" style={{ ...quiet, color: 'var(--danger, #b91c1c)' }}>
-          حُفظ التغيير، لكن تعذر تحديث القيم المعروضة: {editor.refreshError}
+          حُفظ التغيير، لكن تعذر تحديث القيم المعروضة. أعد المحاولة.
         </p>
       )}
     </>
@@ -282,7 +282,7 @@ function EditorBody({ editor, children }: { editor: Editor; children: ReactNode 
   if (editor.error && !Object.keys(editor.values).length) {
     return (
       <div style={{ display: 'grid', gap: 10 }}>
-        <p role="alert" style={{ ...quiet, color: 'var(--danger, #b91c1c)' }}>تعذر تحميل إعدادات التكامل: {editor.error}</p>
+        <p role="alert" style={{ ...quiet, color: 'var(--danger, #b91c1c)' }}>تعذر تحميل إعدادات التكامل. تحقق من الاتصال والصلاحية ثم أعد المحاولة.</p>
         <button type="button" style={actionStyle} onClick={() => void editor.refetch()}><RefreshCw size={15} /> إعادة المحاولة</button>
       </div>
     );
