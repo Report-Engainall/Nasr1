@@ -125,7 +125,7 @@ function useIntegrationEditor() {
       });
       setFeedback({ kind: 'success', text: 'تم حفظ الإعداد في حساب المؤسسة.' });
       await refetch();
-    } catch (cause) {
+    } catch {
       setFeedback({
         kind: 'error',
         text: 'تعذر حفظ الإعداد. تحقق من الصلاحية والاتصال ثم حاول مجدداً.',
