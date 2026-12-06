@@ -379,10 +379,10 @@ function AdminWorkspaceContent({
     case "finance":
       return (
         <>
-          <StaffFinancePage initialInvoiceId={recordContext?.kind === "invoice" ? recordContext.id : undefined} />
           {recordContext?.kind === "supplier_invoice" && user.roles.some((role) => role === "admin" || role === "manager" || role === "accountant")
             ? <SupplierInvoiceWorkspace mode="review" initialInvoiceId={recordContext.id} />
             : null}
+          <StaffFinancePage initialInvoiceId={recordContext?.kind === "invoice" ? recordContext.id : undefined} />
           {user.roles.some((role) => role === "admin" || role === "manager" || role === "accountant")
             ? <GeneralLedgerWorkspace />
             : null}
