@@ -14,6 +14,8 @@
     "src/components/AdminAiGovernanceWorkspace.tsx",
     "src/components/AdminCategoryTree.tsx",
     "src/components/AdminCustomer360.tsx",
+    "src/components/AdminCustomer360.source-gate.test.tsx",
+    "src/components/CustomerFinancialSourceNotice.test.tsx",
     "src/components/AdminOrderCreationDialog.test.tsx",
     "src/components/AdminOrderCreationDialog.tsx",
     "src/components/AdminPages.settings-architecture.test.tsx",
