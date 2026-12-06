@@ -395,22 +395,40 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
       const filterOrderId = isCapture
         ? (requestedOrderId === undefined ? purchaseOrderId || null : requestedOrderId)
         : null;
+      const exactLinkedInvoiceLookup = mode === "review" &&
+        typeof initialInvoiceId === "string" &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(initialInvoiceId) &&
+        requestedOffset === 0 &&
+        requestedStatus === "all" &&
+        requestedQuery === initialInvoiceId;
       const result = await fetchSupplierInvoiceWorkspace({
         purchaseOrderId: filterOrderId,
-        limit: 25,
+        limit: exactLinkedInvoiceLookup ? 100 : 25,
         offset: requestedOffset,
         search: requestedQuery,
         matchStatus: requestedStatus,
       });
       if (requestId !== workspaceRequestRef.current) return null;
-      setWorkspace(result);
+      const exactInvoiceFound = exactLinkedInvoiceLookup &&
+        result.invoices.some((invoice) => invoice.id === initialInvoiceId);
+      const displayedResult = exactLinkedInvoiceLookup && !exactInvoiceFound
+        ? { ...result, invoices: [], invoiceCount: 0, hasMore: false }
+        : result;
+      setWorkspace(displayedResult);
       setOrderOptions(result.purchaseOrders);
-      setSelectedInvoiceId((current) =>
-        current && result.invoices.some((invoice) => invoice.id === current)
-          ? current
-          : result.invoices[0]?.id ?? null
-      );
-      return result;
+      if (exactLinkedInvoiceLookup) {
+        setSelectedInvoiceId(exactInvoiceFound ? initialInvoiceId! : null);
+        if (!exactInvoiceFound) {
+          setError("لم يتم العثور على الفاتورة المرجعية المطلوبة. لم يتم فتح فاتورة أخرى بدلاً منها.");
+        }
+      } else {
+        setSelectedInvoiceId((current) =>
+          current && result.invoices.some((invoice) => invoice.id === current)
+            ? current
+            : result.invoices[0]?.id ?? null
+        );
+      }
+      return displayedResult;
     } catch (cause) {
       if (requestId === workspaceRequestRef.current) {
         setError(supplierInvoiceUnavailableMessage(cause));
@@ -419,7 +437,7 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
     } finally {
       if (requestId === workspaceRequestRef.current) setLoading(false);
     }
-  }, [canUseFinance, isCapture, purchaseOrderId, invoiceQuery, invoiceStatusFilter, user?.id, user?.profileId, sessionRevision]);
+  }, [canUseFinance, isCapture, mode, initialInvoiceId, purchaseOrderId, invoiceQuery, invoiceStatusFilter, user?.id, user?.profileId, sessionRevision]);
 
   useEffect(() => {
     // Invalidate and clear user-scoped invoice rows before loading the next identity.
