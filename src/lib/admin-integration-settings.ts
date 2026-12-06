@@ -15,7 +15,7 @@ export const INTEGRATION_SETTING_VALUE_KEYS = [
   'onyx_order_storage_method', 'onyx_pricing_currency', 'onyx_price_level', 'onyx_stock_sync_percent',
   'onyx_reservation_hours', 'onyx_order_expiry_days', 'onyx_order_type', 'onyx_priority_fulfillment',
   'onyx_warehouse_mapping', 'onyx_default_warehouse', 'onyx_groups', 'onyx_accounts', 'onyx_sales_rep',
-  'onyx_collector', 'onyx_authorized_user', 'whatsapp_business_phone', 'whatsapp_business_phone_number_id',
+  'onyx_collector', 'onyx_authorized_user', 'onyx_live_mode', 'whatsapp_business_phone', 'whatsapp_business_phone_number_id',
   'whatsapp_webhook_url', 'whatsapp_notify_order_created', 'whatsapp_notify_order_status', 'whatsapp_notify_admin_sales',
 ] as const;
 
