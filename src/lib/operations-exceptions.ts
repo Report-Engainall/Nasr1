@@ -274,12 +274,18 @@ export function buildOperationsExceptions(
 
 const SUPPLIER_OUTFLOW_PREFIX = "supplier-invoice-outflow:";
 const SUPPLIER_INVOICE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const STRICT_ISO_INSTANT = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,9})?(?:Z|[+-]\\d{2}:\\d{2})$/;
+const STRICT_ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function strictInstant(value: unknown): number | null {
   if (typeof value !== "string" || !STRICT_ISO_INSTANT.test(value)) return null;
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : null;
+}
+
+function strictDay(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = Date.parse(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed) && new Date(parsed).toISOString().slice(0, 10) === value;
 }
 
 /**
@@ -303,10 +309,9 @@ export function buildSupplierDueDateExceptions(
     data.schedule.completeness !== "COMPLETE" ||
     data.schedule.quality !== "ACCEPTABLE" ||
     asOfMs === null ||
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(data.period.from) ||
-    !/^\\d{4}-\\d{2}-\\d{2}$/.test(data.period.to) ||
-    !Number.isFinite(Date.parse(data.period.from + "T00:00:00.000Z")) ||
-    !Number.isFinite(Date.parse(data.period.to + "T00:00:00.000Z")) ||
+    !strictDay(data.period.from) ||
+    !strictDay(data.period.to) ||
+    !Number.isFinite(new Date(nowMs).getTime()) ||
     data.period.from > data.period.to
   ) return [];
 
@@ -319,7 +324,7 @@ export function buildSupplierDueDateExceptions(
     const invoiceId = entry.id.startsWith(SUPPLIER_OUTFLOW_PREFIX)
       ? entry.id.slice(SUPPLIER_OUTFLOW_PREFIX.length)
       : "";
-    const dueDateMs = /^\\d{4}-\\d{2}-\\d{2}$/.test(entry.dueDate)
+    const dueDateMs = /^\d{4}-\d{2}-\d{2}$/.test(entry.dueDate)
       ? Date.parse(entry.dueDate + "T00:00:00.000Z")
       : Number.NaN;
     if (
