@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
@@ -68,9 +68,42 @@ export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { in
     role === "admin" || role === "manager" || role === "accountant"
   ));
   const [tab, setTab] = useState<SupplierFinanceTab>(initialSupplierInvoiceId ? "invoice-review" : "payments");
+  const [focusedTab, setFocusedTab] = useState<SupplierFinanceTab | null>(null);
+  const tabButtonRefs = useRef<Partial<Record<SupplierFinanceTab, HTMLButtonElement>>>({});
   useEffect(() => {
-    if (initialSupplierInvoiceId) setTab("invoice-review");
+    if (initialSupplierInvoiceId) {
+      setTab("invoice-review");
+      setFocusedTab(null);
+    }
   }, [initialSupplierInvoiceId]);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const currentIndex = Math.max(0, tabs.findIndex((item) => item.id === (focusedTab ?? tab)));
+    let nextIndex = currentIndex;
+
+    // In this RTL tablist, Left moves toward the next tab visually and Right toward the previous tab.
+    switch (event.key) {
+      case "ArrowLeft":
+        nextIndex = (currentIndex + 1) % tabs.length;
+        break;
+      case "ArrowRight":
+        nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        break;
+      case "Home":
+        nextIndex = 0;
+        break;
+      case "End":
+        nextIndex = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    setFocusedTab(nextTab.id);
+    tabButtonRefs.current[nextTab.id]?.focus();
+  }
 
   const [accounts, setAccounts] = useState<SupplierFinanceLedgerAccount[]>([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
@@ -142,7 +175,7 @@ export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { in
         </p>
       </header>
 
-      <div role="tablist" aria-label="مساحات العمل المالية للموردين" style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
+      <div role="tablist" aria-label="مساحات العمل المالية للموردين" aria-orientation="horizontal" onKeyDown={handleTabKeyDown} style={{ display: "flex", flexWrap: "wrap", gap: 7 }}>
         {tabs.map((item) => (
           <button
             key={item.id}
@@ -151,9 +184,17 @@ export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { in
             role="tab"
             aria-selected={tab === item.id}
             aria-controls="supplier-finance-panel"
-            tabIndex={tab === item.id ? 0 : -1}
+            tabIndex={(focusedTab ?? tab) === item.id ? 0 : -1}
+            ref={(node) => {
+              if (node) tabButtonRefs.current[item.id] = node;
+              else delete tabButtonRefs.current[item.id];
+            }}
             className={tab === item.id ? "btn primary" : "btn outline"}
-            onClick={() => setTab(item.id)}
+            onFocus={() => setFocusedTab(item.id)}
+            onClick={() => {
+              setTab(item.id);
+              setFocusedTab(item.id);
+            }}
           >
             {item.label}
           </button>
@@ -183,7 +224,7 @@ export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { in
         </div>
       )}
 
-      <div id="supplier-finance-panel" role="tabpanel" aria-labelledby={"supplier-finance-tab-" + tab} style={{ minWidth: 0 }}>
+      <div id="supplier-finance-panel" role="tabpanel" tabIndex={0} aria-labelledby={"supplier-finance-tab-" + tab} style={{ minWidth: 0 }}>
         <Suspense fallback={<p role="status" style={{ color: "var(--muted-foreground, #64748b)" }}>جار تحميل مساحة العمل...</p>}>
           {tab === "payments" && <PaymentWorkspace accounts={accounts} onRefresh={refreshFinanceViews} />}
           {tab === "invoice-capture" && <InvoiceWorkspace mode="capture" accounts={accounts} onRefresh={refreshFinanceViews} />}

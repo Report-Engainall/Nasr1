@@ -74,6 +74,45 @@ describe("supplier financial workspace hub", () => {
     expect(await screen.findByText("supplier-account-activity-mounted")).toBeInTheDocument();
   });
 
+  it("supports RTL keyboard navigation with manual tab activation", async () => {
+    render(createElement(SupplierFinancialWorkspaceHub));
+
+    const paymentsTab = screen.getByRole("tab", { name: "المدفوعات والتسويات" });
+    const captureTab = screen.getByRole("tab", { name: "إدخال فواتير الموردين" });
+    const activityTab = screen.getByRole("tab", { name: "كشف حساب المورد" });
+
+    expect(await screen.findByText("supplier-payment-workspace-mounted")).toBeInTheDocument();
+    expect(paymentsTab).toHaveAttribute("tabindex", "0");
+
+    paymentsTab.focus();
+    fireEvent.keyDown(paymentsTab, { key: "ArrowLeft" });
+    expect(captureTab).toHaveFocus();
+    expect(captureTab).toHaveAttribute("tabindex", "0");
+    expect(captureTab).toHaveAttribute("aria-selected", "false");
+    expect(paymentsTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("supplier-payment-workspace-mounted")).toBeInTheDocument();
+
+    fireEvent.click(captureTab);
+    expect(captureTab).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("supplier-invoice-capture-mounted")).toBeInTheDocument();
+
+    fireEvent.keyDown(captureTab, { key: "End" });
+    expect(activityTab).toHaveFocus();
+    expect(activityTab).toHaveAttribute("aria-selected", "false");
+    expect(captureTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(activityTab, { key: "Home" });
+    expect(paymentsTab).toHaveFocus();
+
+    fireEvent.keyDown(paymentsTab, { key: "ArrowRight" });
+    expect(activityTab).toHaveFocus();
+    expect(captureTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(activityTab);
+    expect(activityTab).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("supplier-account-activity-mounted")).toBeInTheDocument();
+  });
+
   it("opens supplier invoice review and forwards an intelligence invoice reference", async () => {
     const invoiceId = "11111111-1111-4111-8111-111111111111";
     const { rerender } = render(createElement(SupplierFinancialWorkspaceHub));
