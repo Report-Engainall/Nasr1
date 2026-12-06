@@ -226,9 +226,11 @@ function SettingSecretRow({
   const saving = editor.savingKey === spec.key;
   return (
     <div className="setting-row">
-      <label style={{ display: 'grid', gap: 6, flex: 1, minWidth: 0 }}>
+      <label htmlFor={`integration-setting-${spec.key}`} style={{ display: 'grid', gap: 6, flex: 1, minWidth: 0 }}>
         <span>{spec.label}</span>
         <input
+          id={`integration-setting-${spec.key}`}
+          aria-label={spec.label}
           type="password"
           autoComplete="new-password"
           value={draft}
