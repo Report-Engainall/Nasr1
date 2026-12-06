@@ -17,6 +17,7 @@ describe('admin integration settings authorization guard', () => {
 
   it('keeps ordinary allowlisted integration settings writable', () => {
     expect(INTEGRATION_SETTING_VALUE_KEYS).toContain('whatsapp_business_phone');
+    expect(INTEGRATION_SETTING_VALUE_KEYS).toContain('onyx_live_mode');
     for (const key of INTEGRATION_SETTING_VALUE_KEYS) {
       expect(isAdminIntegrationSecretSettingKey(key)).toBe(false);
       expect(() => assertAdminIntegrationSettingWritable(key)).not.toThrow();
