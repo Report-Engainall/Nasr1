@@ -23,13 +23,13 @@ export function parseCatalogSearch(search: Record<string, unknown>): CatalogSear
   if (typeof search.category === "string" && CATALOG_UUID.test(search.category.trim())) {
     parsed.category = search.category.trim();
   }
-  if (search.available === "1") parsed.available = "1";
+  if (search.available === "1" || search.available === 1) parsed.available = "1";
   if (typeof search.brand === "string" && CATALOG_UUID.test(search.brand.trim())) {
     parsed.brand = search.brand.trim();
   }
   if (typeof search.unit === "string" && search.unit.trim().length > 0 && search.unit.trim().length <= 40) {
     parsed.unit = search.unit.trim();
   }
-  if (search.priced === "1") parsed.priced = "1";
+  if (search.priced === "1" || search.priced === 1) parsed.priced = "1";
   return parsed;
 }
