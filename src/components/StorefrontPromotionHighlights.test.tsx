@@ -25,6 +25,7 @@ const promotions: Promotion[] = [
     start_date: "2026-12-01",
     end_date: "2026-12-31",
     is_active: true,
+    created_at: "2026-11-30T00:00:00.000Z",
   },
   {
     id: "offer-2",
@@ -35,6 +36,7 @@ const promotions: Promotion[] = [
     start_date: "2026-11-01",
     end_date: "2026-11-30",
     is_active: false,
+    created_at: "2026-10-31T00:00:00.000Z",
   },
 ];
 

@@ -38,6 +38,20 @@ import { AdminAccessMatrix } from '@/components/AdminAccessMatrix';
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { AiGatewayOperationsPanel } from '@/components/intelligence';
+import { OnyxIntegrationSettingsPanel, WhatsAppIntegrationSettingsPanel } from '@/components/IntegrationSettingsPanels';
+
+function IntegrationsSettingsTab() {
+  const [integration, setIntegration] = useState<'onyx' | 'whatsapp'>('onyx');
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" className={integration === 'onyx' ? 'active' : ''} aria-pressed={integration === 'onyx'} onClick={() => setIntegration('onyx')}>Onyx Pro ERP</button>
+        <button type="button" className={integration === 'whatsapp' ? 'active' : ''} aria-pressed={integration === 'whatsapp'} onClick={() => setIntegration('whatsapp')}>WhatsApp Business</button>
+      </div>
+      {integration === 'onyx' ? <OnyxIntegrationSettingsPanel /> : <WhatsAppIntegrationSettingsPanel />}
+    </div>
+  );
+}
 import {
   ADMIN_THEME_PRESETS,
   ADMIN_THEME_UPDATE_EVENT,
@@ -1223,7 +1237,7 @@ export function SettingsPage({ onNotice }: { onNotice: (m: string) => void }) {
   const canManageRoles = Boolean(user?.roles.includes('admin'));
   const canManageStorefrontContent = Boolean(user?.roles.some((role) => role === 'admin' || role === 'manager'));
   const { data: settings, loading, error, refetch } = useFetch(fetchSettings);
-  const [tab, setTab] = useState<'general' | 'storefront' | 'appearance' | 'access' | 'announcements'>('general');
+  const [tab, setTab] = useState<'general' | 'storefront' | 'appearance' | 'access' | 'announcements' | 'integrations'>('general');
   const [saving, setSaving] = useState(false);
   const map = useMemo(() => { const m: Record<string, unknown> = {}; settings?.forEach((s: AdminSetting) => m[s.key] = s.value); return m; }, [settings]);
   const savedTheme = useMemo(
@@ -1260,6 +1274,7 @@ export function SettingsPage({ onNotice }: { onNotice: (m: string) => void }) {
         {canManageStorefrontContent && <>
           <button type="button" className={tab === 'announcements' ? 'active' : ''} aria-pressed={tab === 'announcements'} onClick={() => setTab('announcements')}>إعلانات المتجر</button>
         </>}
+        {canManageStorefrontContent && <button type="button" className={tab === 'integrations' ? 'active' : ''} aria-pressed={tab === 'integrations'} onClick={() => setTab('integrations')}>التكاملات (Onyx / WhatsApp)</button>}
         {canManageRoles && <button type="button" className={tab === 'access' ? 'active' : ''} aria-pressed={tab === 'access'} onClick={() => setTab('access')}>المستخدمون والصلاحيات</button>}
       </div>
       {tab === 'general' && <SettingsPanel title="معلومات المتجر"><SettingInput label="اسم المتجر" value={(map.store_name as string) ?? ''} onSave={(v) => save('store_name', v, 'general')} saving={saving} /><SettingInput label="الوصف المختصر" value={(map.store_tagline as string) ?? ''} onSave={(v) => save('store_tagline', v, 'general')} saving={saving} /><SettingInput label="الهاتف" value={(map.store_phone as string) ?? ''} onSave={(v) => save('store_phone', v, 'general')} saving={saving} /><SettingInput label="البريد" value={(map.store_email as string) ?? ''} onSave={(v) => save('store_email', v, 'general')} saving={saving} /><SettingInput label="العنوان" value={(map.store_address as string) ?? ''} onSave={(v) => save('store_address', v, 'general')} saving={saving} /></SettingsPanel>}
@@ -1336,6 +1351,7 @@ export function SettingsPage({ onNotice }: { onNotice: (m: string) => void }) {
         </section>
       </SettingsPanel>}
 
+      {tab === 'integrations' && canManageStorefrontContent && <IntegrationsSettingsTab />}
       {tab === 'announcements' && canManageStorefrontContent && <StorefrontAnnouncementManager onNotice={onNotice} />}
       {tab === 'access' && canManageRoles && user && <>
         <AdminAccessMatrix />
@@ -1670,11 +1686,11 @@ function OrganizationRoleManagement({ currentProfileId, onNotice }: { currentPro
   </SettingsPanel>;
 }
 
-function SettingsPanel({ title, children }: { title: string; children: React.ReactNode }) {
+export function SettingsPanel({ title, children }: { title: string; children: React.ReactNode }) {
   return <WorkspaceSectionGroup icon={Settings} title={title} className="settings-panel" contentClassName="settings-body">{children}</WorkspaceSectionGroup>;
 }
-function SettingInput({ label, value, onSave, saving }: { label: string; value: string; onSave: (v: string) => void; saving: boolean }) { const [v, setV] = useState(value); useEffect(() => setV(value), [value]); return <div className="setting-row"><label><span>{label}</span><input value={v} onChange={(e) => setV(e.target.value)} /></label><Button variant="outline" onClick={() => onSave(v)} disabled={saving}>حفظ</Button></div>; }
-function SettingToggle({ label, value, onSave, saving }: { label: string; value: boolean; onSave: (v: boolean) => void; saving: boolean }) { return <div className="setting-row"><div className="setting-label"><span>{label}</span><label className="switch"><input type="checkbox" checked={value} onChange={(e) => onSave(e.target.checked)} disabled={saving} /><span /></label></div></div>; }
+export function SettingInput({ label, value, onSave, saving }: { label: string; value: string; onSave: (v: string) => void; saving: boolean }) { const [v, setV] = useState(value); useEffect(() => setV(value), [value]); return <div className="setting-row"><label><span>{label}</span><input value={v} onChange={(e) => setV(e.target.value)} /></label><Button variant="outline" onClick={() => onSave(v)} disabled={saving}>حفظ</Button></div>; }
+export function SettingToggle({ label, value, onSave, saving }: { label: string; value: boolean; onSave: (v: boolean) => void; saving: boolean }) { return <div className="setting-row"><div className="setting-label"><span>{label}</span><label className="switch"><input type="checkbox" checked={value} onChange={(e) => onSave(e.target.checked)} disabled={saving} /><span /></label></div></div>; }
 function SettingColor({ label, value, onSave, saving }: { label: string; value: string; onSave: (v: string) => void; saving: boolean }) { return <div className="setting-row"><label><span>{label}</span><input type="color" value={value} onChange={(e) => onSave(e.target.value)} disabled={saving} /></label></div>; }
 
 // ─── Shared components ───
