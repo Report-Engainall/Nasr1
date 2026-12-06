@@ -522,9 +522,10 @@ test("advanced search recovers from a category-source failure", async ({ page })
   expect(pageErrors).toEqual([]);
 });
 
-test("catalog page uses the deployed five-argument RPC and ignores stale unsupported filters", async ({ page }) => {
+test("catalog page round-trips brand, sale unit and price visibility through the extended server RPC", async ({ page }) => {
   const pageErrors: string[] = [];
   const organizationId = "11111111-1111-4111-8111-111111111111";
+  const brandId = "a1000000-0000-4000-8000-000000000777";
   const catalogCalls: Array<Record<string, unknown>> = [];
   const headers = {
     "access-control-allow-origin": "*",
@@ -564,7 +565,10 @@ test("catalog page uses the deployed five-argument RPC and ignores stale unsuppo
           page_size: typeof catalogRequest.p_page_size === "number" ? catalogRequest.p_page_size : 24,
           total_count: 0,
           total_pages: 0,
-          // This matches the live Supabase payload: there is no advanced filters object.
+          filters: {
+            brands: [{ id: brandId, name: "علامة اختبار", name_en: "Test brand" }],
+            units: ["كيس", "كرتون"],
+          },
           items: [],
         }),
       });
@@ -591,45 +595,61 @@ test("catalog page uses the deployed five-argument RPC and ignores stale unsuppo
     await route.abort("blockedbyclient");
   });
 
-  await page.goto("/search/advanced");
-  await expect(page.getByRole("heading", { name: "البحث المتقدم", exact: true })).toBeVisible();
-  await expect(page.locator("#advanced-storefront-brand")).toBeDisabled();
-  await expect(page.locator("#advanced-storefront-unit")).toBeDisabled();
-  await expect(page.getByLabel("إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط")).toBeDisabled();
-
-  await page.getByLabel("اسم الصنف أو رمز الصنف أو SKU أو الباركود").fill("رز");
-  await page.getByLabel("عرض الأصناف ذات الرصيد المتاح المعروف فقط").check();
-  await page.getByRole("button", { name: "عرض النتائج" }).click();
-
-  await expect(page).toHaveURL(/\/catalog(?:\?|$)/);
+  await page.goto(`/catalog?q=رز&available=1&brand=${brandId}&unit=%D9%83%D8%B1%D8%AA%D9%88%D9%86&priced=1`);
   await expect(page.getByRole("heading", { name: "المنتجات", exact: true })).toBeVisible();
   await expect(page.getByText("تعذر تحميل صفحة الكتالوج من الخادم.")).toHaveCount(0);
+
+  const brandSelect = page.getByLabel("العلامة التجارية");
+  const unitSelect = page.getByLabel("وحدة البيع");
+  const pricedOnly = page.getByLabel("ذات السعر المصرح بعرضه فقط");
+  await expect(brandSelect).toBeEnabled();
+  await expect(unitSelect).toBeEnabled();
+  await expect(brandSelect).toHaveValue(brandId);
+  await expect(brandSelect.getByRole("option", { name: "علامة اختبار", exact: true })).toHaveCount(1);
+  await expect(unitSelect).toHaveValue("كرتون");
+  await expect(unitSelect.getByRole("option", { name: "كرتون", exact: true })).toHaveCount(1);
+  await expect(pricedOnly).toBeChecked();
+
+  const expectedActive = {
+    p_search: "رز",
+    p_category_id: null,
+    p_page: 1,
+    p_page_size: 24,
+    p_available_only: true,
+    p_brand_id: brandId,
+    p_unit: "كرتون",
+    p_price_displayable_only: true,
+    p_product_id: null,
+  };
   await expect.poll(() => catalogCalls.some((call) =>
-    call.p_search === "رز" &&
-    call.p_category_id === null &&
-    call.p_available_only === true &&
-    Object.keys(call).sort().join(",") === [
-      "p_available_only",
-      "p_category_id",
-      "p_page",
-      "p_page_size",
-      "p_search",
-    ].sort().join(",")
+    Object.entries(expectedActive).every(([key, value]) => call[key] === value) &&
+    Object.keys(call).length === Object.keys(expectedActive).length
   )).toBe(true);
 
-  // Legacy links may still contain filters from a previous release; they must not break catalog loading.
-  await page.goto("/catalog?q=رز&brand=a1000000-0000-4000-8000-000000000777&unit=%D9%83%D8%B1%D8%AA%D9%88%D9%86&priced=1");
-  await expect(page.getByRole("heading", { name: "المنتجات", exact: true })).toBeVisible();
-  await expect(page.getByText("تعذر تحميل صفحة الكتالوج من الخادم.")).toHaveCount(0);
+  // Clearing facets must remove URL state and send explicit neutral values to the server.
+  await page.getByRole("button", { name: "مسح الفلاتر" }).click();
+  await expect.poll(() => {
+    const search = new URL(page.url()).searchParams;
+    return search.get("q") === "رز"
+      && !search.has("brand")
+      && !search.has("unit")
+      && !search.has("priced")
+      && !search.has("available");
+  }).toBe(true);
+  const expectedCleared = {
+    p_search: "رز",
+    p_category_id: null,
+    p_page: 1,
+    p_page_size: 24,
+    p_available_only: false,
+    p_brand_id: null,
+    p_unit: null,
+    p_price_displayable_only: false,
+    p_product_id: null,
+  };
   await expect.poll(() => catalogCalls.some((call) =>
-    call.p_search === "رز" &&
-    Object.keys(call).sort().join(",") === [
-      "p_available_only",
-      "p_category_id",
-      "p_page",
-      "p_page_size",
-      "p_search",
-    ].sort().join(",")
+    Object.entries(expectedCleared).every(([key, value]) => call[key] === value) &&
+    Object.keys(call).length === Object.keys(expectedCleared).length
   )).toBe(true);
 
   expect(pageErrors).toEqual([]);
