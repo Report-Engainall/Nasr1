@@ -83,6 +83,7 @@ const StaffQuotesPage = lazy(async () => ({ default: (await import('@/components
 const StaffFinancePage = lazy(async () => ({ default: (await import('@/components/CustomerWorkflows')).StaffFinancePage }));
 const GeneralLedgerWorkspace = lazy(async () => ({ default: (await import('@/components/GeneralLedgerWorkspace')).GeneralLedgerWorkspace }));
 const SupplierFinancialWorkspaceHub = lazy(async () => ({ default: (await import('@/components/SupplierFinancialWorkspaceHub')).SupplierFinancialWorkspaceHub }));
+const SupplierInvoiceWorkspace = lazy(async () => ({ default: (await import('@/components/SupplierInvoiceWorkspace')).SupplierInvoiceWorkspace }));
 import {
   CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
 } from '@/components/ui/command';
@@ -198,6 +199,10 @@ function AdminWorkspaceContent({
       returnToView: view, returnToOrderDetailId: orderDetailId,
     });
     onNavigate(destination);
+  };
+  const openSupplierInvoice = (invoiceId: string) => {
+    keepSourceContext("supplier_invoice", invoiceId, "فاتورة مورد", "مرجع فاتورة من سجل الاستحقاقات الموثقة", "finance");
+    onNotice("تم فتح مساحة مراجعة فاتورة المورد المحددة.");
   };
 
   switch (view) {
@@ -351,7 +356,7 @@ function AdminWorkspaceContent({
     case "exports":
       return <AsyncExportCenter />;
     case "operations":
-      return <OperationsCenter onNotice={onNotice} onOpenTask={(taskId) => { setNotificationTaskId(taskId); onNavigate("tasks"); }} />;
+      return <OperationsCenter onNotice={onNotice} onOpenTask={(taskId) => { setNotificationTaskId(taskId); onNavigate("tasks"); }} onOpenSupplierInvoice={openSupplierInvoice} />;
     case "system-health":
       return <SystemHealthScreen />;
     case "error-log":
@@ -375,6 +380,9 @@ function AdminWorkspaceContent({
       return (
         <>
           <StaffFinancePage initialInvoiceId={recordContext?.kind === "invoice" ? recordContext.id : undefined} />
+          {recordContext?.kind === "supplier_invoice" && user.roles.some((role) => role === "admin" || role === "manager" || role === "accountant")
+            ? <SupplierInvoiceWorkspace mode="review" initialInvoiceId={recordContext.id} />
+            : null}
           {user.roles.some((role) => role === "admin" || role === "manager" || role === "accountant")
             ? <GeneralLedgerWorkspace />
             : null}
