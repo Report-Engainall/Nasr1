@@ -180,6 +180,8 @@ function resolveBankClosing(
     statement.periodFrom <= statement.periodTo &&
     run &&
     run.outcome === "VERIFIED" &&
+    run.reviewedBy !== statement.createdBy &&
+    statement.lineCount > 0 &&
     run.unmatchedStatementLines === 0 &&
     run.unmatchedLedgerLines === 0 &&
     statement.matchedCount === statement.lineCount &&

@@ -84,8 +84,8 @@ function bankStatement(input: Partial<FinanceBankStatement> = {}): FinanceBankSt
     createdBy: ids.submitter,
     createdAt: "2026-11-17T00:35:00.000Z",
     lines: [],
-    lineCount: 0,
-    matchedCount: 0,
+    lineCount: 2,
+    matchedCount: 2,
     latestRun: {
       id: ids.run,
       runNumber: 1,
@@ -190,7 +190,7 @@ describe("verified cash account balance evidence", () => {
       periodTo: "2026-11-16",
       statementReference: "BANK-2026-1116",
       statementId: ids.statement,
-      matchedLineCount: 0,
+      matchedLineCount: 2,
     });
   });
 
@@ -208,6 +208,31 @@ describe("verified cash account balance evidence", () => {
           unmatchedStatementLines: 1,
         },
       })],
+    }), ids.mapping);
+    expect(result.bankClosing?.status).toBe("NEEDS_REVIEW");
+    expect(result.bankClosing?.closingBalance).toBeNull();
+  });
+
+  it("withholds a bank closing when the reconciliation reviewer created the bank statement", () => {
+    const statement = bankStatement({
+      latestRun: { ...bankStatement().latestRun!, reviewedBy: ids.submitter },
+    });
+    const result = getVerifiedCashAccountPosition(workspace({
+      accounts: [account("bank")],
+      evidence: [evidence({ id: ids.bankDocument, evidenceKind: "bank_statement" })],
+      openingBalances: [],
+      statements: [statement],
+    }), ids.mapping);
+    expect(result.bankClosing?.status).toBe("NEEDS_REVIEW");
+    expect(result.bankClosing?.closingBalance).toBeNull();
+  });
+
+  it("withholds a bank closing for an empty statement even when zero rows appear matched", () => {
+    const result = getVerifiedCashAccountPosition(workspace({
+      accounts: [account("bank")],
+      evidence: [evidence({ id: ids.bankDocument, evidenceKind: "bank_statement" })],
+      openingBalances: [],
+      statements: [bankStatement({ lineCount: 0, matchedCount: 0 })],
     }), ids.mapping);
     expect(result.bankClosing?.status).toBe("NEEDS_REVIEW");
     expect(result.bankClosing?.closingBalance).toBeNull();
