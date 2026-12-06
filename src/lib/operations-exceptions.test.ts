@@ -164,6 +164,7 @@ describe("buildOperationsExceptions", () => {
 
 describe("buildSupplierDueDateExceptions", () => {
   const invoiceId = "8d319a2e-1f6e-4ac2-9df4-7ec4ec4b6e11";
+  const invoiceEvidenceId = "supplier-invoice:" + invoiceId;
   const evidenceRecordId = "b7a2b5d1-4897-4d6b-a978-94e24813c120";
   const evidenceId = "supplier-invoice-due-date:" + evidenceRecordId;
   const asOf = "2026-12-07T02:00:00.000Z";
@@ -196,7 +197,7 @@ describe("buildSupplierDueDateExceptions", () => {
             quality: "ACCEPTABLE",
             asOf,
             lineage: {
-              evidenceIds: [evidenceId],
+              evidenceIds: [invoiceEvidenceId, evidenceId],
               formulaId: "nasr1.supplier-posted-payable-after-settlements",
               formulaVersion: "1",
             },
@@ -204,8 +205,19 @@ describe("buildSupplierDueDateExceptions", () => {
         }],
         warnings: [],
       },
-      evidenceCount: 1,
+      evidenceCount: 2,
       evidenceRecords: [{
+        id: invoiceEvidenceId,
+        source: { kind: "TABLE", name: "purchase_supplier_invoices", recordId: invoiceId },
+        sourceTimestamp: "2026-11-15T10:00:00.000Z",
+        asOf,
+        period: { from: "2026-12-07", to: "2027-01-06" },
+        currency: "YER",
+        status: "VERIFIED",
+        completeness: "COMPLETE",
+        quality: "ACCEPTABLE",
+        warnings: [],
+      }, {
         id: evidenceId,
         source: { kind: "TABLE", name: "purchase_supplier_invoice_due_dates", recordId: evidenceRecordId },
         sourceTimestamp: "2026-12-07T01:55:00.000Z",
