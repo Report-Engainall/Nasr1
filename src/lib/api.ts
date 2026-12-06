@@ -2461,7 +2461,7 @@ export async function fetchIntegrationSettings(): Promise<IntegrationSettingsSna
       .in('key', [...INTEGRATION_SETTING_VALUE_KEYS])),
     readWithRetry(() => supabase
       .from('admin_settings')
-      .select('key,value')
+      .select('key')
       .eq('organization_id', orgId)
       .in('key', [...ADMIN_INTEGRATION_SECRET_SETTING_KEYS])),
   ]);
@@ -2472,7 +2472,7 @@ export async function fetchIntegrationSettings(): Promise<IntegrationSettingsSna
   const configured: Record<string, boolean> = Object.fromEntries(
     ADMIN_INTEGRATION_SECRET_SETTING_KEYS.map((key) => [key, false]),
   );
-  for (const row of secretRows ?? []) configured[row.key] = String(row.value ?? '').trim().length > 0;
+  for (const row of secretRows ?? []) configured[row.key] = true;
 
   return { values, configured };
 }
