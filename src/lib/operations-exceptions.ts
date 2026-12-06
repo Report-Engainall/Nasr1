@@ -347,23 +347,42 @@ export function buildSupplierDueDateExceptions(
       strictInstant(amount.asOf) !== asOfMs
     ) return [];
 
-    const sourceEvidence = amount.lineage.evidenceIds
+    const lineageEvidence = amount.lineage.evidenceIds
       .map((id) => evidenceById.get(id))
-      .find((evidence) =>
-        evidence?.source.kind === "TABLE" &&
-        evidence.source.name === "purchase_supplier_invoice_due_dates" &&
-        evidence.id.startsWith("supplier-invoice-due-date:") &&
-        evidence.id.slice("supplier-invoice-due-date:".length) === evidence.source.recordId &&
-        evidence.status === "VERIFIED" &&
-        evidence.completeness === "COMPLETE" &&
-        evidence.quality === "ACCEPTABLE" &&
-        strictInstant(evidence.asOf) === asOfMs &&
-        evidence.currency === amount.currency &&
-        evidence.period?.from === data.period.from &&
-        evidence.period?.to === data.period.to
-      );
+      .filter((evidence): evidence is NonNullable<typeof evidence> => Boolean(evidence));
+    const invoiceEvidence = lineageEvidence.find((evidence) =>
+      evidence.id === "supplier-invoice:" + invoiceId &&
+      evidence.source.kind === "TABLE" &&
+      evidence.source.name === "purchase_supplier_invoices" &&
+      evidence.source.recordId === invoiceId &&
+      evidence.status === "VERIFIED" &&
+      evidence.completeness === "COMPLETE" &&
+      evidence.quality === "ACCEPTABLE" &&
+      strictInstant(evidence.asOf) === asOfMs &&
+      evidence.currency === amount.currency &&
+      evidence.period?.from === data.period.from &&
+      evidence.period?.to === data.period.to
+    );
+    const sourceEvidence = lineageEvidence.find((evidence) =>
+      evidence.source.kind === "TABLE" &&
+      evidence.source.name === "purchase_supplier_invoice_due_dates" &&
+      evidence.id.startsWith("supplier-invoice-due-date:") &&
+      SUPPLIER_INVOICE_UUID.test(evidence.source.recordId ?? "") &&
+      evidence.id.slice("supplier-invoice-due-date:".length) === evidence.source.recordId &&
+      evidence.status === "VERIFIED" &&
+      evidence.completeness === "COMPLETE" &&
+      evidence.quality === "ACCEPTABLE" &&
+      strictInstant(evidence.asOf) === asOfMs &&
+      evidence.currency === amount.currency &&
+      evidence.period?.from === data.period.from &&
+      evidence.period?.to === data.period.to
+    );
     const sourceTimestamp = sourceEvidence ? strictInstant(sourceEvidence.sourceTimestamp) : null;
-    if (!sourceEvidence || sourceTimestamp === null || sourceTimestamp > asOfMs) return [];
+    const invoiceTimestamp = invoiceEvidence ? strictInstant(invoiceEvidence.sourceTimestamp) : null;
+    if (
+      !invoiceEvidence || invoiceTimestamp === null || invoiceTimestamp > asOfMs ||
+      !sourceEvidence || sourceTimestamp === null || sourceTimestamp > asOfMs
+    ) return [];
 
     const dueOffsetDays = Math.floor((dueDateMs - todayStart) / 86_400_000);
     const priority: OperationsExceptionPriority =
