@@ -229,7 +229,7 @@ describe("ExecutiveLiquidityCommandCenter verified account balance UI", () => {
     const accountTable = commandCenter.querySelector("table");
     expect(accountTable).not.toBeNull();
     const table = within(accountTable as HTMLTableElement);
-    expect(table.getByText("غير متاح")).toBeInTheDocument();
+    expect(table.getAllByText("غير متاح").length).toBe(2);
     expect(commandCenter).toHaveTextContent("لا يُستنتج من الرصيد الافتتاحي وحده");
     expect(mocks.fetchExecutiveLiquidity).toHaveBeenCalledTimes(1);
     expect(mocks.fetchCashReconciliation).toHaveBeenCalledTimes(1);
