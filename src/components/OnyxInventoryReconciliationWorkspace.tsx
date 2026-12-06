@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { Database, RefreshCw, Scale, X } from "lucide-react";
 import { fetchOnyxSnapshots, type OnyxSnapshotSummary } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -182,9 +182,21 @@ function ReconciliationWorkspaceDialog({ loading, snapshots, selectedSnapshotId,
   );
 }
 
-export function OnyxInventoryReconciliationWorkspace() {
+type OnyxInventoryReconciliationWorkspaceProps = {
+  initialSnapshotId?: string;
+  autoOpen?: boolean;
+  showLauncher?: boolean;
+  onClose?: () => void;
+};
+
+export function OnyxInventoryReconciliationWorkspace({
+  initialSnapshotId,
+  autoOpen = false,
+  showLauncher = true,
+  onClose,
+}: OnyxInventoryReconciliationWorkspaceProps = {}) {
   const { ready, user } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(autoOpen);
   const [loading, setLoading] = useState(false);
   const [snapshots, setSnapshots] = useState<OnyxSnapshotSummary[]>([]);
   const [selectedSnapshotId, setSelectedSnapshotId] = useState("");
@@ -192,6 +204,44 @@ export function OnyxInventoryReconciliationWorkspace() {
   const canManage = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
   const launcherRef = useRef<HTMLButtonElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
+
+  const loadSnapshots = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const rows = await fetchOnyxSnapshots();
+      setSnapshots(rows);
+      const requestedSnapshotAvailable = Boolean(
+        initialSnapshotId && rows.some((snapshot) => snapshot.id === initialSnapshotId),
+      );
+      if (initialSnapshotId && !requestedSnapshotAvailable) {
+        setError("تعذر العثور على اللقطة المحددة ضمن آخر 50 لقطة جاهزة. لم نحدد لقطة بديلة؛ حدّث القائمة أو اختر لقطة أخرى صراحةً.");
+      }
+      setSelectedSnapshotId((current) => {
+        if (initialSnapshotId) return requestedSnapshotAvailable ? initialSnapshotId : "";
+        return rows.some((snapshot) => snapshot.id === current) ? current : rows[0]?.id ?? "";
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تحميل لقطات Onyx المعتمدة.");
+    } finally {
+      setLoading(false);
+    }
+  }, [initialSnapshotId]);
+
+  const openWorkspace = useCallback(() => {
+    setOpen(true);
+    void loadSnapshots();
+  }, [loadSnapshots]);
+
+  const closeWorkspace = useCallback(() => {
+    setOpen(false);
+    onClose?.();
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!autoOpen || !open || !ready || !canManage) return;
+    void loadSnapshots();
+  }, [autoOpen, open, ready, canManage, loadSnapshots]);
 
   useEffect(() => {
     if (!open || !ready || !canManage) return;
@@ -214,7 +264,7 @@ export function OnyxInventoryReconciliationWorkspace() {
     const handleDialogKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        setOpen(false);
+        closeWorkspace();
         return;
       }
       if (event.key !== "Tab") return;
@@ -247,38 +297,20 @@ export function OnyxInventoryReconciliationWorkspace() {
         : launcherRef.current;
       restoreTarget?.focus();
     };
-  }, [open, ready, canManage]);
+  }, [open, ready, canManage, closeWorkspace]);
 
   if (!ready || !canManage) return null;
-
-  async function loadSnapshots() {
-    setLoading(true);
-    setError("");
-    try {
-      const rows = await fetchOnyxSnapshots();
-      setSnapshots(rows);
-      setSelectedSnapshotId((current) => rows.some((snapshot) => snapshot.id === current)
-        ? current : rows[0]?.id ?? "");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل لقطات Onyx المعتمدة.");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  function openWorkspace() {
-    setOpen(true);
-    void loadSnapshots();
-  }
 
   const selectedSnapshot = snapshots.find((snapshot) => snapshot.id === selectedSnapshotId) ?? null;
 
   return (
     <>
-      <button ref={launcherRef} type="button" style={launcherStyle} onClick={openWorkspace} aria-haspopup="dialog" aria-expanded={open} aria-controls="onyx-inventory-reconciliation-dialog">
-        <Scale size={17} aria-hidden="true" />
-        مصالحة مخزون أونكس
-      </button>
+      {showLauncher && (
+        <button ref={launcherRef} type="button" style={launcherStyle} onClick={openWorkspace} aria-haspopup="dialog" aria-expanded={open} aria-controls="onyx-inventory-reconciliation-dialog">
+          <Scale size={17} aria-hidden="true" />
+          مصالحة مخزون أونكس
+        </button>
+      )}
       {open && (
         <ReconciliationWorkspaceDialog
           loading={loading}
@@ -286,8 +318,11 @@ export function OnyxInventoryReconciliationWorkspace() {
           selectedSnapshotId={selectedSnapshotId}
           selectedSnapshot={selectedSnapshot}
           error={error}
-          onClose={() => setOpen(false)}
-          onSelect={setSelectedSnapshotId}
+          onClose={closeWorkspace}
+          onSelect={(id) => {
+            setSelectedSnapshotId(id);
+            if (id) setError("");
+          }}
           onRefresh={() => void loadSnapshots()}
           dialogRef={dialogRef}
         />
