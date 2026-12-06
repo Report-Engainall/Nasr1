@@ -125,15 +125,12 @@ export function OperationsExceptionCenter({
     sources.supplierScheduleProfileId === user?.profileId &&
     sources.supplierScheduleSessionRevision === sessionRevision
   );
-  const exceptions = useMemo(
-    () => [
-      ...buildOperationsExceptions(sources.tasks, sources.imports, sources.reconciliationRuns),
-      ...buildSupplierDueDateExceptions(supplierScheduleCurrent ? sources.supplierSchedule : null),
-    ].sort((left, right) =>
-      (left.dueAt ? Date.parse(left.dueAt) : Number.MAX_SAFE_INTEGER) -
-        (right.dueAt ? Date.parse(right.dueAt) : Number.MAX_SAFE_INTEGER) || left.id.localeCompare(right.id)),
-    [sources.tasks, sources.imports, sources.reconciliationRuns, sources.supplierSchedule, supplierScheduleCurrent],
-  );
+  const exceptions = useMemo(() => {
+    const operational = buildOperationsExceptions(sources.tasks, sources.imports, sources.reconciliationRuns);
+    const supplierDueDates = buildSupplierDueDateExceptions(supplierScheduleCurrent ? sources.supplierSchedule : null)
+      .sort((left, right) => Date.parse(left.dueAt ?? "") - Date.parse(right.dueAt ?? "") || left.id.localeCompare(right.id));
+    return [...operational, ...supplierDueDates];
+  }, [sources.tasks, sources.imports, sources.reconciliationRuns, sources.supplierSchedule, supplierScheduleCurrent]);
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase("ar");
     return exceptions.filter((item) => {
@@ -172,7 +169,7 @@ export function OperationsExceptionCenter({
           <div>
             <span className="text-sm text-muted-foreground">متابعة موحدة من السجلات المعتمدة</span>
             <h2>مركز الاستثناءات الموحد</h2>
-            <p>يعرض المهام المفتوحة ودفعات الاستيراد المتعثرة وفروقات المطابقة ذات العدادات المحفوظة. العرض للقراءة فقط؛ لا ينشئ مهامًا ولا يغيّر الأرصدة أو السجلات.</p>
+            <p>يعرض المهام المفتوحة ودفعات الاستيراد المتعثرة وفروقات المطابقة والاستحقاقات الموثقة للموردين. العرض للقراءة فقط؛ لا ينشئ مهامًا ولا يغيّر الأرصدة أو السجلات.</p>
           </div>
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <ClipboardList size={20} />
@@ -180,7 +177,7 @@ export function OperationsExceptionCenter({
           </div>
         </div>
         <div className={"grid grid-cols-1 gap-3 sm:grid-cols-2 " + (supplierScheduleCurrent ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
-          <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">السجلات المفتوحة</span><strong className="block text-2xl">{exceptions.length.toLocaleString("ar-YE")}</strong></div>
+          <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">إجمالي سجلات المتابعة</span><strong className="block text-2xl">{exceptions.length.toLocaleString("ar-YE")}</strong></div>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">عالية الأولوية</span><strong className="block text-2xl">{highPriorityCount.toLocaleString("ar-YE")}</strong></div>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">مهام تجاوزت موعدها</span><strong className="block text-2xl">{overdueCount.toLocaleString("ar-YE")}</strong></div>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">دفعات الاستيراد المتعثرة</span><strong className="block text-2xl">{importCount.toLocaleString("ar-YE")}</strong></div>
