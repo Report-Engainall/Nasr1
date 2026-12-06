@@ -56,6 +56,10 @@ test("admin access matrix is complete, responsive, keyboard reachable and admin-
 
   try {
     await signIn(admin, requiredEnv("E2E_DEVICE_ADMIN_EMAIL"), requiredEnv("E2E_DEVICE_ADMIN_PASSWORD"));
+    await admin.goto("/admin/exports");
+    await expect(admin.getByRole("heading", { name: "تصدير الطلبات غير المتزامن", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(admin.getByRole("main")).toHaveCount(1);
+    await expect(admin.getByRole("navigation", { name: "التنقل الإداري" }).getByRole("button", { name: "مركز التصدير" })).toHaveAttribute("aria-current", "page");
     await admin.goto("/admin/settings");
     await expect(admin.getByRole("heading", { name: "الإعدادات العامة", exact: true })).toBeVisible({ timeout: 30_000 });
 
@@ -161,6 +165,10 @@ test("admin access matrix is complete, responsive, keyboard reachable and admin-
   manager.on("pageerror", (error) => browserErrors.push("manager: " + error.message));
   try {
     await signIn(manager, requiredEnv("E2E_MANAGER_EMAIL"), requiredEnv("E2E_MANAGER_PASSWORD"));
+    await manager.goto("/admin/exports");
+    await expect(manager.getByRole("heading", { name: "تصدير الطلبات غير المتزامن", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(manager.getByRole("main")).toHaveCount(1);
+    await expect(manager.getByRole("navigation", { name: "التنقل الإداري" }).getByRole("button", { name: "مركز التصدير" })).toHaveAttribute("aria-current", "page");
     await manager.goto("/admin/settings");
     await expect(manager.getByRole("heading", { name: "الإعدادات العامة", exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(manager.getByRole("button", { name: "المستخدمون والصلاحيات", exact: true })).toHaveCount(0);
@@ -178,6 +186,9 @@ test("admin access matrix is complete, responsive, keyboard reachable and admin-
     route: "/admin/settings",
     authorization: {
       adminCanOpenAccessMatrix: true,
+      adminCanOpenExportCenter: true,
+      managerCanOpenExportCenter: true,
+      exportNavigationActiveStateVerified: true,
       managerCannotSeeAccessTabOrMatrix: true,
       noRoleOrPermissionPolicyWasChanged: true,
     },
