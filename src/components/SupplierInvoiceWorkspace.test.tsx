@@ -139,9 +139,9 @@ describe("supplier invoice server-side register search", () => {
     mocks.fetchEvidence.mockResolvedValue([]);
   });
 
-  async function mountWorkspace(initialInvoiceId?: string) {
+  async function mountWorkspace(initialInvoiceId?: string, mode: "capture" | "review" = "capture") {
     render(createElement(SupplierInvoiceWorkspace, {
-      mode: "capture",
+      mode,
       accounts: [],
       purchaseOrders: [],
       initialInvoiceId,
@@ -181,15 +181,45 @@ describe("supplier invoice server-side register search", () => {
     expect(screen.getByText(/إجمالي النتائج المطابقة في السجل: 1/)).toBeInTheDocument();
   });
 
-  it("opens a linked invoice by UUID through the same server-side search", async () => {
+  it("opens a linked invoice by UUID in review mode through the same server-side search", async () => {
     const linked = invoices[25];
-    await mountWorkspace(linked.id);
+    await mountWorkspace(linked.id, "review");
 
     expect(await screen.findByRole("button", { name: /INV-026/ })).toHaveAttribute("aria-pressed", "true");
     await waitFor(() => expect(mocks.fetchWorkspace).toHaveBeenLastCalledWith(
       expect.objectContaining({ search: linked.id, matchStatus: "all", offset: 0 }),
     ));
     expect(screen.queryByRole("button", { name: /INV-001/ })).not.toBeInTheDocument();
+  });
+
+  it("never falls back to a different invoice when an exact review link cannot be resolved", async () => {
+    const linked = invoices[25];
+    mocks.fetchWorkspace.mockImplementationOnce(async () => ({
+      purchaseOrders: [],
+      receivableLines: [],
+      invoices: [invoices[0]],
+      invoiceCount: 1,
+      limit: 100,
+      offset: 0,
+      hasMore: false,
+      asOfDate: "2026-11-16",
+    }));
+
+    render(createElement(SupplierInvoiceWorkspace, {
+      mode: "review",
+      accounts: [],
+      purchaseOrders: [],
+      initialInvoiceId: linked.id,
+    }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "لم يتم العثور على الفاتورة المرجعية المطلوبة. لم يتم فتح فاتورة أخرى بدلاً منها.",
+    );
+    expect(screen.queryByRole("button", { name: /INV-001/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /INV-026/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(mocks.fetchWorkspace).toHaveBeenCalledWith(
+      expect.objectContaining({ search: linked.id, matchStatus: "all", offset: 0, limit: 100 }),
+    ));
   });
 
   it("shows a global no-results state and clears filters by reloading page one", async () => {
