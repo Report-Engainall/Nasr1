@@ -86,6 +86,7 @@
     "src/components/SupplierInvoiceWorkspace.test.tsx",
     "src/components/SupplierInvoiceWorkspace.tsx",
     "src/components/UnifiedImportEngine.tsx",
+    "src/lib/admin-access-matrix.test.ts",
     "src/lib/admin-access-matrix.ts",
     "src/lib/admin-capability-catalog.test.ts",
     "src/lib/admin-capability-catalog.ts",
