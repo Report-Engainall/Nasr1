@@ -97,6 +97,25 @@ describe("admin access presentation contract", () => {
     expect(rolesCanAccessView(["staff", "accountant"], "finance")).toBe(true);
   });
 
+  it("exposes supplier payment and invoice workspaces to accountant-only users without granting supplier directory or purchasing access", () => {
+    expect(roleCanAccessView("accountant", "finance")).toBe(true);
+    expect(roleCanAccessView("accountant", "suppliers")).toBe(false);
+    expect(roleCanAccessView("accountant", "purchase-orders")).toBe(false);
+
+    const financeStart = adminAppSource.indexOf('case "finance":');
+    const tasksStart = adminAppSource.indexOf('case "tasks":', financeStart);
+    expect(financeStart).toBeGreaterThanOrEqual(0);
+    expect(tasksStart).toBeGreaterThan(financeStart);
+    const financeCase = adminAppSource.slice(financeStart, tasksStart);
+
+    expect(adminAppSource).toContain(
+      "const SupplierFinancialWorkspaceHub = lazy(async () => ({ default: (await import('@/components/SupplierFinancialWorkspaceHub')).SupplierFinancialWorkspaceHub }));",
+    );
+    expect(financeCase).toContain("<SupplierFinancialWorkspaceHub />");
+    expect(financeCase).toContain('user.roles.includes("accountant")');
+    expect(financeCase).toContain('role === "admin" || role === "manager" || role === "staff"');
+  });
+
   it("explains blocked pages and operations", () => {
     expect(pageAccessReason("accountant", "products")).toContain("المحاسب");
     expect(pageAccessReason("customer_manager", "finance")).toContain("مسؤول العملاء");
