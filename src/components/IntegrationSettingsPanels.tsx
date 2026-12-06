@@ -265,6 +265,7 @@ function SettingToggleRow({
         <label className="switch">
           <input
             type="checkbox"
+            aria-label={spec.label}
             checked={checked}
             disabled={!editor.canEdit || Boolean(editor.savingKey)}
             onChange={(event) => void editor.save(spec.key, event.target.checked, category)}
