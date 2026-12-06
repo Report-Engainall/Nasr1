@@ -1,11 +1,11 @@
 # NASR1 — ACTIVE EXECUTION HANDOFF
-**Updated:** 2026-12-05  
+**Updated:** 2026-12-06  
 **Repository:** `Report-Engainall/Nasr1`  
 **Integration branch:** `main`  
 **This is the only live session handoff.** Read this file first; do not start from old reports.
 
 ## 1. Start here — maximum 30 seconds
-1. `main` head observed before this handoff update: `2a9022cdb7782b1e414ebc4dcf9029f31db6e53d`. Environment bootstrap removal (`262ccec`/`7ee0f50`) remains preserved. Core dev/build/preview/test/lint/typecheck scripts remain intact. This handoff update performs no production database writes or migrations.
+1. `main` head observed before this handoff update: `31b77624b0f9fea36e4880b59f801fb5e776bbe1`. Environment bootstrap removal (`262ccec`/`7ee0f50`) remains preserved. Core dev/build/preview/test/lint/typecheck scripts remain intact. This handoff update performs no production database writes or migrations.
 2. Refresh the state/head of the PRs listed below. A PR being open, mergeable, or having an old PASS does not mean it is accepted. Use the current PR head and exact-head checks.
 3. Take the next unblocked implementation item from your owner lane and start editing. Do not repeat repository discovery, full architecture scans, old audits, or reread the master specification. Read only the task's code, direct callers, server contract and focused tests.
 4. Do not redo anything already merged into main. Do not open a second PR for an outcome already covered below.
