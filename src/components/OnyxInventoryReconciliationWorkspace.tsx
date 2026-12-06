@@ -211,11 +211,15 @@ export function OnyxInventoryReconciliationWorkspace({
     try {
       const rows = await fetchOnyxSnapshots();
       setSnapshots(rows);
+      const requestedSnapshotAvailable = Boolean(
+        initialSnapshotId && rows.some((snapshot) => snapshot.id === initialSnapshotId),
+      );
+      if (initialSnapshotId && !requestedSnapshotAvailable) {
+        setError("تعذر العثور على اللقطة المحددة ضمن آخر 50 لقطة جاهزة. لم نحدد لقطة بديلة؛ حدّث القائمة أو اختر لقطة أخرى صراحةً.");
+      }
       setSelectedSnapshotId((current) => {
-        const preferred = initialSnapshotId && rows.some((snapshot) => snapshot.id === initialSnapshotId)
-          ? initialSnapshotId
-          : current;
-        return rows.some((snapshot) => snapshot.id === preferred) ? preferred : rows[0]?.id ?? "";
+        if (initialSnapshotId) return requestedSnapshotAvailable ? initialSnapshotId : "";
+        return rows.some((snapshot) => snapshot.id === current) ? current : rows[0]?.id ?? "";
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر تحميل لقطات Onyx المعتمدة.");
@@ -315,7 +319,10 @@ export function OnyxInventoryReconciliationWorkspace({
           selectedSnapshot={selectedSnapshot}
           error={error}
           onClose={closeWorkspace}
-          onSelect={setSelectedSnapshotId}
+          onSelect={(id) => {
+            setSelectedSnapshotId(id);
+            if (id) setError("");
+          }}
           onRefresh={() => void loadSnapshots()}
           dialogRef={dialogRef}
         />

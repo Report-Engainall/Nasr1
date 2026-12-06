@@ -109,6 +109,25 @@ describe("Onyx inventory reconciliation dialog accessibility", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("fails closed when the requested snapshot is unavailable instead of selecting an unrelated snapshot", async () => {
+    render(
+      <OnyxInventoryReconciliationWorkspace
+        initialSnapshotId="missing-snapshot-id"
+        autoOpen
+        showLauncher={false}
+      />,
+    );
+
+    expect(await screen.findByRole("dialog", {
+      name: "مصالحة المخزون مع لقطة أونكس المعتمدة",
+    })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("لقطة Onyx الجاهزة للمصالحة")).toHaveValue("");
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("لم نحدد لقطة بديلة");
+    expect(screen.queryByTestId("reconciliation-snapshot-id")).not.toBeInTheDocument();
+  });
+
   it("does not expose the reconciliation write workspace to staff", () => {
     mocks.useAuth.mockReturnValue({
       ready: true,
