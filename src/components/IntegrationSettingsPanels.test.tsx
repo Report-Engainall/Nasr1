@@ -87,9 +87,9 @@ describe("admin integration settings", () => {
         "replacement-token",
         "integrations",
       );
+      expect(mocks.refetch).toHaveBeenCalled();
+      expect(token).toHaveValue("");
     });
-    expect(token).toHaveValue("");
-    expect(mocks.refetch).toHaveBeenCalled();
   });
 
   it("shows a safe save error instead of leaving an unhandled rejection", async () => {
