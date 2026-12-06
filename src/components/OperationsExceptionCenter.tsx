@@ -1,15 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { createCashflowScheduleRequest, fetchCashflowSchedule, type CashflowScheduleResult } from "@/lib/intelligence/cashflow-schedule-client";
 import { AlertTriangle, ClipboardList, Search } from "lucide-react";
 import { fetchImportJobs, fetchInventoryReconciliationRuns, fetchOperationalTasks } from "@/lib/api";
 import type { ImportJob, OperationalTask } from "@/lib/types";
-import { buildOperationsExceptions, type OperationsException, type OperationsExceptionKind } from "@/lib/operations-exceptions";
+import { buildOperationsExceptions, buildSupplierDueDateExceptions, type OperationsException, type OperationsExceptionKind } from "@/lib/operations-exceptions";
 import { Empty, ErrorBox, Loading } from "@/components/AdminPages";
 
 type LoadedSources = {
   tasks: OperationalTask[];
   imports: ImportJob[];
   reconciliationRuns: unknown[];
-  errors: { tasks: string | null; imports: string | null; reconciliation: string | null };
+  supplierSchedule: CashflowScheduleResult | null;
+  supplierScheduleEnabled: boolean;
+  errors: { tasks: string | null; imports: string | null; reconciliation: string | null; supplier: string | null };
   loading: boolean;
   loadedAt: string | null;
 };
@@ -18,7 +22,9 @@ const initialSources: LoadedSources = {
   tasks: [],
   imports: [],
   reconciliationRuns: [],
-  errors: { tasks: null, imports: null, reconciliation: null },
+  supplierSchedule: null,
+  supplierScheduleEnabled: false,
+  errors: { tasks: null, imports: null, reconciliation: null, supplier: null },
   loading: true,
   loadedAt: null,
 };
@@ -28,6 +34,7 @@ const kindLabels: Record<OperationsExceptionKind, string> = {
   task: "مهمة تشغيلية",
   import: "استيراد",
   reconciliation: "مطابقة مخزون",
+  supplier_due_date: "استحقاق مورد",
 };
 
 function errorMessage(value: PromiseSettledResult<unknown>, label: string): string | null {
@@ -51,12 +58,16 @@ export function OperationsExceptionCenter({
   onOpenTask,
   onOpenImportJob,
   onOpenReconciliationRun,
+  onOpenSupplierInvoice,
 }: {
   refreshVersion: number;
   onOpenTask: (taskId: string) => void;
   onOpenImportJob: (jobId: string) => void;
   onOpenReconciliationRun: (runId: string) => void;
+  onOpenSupplierInvoice: (invoiceId: string) => void;
 }) {
+  const { user, sessionRevision } = useAuth();
+  const canReadSupplierSchedule = Boolean(user?.roles.some((role) => role === "admin" || role === "manager" || role === "accountant"));
   const [sources, setSources] = useState<LoadedSources>(initialSources);
   const [kindFilter, setKindFilter] = useState<"all" | OperationsExceptionKind>("all");
   const [priorityFilter, setPriorityFilter] = useState<"all" | keyof typeof priorityLabels>("all");
@@ -65,31 +76,47 @@ export function OperationsExceptionCenter({
   useEffect(() => {
     let active = true;
     setSources((current) => ({ ...current, loading: true }));
+    const supplierScheduleRequest = canReadSupplierSchedule
+      ? Promise.resolve().then(() => fetchCashflowSchedule(createCashflowScheduleRequest({ horizonDays: 30 })))
+      : Promise.resolve(null);
     void Promise.allSettled([
       fetchOperationalTasks(),
       fetchImportJobs(),
       fetchInventoryReconciliationRuns(),
-    ]).then(([tasksResult, importsResult, reconciliationResult]) => {
+      supplierScheduleRequest,
+    ]).then(([tasksResult, importsResult, reconciliationResult, supplierResult]) => {
       if (!active) return;
+      const supplierValue = supplierResult.status === "fulfilled" ? supplierResult.value : null;
+      const supplierSchedule = supplierValue?.ok ? supplierValue : null;
       setSources({
         tasks: tasksResult.status === "fulfilled" ? tasksResult.value : [],
         imports: importsResult.status === "fulfilled" ? importsResult.value : [],
         reconciliationRuns: reconciliationResult.status === "fulfilled" ? reconciliationResult.value : [],
+        supplierSchedule,
+        supplierScheduleEnabled: canReadSupplierSchedule,
         errors: {
           tasks: errorMessage(tasksResult, "المهام"),
           imports: errorMessage(importsResult, "الاستيراد"),
           reconciliation: errorMessage(reconciliationResult, "مطابقة المخزون"),
+          supplier: !canReadSupplierSchedule ? null
+            : supplierResult.status === "rejected" ? "تعذر تحميل مصدر استحقاقات الموردين."
+              : supplierValue && !supplierValue.ok ? supplierValue.message : null,
         },
         loading: false,
         loadedAt: new Date().toISOString(),
       });
     });
     return () => { active = false; };
-  }, [refreshVersion]);
+  }, [refreshVersion, canReadSupplierSchedule, user?.id, user?.profileId, sessionRevision]);
 
   const exceptions = useMemo(
-    () => buildOperationsExceptions(sources.tasks, sources.imports, sources.reconciliationRuns),
-    [sources.tasks, sources.imports, sources.reconciliationRuns],
+    () => [
+      ...buildOperationsExceptions(sources.tasks, sources.imports, sources.reconciliationRuns),
+      ...buildSupplierDueDateExceptions(sources.supplierSchedule),
+    ].sort((left, right) =>
+      (left.dueAt ? Date.parse(left.dueAt) : Number.MAX_SAFE_INTEGER) -
+        (right.dueAt ? Date.parse(right.dueAt) : Number.MAX_SAFE_INTEGER) || left.id.localeCompare(right.id)),
+    [sources.tasks, sources.imports, sources.reconciliationRuns, sources.supplierSchedule],
   );
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase("ar");
@@ -105,11 +132,21 @@ export function OperationsExceptionCenter({
   const overdueCount = exceptions.filter((item) => item.isOverdue).length;
   const highPriorityCount = exceptions.filter((item) => item.priority === "critical" || item.priority === "high").length;
   const importCount = exceptions.filter((item) => item.kind === "import").length;
+  const supplierDueCount = exceptions.filter((item) => item.kind === "supplier_due_date").length;
+  const supplierSchedulePartial = Boolean(sources.supplierScheduleEnabled && sources.supplierSchedule?.ok && (
+    sources.supplierSchedule.data.status !== "OK" ||
+    sources.supplierSchedule.data.completeness !== "COMPLETE" ||
+    sources.supplierSchedule.data.quality !== "ACCEPTABLE" ||
+    sources.supplierSchedule.data.schedule.status !== "VERIFIED" ||
+    sources.supplierSchedule.data.schedule.completeness !== "COMPLETE" ||
+    sources.supplierSchedule.data.schedule.quality !== "ACCEPTABLE"
+  ));
 
   function openSource(item: OperationsException) {
     if (item.kind === "task") onOpenTask(item.sourceId);
     else if (item.kind === "import") onOpenImportJob(item.sourceId);
-    else onOpenReconciliationRun(item.sourceId);
+    else if (item.kind === "reconciliation") onOpenReconciliationRun(item.sourceId);
+    else onOpenSupplierInvoice(item.sourceId);
   }
 
   return (
@@ -126,17 +163,20 @@ export function OperationsExceptionCenter({
             <span>{exceptions.length.toLocaleString("ar-YE")} سجل متابعة</span>
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={"grid grid-cols-1 gap-3 sm:grid-cols-2 " + (sources.supplierScheduleEnabled ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">السجلات المفتوحة</span><strong className="block text-2xl">{exceptions.length.toLocaleString("ar-YE")}</strong></div>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">عالية الأولوية</span><strong className="block text-2xl">{highPriorityCount.toLocaleString("ar-YE")}</strong></div>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">مهام تجاوزت موعدها</span><strong className="block text-2xl">{overdueCount.toLocaleString("ar-YE")}</strong></div>
           <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">دفعات الاستيراد المتعثرة</span><strong className="block text-2xl">{importCount.toLocaleString("ar-YE")}</strong></div>
+          {sources.supplierScheduleEnabled && <div className="rounded-lg border p-3"><span className="text-sm text-muted-foreground">استحقاقات الموردين الموثقة</span><strong className="block text-2xl">{supplierDueCount.toLocaleString("ar-YE")}</strong><span className="text-xs text-muted-foreground">عدد السجلات المؤهلة فقط</span></div>}
         </div>
       </div>
 
       {sources.errors.tasks && <div role="status" className="mt-3"><ErrorBox message={sources.errors.tasks} /></div>}
       {sources.errors.imports && <div role="status" className="mt-3"><ErrorBox message={sources.errors.imports} /></div>}
       {sources.errors.reconciliation && <div role="status" className="mt-3"><ErrorBox message={sources.errors.reconciliation} /></div>}
+      {sources.errors.supplier && <div role="status" className="mt-3"><ErrorBox message={sources.errors.supplier} /></div>}
+      {supplierSchedulePartial && <p role="status" className="panel mt-3 text-sm">مصدر استحقاقات الموردين غير مكتمل؛ حُجبت السجلات التي لا يكتمل دليلها، والعدد الظاهر لا يمثل إجمالي الالتزامات.</p>}
 
       <div className="panel mt-3">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -147,6 +187,7 @@ export function OperationsExceptionCenter({
               <option value="task">المهام التشغيلية</option>
               <option value="import">الاستيراد</option>
               <option value="reconciliation">مطابقة المخزون</option>
+              {sources.supplierScheduleEnabled && <option value="supplier_due_date">استحقاقات الموردين</option>}
             </select>
           </label>
           <label className="form-field">
@@ -168,7 +209,7 @@ export function OperationsExceptionCenter({
 
       {sources.loading ? <Loading /> : filtered.length === 0 ? (
         <div className="panel mt-3">
-          <Empty text={exceptions.length === 0 ? "لا توجد استثناءات مثبتة في المصادر المحملة." : "لا توجد نتائج تطابق عوامل التصفية."} />
+          <Empty text={supplierSchedulePartial ? "تم حجب استحقاقات الموردين لعدم اكتمال الدليل؛ راجع حالة المصدر أعلاه." : exceptions.length === 0 ? "لا توجد استثناءات مثبتة في المصادر المحملة." : "لا توجد نتائج تطابق عوامل التصفية."} />
         </div>
       ) : (
         <div className="mt-3 grid grid-cols-1 gap-3 xl:grid-cols-2">
