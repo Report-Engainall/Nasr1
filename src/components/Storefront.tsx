@@ -60,6 +60,7 @@ import { readPendingSavedProductChanges, setStorefrontSavedProduct, storefrontWi
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '@/lib/product-unit-conversions';
 import { canRecordRecentlyViewedProducts, recordRecentlyViewedProduct } from '@/lib/recently-viewed-products';
 import { StorefrontRecentlyViewed } from '@/components/StorefrontRecentlyViewed';
+import { StorefrontBackInStock, StorefrontBottomNav, StorefrontSideNav } from '@/components/StorefrontCustomerNav';
 import { readStorefrontCompareIds, storefrontCompareStorageKey, writeStorefrontCompareIds } from '@/lib/storefront-compare';
 import { applyStorefrontProductHeadMetadata, buildStorefrontProductHeadMetadata, buildStorefrontProductStructuredData, serializeStorefrontProductStructuredData } from '@/lib/storefront-product-structured-data';
 
@@ -375,6 +376,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
   const [cartPricingPreviewStatus, setCartPricingPreviewStatus] = useState<CustomerOrderPricingPreviewStatus>('loading');
   const [cartAvailabilityChanges, setCartAvailabilityChanges] = useState<CartAvailabilityChange[]>([]);
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [sideNavOpen, setSideNavOpen] = useState(true);
   // Store only the selected ID. Resolve product details from the current identity-bound
   // catalog so stale tenant objects cannot survive while auth or network requests change.
   const [selectedProductState, setSelectedProductState] = useState<{
@@ -1155,6 +1157,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
       <header className="sf-header">
         <div className="sf-header-inner">
           <div className="sf-brand" aria-label="إنجاز — متجر الأغبري"><div className="sf-brand-icon"><img src="/icons/injaz-icon.svg" alt="" width={42} height={42} /></div><div><strong>إنجاز</strong><span>{(settings?.store_name as string) ?? 'متجر الأغبري'}</span></div></div>
+          <button className="sf-side-nav-toggle" aria-pressed={sideNavOpen} aria-label="تبديل القائمة الجانبية" onClick={() => setSideNavOpen((open) => !open)}><FolderOpen size={17} /></button>
           {user?.isStaff === true && (
             <button className="sf-admin-btn" onClick={onExit}><Activity size={16} /> لوحة التحكم</button>
           )}
@@ -1270,6 +1273,9 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
         </div>
       )}
 
+      <div className="sf-shell" style={{ display: 'flex', alignItems: 'stretch', minHeight: 0 }}>
+      <StorefrontSideNav open={sideNavOpen} />
+      <div style={{ flex: 1, minWidth: 0 }}>
       <main className="sf-main">
         {view === 'shop' && shouldShowCustomerHomeHub(user) && <StorefrontCustomerHub />}
         {view === 'shop' && (
@@ -1657,7 +1663,12 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
           setCart([]);
           void navigate({ to: '/orders/$id', params: { id: order.id }, replace: true });
         }} />)}
+        {view === 'shop' && shouldShowCustomerHomeHub(user) && (
+          <StorefrontBackInStock products={products ?? []} />
+        )}
       </main>
+      </div>
+      </div>
 
       <footer className="sf-footer">
         <div className="sf-footer-inner">
@@ -1668,6 +1679,8 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
           <Link to="/help" className="sf-footer-info">مركز المساعدة</Link>
         </div>
       </footer>
+
+      <StorefrontBottomNav cartCount={cartCount} />
     </div>
   );
 }
