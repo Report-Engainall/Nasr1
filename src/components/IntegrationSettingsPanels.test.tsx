@@ -79,7 +79,7 @@ describe("admin integration settings", () => {
     fireEvent.change(token, { target: { value: "replacement-token" } });
     const row = token.closest(".setting-row");
     if (!row) throw new Error("Expected the secret field to be inside its setting row.");
-    fireEvent.click(within(row).getByRole("button", { name: "استبدال" }));
+    fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "استبدال" }));
 
     await waitFor(() => {
       expect(mocks.updateSetting).toHaveBeenCalledWith(
