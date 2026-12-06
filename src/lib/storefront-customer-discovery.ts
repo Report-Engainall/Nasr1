@@ -1,78 +1,80 @@
 import type { ProductWithInventory, Promotion } from "@/lib/types";
 
-function isCustomerProductAvailable(product: ProductWithInventory): boolean {
-  return product.is_active === true &&
-    product.status === "active" &&
-    typeof product.inventory?.quantity_available === "number" &&
-    Number.isFinite(product.inventory.quantity_available) &&
-    product.inventory.quantity_available > 0;
+export const CUSTOMER_DISCOVERY_DEFAULT_LIMIT = 8;
+
+function resolveLimit(limit: number | undefined): number {
+  if (typeof limit !== "number" || Number.isNaN(limit)) return CUSTOMER_DISCOVERY_DEFAULT_LIMIT;
+  return Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 0;
 }
 
-function safeLimit(limit: number, fallback: number): number {
-  return Number.isFinite(limit) ? Math.max(0, Math.min(24, Math.floor(limit))) : fallback;
+function isPublishedActiveProduct(item: ProductWithInventory): boolean {
+  return item.is_active === true && (item.status ?? "active") === "active";
+}
+
+function hasKnownPositiveAvailability(item: ProductWithInventory): boolean {
+  const available = item.inventory?.quantity_available;
+  return typeof available === "number" && Number.isFinite(available) && available > 0;
+}
+
+function takeValidItems(
+  items: ProductWithInventory[],
+  limit: number | undefined,
+): ProductWithInventory[] {
+  const resolved = resolveLimit(limit);
+  if (resolved <= 0) return [];
+  const capped = items.filter(
+    (item) => isPublishedActiveProduct(item) && hasKnownPositiveAvailability(item),
+  );
+  return capped.slice(0, resolved);
 }
 
 export function selectFeaturedCustomerProducts(
-  products: readonly ProductWithInventory[],
-  limit = 8,
+  items: ProductWithInventory[],
+  limit: number = CUSTOMER_DISCOVERY_DEFAULT_LIMIT,
 ): ProductWithInventory[] {
-  const maximum = safeLimit(limit, 8);
-  if (maximum === 0) return [];
-  return products
-    .filter((product) => product.is_featured === true && isCustomerProductAvailable(product))
-    .slice(0, maximum);
+  return takeValidItems(
+    items.filter((item) => item.is_featured === true),
+    limit,
+  );
 }
 
 export function selectLatestCustomerProducts(
-  products: readonly ProductWithInventory[],
-  limit = 8,
+  items: ProductWithInventory[],
+  limit: number = CUSTOMER_DISCOVERY_DEFAULT_LIMIT,
 ): ProductWithInventory[] {
-  const maximum = safeLimit(limit, 8);
-  if (maximum === 0) return [];
-
-  return products
-    .filter((product) =>
-      isCustomerProductAvailable(product) &&
-      typeof product.created_at === "string" &&
-      Number.isFinite(Date.parse(product.created_at))
-    )
-    .slice()
-    .sort((left, right) => Date.parse(right.created_at!) - Date.parse(left.created_at!))
-    .slice(0, maximum);
+  const resolved = resolveLimit(limit);
+  if (resolved <= 0) return [];
+  const dated = items
+    .filter((item) => {
+      if (!isPublishedActiveProduct(item) || !hasKnownPositiveAvailability(item)) return false;
+      return typeof item.created_at === "string" && !Number.isNaN(Date.parse(item.created_at));
+    })
+    .sort(
+      (a, b) => Date.parse(b.created_at as string) - Date.parse(a.created_at as string),
+    );
+  return dated.slice(0, resolved);
 }
 
-/**
- * Campaign membership is the only signal used. The server's publication RPC
- * decides which campaigns are visible to this customer; discounts and final
- * prices remain server-authoritative at checkout.
- */
 export function selectCampaignCustomerProducts(
-  products: readonly ProductWithInventory[],
-  promotions: readonly Promotion[],
-  limit = 8,
+  items: ProductWithInventory[],
+  promotions: Promotion[],
+  limit: number = CUSTOMER_DISCOVERY_DEFAULT_LIMIT,
 ): ProductWithInventory[] {
-  const maximum = safeLimit(limit, 8);
-  if (maximum === 0) return [];
-
-  const activeCampaigns = promotions.filter((promotion) => promotion.is_active === true);
-  if (activeCampaigns.length === 0) return [];
-
-  const productIds = new Set<string>();
-  const categoryIds = new Set<string>();
-  for (const promotion of activeCampaigns) {
-    for (const id of promotion.product_ids ?? []) {
-      if (typeof id === "string" && id.trim()) productIds.add(id);
-    }
-    for (const id of promotion.category_ids ?? []) {
-      if (typeof id === "string" && id.trim()) categoryIds.add(id);
-    }
+  const resolved = resolveLimit(limit);
+  if (resolved <= 0) return [];
+  const now = Date.now();
+  const scopedIds = new Set<string>();
+  for (const promo of promotions) {
+    if (!promo?.is_active) continue;
+    if (Number.isNaN(Date.parse(promo.start_date)) || Number.isNaN(Date.parse(promo.end_date))) continue;
+    if (Date.parse(promo.start_date) > now || Date.parse(promo.end_date) < now) continue;
+    for (const id of promo.product_ids ?? []) scopedIds.add(id);
+    for (const id of promo.category_ids ?? []) scopedIds.add(`category:${id}`);
   }
-  if (productIds.size === 0 && categoryIds.size === 0) return [];
-
-  return products
-    .filter((product) =>
-      isCustomerProductAvailable(product) &&
-      (productIds.has(product.id) || (product.category_id !== null && categoryIds.has(product.category_id)))
-    )
-    .slice(0, maximum);
+  if (scopedIds.size === 0) return [];
+  const matched = items.filter((item) => {
+    if (!isPublishedActiveProduct(item) || !hasKnownPositiveAvailability(item)) return false;
+    return scopedIds.has(item.id) || (item.category_id ? scopedIds.has(`category:${item.category_id}`) : false);
+  });
+  return matched.slice(0, resolved);
 }
