@@ -352,7 +352,8 @@ export function buildSupplierDueDateExceptions(
       .find((evidence) =>
         evidence?.source.kind === "TABLE" &&
         evidence.source.name === "purchase_supplier_invoice_due_dates" &&
-        evidence.source.recordId === evidence.id &&
+        evidence.id.startsWith("supplier-invoice-due-date:") &&
+        evidence.id.slice("supplier-invoice-due-date:".length) === evidence.source.recordId &&
         evidence.status === "VERIFIED" &&
         evidence.completeness === "COMPLETE" &&
         evidence.quality === "ACCEPTABLE" &&
