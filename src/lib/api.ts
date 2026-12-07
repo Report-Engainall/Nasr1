@@ -15,7 +15,7 @@ import { calculateBusinessInventoryValue } from './business-inventory-valuation'
 import { summarizeDashboardOrders } from './dashboard-metrics';
 import { retryRead } from './retry';
 import { isStorefrontArtworkKey } from './storefront-artwork';
-import { ADMIN_INTEGRATION_SECRET_SETTING_KEYS, INTEGRATION_SETTING_VALUE_KEYS, assertAdminIntegrationSettingWritable } from './admin-integration-settings';
+import { ADMIN_INTEGRATION_SECRET_SETTING_KEYS, INTEGRATION_SETTING_VALUE_KEYS, assertAdminIntegrationSettingWritable, type IntegrationSettingsSnapshot } from './admin-integration-settings';
 import { resolveOnyxSnapshotImportKind, type OnyxSnapshotImportKind } from './onyx-snapshot-import-kind';
 import { PRODUCT_IMAGE_MAX_BYTES } from './product-image';
 import { extractOwnedProductImageObjectPath } from './product-image-security';

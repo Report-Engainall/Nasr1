@@ -19,6 +19,12 @@ export const INTEGRATION_SETTING_VALUE_KEYS = [
   'whatsapp_webhook_url', 'whatsapp_notify_order_created', 'whatsapp_notify_order_status', 'whatsapp_notify_admin_sales',
 ] as const;
 
+
+export interface IntegrationSettingsSnapshot {
+  values: Record<string, unknown>;
+  configured: Record<string, boolean>;
+}
+
 const integrationSecretKeySet: ReadonlySet<string> = new Set(ADMIN_INTEGRATION_SECRET_SETTING_KEYS);
 
 export function isAdminIntegrationSecretSettingKey(key: string): boolean {
