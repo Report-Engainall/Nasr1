@@ -92,7 +92,7 @@ describe("admin integration settings", () => {
     expect(token).toHaveAttribute("type", "password");
     expect(token).toHaveValue("");
     expect(token).toBeEnabled();
-    expect(screen.getByText("لا يوجد سجل إعداد لهذا المفتاح.")).toBeInTheDocument();
+    expect(screen.getByText("يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.")).toBeInTheDocument();
 
     const row = token.closest(".setting-row");
     if (!row) throw new Error("Expected the secret field to be inside its setting row.");
