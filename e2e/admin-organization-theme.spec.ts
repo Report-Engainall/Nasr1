@@ -52,7 +52,7 @@ async function findActor(
     [email],
   );
   expect(rows, "The seeded " + expectedRole + " profile must exist in the disposable tenant.").toHaveLength(1);
-  const actor = rows[0] as { profile_id: string; organization_id: string; roles: string[] };
+  const actor = rows[0] as unknown as { profile_id: string; organization_id: string; roles: string[] };
   expect(actor.roles).toContain(expectedRole);
   return { profileId: actor.profile_id, organizationId: actor.organization_id, roles: actor.roles };
 }
@@ -73,7 +73,7 @@ async function readThemeSource(
     [organizationId, ["theme_primary", "theme_accent"]],
   );
   const legacy = new Map<string, unknown>();
-  for (const item of legacyRows as Array<{ key: string; value: unknown }>) legacy.set(item.key, item.value);
+  for (const item of legacyRows as unknown as Array<{ key: string; value: unknown }>) legacy.set(item.key, item.value);
   return {
     exists: Boolean(row),
     category: row?.category ?? null,
