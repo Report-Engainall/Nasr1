@@ -2405,7 +2405,7 @@ button.workspace-section-group__heading { cursor: pointer; }
   padding: 2px 10px;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .sf-bottom-nav {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
@@ -2420,7 +2420,7 @@ button.workspace-section-group__heading { cursor: pointer; }
   }
   .storefront { padding-bottom: 72px; }
 }
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .sf-bottom-nav { display: none; }
 }
 .sf-bottom-nav-item {
