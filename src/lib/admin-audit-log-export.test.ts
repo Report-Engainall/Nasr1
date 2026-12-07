@@ -15,7 +15,7 @@ describe("admin audit log page export", () => {
       occurredAt: "٧ ديسمبر ٢٠٢٦ ٠٤:٠٠",
       action: "تعديل قاعدة تسعير",
       entityType: "pricing_rule",
-      entityId: "entity-",
+      entityId: "entity-1",
       actor: "actor-1",
     });
   });
