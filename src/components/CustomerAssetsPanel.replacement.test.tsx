@@ -58,6 +58,7 @@ function queryResult(data: unknown[]) {
     eq: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),
+    range: vi.fn(() => query),
     then: (resolve, reject) => Promise.resolve({ data, error: null }).then(resolve, reject),
   };
   return query;
