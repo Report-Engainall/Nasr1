@@ -237,7 +237,7 @@ describe("CustomerAssetsPanel atomic replacement", () => {
     await screen.findByText("حاسوب مكتبي");
     fireEvent.click(screen.getAllByRole("button", { name: "الأحداث والملكية" })[0]);
 
-    expect(await screen.findByText("الجهاز البديل: حاسوب بديل")).toBeInTheDocument();
+    expect(await screen.findByText("الأصل البديل: حاسوب بديل")).toBeInTheDocument();
     expect(screen.getByText(NEW_ASSET_ID)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "فتح سجل الجهاز البديل" }));
