@@ -24,7 +24,7 @@ export function StorefrontPromotionHighlights({
         <div>
           <span style={{ color: "#9a7428", fontSize: 11, fontWeight: 900 }}>حملات معتمدة</span>
           <h2 id="sf-promotion-highlights-title" style={{ margin: "4px 0 0", color: "#264b4e", fontSize: 18, fontWeight: 900 }}>
-            العروض التجارية المتاحة
+            العروض التجارية المنشورة
           </h2>
         </div>
         <Link to="/offers" style={{ color: "#087f8d", fontSize: 12, fontWeight: 800, textDecoration: "none" }}>
@@ -69,7 +69,7 @@ export function StorefrontPromotionHighlights({
               to="/offers"
               style={{ marginTop: 2, color: "#087f8d", fontSize: 12, fontWeight: 900, textDecoration: "none" }}
             >
-              تفاصيل العرض والأصناف المشمولة
+              استعراض الحملات المنشورة
             </Link>
           </article>
         ))}
