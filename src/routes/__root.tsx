@@ -20,7 +20,7 @@ import { BUSINESS_BRAND_NAME, BUSINESS_BRAND_NAME_AR, BUSINESS_META_DESCRIPTION,
 import { clearLegacyOfflineCatalogCache, clearOfflineCatalogCache } from "@/lib/offline-catalog-cache";
 import { useAdminOrganizationTheme } from "@/lib/useAdminOrganizationTheme";
 import { CustomerRouteShell } from "@/components/CustomerRouteShell";
-import { shouldShowCustomerRouteShell } from "@/lib/customer-route-shell";
+import { hasVerifiedCustomerRouteIdentity, shouldShowCustomerRouteShell } from "@/lib/customer-route-shell";
 
 function NotFoundComponent() {
   return (
@@ -247,7 +247,7 @@ function RootNavigation() {
 function CustomerAwareRouteOutlet() {
   const { user, ready } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const isCustomer = user?.isStaff === false && user.roles?.includes("customer") === true;
+  const isCustomer = ready && hasVerifiedCustomerRouteIdentity(user);
   const showCustomerShell = ready && shouldShowCustomerRouteShell(user, pathname);
 
   return (
