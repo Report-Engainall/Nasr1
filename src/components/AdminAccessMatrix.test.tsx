@@ -61,9 +61,22 @@ describe("AdminAccessMatrix CSV export", () => {
     expect(blob).toBeInstanceOf(Blob);
     expect(blob?.type).toBe("text/csv;charset=utf-8");
     expect(anchorClick).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("status")).toHaveTextContent("تم إنشاء ملف مصفوفة الصلاحيات وبدء تنزيله.");
+    expect(screen.getByText("تم إنشاء ملف مصفوفة الصلاحيات وبدء تنزيله.").closest('[role="status"]')).toBeInTheDocument();
 
     await vi.runOnlyPendingTimersAsync();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:admin-access-matrix");
   });
+  it("shows a recoverable error when the browser cannot create the download URL", () => {
+    const createObjectURL = vi.fn(() => { throw new Error("download blocked"); });
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+
+    render(<AdminAccessMatrix />);
+    fireEvent.click(screen.getByRole("button", { name: "تصدير مصفوفة الصلاحيات CSV" }));
+
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("تعذر إنشاء ملف المصفوفة؛ أعد المحاولة.").closest('[role="alert"]')).toBeInTheDocument();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+  });
+
 });
