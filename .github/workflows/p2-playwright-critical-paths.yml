@@ -9,6 +9,7 @@ on:
       - "public/**"
       - "supabase/**"
       - "scripts/seed-p2-local-playwright.mjs"
+      - "e2e/admin-organization-theme.spec.ts"
       - "scripts/test-admin-import-snapshot-application.mjs"
       - "scripts/test-customer-order-amendment-replay.mjs"
       - "scripts/test-customer-asset-replacement.mjs"
@@ -786,6 +787,15 @@ jobs:
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
           E2E_PROOF_PATH: ${{ runner.temp }}/admin-access-matrix-browser-proof.json
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-access-matrix-browser.spec.ts"
+      - name: Prove organization theme preview, admin/manager persistence, staff read-only and restore in Chromium
+        timeout-minutes: 6
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          SUPABASE_URL: ${{ env.SUPABASE_URL }}
+          TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          E2E_ORGANIZATION_THEME_PROOF_PATH: ${{ runner.temp }}/admin-organization-theme-browser-proof.json
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-organization-theme.spec.ts"
       - name: Test category roles, price and stock privacy, search, history and archive lifecycle in Chromium
         timeout-minutes: 8
         env:
@@ -808,6 +818,7 @@ jobs:
           PRODUCT_IMAGE_UI_PROOF_PATH: ${{ runner.temp }}/product-image-ui-browser-proof.json
           E2E_PRICE_PROOF_PATH: ${{ runner.temp }}/admin-product-tier-price-editor-browser-proof.json
           E2E_CATEGORY_PROOF_PATH: ${{ runner.temp }}/admin-category-tree-browser-proof.json
+          E2E_ORGANIZATION_THEME_PROOF_PATH: ${{ runner.temp }}/admin-organization-theme-browser-proof.json
         shell: bash
         run: |
           node --input-type=module <<'NODE'
@@ -891,6 +902,28 @@ jobs:
           assert.equal(imageUi.checks?.finalGalleryCountBeforeCleanup, 8);
           assert.deepEqual(imageUi.checks?.browserRuntimeErrors, []);
 
+          const theme = await readProof(process.env.E2E_ORGANIZATION_THEME_PROOF_PATH, "Admin organization-theme Chromium");
+          assert.equal(theme.result, "PASS", "Organization-theme proof must be PASS.");
+          assert.equal(theme.browserResult, "BROWSER_PROVEN");
+          assert.equal(theme.sourceSha, expectedSha, "Organization-theme proof must match the exact tested SHA.");
+          assert.equal(theme.environment, "disposable-local-supabase-postgresql-17-only");
+          assert.equal(theme.route, "/admin/settings");
+          assert.equal(theme.organizationThemeSource, "public.admin_settings.theme_palette");
+          assert.equal(theme.actors?.admin?.persisted, true);
+          assert.equal(theme.actors?.admin?.survivedReload, true);
+          assert.equal(theme.actors?.manager?.persisted, true);
+          assert.equal(theme.actors?.manager?.survivedReload, true);
+          assert.equal(theme.actors?.staff?.allMutationControlsDisabled, true);
+          assert.equal(theme.actors?.staff?.settingsMutationRequests, 0);
+          assert.equal(theme.previewDoesNotPersistBeforeSave, true);
+          assert.equal(theme.saveAppliesThemeEvent, true);
+          assert.equal(theme.resetDefaultsUsesTenantWriter, true);
+          assert.equal(theme.originalEffectivePaletteRestored, true);
+          assert.equal(theme.databaseReadWasReadOnly, true);
+          assert.equal(theme.sameTenantRoleFixturesVerified, true);
+          assert.equal(theme.noPermissionOrRoleChanges, true);
+          assert.equal(theme.noProductionWrites, true);
+          assert.deepEqual(theme.browserRuntimeErrors, []);
           const category = await readProof(process.env.E2E_CATEGORY_PROOF_PATH, "Admin category-tree Chromium");
           assert.equal(category.result, "PASS");
           assert.equal(category.browserResult, "BROWSER_PROVEN");
