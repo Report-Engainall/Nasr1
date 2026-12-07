@@ -75,8 +75,22 @@ describe("customer header account actions", () => {
     expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
   });
 
+  it("keeps labeled icon-only account actions available for compact mobile headers", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated compact />);
+    const notifications = screen.getByRole("link", { name: "الإشعارات" });
+    const profile = screen.getByRole("link", { name: "حسابي" });
+    expect(notifications).toHaveAttribute("href", "/notifications");
+    expect(profile).toHaveAttribute("href", "/profile");
+    expect(notifications).toHaveAttribute("title", "الإشعارات");
+    expect(profile).toHaveAttribute("title", "حسابي");
+    expect(notifications).toHaveStyle({ width: "34px", height: "34px" });
+    expect(profile).toHaveStyle({ width: "34px", height: "34px" });
+    expect(notifications).not.toHaveTextContent("الإشعارات");
+    expect(profile).not.toHaveTextContent("حسابي");
+  });
+
   it("does not expose customer account actions when the customer identity is not verified", () => {
-    render(<StorefrontHeaderAccountActions customerAuthenticated={false} />);
+    render(<StorefrontHeaderAccountActions customerAuthenticated={false} compact />);
     expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 });
