@@ -42,10 +42,16 @@ export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
 }
 
 /** Header entry points are rendered only for a verified customer identity. */
-export function StorefrontHeaderAccountActions({ customerAuthenticated }: { customerAuthenticated: boolean }) {
+export function StorefrontHeaderAccountActions({
+  customerAuthenticated,
+  compact = false,
+}: {
+  customerAuthenticated: boolean;
+  compact?: boolean;
+}) {
   if (!customerAuthenticated) return null;
 
-  const linkStyle = {
+  const baseLinkStyle = {
     display: 'inline-flex',
     alignItems: 'center',
     gap: 6,
@@ -54,14 +60,31 @@ export function StorefrontHeaderAccountActions({ customerAuthenticated }: { cust
     fontSize: 11,
     fontWeight: 700,
   } as const;
+  const linkStyle = compact
+    ? {
+        ...baseLinkStyle,
+        width: 34,
+        height: 34,
+        flex: '0 0 34px',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 0,
+        padding: 0,
+        border: '1px solid var(--aghbari-border)',
+        borderRadius: 10,
+        background: 'var(--aghbari-surface)',
+      }
+    : baseLinkStyle;
 
   return (
     <>
-      <Link to="/notifications" aria-label="الإشعارات" style={linkStyle}>
-        <Bell size={16} aria-hidden="true" /> الإشعارات
+      <Link to="/notifications" aria-label="الإشعارات" title="الإشعارات" style={linkStyle}>
+        <Bell size={16} aria-hidden="true" />
+        {!compact ? 'الإشعارات' : null}
       </Link>
-      <Link to="/profile" aria-label="حسابي" style={linkStyle}>
-        <UserRound size={16} aria-hidden="true" /> حسابي
+      <Link to="/profile" aria-label="حسابي" title="حسابي" style={linkStyle}>
+        <UserRound size={16} aria-hidden="true" />
+        {!compact ? 'حسابي' : null}
       </Link>
     </>
   );
