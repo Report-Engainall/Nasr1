@@ -239,7 +239,7 @@ function SettingSecretRow({
           autoComplete="new-password"
           value={draft}
           placeholder={isConfigured ? 'يوجد إعداد مسجل' : 'التحرير موقوف مؤقتاً'}
-          disabled={!editor.canEdit || Boolean(editor.savingKey)}
+          disabled={!editor.canEdit || !editor.canEditSecrets || Boolean(editor.savingKey)}
           onChange={(event) => editor.setDraft(spec.key, event.target.value)}
           style={fieldStyle}
         />
