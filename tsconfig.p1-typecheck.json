@@ -10,6 +10,7 @@
     ]
   },
   "include": [
+    "src/components/AdminAccessMatrix.test.tsx",
     "src/components/AdminAiGovernanceWorkspace.test.tsx",
     "src/components/AdminAiGovernanceWorkspace.tsx",
     "src/components/AdminCategoryTree.tsx",
@@ -88,6 +89,8 @@
     "src/components/SupplierInvoiceWorkspace.test.tsx",
     "src/components/SupplierInvoiceWorkspace.tsx",
     "src/components/UnifiedImportEngine.tsx",
+    "src/lib/admin-access-matrix-export.test.ts",
+    "src/lib/admin-access-matrix-export.ts",
     "src/lib/admin-access-matrix.ts",
     "src/lib/admin-capability-catalog.test.ts",
     "src/lib/admin-capability-catalog.ts",
