@@ -9,6 +9,7 @@ import type { InventoryIntelligenceData } from "@/lib/intelligence/inventory-int
 const mocks = vi.hoisted(() => ({
   user: { profileId: "admin-profile", name: "مدير المالية", roles: ["admin"] as string[] },
   fetchCashflow: vi.fn(),
+  fetchCashReconciliation: vi.fn(),
   fetchExecutiveLiquidity: vi.fn(),
   fetchOutcomes: vi.fn(),
   fetchMemoryCollection: vi.fn(),
@@ -52,6 +53,9 @@ vi.mock("@/lib/intelligence/cashflow-schedule-client", () => ({
 }));
 vi.mock("@/lib/intelligence/customer-retention-client", () => ({
   fetchCustomerRetentionWorkspaceAggregate: mocks.fetchCustomerRetention,
+}));
+vi.mock("@/lib/finance-cash-account-reconciliation", () => ({
+  fetchCashReconciliationWorkspace: mocks.fetchCashReconciliation,
 }));
 vi.mock("@/lib/intelligence/executive-liquidity-client", () => ({
   fetchExecutiveLiquidityWorkspace: mocks.fetchExecutiveLiquidity,
@@ -372,6 +376,14 @@ describe("production intelligence workspace inventory screens", () => {
     mocks.fetchCustomerRetention.mockReset().mockResolvedValue({ ok: false, status: "UNAVAILABLE", message: "customer retention fixture unavailable" });
     mocks.fetchCashflow.mockReset().mockResolvedValue({
       ok: false, status: "UNAVAILABLE", message: "cashflow fixture deliberately unavailable",
+    });
+    mocks.fetchCashReconciliation.mockReset().mockResolvedValue({
+      asOf,
+      role: "admin",
+      accounts: [],
+      evidence: [],
+      openingBalances: [],
+      statements: [],
     });
     mocks.fetchExecutiveLiquidity.mockReset().mockResolvedValue({
       ok: false, status: "UNAVAILABLE", message: "executive liquidity fixture deliberately unavailable",
