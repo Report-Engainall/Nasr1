@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  ClipboardList, FolderOpen, Headphones, Home, Package, PackageCheck, RotateCcw, ShoppingBag, ShoppingCart, Users, UserRound,
+  Bell, ClipboardList, FolderOpen, Headphones, Home, Package, PackageCheck, RotateCcw, ShoppingBag, ShoppingCart, Users, UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -17,7 +17,7 @@ const BOTTOM_NAV_ITEMS: readonly BottomNavItem[] = [
   { to: '/', label: 'الرئيسية', icon: Home },
   { to: '/catalog', label: 'المتجر', icon: ShoppingBag },
   { to: '/orders', label: 'طلباتي', icon: PackageCheck },
-  { to: '/finance', label: 'حسابي', icon: UserRound },
+  { to: '/profile', label: 'حسابي', icon: UserRound },
   { to: '/cart', label: 'السلة', icon: ShoppingCart },
 ];
 
@@ -40,6 +40,56 @@ export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
     </nav>
   );
 }
+
+/** Header entry points are rendered only for a verified customer identity. */
+export function StorefrontHeaderAccountActions({
+  customerAuthenticated,
+  compact = false,
+}: {
+  customerAuthenticated: boolean;
+  compact?: boolean;
+}) {
+  if (!customerAuthenticated) return null;
+
+  const baseLinkStyle = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    color: 'inherit',
+    textDecoration: 'none',
+    fontSize: 11,
+    fontWeight: 700,
+  } as const;
+  const linkStyle = compact
+    ? {
+        ...baseLinkStyle,
+        width: 34,
+        height: 34,
+        flex: '0 0 34px',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 0,
+        padding: 0,
+        border: '1px solid var(--aghbari-border)',
+        borderRadius: 10,
+        background: 'var(--aghbari-surface)',
+      }
+    : baseLinkStyle;
+
+  return (
+    <>
+      <Link to="/notifications" aria-label="الإشعارات" title="الإشعارات" style={linkStyle}>
+        <Bell size={16} aria-hidden="true" />
+        {!compact ? 'الإشعارات' : null}
+      </Link>
+      <Link to="/profile" aria-label="حسابي" title="حسابي" style={linkStyle}>
+        <UserRound size={16} aria-hidden="true" />
+        {!compact ? 'حسابي' : null}
+      </Link>
+    </>
+  );
+}
+
 
 type SideNavItem = { to: string; label: string; icon: LucideIcon };
 

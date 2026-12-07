@@ -361,6 +361,49 @@ function requireOrderAcceptanceCredentials(): OrderAcceptanceCredentials {
   };
 }
 
+test("verified customer can reach notifications and profile from a 320px storefront header", async ({ browser }) => {
+  const email = process.env.E2E_EMAIL;
+  const password = process.env.E2E_PASSWORD;
+  if (!email || !password) {
+    throw new Error("The dedicated local customer credentials are required for mobile header navigation acceptance.");
+  }
+
+  const context = await browser.newContext({ viewport: { width: 320, height: 740 } });
+  const page = await context.newPage();
+  try {
+    await signIn(page, email, password);
+    await expect(page.locator(".sf-header-links")).toBeHidden();
+    const mobileActions = page.locator(".sf-mobile-account-actions");
+    await expect(mobileActions).toBeVisible();
+
+    const notifications = mobileActions.getByRole("link", { name: "الإشعارات" });
+    const profile = mobileActions.getByRole("link", { name: "حسابي" });
+    await expect(notifications).toBeVisible();
+    await expect(notifications).toHaveAttribute("href", "/notifications");
+    await expect(profile).toBeVisible();
+    await expect(profile).toHaveAttribute("href", "/profile");
+    await expect(notifications).toHaveCSS("width", "34px");
+    await expect(profile).toHaveCSS("width", "34px");
+
+    const headerWidth = await page.locator(".sf-header-inner").evaluate((element) => ({
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+    }));
+    expect(headerWidth.scrollWidth, "The 320px storefront header must not overflow horizontally.").toBeLessThanOrEqual(headerWidth.clientWidth);
+
+    await notifications.click();
+    await expect(page).toHaveURL((url) => new URL(url).pathname === "/notifications");
+    await expect(page.locator(".customer-route-shell")).toBeVisible();
+    const profileInCustomerShell = page.locator(".customer-route-header__actions").getByRole("link", { name: "حسابي" });
+    await expect(profileInCustomerShell).toBeVisible();
+    await profileInCustomerShell.click();
+    await expect(page).toHaveURL((url) => new URL(url).pathname === "/profile");
+    await expect(page.locator(".customer-route-mobile-nav")).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 async function createOrderAcceptanceContexts(browser: Browser) {
   const contextA = await browser.newContext();
   const pageA = await contextA.newPage();

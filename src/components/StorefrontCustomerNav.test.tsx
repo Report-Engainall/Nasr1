@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", () => ({
   }) => <a href={to} {...props} {...(activeProps ?? {})}>{children}</a>,
 }));
 
-import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontSideNav } from "./StorefrontCustomerNav";
+import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontHeaderAccountActions, StorefrontSideNav } from "./StorefrontCustomerNav";
 
 afterEach(() => cleanup());
 
@@ -61,8 +61,36 @@ describe("customer mobile navigation", () => {
     const links = within(navigation).getAllByRole("link");
     expect(links).toHaveLength(5);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/", "/catalog", "/orders", "/finance", "/cart",
+      "/", "/catalog", "/orders", "/profile", "/cart",
     ]);
     expect(within(links[4]).getByText("3")).toBeInTheDocument();
+  });
+});
+
+
+describe("customer header account actions", () => {
+  it("shows profile and notifications links to an authenticated customer", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated />);
+    expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
+    expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
+  });
+
+  it("keeps labeled icon-only account actions available for compact mobile headers", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated compact />);
+    const notifications = screen.getByRole("link", { name: "الإشعارات" });
+    const profile = screen.getByRole("link", { name: "حسابي" });
+    expect(notifications).toHaveAttribute("href", "/notifications");
+    expect(profile).toHaveAttribute("href", "/profile");
+    expect(notifications).toHaveAttribute("title", "الإشعارات");
+    expect(profile).toHaveAttribute("title", "حسابي");
+    expect(notifications).toHaveStyle({ width: "34px", height: "34px" });
+    expect(profile).toHaveStyle({ width: "34px", height: "34px" });
+    expect(notifications).not.toHaveTextContent("الإشعارات");
+    expect(profile).not.toHaveTextContent("حسابي");
+  });
+
+  it("does not expose customer account actions when the customer identity is not verified", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated={false} compact />);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 });
