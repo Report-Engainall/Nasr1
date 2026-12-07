@@ -1,0 +1,54 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ to, children, activeProps, ...props }: {
+    to: string;
+    children: ReactNode;
+    activeProps?: Record<string, unknown>;
+    [key: string]: unknown;
+  }) => <a href={to} {...props} {...(activeProps ?? {})}>{children}</a>,
+}));
+
+import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontSideNav } from "./StorefrontCustomerNav";
+
+afterEach(() => cleanup());
+
+describe("customer primary navigation", () => {
+  it("exposes the eleven customer destinations without staff workspaces", () => {
+    render(<StorefrontSideNav open />);
+    const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
+    const links = within(navigation).getAllByRole("link");
+    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(11);
+    expect(links).toHaveLength(11);
+
+    const expected = [
+      ["/", "الرئيسية"],
+      ["/catalog", "المتجر والكتالوج"],
+      ["/orders", "طلباتي"],
+      ["/invoices", "فواتيري ومدفوعاتي"],
+      ["/finance", "حسابي المالي وكشف الحساب"],
+      ["/offers", "عروضي التجارية"],
+      ["/wishlist", "المفضلة وقوائم الشراء"],
+      ["/returns", "المرتجعات والبلاغات"],
+      ["/company/members", "فروع المنشأة والمستخدمون المفوضون"],
+      ["/service-cases", "خدمة العملاء"],
+      ["/profile", "حسابي وإعداداتي"],
+    ] as const;
+
+    for (const [href, label] of expected) {
+      const link = links.find((item) => item.getAttribute("href") === href);
+      expect(link, `missing customer destination ${href}`).toBeDefined();
+      expect(link).toHaveTextContent(label);
+    }
+    expect(navigation.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).not.toBeInTheDocument();
+  });
+
+  it("keeps the collapsed state inaccessible to assistive technology", () => {
+    render(<StorefrontSideNav open={false} />);
+    expect(screen.getByRole("complementary", { name: "قائمة العميل الرئيسية", hidden: true })).toHaveAttribute("aria-hidden", "true");
+  });
+});
