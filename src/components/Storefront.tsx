@@ -1285,7 +1285,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               <div className="sf-hero-badge"><Package size={28} /><div><strong>{productsLoading && !products.length ? '…' : formatNumber(catalogCount)}</strong><span>{productsLoading && !products.length ? 'جار تحميل الكتالوج' : 'منتج في الكتالوج'}</span></div></div>
             </section>
 
-            <StorefrontPromotionHighlights promotions={promotions ?? []} customerSession={shouldShowCustomerHomeHub(user)} />
+            <StorefrontPromotionHighlights promotions={promotions ?? []} />
 
             {shouldShowCustomerHomeHub(user) && featuredCustomerProducts.length > 0 && (
               <section
