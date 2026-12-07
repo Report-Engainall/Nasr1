@@ -108,9 +108,10 @@ export function StorefrontCustomerHub() {
     };
   }, [profileId, roleKey, sessionRevision, retryCount, user?.isStaff]);
 
-  if (!shouldShowCustomerHomeHub(user)) return null;
+  const authenticatedCustomer = user;
+  if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
 
-  const businessName = profile?.business_name.trim() || user.name.trim() || "حسابك التجاري";
+  const businessName = profile?.business_name.trim() || authenticatedCustomer.name.trim() || "حسابك التجاري";
   const statusLabel = profile ? ACCOUNT_STATUS_LABELS[profile.status] : null;
   const updatedAt = profile ? formatAccountUpdatedAt(profile.updated_at) : null;
 
