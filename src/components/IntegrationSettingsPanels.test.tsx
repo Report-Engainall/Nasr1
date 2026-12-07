@@ -116,6 +116,13 @@ describe("admin integration settings", () => {
 
   it("does not request secret-presence metadata or enable credential editing for staff", async () => {
     mocks.user = { roles: ["staff"] };
+    if (!mocks.snapshot) throw new Error("Expected the non-secret integration fixture to exist.");
+    // The staff fetcher intentionally receives no credential-presence metadata.
+    mocks.snapshot.configured = {
+      onyx_client_key: false,
+      whatsapp_meta_access_token: false,
+      whatsapp_webhook_verify_token: false,
+    };
     render(<WhatsAppIntegrationSettingsPanel />);
 
     expect(mocks.fetcher).toBeTypeOf("function");
@@ -126,6 +133,7 @@ describe("admin integration settings", () => {
     const token = screen.getByLabelText("Meta Access Token");
     expect(token).toHaveValue("");
     expect(token).toBeDisabled();
+    expect(screen.queryByText("يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.")).not.toBeInTheDocument();
     const row = token.closest(".setting-row");
     if (!row) throw new Error("Expected the secret field to be inside its setting row.");
     expect(within(row as HTMLElement).getByRole("button", { name: "حفظ" })).toBeDisabled();
