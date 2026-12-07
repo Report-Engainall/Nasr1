@@ -11,16 +11,23 @@ const mocks = vi.hoisted(() => ({
   refreshError: null as string | null,
   refetch: vi.fn(),
   updateSetting: vi.fn(),
+  fetchIntegrationSettings: vi.fn(),
+  fetcher: null as null | (() => Promise<unknown>),
+  fetchDeps: [] as unknown[],
 }));
 
 vi.mock("@/lib/useFetch", () => ({
-  useFetch: () => ({
-    data: mocks.snapshot,
-    loading: mocks.loading,
-    error: mocks.error,
-    refreshError: mocks.refreshError,
-    refetch: mocks.refetch,
-  }),
+  useFetch: (fetcher: () => Promise<unknown>, deps: unknown[]) => {
+    mocks.fetcher = fetcher;
+    mocks.fetchDeps = deps;
+    return {
+      data: mocks.snapshot,
+      loading: mocks.loading,
+      error: mocks.error,
+      refreshError: mocks.refreshError,
+      refetch: mocks.refetch,
+    };
+  },
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -28,7 +35,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/lib/api", () => ({
-  fetchIntegrationSettings: vi.fn(),
+  fetchIntegrationSettings: mocks.fetchIntegrationSettings,
   updateSetting: mocks.updateSetting,
 }));
 
@@ -53,6 +60,9 @@ beforeEach(() => {
   mocks.refreshError = null;
   mocks.refetch.mockReset().mockResolvedValue(undefined);
   mocks.updateSetting.mockReset().mockResolvedValue(undefined);
+  mocks.fetchIntegrationSettings.mockReset().mockResolvedValue(mocks.snapshot);
+  mocks.fetcher = null;
+  mocks.fetchDeps = [];
 });
 
 afterEach(() => cleanup());
@@ -70,17 +80,54 @@ describe("admin integration settings", () => {
     expect(container).not.toHaveTextContent("a-real-secret-value");
   });
 
-  it("keeps secret credential editing disabled until database authorization is accepted", () => {
+  it("loads secret-presence metadata only for an administrator and allows credential replacement", async () => {
     render(<WhatsAppIntegrationSettingsPanel />);
+
+    expect(mocks.fetcher).toBeTypeOf("function");
+    expect(mocks.fetchDeps).toEqual([true]);
+    await mocks.fetcher?.();
+    expect(mocks.fetchIntegrationSettings).toHaveBeenCalledWith(true);
+
+    const token = screen.getByLabelText("Meta Access Token");
+    expect(token).toHaveAttribute("type", "password");
+    expect(token).toHaveValue("");
+    expect(token).toBeEnabled();
+
+    const row = token.closest(".setting-row");
+    if (!row) throw new Error("Expected the secret field to be inside its setting row.");
+    const replace = within(row as HTMLElement).getByRole("button", { name: "استبدال" });
+    expect(replace).toBeDisabled();
+
+    fireEvent.change(token, { target: { value: "replacement-token" } });
+    expect(replace).toBeEnabled();
+    fireEvent.click(replace);
+
+    await waitFor(() => {
+      expect(mocks.updateSetting).toHaveBeenCalledWith(
+        "whatsapp_meta_access_token",
+        "replacement-token",
+        "integrations",
+      );
+      expect(mocks.refetch).toHaveBeenCalled();
+      expect(token).toHaveValue("");
+    });
+  });
+
+  it("does not request secret-presence metadata or enable credential editing for staff", async () => {
+    mocks.user = { roles: ["staff"] };
+    render(<WhatsAppIntegrationSettingsPanel />);
+
+    expect(mocks.fetcher).toBeTypeOf("function");
+    expect(mocks.fetchDeps).toEqual([false]);
+    await mocks.fetcher?.();
+    expect(mocks.fetchIntegrationSettings).toHaveBeenCalledWith(false);
 
     const token = screen.getByLabelText("Meta Access Token");
     expect(token).toHaveValue("");
     expect(token).toBeDisabled();
-
     const row = token.closest(".setting-row");
     if (!row) throw new Error("Expected the secret field to be inside its setting row.");
-    expect(within(row as HTMLElement).getByRole("button", { name: "استبدال" })).toBeDisabled();
-    expect(screen.getByText(/تعديل مفاتيح الاتصال السرية موقوف مؤقتاً حتى اعتماد صلاحيات القراءة والكتابة/)).toBeInTheDocument();
+    expect(within(row as HTMLElement).getByRole("button", { name: "حفظ" })).toBeDisabled();
     expect(mocks.updateSetting).not.toHaveBeenCalled();
   });
 
