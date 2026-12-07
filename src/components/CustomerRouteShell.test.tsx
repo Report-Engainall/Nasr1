@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -30,13 +30,11 @@ describe("customer route shell", () => {
     expect(screen.getByText("محتوى صفحة العميل")).toBeInTheDocument();
   });
 
-  it("allows the desktop customer sidebar to collapse and reopen", async () => {
-    const { userEvent } = await import("@testing-library/user-event");
-    const user = userEvent.setup();
+  it("allows the desktop customer sidebar to collapse and reopen", () => {
     render(<CustomerRouteShell><div>الصفحة</div></CustomerRouteShell>);
     const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
     const toggle = screen.getByRole("button", { name: "طي قائمة العميل" });
-    await user.click(toggle);
+    fireEvent.click(toggle);
     expect(sidebar).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("button", { name: "فتح قائمة العميل" })).toHaveAttribute("aria-expanded", "false");
   });
