@@ -11,14 +11,14 @@ import {
 } from '@/lib/recently-viewed-products';
 import type { ProductWithInventory } from '@/lib/types';
 
-type BottomNavItem = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean };
+type BottomNavItem = { to: string; label: string; icon: LucideIcon };
 
 const BOTTOM_NAV_ITEMS: readonly BottomNavItem[] = [
-  { to: '/', label: 'الرئيسية', icon: Home, match: (path) => path === '/' },
-  { to: '/catalog', label: 'المتجر', icon: ShoppingBag, match: (path) => path.startsWith('/catalog') || path.startsWith('/categories') || path.startsWith('/product') },
-  { to: '/orders', label: 'طلباتي', icon: PackageCheck, match: (path) => path.startsWith('/orders') },
-  { to: '/finance', label: 'حسابي', icon: UserRound, match: (path) => path.startsWith('/finance') || path.startsWith('/statement') || path.startsWith('/invoices') || path.startsWith('/payments') },
-  { to: '/cart', label: 'السلة', icon: ShoppingCart, match: (path) => path.startsWith('/cart') || path.startsWith('/checkout') },
+  { to: '/', label: 'الرئيسية', icon: Home },
+  { to: '/catalog', label: 'المتجر', icon: ShoppingBag },
+  { to: '/orders', label: 'طلباتي', icon: PackageCheck },
+  { to: '/finance', label: 'حسابي', icon: UserRound },
+  { to: '/cart', label: 'السلة', icon: ShoppingCart },
 ];
 
 export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
