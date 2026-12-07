@@ -1,5 +1,4 @@
-// Integration credential rows must never be returned by ordinary admin-settings reads.
-// This client guard is defense-in-depth only; database authorization remains P2-owned.
+// Integration credential metadata and values are governed by the dedicated database RLS rule.
 export const ADMIN_INTEGRATION_SECRET_SETTING_KEYS = [
   'onyx_client_key',
   'onyx_app_key',
@@ -31,8 +30,3 @@ export function isAdminIntegrationSecretSettingKey(key: string): boolean {
   return integrationSecretKeySet.has(key);
 }
 
-export function assertAdminIntegrationSettingWritable(key: string): void {
-  if (isAdminIntegrationSecretSettingKey(key)) {
-    throw new Error('تعديل مفاتيح التكامل السرية موقوف حتى اعتماد صلاحيات قاعدة البيانات.');
-  }
-}
