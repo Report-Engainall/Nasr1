@@ -110,6 +110,17 @@ export function compareMigrationVersions(localVersions, remoteVersions) {
   };
 }
 
+export function assertRemoteSourceCoverage(localVersions, remoteVersions) {
+  const differences = compareMigrationVersions(localVersions, remoteVersions);
+  if (differences.remoteOnly.length > 0) {
+    throw new Error(
+      "BLOCKED: applied remote migration versions are missing source files in this checkout: " +
+      differences.remoteOnly.join(", "),
+    );
+  }
+  return differences;
+}
+
 function sameVersions(left, right) {
   return left.length === right.length && left.every((version, index) => version === right[index]);
 }
@@ -145,7 +156,7 @@ function usage() {
     "  node scripts/check-supabase-migration-history.mjs --input /path/to/migration-list.txt --expected-project-ref <20-char-ref>",
     "",
     "The saved output must contain a Target line naming the expected project and LOCAL/REMOTE columns.",
-    "Any local-only or remote-only version blocks parity. No remote connection or write is performed by this script.",
+    "Applied REMOTE versions missing from this checkout block source coverage. LOCAL-only versions are pending migrations (not yet applied) and are reported, not treated as failure. No remote connection or write is performed by this script.",
   ].join("\n");
 }
 
@@ -183,16 +194,23 @@ async function main() {
     ].join("\n"));
   }
 
-  const differences = compareMigrationVersions(localVersions, parsed.remoteVersions);
-  if (differences.localOnly.length > 0 || differences.remoteOnly.length > 0) {
-    process.stderr.write("BLOCKED migration history parity for project " + parsed.projectRef + ".\n");
-    process.stderr.write("Local-only (not recorded remotely): " + (differences.localOnly.join(", ") || "none") + "\n");
-    process.stderr.write("Remote-only (no source file in this checkout): " + (differences.remoteOnly.join(", ") || "none") + "\n");
+  let differences;
+  try {
+    differences = assertRemoteSourceCoverage(localVersions, parsed.remoteVersions);
+  } catch (error) {
+    process.stderr.write(String(error?.message ?? error) + "\\n");
     process.exitCode = 1;
     return;
   }
 
-  process.stdout.write("PASS migration history source parity: " + localVersions.length + " local files match " + parsed.remoteVersions.length + " applied remote versions for " + parsed.projectRef + ".\n");
+  if (differences.localOnly.length > 0) {
+    process.stdout.write("Pending local-only migrations (not yet applied remotely): " + differences.localOnly.length + "\\n");
+  }
+  process.stdout.write(
+    "PASS migration history source coverage: " + parsed.remoteVersions.length +
+    " applied remote versions have source files; " + differences.localOnly.length +
+    " local-only versions remain unapplied for " + parsed.projectRef + ".\\n",
+  );
 }
 
 const invokedPath = process.argv[1] ? path.resolve(process.argv[1]) : "";

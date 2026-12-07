@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
+  assertRemoteSourceCoverage,
   compareMigrationVersions,
   parseSupabaseMigrationList,
   scanLocalMigrationVersions,
@@ -99,4 +100,23 @@ test("does not accept a migration list without an identifiable project target", 
     "           │ 20261204235732 │ 2026-12-04 23:57:32",
   ].join("\n");
   assert.throws(() => parseSupabaseMigrationList(output, projectRef), /does not prove the expected remote project ref/);
+});
+ 
+test("allows pending local-only migrations when every applied remote version has source", () => {
+  const result = assertRemoteSourceCoverage(
+    ["20261117230000", "20261207030000", "20261208010000"],
+    ["20261117230000"],
+  );
+  assert.deepEqual(result.localOnly, ["20261207030000", "20261208010000"]);
+  assert.deepEqual(result.remoteOnly, []);
+});
+
+test("blocks an applied remote migration that has no source file in this checkout", () => {
+  assert.throws(
+    () => assertRemoteSourceCoverage(
+      ["20261117230000", "20261207030000"],
+      ["20261117230000", "20261204235732"],
+    ),
+    /applied remote migration versions are missing source files.*20261204235732/,
+  );
 });
