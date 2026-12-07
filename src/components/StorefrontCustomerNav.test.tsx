@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", () => ({
   }) => <a href={to} {...props} {...(activeProps ?? {})}>{children}</a>,
 }));
 
-import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontSideNav } from "./StorefrontCustomerNav";
+import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontHeaderAccountActions, StorefrontSideNav } from "./StorefrontCustomerNav";
 
 afterEach(() => cleanup());
 
@@ -61,8 +61,22 @@ describe("customer mobile navigation", () => {
     const links = within(navigation).getAllByRole("link");
     expect(links).toHaveLength(5);
     expect(links.map((link) => link.getAttribute("href"))).toEqual([
-      "/", "/catalog", "/orders", "/finance", "/cart",
+      "/", "/catalog", "/orders", "/profile", "/cart",
     ]);
     expect(within(links[4]).getByText("3")).toBeInTheDocument();
+  });
+});
+
+
+describe("customer header account actions", () => {
+  it("shows profile and notifications links to an authenticated customer", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated />);
+    expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
+    expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
+  });
+
+  it("does not expose customer account actions when the customer identity is not verified", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated={false} />);
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 });
