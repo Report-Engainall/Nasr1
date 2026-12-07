@@ -47,9 +47,10 @@ describe("customer primary navigation", () => {
     expect(navigation.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).not.toBeInTheDocument();
   });
 
-  it("keeps the collapsed state inaccessible to assistive technology", () => {
-    render(<StorefrontSideNav open={false} />);
-    expect(screen.getByRole("complementary", { name: "قائمة العميل الرئيسية", hidden: true })).toHaveAttribute("aria-hidden", "true");
+  it("keeps the collapsed sidebar out of the accessibility tree", () => {
+    const { container } = render(<StorefrontSideNav open={false} />);
+    const sidebar = container.querySelector("aside.sf-side-nav");
+    expect(sidebar).toHaveAttribute("aria-hidden", "true");
   });
 });
 
