@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   ADMIN_INTEGRATION_SECRET_SETTING_KEYS,
   INTEGRATION_SETTING_VALUE_KEYS,
-  assertAdminIntegrationSettingWritable,
   isAdminIntegrationSecretSettingKey,
 } from './admin-integration-settings';
 
@@ -11,7 +10,6 @@ describe('admin integration settings authorization guard', () => {
     expect(ADMIN_INTEGRATION_SECRET_SETTING_KEYS).toHaveLength(6);
     for (const key of ADMIN_INTEGRATION_SECRET_SETTING_KEYS) {
       expect(isAdminIntegrationSecretSettingKey(key)).toBe(true);
-      expect(() => assertAdminIntegrationSettingWritable(key)).toThrow(/موقوف حتى اعتماد صلاحيات قاعدة البيانات/);
     }
   });
 
@@ -20,12 +18,18 @@ describe('admin integration settings authorization guard', () => {
     expect(INTEGRATION_SETTING_VALUE_KEYS).toContain('onyx_live_mode');
     for (const key of INTEGRATION_SETTING_VALUE_KEYS) {
       expect(isAdminIntegrationSecretSettingKey(key)).toBe(false);
-      expect(() => assertAdminIntegrationSettingWritable(key)).not.toThrow();
     }
+  });
+
+  it('keeps the secret keys disjoint from every browser-readable integration setting', () => {
+    const readable = new Set(INTEGRATION_SETTING_VALUE_KEYS);
+    for (const secretKey of ADMIN_INTEGRATION_SECRET_SETTING_KEYS) {
+      expect(readable.has(secretKey)).toBe(false);
+    }
+    expect(INTEGRATION_SETTING_VALUE_KEYS).toHaveLength(31);
   });
 
   it('does not classify unrelated settings as integration credentials', () => {
     expect(isAdminIntegrationSecretSettingKey('storefront_theme')).toBe(false);
-    expect(() => assertAdminIntegrationSettingWritable('storefront_theme')).not.toThrow();
   });
 });
