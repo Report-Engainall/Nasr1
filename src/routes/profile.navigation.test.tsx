@@ -102,8 +102,10 @@ const CUSTOMER_ONLY_ROUTES = [
   { path: "/shopping-lists", label: /قوائم الشراء الدورية/ },
   { path: "/invoices", label: /فواتيري/ },
   { path: "/quotes", label: /عروض الأسعار/ },
+  { path: "/reorder", label: /قوائم المشتريات وإعادة الطلب/ },
   { path: "/wishlist", label: /المفضلة/ },
   { path: "/compare", label: /مقارنة المنتجات/ },
+  { path: "/company/members", label: /أعضاء الشركة/ },
   { path: "/service-cases", label: /حالات خدمة العملاء/ },
 ];
 
