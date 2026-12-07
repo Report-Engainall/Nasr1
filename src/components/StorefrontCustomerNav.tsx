@@ -22,23 +22,15 @@ const BOTTOM_NAV_ITEMS: readonly BottomNavItem[] = [
 ];
 
 export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
-  const [path, setPath] = useState('/');
-
-  useEffect(() => {
-    setPath(window.location.pathname);
-    const update = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', update);
-    return () => window.removeEventListener('popstate', update);
-  }, []);
-
   return (
     <nav aria-label="التنقل السفلي للعميل" className="sf-bottom-nav" dir="rtl">
-      {BOTTOM_NAV_ITEMS.map(({ to, label, icon: Icon, match }) => (
+      {BOTTOM_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
           to={to as never}
-          aria-current={match(path) ? 'page' : undefined}
-          className={`sf-bottom-nav-item${match(path) ? ' active' : ''}`}
+          activeOptions={{ exact: to === '/' }}
+          className="sf-bottom-nav-item"
+          activeProps={{ className: 'sf-bottom-nav-item active', 'aria-current': 'page' }}
         >
           <Icon size={20} aria-hidden="true" />
           {to === '/cart' && cartCount > 0 ? <b className="sf-bottom-nav-badge">{cartCount}</b> : null}
@@ -94,6 +86,7 @@ export function StorefrontSideNav({ open }: { open: boolean }) {
               key={`${section.title}-${to}`}
               to={to as never}
               className="sf-side-nav-item"
+              activeOptions={{ exact: to === '/' }}
               activeProps={{ className: 'sf-side-nav-item active', 'aria-current': 'page' }}
             >
               <Icon size={17} aria-hidden="true" />
