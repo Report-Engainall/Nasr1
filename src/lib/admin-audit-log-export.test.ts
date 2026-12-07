@@ -16,7 +16,7 @@ describe("admin audit log page export", () => {
       action: "تعديل قاعدة تسعير",
       entityType: "pricing_rule",
       entityId: "entity-1",
-      actor: "actor-1",
+      actor: "actor-12",
     });
   });
 
