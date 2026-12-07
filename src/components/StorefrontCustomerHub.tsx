@@ -1,23 +1,16 @@
+import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
-  Bell,
   Building2,
   ClipboardList,
-  Headphones,
-  Headset,
-  Heart,
-  ListChecks,
-  MapPin,
   PackageCheck,
-  RotateCcw,
   ShoppingBag,
   ShoppingCart,
-  Tag,
-  UserRound,
-  Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
+import { useAuth } from "@/lib/auth";
+import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
 
 type CustomerShortcut = {
   to: string;
@@ -43,121 +36,173 @@ export function shouldShowCustomerHomeHub(user: CustomerHomeHubIdentity | null |
   );
 }
 
-const shoppingShortcuts: readonly CustomerShortcut[] = [
-  { to: "/catalog", title: "تسوق وابدأ طلباً", description: "افتح الكتالوج وأضف الأصناف إلى سلتك", icon: ShoppingBag },
-  { to: "/categories", title: "تصنيفات المنتجات", description: "تصفح أقسام الكتالوج المنشور", icon: Tag },
-  { to: "/cart", title: "سلة المشتريات", description: "راجع الكميات والأسعار قبل التأكيد", icon: ShoppingCart },
-  { to: "/offers", title: "العروض التجارية", description: "الحملات المنشورة والأصناف المشمولة", icon: Tag },
-  { to: "/quotes", title: "عروض الأسعار", description: "طلبات التسعير وردود فريق الأغبري", icon: ClipboardList },
-  { to: "/reorder", title: "إعادة الطلب", description: "تجهيز طلب جديد من مشترياتك السابقة", icon: PackageCheck },
-  { to: "/orders", title: "طلباتي", description: "متابعة حالة الطلبات والتسليم", icon: PackageCheck },
-  { to: "/wishlist", title: "المفضلة", description: "الأصناف المحفوظة لحسابك", icon: Heart },
-  { to: "/shopping-lists", title: "قوائم الشراء الدورية", description: "احفظ القوائم وشاركها واستوردها من Excel", icon: ListChecks },
+const quickActions: readonly CustomerShortcut[] = [
+  { to: "/catalog", title: "تصفح الأصناف", description: "الكتالوج والأسعار المخصصة لحسابك", icon: ShoppingBag },
+  { to: "/cart", title: "سلة المشتريات", description: "راجع الكميات قبل إرسال الطلب", icon: ShoppingCart },
+  { to: "/orders", title: "طلباتي", description: "تابع الاعتماد والتجهيز والتسليم", icon: PackageCheck },
+  { to: "/reorder", title: "إعادة الطلب", description: "قوائمك الدورية وقوالب مشترياتك", icon: ClipboardList },
+  { to: "/finance", title: "مركزي المالي", description: "المصدر المالي والبيانات المصرح بها", icon: Wallet },
+  { to: "/company/members", title: "مستخدمو المنشأة", description: "إدارة الأعضاء وفق صلاحيات حسابك", icon: Building2 },
 ];
 
-const accountShortcuts: readonly CustomerShortcut[] = [
-  { to: "/finance", title: "مركزي المالي", description: "مصدر الحساب والمزامنة والرصيد المعتمد", icon: Wallet },
-  { to: "/invoices", title: "فواتيري", description: "الفواتير المتاحة وفق مصدر الحساب وصلاحيته", icon: ClipboardList },
-  { to: "/statement", title: "كشف حسابي", description: "الكشف المالي المسموح لهذا المصدر", icon: Wallet },
-  { to: "/payments", title: "مدفوعاتي", description: "سجل الدفعات المعتمدة والطلبات المتاحة", icon: Wallet },
-  { to: "/returns", title: "المرتجعات", description: "تقديم طلب ومتابعة قرار المعالجة", icon: RotateCcw },
-  { to: "/addresses", title: "عناوين التوصيل", description: "إدارة مواقع وعناوين الاستلام", icon: MapPin },
-  { to: "/company/members", title: "مستخدمو المنشأة", description: "إدارة أعضاء الحساب وصلاحياتهم المصرح بها", icon: Users },
-  { to: "/company/contacts", title: "جهات اتصال المنشأة", description: "إدارة جهات الاتصال التشغيلية", icon: Building2 },
-  { to: "/service-cases", title: "خدمة العملاء", description: "الشكاوى والاستفسارات ومتابعة الردود", icon: Headset },
-  { to: "/notifications", title: "التنبيهات", description: "تحديثات الطلبات والخدمات", icon: Bell },
-  { to: "/help", title: "مركز المساعدة", description: "إرشادات الاستخدام والإجابات الشائعة", icon: Headphones },
-  { to: "/profile", title: "ملفي التجاري", description: "بيانات المنشأة وتفضيلات الحساب", icon: UserRound },
-];
+export const CUSTOMER_HOME_SECTIONS = [{ title: "اختصارات حساب التاجر", items: quickActions }] as const;
+export const CUSTOMER_HOME_SHORTCUTS: readonly CustomerShortcut[] = quickActions;
 
-export const CUSTOMER_HOME_SECTIONS = [
-  { title: "التسوق والطلبات", items: shoppingShortcuts },
-  { title: "حساب المنشأة والخدمات", items: accountShortcuts },
-] as const;
+const ACCOUNT_STATUS_LABELS: Record<CustomerAccountProfile["status"], string> = {
+  pending: "الحساب قيد المراجعة",
+  approved: "الحساب معتمد",
+  rejected: "طلب الحساب مرفوض",
+  frozen: "الحساب مجمّد",
+  blocked: "الحساب محظور",
+  archived: "الحساب مؤرشف",
+};
 
-export const CUSTOMER_HOME_SHORTCUTS: readonly CustomerShortcut[] = [
-  ...shoppingShortcuts,
-  ...accountShortcuts,
-];
+function formatAccountUpdatedAt(value: string): string {
+  try {
+    return new Intl.DateTimeFormat("ar-YE", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(value));
+  } catch {
+    return "التاريخ غير متاح";
+  }
+}
 
 export function StorefrontCustomerHub() {
+  const { user, sessionRevision } = useAuth();
+  const profileId = user?.profileId ?? "";
+  const roleKey = Array.isArray(user?.roles) ? [...user.roles].sort().join("|") : "";
+  const [profile, setProfile] = useState<CustomerAccountProfile | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    if (!shouldShowCustomerHomeHub(user)) {
+      setProfile(null);
+      setLoading(false);
+      setError("");
+      return;
+    }
+
+    let active = true;
+    setProfile(null);
+    setLoading(true);
+    setError("");
+
+    void fetchMyCustomerAccountProfile()
+      .then((value) => {
+        if (active) setProfile(value);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setError(cause instanceof Error ? cause.message : "تعذر التحقق من الملف التجاري.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [profileId, roleKey, sessionRevision, retryCount, user?.isStaff]);
+
+  if (!shouldShowCustomerHomeHub(user)) return null;
+
+  const businessName = profile?.business_name.trim() || user.name.trim() || "حسابك التجاري";
+  const statusLabel = profile ? ACCOUNT_STATUS_LABELS[profile.status] : null;
+  const updatedAt = profile ? formatAccountUpdatedAt(profile.updated_at) : null;
+
   return (
     <section
       aria-labelledby="sf-customer-hub-title"
       data-testid="storefront-customer-hub"
       style={{
-        margin: "0 0 22px",
-        padding: "20px",
+        margin: "0 0 18px",
+        padding: "18px",
         border: "1px solid #dce9e8",
         borderRadius: 18,
-        background: "linear-gradient(145deg, #ffffff 0%, #f5faf8 100%)",
+        background: "linear-gradient(145deg, #ffffff 0%, #f3faf7 100%)",
       }}
     >
-      <header style={{ marginBottom: 16 }}>
-        <span style={{ color: "#087f8d", fontSize: 11, fontWeight: 900, letterSpacing: ".02em" }}>
-          خدمات حساب العميل
-        </span>
-        <h2 id="sf-customer-hub-title" style={{ margin: "5px 0 4px", color: "#173b3e", fontSize: 20, fontWeight: 900 }}>
-          مركز حسابك التجاري
-        </h2>
-        <p style={{ margin: 0, color: "#61777a", fontSize: 12, lineHeight: 1.8 }}>
-          إدارة مشترياتك وعلاقتك التجارية مع الأغبري من مكان واحد.
-        </p>
-      </header>
-      <nav aria-label="خدمات حساب التاجر" style={{ display: "grid", gap: 18 }}>
-        {CUSTOMER_HOME_SECTIONS.map((section) => (
-          <section key={section.title} aria-label={section.title}>
-            <h3 style={{ margin: "0 0 10px", color: "#33595b", fontSize: 13, fontWeight: 900 }}>
-              {section.title}
-            </h3>
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
-                gap: 10,
-              }}
-            >
-              {section.items.map(({ to, title, description, icon: Icon }) => (
-                <Link
-                  key={to}
-                  to={to as never}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 11,
-                    minWidth: 0,
-                    minHeight: 70,
-                    padding: "12px 13px",
-                    border: "1px solid #e1ecea",
-                    borderRadius: 13,
-                    background: "#ffffff",
-                    color: "#17484d",
-                    textDecoration: "none",
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 38,
-                      height: 38,
-                      flex: "0 0 38px",
-                      display: "grid",
-                      placeItems: "center",
-                      borderRadius: 11,
-                      background: "#e8f4f1",
-                      color: "#087f8d",
-                    }}
-                  >
-                    <Icon size={18} />
-                  </span>
-                  <span style={{ display: "grid", gap: 3, minWidth: 0, flex: 1 }}>
-                    <strong style={{ fontSize: 13, lineHeight: 1.5 }}>{title}</strong>
-                    <small style={{ color: "#718487", fontSize: 10, lineHeight: 1.6 }}>{description}</small>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </section>
+      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: 14 }}>
+        <div style={{ minWidth: 0 }}>
+          <span style={{ color: "#087f8d", fontSize: 11, fontWeight: 900 }}>مساحة التاجر في إنجاز</span>
+          <h2 id="sf-customer-hub-title" style={{ margin: "5px 0 4px", color: "#173b3e", fontSize: 20, fontWeight: 900 }}>
+            مرحباً، {businessName}
+          </h2>
+          <p style={{ margin: 0, color: "#61777a", fontSize: 12, lineHeight: 1.8 }}>
+            مشترياتك وطلباتك وخدمات منشأتك في مكان واحد.
+          </p>
+        </div>
+
+        <div
+          aria-live="polite"
+          style={{
+            display: "grid",
+            gap: 5,
+            minWidth: 190,
+            padding: "10px 13px",
+            border: "1px solid #dce9e8",
+            borderRadius: 12,
+            background: "#ffffff",
+          }}
+        >
+          <span style={{ color: "#718487", fontSize: 10, fontWeight: 800 }}>حالة الحساب التجاري</span>
+          {loading ? (
+            <span role="status" style={{ color: "#42666b", fontSize: 12 }}>جار التحقق من الحساب...</span>
+          ) : error ? (
+            <>
+              <span role="alert" style={{ color: "#8a6721", fontSize: 12 }}>تعذر التحقق من الحالة</span>
+              <button
+                type="button"
+                onClick={() => setRetryCount((current) => current + 1)}
+                style={{ justifySelf: "start", padding: 0, border: 0, background: "transparent", color: "#087f8d", fontSize: 11, fontWeight: 800, cursor: "pointer" }}
+              >
+                إعادة المحاولة
+              </button>
+            </>
+          ) : (
+            <strong style={{ color: profile?.status === "approved" ? "#17684d" : "#8a6721", fontSize: 13 }}>
+              {statusLabel ?? "الحالة غير متاحة"}
+            </strong>
+          )}
+          {profile ? (
+            <small style={{ color: "#718487", fontSize: 10 }}>
+              آخر تحديث: {updatedAt}
+            </small>
+          ) : null}
+        </div>
+      </div>
+
+      <nav aria-label="اختصارات حساب التاجر" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 165px), 1fr))", gap: 9, marginTop: 16 }}>
+        {quickActions.map(({ to, title, description, icon: Icon }) => (
+          <Link
+            key={to}
+            to={to as never}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 9,
+              minWidth: 0,
+              minHeight: 58,
+              padding: "10px 11px",
+              border: "1px solid #e1ecea",
+              borderRadius: 12,
+              background: "#ffffff",
+              color: "#17484d",
+              textDecoration: "none",
+            }}
+          >
+            <span aria-hidden="true" style={{ width: 32, height: 32, flex: "0 0 32px", display: "grid", placeItems: "center", borderRadius: 9, background: "#e8f4f1", color: "#087f8d" }}>
+              <Icon size={17} />
+            </span>
+            <span style={{ display: "grid", gap: 2, minWidth: 0 }}>
+              <strong style={{ fontSize: 12, lineHeight: 1.5 }}>{title}</strong>
+              <small style={{ color: "#718487", fontSize: 10, lineHeight: 1.5 }}>{description}</small>
+            </span>
+          </Link>
         ))}
       </nav>
     </section>
