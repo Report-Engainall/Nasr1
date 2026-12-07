@@ -272,6 +272,7 @@
     "src/lib/intelligence/evidence-passport.ts",
     "src/lib/intelligence/evidence-passport.test.ts",
     "src/components/SupplierFinancialWorkspaceHub.test.tsx",
-    "src/lib/admin-access-matrix.test.ts"
+    "src/lib/admin-access-matrix.test.ts",
+    "src/components/CustomerAssetsPanel.replacement.test.tsx"
   ]
 }
