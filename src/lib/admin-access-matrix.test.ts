@@ -7,6 +7,7 @@ import {
 
 const routeTreeSource = readFileSync(new URL("../routeTree.gen.ts", import.meta.url), "utf8");
 const adminAppSource = readFileSync(new URL("../components/AghbariApp.tsx", import.meta.url), "utf8");
+const adminStylesSource = readFileSync(new URL("../aghbari.css", import.meta.url), "utf8");
 const operationsBarrelSource = readFileSync(new URL("../components/admin/operations/index.ts", import.meta.url), "utf8");
 const exportsRouteSource = readFileSync(new URL("../routes/admin_.exports.tsx", import.meta.url), "utf8");
 
@@ -87,6 +88,15 @@ describe("admin access presentation contract", () => {
       expect(roleCanAccessView("customer_manager", view)).toBe(false);
       expect(roleCanAccessView("customer", view)).toBe(false);
     }
+  });
+
+  it("keeps the admin brand return action keyboard reachable", () => {
+    expect(adminAppSource).toMatch(
+      /<button type="button" className="brand" aria-label="العودة إلى واجهة المتجر" onClick=\{\(\) => setMode\('storefront'\)\}>/,
+    );
+    expect(adminAppSource).not.toContain('<div className="brand" onClick=');
+    expect(adminStylesSource).toContain(".sidebar > button.brand");
+    expect(adminStylesSource).toContain("button:focus-visible");
   });
 
   it("keeps accountant and customer manager scopes separate", () => {
