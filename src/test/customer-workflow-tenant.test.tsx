@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
     isStaff: boolean;
   },
   getCurrentTenantScope: vi.fn(),
-  fetchMyCustomerFinancialSource: vi.fn(),
   fetchProducts: vi.fn(),
   fetchResolvedProductPrices: vi.fn(),
   fetchSettingsMap: vi.fn(),
@@ -53,13 +52,47 @@ vi.mock("@/components/Login", () => ({
   Login: () => <div data-testid="login-required">تسجيل الدخول مطلوب</div>,
 }));
 
-vi.mock("@/lib/customer-financial-source", () => ({
-  fetchMyCustomerFinancialSource: mocks.fetchMyCustomerFinancialSource,
-  canReadCustomerAppLedger: (source: any) => Boolean(
+vi.mock("@/lib/customer-financial-source", () => {
+  const canReadCustomerAppLedger = (source: any) => Boolean(
     source && source.source_mode === "APP_ONLY" && source.source_status === "active" &&
     !source.is_stale && source.can_read_app_ledger
-  ),
-}));
+  );
+  const sameSource = (expected: any, actual: any) => Boolean(
+    expected && actual &&
+    expected.revision === actual.revision &&
+    expected.source_mode === actual.source_mode &&
+    expected.source_status === actual.source_status &&
+    expected.source_as_of === actual.source_as_of &&
+    expected.last_synced_at === actual.last_synced_at &&
+    expected.verified_at === actual.verified_at &&
+    expected.is_stale === actual.is_stale &&
+    expected.can_read_app_ledger === actual.can_read_app_ledger
+  );
+  const fetchMyCustomerFinancialSource = async () => {
+    const result = await mocks.rpc("get_my_customer_financial_source");
+    if (result?.error || !result?.data) {
+      throw new Error("تعذر التحقق من مصدر الحساب المالي.");
+    }
+    return result.data;
+  };
+  return {
+    fetchMyCustomerFinancialSource,
+    canReadCustomerAppLedger,
+    isSameCustomerFinancialSourceVersion: sameSource,
+    revalidateMyCustomerFinancialSource: async (expected: any) => {
+      const source = await fetchMyCustomerFinancialSource();
+      return { source, unchanged: canReadCustomerAppLedger(source) && sameSource(expected, source) };
+    },
+    revalidateMyCustomerFinancialSourceSnapshot: async (expected: any) => {
+      const source = await fetchMyCustomerFinancialSource();
+      const readable = source.source_mode === "APP_ONLY"
+        ? canReadCustomerAppLedger(source)
+        : source.source_status === "active" && !source.is_stale && source.source_as_of !== null;
+      return { source, unchanged: readable && sameSource(expected, source) };
+    },
+    fetchStaffCustomerFinancialSource: vi.fn().mockRejectedValue(new Error("مصدر موظفي العملاء غير مهيأ في هذا الاختبار.")),
+  };
+});
 
 vi.mock("@/lib/supabase", () => ({
   getCurrentTenantScope: mocks.getCurrentTenantScope,
@@ -195,16 +228,7 @@ describe("customer quote workspace tenant boundary", () => {
       }],
       sales_quotes: [],
     };
-    mocks.fetchMyCustomerFinancialSource.mockResolvedValue({
-      source_mode: "APP_ONLY",
-      source_status: "active",
-      source_as_of: null,
-      last_synced_at: null,
-      verified_at: null,
-      revision: 1,
-      is_stale: false,
-      can_read_app_ledger: true,
-    });
+
     mocks.getCurrentTenantScope.mockResolvedValue({
       profileId: PROFILE_ID,
       organizationId: ORGANIZATION_ID,
@@ -215,7 +239,21 @@ describe("customer quote workspace tenant boundary", () => {
     mocks.fetchResolvedProductPrices.mockImplementation(async (ids: string[]) => new Map(ids.map((id) => [id, 1000])));
     mocks.fetchSettingsMap.mockResolvedValue({ show_price_on_cards: false });
     mocks.from.mockImplementation((table: string) => makeQuery(table));
-    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    mocks.rpc.mockImplementation(async (name: string) => name === "get_my_customer_financial_source"
+      ? {
+          data: {
+            source_mode: "APP_ONLY",
+            source_status: "active",
+            source_as_of: null,
+            last_synced_at: null,
+            verified_at: null,
+            revision: 1,
+            is_stale: false,
+            can_read_app_ledger: true,
+          },
+          error: null,
+        }
+      : { data: null, error: null });
   });
 
   afterEach(async () => {
