@@ -10,7 +10,7 @@ import {
 export const ADMIN_ACCESS_MATRIX_CSV_FILENAME = "aghbari-admin-access-matrix.csv";
 
 const EXECUTION_CAVEAT =
-  "عرض توثيقي لسياسة الواجهة؛ لا يمنح صلاحية ولا يستبدل تفويض الخادم وواجهات RPC وسياسات RLS.";
+  "عرض توثيقي لسياسة الواجهة؛ هذا ليس إثباتاً لصلاحية الخادم، والتفويض النهائي يبقى لخدمات RPC وسياسات RLS.";
 
 export function escapeAdminAccessCsvCell(value: unknown): string {
   const text = String(value ?? "");
