@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { ADMIN_ACCESS_MATRIX_CSV_FILENAME, buildAdminAccessMatrixCsv } from "@/lib/admin-access-matrix-export";
 import {
   ADMIN_ACCESS_ROLES, ADMIN_NAV_GROUPS, ADMIN_NAV_ITEMS, ADMIN_OPERATION_RULES,
   pageAccessReason, operationAllowed, operationDenialReason,
@@ -291,6 +293,30 @@ export function AdminAccessMatrix() {
   const [singleRoleFilter, setSingleRoleFilter] = useState<SingleRoleFilter>("all");
   const [comparisonRoleIds, setComparisonRoleIds] = useState<AdminRoleId[]>(["admin", "staff"]);
   const [differencesOnly, setDifferencesOnly] = useState(true);
+  const [exportFeedback, setExportFeedback] = useState<{ kind: "success" | "error"; message: string } | null>(null);
+
+  function downloadMatrix() {
+    let objectUrl: string | null = null;
+    let anchor: HTMLAnchorElement | null = null;
+    try {
+      const blob = new Blob([buildAdminAccessMatrixCsv()], { type: "text/csv;charset=utf-8" });
+      objectUrl = URL.createObjectURL(blob);
+      anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = ADMIN_ACCESS_MATRIX_CSV_FILENAME;
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      const downloadUrl = objectUrl;
+      window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+      setExportFeedback({ kind: "success", message: "تم إنشاء ملف مصفوفة الصلاحيات وبدء تنزيله." });
+    } catch {
+      anchor?.remove();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      setExportFeedback({ kind: "error", message: "تعذر إنشاء ملف المصفوفة؛ أعد المحاولة." });
+    }
+  }
 
   function toggleComparisonRole(roleId: AdminRoleId, checked: boolean) {
     setComparisonRoleIds((current) => {
@@ -317,8 +343,16 @@ export function AdminAccessMatrix() {
             onClick={() => setMode("compare")}>مقارنة أدوار محددة</button>
           <button type="button" aria-pressed={mode === "single"} className={mode === "single" ? "btn primary" : "btn btn-outline"}
             onClick={() => setMode("single")}>تفاصيل دور واحد</button>
+          <button type="button" className="btn btn-outline" aria-label="تصدير مصفوفة الصلاحيات CSV" onClick={downloadMatrix}>
+            <Download size={15} aria-hidden="true" /> تصدير المصفوفة CSV
+          </button>
         </div>
       </header>
+      {exportFeedback && (
+        <p role={exportFeedback.kind === "error" ? "alert" : "status"} aria-live="polite" className="text-sm text-slate-700">
+          {exportFeedback.message}
+        </p>
+      )}
 
       <SpecificationRoleAlignment />
 
