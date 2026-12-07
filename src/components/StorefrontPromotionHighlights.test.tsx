@@ -41,8 +41,15 @@ const promotions: Promotion[] = [
 ];
 
 describe("storefront promotion highlights", () => {
+  it("does not render campaign highlights outside an authenticated customer session", () => {
+    const { container } = render(
+      <StorefrontPromotionHighlights promotions={promotions} customerSession={false} />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("shows only active server campaigns and links to their real details page", () => {
-    render(<StorefrontPromotionHighlights promotions={promotions} />);
+    render(<StorefrontPromotionHighlights promotions={promotions} customerSession />);
     const section = screen.getByTestId("storefront-promotion-highlights");
     expect(within(section).getByText("عرض التاجر النشط")).toBeInTheDocument();
     expect(within(section).queryByText("عرض متوقف")).not.toBeInTheDocument();
@@ -57,7 +64,7 @@ describe("storefront promotion highlights", () => {
 
   it("renders no promotional space when there are no active server campaigns", () => {
     const { container } = render(
-      <StorefrontPromotionHighlights promotions={promotions.map((promotion) => ({ ...promotion, is_active: false }))} />,
+      <StorefrontPromotionHighlights promotions={promotions.map((promotion) => ({ ...promotion, is_active: false }))} customerSession />,
     );
     expect(container).toBeEmptyDOMElement();
   });
