@@ -6,6 +6,7 @@ import {
   useRouter,
   HeadContent,
   Scripts,
+  useRouterState,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
@@ -18,6 +19,8 @@ import { PwaUpdatePrompt } from "@/components/PwaUpdatePrompt";
 import { BUSINESS_BRAND_NAME, BUSINESS_BRAND_NAME_AR, BUSINESS_META_DESCRIPTION, BUSINESS_PWA_THEME_COLOR, PRODUCT_BRAND_NAME } from "@/lib/brand";
 import { clearLegacyOfflineCatalogCache, clearOfflineCatalogCache } from "@/lib/offline-catalog-cache";
 import { useAdminOrganizationTheme } from "@/lib/useAdminOrganizationTheme";
+import { CustomerRouteShell } from "@/components/CustomerRouteShell";
+import { hasVerifiedCustomerRouteIdentity, shouldShowCustomerRouteShell } from "@/lib/customer-route-shell";
 
 function NotFoundComponent() {
   return (
@@ -241,6 +244,26 @@ function RootNavigation() {
   );
 }
 
+function CustomerAwareRouteOutlet() {
+  const { user, ready } = useAuth();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const isCustomer = ready && hasVerifiedCustomerRouteIdentity(user);
+  const showCustomerShell = ready && shouldShowCustomerRouteShell(user, pathname);
+
+  return (
+    <>
+      {!isCustomer ? <RootNavigation /> : null}
+      {showCustomerShell ? (
+        <CustomerRouteShell>
+          <AuthScopedOutlet />
+        </CustomerRouteShell>
+      ) : (
+        <AuthScopedOutlet />
+      )}
+    </>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
@@ -251,8 +274,7 @@ function RootComponent() {
         <OrganizationThemeBridge />
         <PwaUpdatePrompt />
         <AuthHealthNotice />
-        <RootNavigation />
-        <AuthScopedOutlet />
+        <CustomerAwareRouteOutlet />
       </AuthProvider>
     </QueryClientProvider>
   );
