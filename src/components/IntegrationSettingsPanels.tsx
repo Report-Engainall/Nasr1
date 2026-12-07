@@ -103,9 +103,13 @@ function settingText(value: unknown): string {
 function useIntegrationEditor() {
   const { user } = useAuth();
   const canEdit = Boolean(user?.roles.some((role) => role === 'admin' || role === 'manager'));
-  // Secret editing remains disabled until P2's database authorization contract is accepted.
-  const canEditSecrets = false;
-  const { data, loading, error, refreshError, refetch } = useFetch(fetchIntegrationSettings);
+  // Secret metadata and replacement are exposed only to the same admin/manager roles
+  // enforced independently by the database RLS policy.
+  const canEditSecrets = canEdit;
+  const { data, loading, error, refreshError, refetch } = useFetch(
+    () => fetchIntegrationSettings(canEditSecrets),
+    [canEditSecrets],
+  );
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -297,7 +301,7 @@ function EditorBody({ editor, children }: { editor: Editor; children: ReactNode 
     <div style={{ display: 'grid', gap: 14 }}>
       {!editor.canEdit && <p role="status" style={quiet}>هذه الإعدادات للمدير أو مسؤول المؤسسة فقط؛ العرض للقراءة دون تعديل.</p>}
       <p role="status" style={{ ...quiet, padding: '9px 11px', border: '1px solid var(--border, #cbd5e1)', borderRadius: 8 }}>
-        تعديل مفاتيح الاتصال السرية موقوف مؤقتاً حتى اعتماد صلاحيات القراءة والكتابة في قاعدة البيانات. تبقى القيم الحالية مخفية ولا يمكن استبدالها من هذه الشاشة بعد.
+        مفاتيح Onyx وWhatsApp السرية محمية بصلاحيات قاعدة البيانات، ولا تُقرأ قيمها إلى المتصفح. المدير ومدير المؤسسة فقط يمكنهما معرفة حالة التهيئة وإدخال قيمة بديلة؛ الموظفون الآخرون لا يحصلون على بيانات هذه المفاتيح.
       </p>
       {children}
       <EditorFeedback editor={editor} />
