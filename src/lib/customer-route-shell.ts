@@ -27,19 +27,23 @@ const ROUTES_OUTSIDE_CUSTOMER_WORKSPACE = [
   "/company/accept-invitation",
 ];
 
+export function hasVerifiedCustomerRouteIdentity(
+  user: CustomerRouteShellIdentity,
+): boolean {
+  return Boolean(
+    user &&
+    user.isStaff === false &&
+    user.roles?.includes("customer") &&
+    typeof user.profileId === "string" &&
+    user.profileId.trim().length > 0
+  );
+}
+
 export function shouldShowCustomerRouteShell(
   user: CustomerRouteShellIdentity,
   pathname: string,
 ): boolean {
-  if (
-    !user ||
-    user.isStaff !== false ||
-    !user.roles?.includes("customer") ||
-    typeof user.profileId !== "string" ||
-    !user.profileId.trim()
-  ) {
-    return false;
-  }
+  if (!hasVerifiedCustomerRouteIdentity(user)) return false;
 
   const path = pathname.replace(/\/+$/, "") || "/";
   if (
