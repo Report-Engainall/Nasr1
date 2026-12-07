@@ -5,6 +5,10 @@ on:
     branches:
       - main
     paths:
+      - "docs/execution/ACTIVE_HANDOFF.md"
+      - "src/components/AdminAccessMatrix.test.tsx"
+      - "src/lib/admin-access-matrix-export.ts"
+      - "src/lib/admin-access-matrix-export.test.ts"
       - "src/routes/index.tsx"
       - "src/routes/admin.tsx"
       - "src/lib/aghbari-brand.ts"
@@ -570,6 +574,10 @@ on:
     branches:
       - main
     paths:
+      - "docs/execution/ACTIVE_HANDOFF.md"
+      - "src/components/AdminAccessMatrix.test.tsx"
+      - "src/lib/admin-access-matrix-export.ts"
+      - "src/lib/admin-access-matrix-export.test.ts"
       - "src/routes/index.tsx"
       - "src/routes/admin.tsx"
       - "src/lib/aghbari-brand.ts"
