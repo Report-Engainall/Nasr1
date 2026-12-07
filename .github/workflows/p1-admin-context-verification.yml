@@ -43,6 +43,10 @@ on:
       - "src/components/AdminAiGovernanceWorkspace.tsx"
       - "src/components/AdminAiGovernanceWorkspace.test.tsx"
       - "src/components/Storefront.tsx"
+      - "src/components/StorefrontCustomerNav.tsx"
+      - "src/components/StorefrontCustomerNav.test.tsx"
+      - "src/components/StorefrontCustomerHub.tsx"
+      - "src/components/StorefrontCustomerHub.test.tsx"
       - "src/components/StorefrontPredictiveSearch.tsx"
       - "src/components/StorefrontPredictiveSearch.test.tsx"
       - "src/components/StorefrontCartRestoreFailure.tsx"
@@ -456,7 +460,6 @@ on:
       - "src/components/CustomerMyDevicesPage.tsx"
       - "src/components/CustomerAssetsPanel.tsx"
       - "src/components/CustomerAssetsPanel.test.tsx"
-      - "src/components/CustomerAssetsPanel.replacement.test.tsx"
       - "src/test/customer-my-devices-pagination.test.tsx"
       - "src/components/TaskCenter.tsx"
       - "supabase/migrations/20261111230620_enforce_admin_import_snapshot_kind.sql"
@@ -550,6 +553,7 @@ on:
       - "src/lib/intelligence/intelligence-csv.ts"
       - "src/test/daily-decision-board-accessibility.test.tsx"
       - "src/test/daily-decision-board-harness.tsx"
+      - "src/components/CustomerAssetsPanel.replacement.test.tsx"
   pull_request:
     branches:
       - main
@@ -573,6 +577,10 @@ on:
       - "src/components/intelligence/TaskQualityReviewCenter.test.tsx"
       - "src/components/reference-model/observability/**"
       - "src/components/Storefront.tsx"
+      - "src/components/StorefrontCustomerNav.tsx"
+      - "src/components/StorefrontCustomerNav.test.tsx"
+      - "src/components/StorefrontCustomerHub.tsx"
+      - "src/components/StorefrontCustomerHub.test.tsx"
       - "src/components/StorefrontPredictiveSearch.tsx"
       - "src/components/StorefrontPredictiveSearch.test.tsx"
       - "src/components/StorefrontCartRestoreFailure.tsx"
@@ -908,7 +916,6 @@ on:
       - "src/components/CustomerServiceDesk.tsx"
       - "src/components/CustomerNotificationCenter.tsx"
       - "src/components/CustomerServicePortal.tsx"
-      - "src/components/CustomerAssetsPanel.replacement.test.tsx"
       - "src/lib/customer-service-notification-link.ts"
       - "src/lib/customer-service-notification-link.test.ts"
       - "src/test/customer-notification-center-deep-link.test.tsx"
@@ -992,6 +999,7 @@ on:
       - "src/lib/intelligence/demand-scenario-decision.test.ts"
       - "src/lib/intelligence/demand-scenario-stock-impact.ts"
       - "src/lib/intelligence/demand-scenario-stock-impact.test.ts"
+      - "src/components/CustomerAssetsPanel.replacement.test.tsx"
   workflow_dispatch:
 
 permissions:

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  FolderOpen, Home, Package, PackageCheck, RotateCcw, ShoppingBag, ShoppingCart, UserRound,
+  ClipboardList, FolderOpen, Headphones, Home, Package, PackageCheck, RotateCcw, ShoppingBag, ShoppingCart, Users, UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -11,34 +11,26 @@ import {
 } from '@/lib/recently-viewed-products';
 import type { ProductWithInventory } from '@/lib/types';
 
-type BottomNavItem = { to: string; label: string; icon: LucideIcon; match: (path: string) => boolean };
+type BottomNavItem = { to: string; label: string; icon: LucideIcon };
 
 const BOTTOM_NAV_ITEMS: readonly BottomNavItem[] = [
-  { to: '/', label: 'الرئيسية', icon: Home, match: (path) => path === '/' },
-  { to: '/catalog', label: 'المتجر', icon: ShoppingBag, match: (path) => path.startsWith('/catalog') || path.startsWith('/categories') || path.startsWith('/product') },
-  { to: '/orders', label: 'طلباتي', icon: PackageCheck, match: (path) => path.startsWith('/orders') },
-  { to: '/finance', label: 'حسابي', icon: UserRound, match: (path) => path.startsWith('/finance') || path.startsWith('/statement') || path.startsWith('/invoices') || path.startsWith('/payments') },
-  { to: '/cart', label: 'السلة', icon: ShoppingCart, match: (path) => path.startsWith('/cart') || path.startsWith('/checkout') },
+  { to: '/', label: 'الرئيسية', icon: Home },
+  { to: '/catalog', label: 'المتجر', icon: ShoppingBag },
+  { to: '/orders', label: 'طلباتي', icon: PackageCheck },
+  { to: '/finance', label: 'حسابي', icon: UserRound },
+  { to: '/cart', label: 'السلة', icon: ShoppingCart },
 ];
 
 export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
-  const [path, setPath] = useState('/');
-
-  useEffect(() => {
-    setPath(window.location.pathname);
-    const update = () => setPath(window.location.pathname);
-    window.addEventListener('popstate', update);
-    return () => window.removeEventListener('popstate', update);
-  }, []);
-
   return (
     <nav aria-label="التنقل السفلي للعميل" className="sf-bottom-nav" dir="rtl">
-      {BOTTOM_NAV_ITEMS.map(({ to, label, icon: Icon, match }) => (
+      {BOTTOM_NAV_ITEMS.map(({ to, label, icon: Icon }) => (
         <Link
           key={to}
           to={to as never}
-          aria-current={match(path) ? 'page' : undefined}
-          className={`sf-bottom-nav-item${match(path) ? ' active' : ''}`}
+          activeOptions={{ exact: to === '/' }}
+          className="sf-bottom-nav-item"
+          activeProps={{ className: 'sf-bottom-nav-item active', 'aria-current': 'page' }}
         >
           <Icon size={20} aria-hidden="true" />
           {to === '/cart' && cartCount > 0 ? <b className="sf-bottom-nav-badge">{cartCount}</b> : null}
@@ -58,37 +50,45 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
       { to: '/', label: 'الرئيسية', icon: Home },
       { to: '/catalog', label: 'المتجر والكتالوج', icon: ShoppingBag },
       { to: '/offers', label: 'عروضي التجارية', icon: Package },
-      { to: '/reorder', label: 'إعادة الطلب', icon: PackageCheck },
     ],
   },
   {
-    title: 'الحساب والمالية',
+    title: 'الطلبات والمالية',
     items: [
       { to: '/orders', label: 'طلباتي', icon: PackageCheck },
-      { to: '/invoices', label: 'فواتيري ومدفوعاتي', icon: PackageCheck },
+      { to: '/invoices', label: 'فواتيري ومدفوعاتي', icon: ClipboardList },
       { to: '/finance', label: 'حسابي المالي وكشف الحساب', icon: UserRound },
       { to: '/returns', label: 'المرتجعات والبلاغات', icon: RotateCcw },
     ],
   },
   {
-    title: 'الحساب والمنشأة',
+    title: 'المنشأة والخدمات',
     items: [
       { to: '/wishlist', label: 'المفضلة وقوائم الشراء', icon: FolderOpen },
-      { to: '/company/members', label: 'فروع المنشأة والمفوضون', icon: FolderOpen },
-      { to: '/service-cases', label: 'خدمة العملاء', icon: FolderOpen },
+      { to: '/company/members', label: 'فروع المنشأة والمستخدمون المفوضون', icon: Users },
+      { to: '/service-cases', label: 'خدمة العملاء', icon: Headphones },
       { to: '/profile', label: 'حسابي وإعداداتي', icon: UserRound },
     ],
   },
 ];
 
+export const CUSTOMER_SIDE_NAV_ITEMS: readonly SideNavItem[] = SIDE_NAV_SECTIONS.flatMap((section) => section.items);
+
 export function StorefrontSideNav({ open }: { open: boolean }) {
   return (
-    <aside className={`sf-side-nav${open ? ' open' : ''}`} aria-label="قائمة جانبية للعميل" dir="rtl">
+    <aside className={`sf-side-nav${open ? ' open' : ''}`} aria-label="قائمة العميل الرئيسية" dir="rtl" aria-hidden={!open}>
+      <div className="sf-side-nav-title">مساحة التاجر</div>
       {SIDE_NAV_SECTIONS.map((section) => (
         <section key={section.title} aria-label={section.title}>
-          <h3>{section.title}</h3>
+          <h3 className="sf-side-nav-title">{section.title}</h3>
           {section.items.map(({ to, label, icon: Icon }) => (
-            <Link key={`${section.title}-${to}`} to={to as never} className="sf-side-nav-item">
+            <Link
+              key={`${section.title}-${to}`}
+              to={to as never}
+              className="sf-side-nav-item"
+              activeOptions={{ exact: to === '/' }}
+              activeProps={{ className: 'sf-side-nav-item active', 'aria-current': 'page' }}
+            >
               <Icon size={17} aria-hidden="true" />
               <span>{label}</span>
             </Link>

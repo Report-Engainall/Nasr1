@@ -11,7 +11,6 @@ on:
       - "scripts/seed-p2-local-playwright.mjs"
       - "scripts/test-admin-import-snapshot-application.mjs"
       - "scripts/test-customer-order-amendment-replay.mjs"
-      - "scripts/test-customer-asset-replacement.mjs"
       - "scripts/test-authorization-capability-registry.mjs"
       - "scripts/test-product-image-storage.ts"
       - "scripts/prepare-p2-local-storage-migrations.mjs"
@@ -61,6 +60,7 @@ on:
       - "src/lib/supplier-invoice-order-quantities.test.ts"
       - "scripts/test-erp-sync-checkpoint-store.mjs"
       - "tsconfig.p4-typecheck.json"
+      - "scripts/test-customer-asset-replacement.mjs"
   pull_request:
     branches:
       - main
