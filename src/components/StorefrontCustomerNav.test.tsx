@@ -13,7 +13,7 @@ vi.mock("@tanstack/react-router", () => ({
   }) => <a href={to} {...props} {...(activeProps ?? {})}>{children}</a>,
 }));
 
-import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontSideNav } from "./StorefrontCustomerNav";
+import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontSideNav } from "./StorefrontCustomerNav";
 
 afterEach(() => cleanup());
 
@@ -50,5 +50,18 @@ describe("customer primary navigation", () => {
   it("keeps the collapsed state inaccessible to assistive technology", () => {
     render(<StorefrontSideNav open={false} />);
     expect(screen.getByRole("complementary", { name: "قائمة العميل الرئيسية", hidden: true })).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
+describe("customer mobile navigation", () => {
+  it("keeps the five customer destinations and the live cart item count", () => {
+    render(<StorefrontBottomNav cartCount={3} />);
+    const navigation = screen.getByRole("navigation", { name: "التنقل السفلي للعميل" });
+    const links = within(navigation).getAllByRole("link");
+    expect(links).toHaveLength(5);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/", "/catalog", "/orders", "/finance", "/cart",
+    ]);
+    expect(within(links[4]).getByText("3")).toBeInTheDocument();
   });
 });
