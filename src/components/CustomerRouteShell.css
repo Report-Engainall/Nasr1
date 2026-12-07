@@ -93,6 +93,7 @@
 }
 
 @media (max-width: 1023px) {
+  .customer-route-layout .sf-side-nav { display: none !important; }
   .customer-route-header { min-height: 60px; padding: 8px 12px; }
   .customer-route-header__actions { gap: 3px; }
   .customer-route-header__actions a { padding: 7px; }
