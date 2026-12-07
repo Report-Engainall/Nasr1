@@ -343,9 +343,6 @@ export function AdminAccessMatrix() {
             onClick={() => setMode("compare")}>مقارنة أدوار محددة</button>
           <button type="button" aria-pressed={mode === "single"} className={mode === "single" ? "btn primary" : "btn btn-outline"}
             onClick={() => setMode("single")}>تفاصيل دور واحد</button>
-          <button type="button" className="btn btn-outline" aria-label="تصدير مصفوفة الصلاحيات CSV" onClick={downloadMatrix}>
-            <Download size={15} aria-hidden="true" /> تصدير المصفوفة CSV
-          </button>
         </div>
       </header>
       {exportFeedback && (
@@ -448,6 +445,11 @@ export function AdminAccessMatrix() {
         أسباب المنع هنا خاصة بنطاق الدور. قد يرفض الخادم عملية مسموحة للدور بسبب المؤسسة أو المستودع أو حالة السجل أو الموافقة أو نقص السبب؛
         عندها تكون رسالة الخادم هي السبب التشغيلي الدقيق، ولا يجوز تفسير السماح في هذه المصفوفة كتجاوز لتلك الشروط.
       </p>
+      <div className="flex justify-start">
+        <button type="button" className="btn btn-outline" aria-label="تصدير مصفوفة الصلاحيات CSV" onClick={downloadMatrix}>
+          <Download size={15} aria-hidden="true" /> تصدير المصفوفة CSV
+        </button>
+      </div>
     </section>
   );
 }
