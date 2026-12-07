@@ -186,6 +186,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 
 .sf-header-links { display: flex; align-items: center; gap: 6px; margin-right: auto; }
+.sf-mobile-account-actions { display: none; }
 .sf-header-links button, .sf-discovery-links button { border: 0; background: transparent; color: var(--aghbari-text-muted); display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; white-space: nowrap; }
 .sf-header-links button:hover, .sf-discovery-links button:hover { color: var(--aghbari-brand); }
 .sf-header-links b { min-width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; color: var(--aghbari-brand); background: var(--aghbari-brand-soft); font-size: 9px; }
@@ -222,7 +223,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .sf-detail-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 18px; border-top: 1px solid var(--aghbari-border); }.sf-detail-facts div { display: grid; gap: 3px; }.sf-detail-facts strong { color: var(--aghbari-text-muted); font-size: 10px; }.sf-detail-facts span { color: var(--aghbari-text-muted); font-size: 10px; line-height: 1.5; }
 .sf-collection h2 { display: flex; align-items: center; gap: 8px; color: var(--aghbari-text); margin: 0; font-size: 21px; }
 @media (max-width: 900px) { .sf-detail-layout { grid-template-columns: 1fr; }.sf-detail-image { min-height: 250px; } }
-@media (max-width: 700px) { .sf-header-links { display: none; }.sf-discovery-links { width: 100%; margin-top: 10px; }.sf-products-head { align-items: flex-start; flex-direction: column; }.sf-detail-content h2 { font-size: 23px; }.sf-detail-facts { grid-template-columns: 1fr; } }
+@media (max-width: 700px) {
+  .sf-header-links { display: none; }
+  .sf-mobile-account-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 4px; }
+  .sf-discovery-links { width: 100%; margin-top: 10px; }
+  .sf-products-head { align-items: flex-start; flex-direction: column; }
+  .sf-detail-content h2 { font-size: 23px; }
+  .sf-detail-facts { grid-template-columns: 1fr; }
+}
 
 /* ═════════ NOTIFICATIONS ═════════ */
 .notif-list { display: grid; gap: 8px; }
