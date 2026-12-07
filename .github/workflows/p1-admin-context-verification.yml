@@ -556,6 +556,16 @@ on:
       - "src/lib/intelligence/intelligence-csv.ts"
       - "src/test/daily-decision-board-accessibility.test.tsx"
       - "src/test/daily-decision-board-harness.tsx"
+      - "src/lib/customer-financial-source.test.ts"
+      - "src/lib/customer-financial-source.ts"
+      - "src/lib/customer-external-statement.test.ts"
+      - "src/lib/customer-external-statement.ts"
+      - "src/lib/customer-account-statement-xlsx.ts"
+      - "src/components/CustomerServicePortal.test.tsx"
+      - "src/components/CustomerPaymentReceiptSelfServiceActions.test.tsx"
+      - "src/components/CustomerPaymentReceiptSelfServiceActions.tsx"
+      - "src/components/CustomerExternalAccountStatement.test.tsx"
+      - "src/components/CustomerExternalAccountStatement.tsx"
   pull_request:
     branches:
       - main
@@ -1004,6 +1014,16 @@ on:
       - "src/lib/intelligence/demand-scenario-decision.test.ts"
       - "src/lib/intelligence/demand-scenario-stock-impact.ts"
       - "src/lib/intelligence/demand-scenario-stock-impact.test.ts"
+      - "src/lib/customer-financial-source.test.ts"
+      - "src/lib/customer-financial-source.ts"
+      - "src/lib/customer-external-statement.test.ts"
+      - "src/lib/customer-external-statement.ts"
+      - "src/lib/customer-account-statement-xlsx.ts"
+      - "src/components/CustomerServicePortal.test.tsx"
+      - "src/components/CustomerPaymentReceiptSelfServiceActions.test.tsx"
+      - "src/components/CustomerPaymentReceiptSelfServiceActions.tsx"
+      - "src/components/CustomerExternalAccountStatement.test.tsx"
+      - "src/components/CustomerExternalAccountStatement.tsx"
   workflow_dispatch:
 
 permissions:
