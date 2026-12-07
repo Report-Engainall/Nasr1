@@ -242,12 +242,12 @@ function SettingSecretRow({
           type="password"
           autoComplete="new-password"
           value={draft}
-          placeholder={isConfigured ? 'يوجد إعداد مسجل' : 'التحرير موقوف مؤقتاً'}
+          placeholder={isConfigured ? 'يوجد إعداد مسجل' : 'أدخل قيمة جديدة'}
           disabled={!editor.canEdit || !editor.canEditSecrets || Boolean(editor.savingKey)}
           onChange={(event) => editor.setDraft(spec.key, event.target.value)}
           style={fieldStyle}
         />
-        <small style={quiet}>{isConfigured ? 'يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.' : 'حالة المفتاح السرّي غير معروضة لهذا الدور.'}</small>
+        <small style={quiet}>{!editor.canEditSecrets ? 'حالة المفتاح السرّي غير متاحة لهذا الدور.' : isConfigured ? 'يوجد سجل إعداد؛ لا تُقرأ القيمة في المتصفح.' : 'لا يوجد سجل إعداد لهذا المفتاح.'}</small>
       </label>
       <button
         type="button"
