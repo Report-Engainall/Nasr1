@@ -102,8 +102,10 @@ const CUSTOMER_ONLY_ROUTES = [
   { path: "/shopping-lists", label: /قوائم الشراء الدورية/ },
   { path: "/invoices", label: /فواتيري/ },
   { path: "/quotes", label: /عروض الأسعار/ },
+  { path: "/reorder", label: /قوائم المشتريات وإعادة الطلب/ },
   { path: "/wishlist", label: /المفضلة/ },
   { path: "/compare", label: /مقارنة المنتجات/ },
+  { path: "/company/members", label: /أعضاء الشركة/ },
   { path: "/service-cases", label: /حالات خدمة العملاء/ },
 ];
 
@@ -172,8 +174,9 @@ describe("My Aghbari customer account navigation", () => {
 
     expect(screen.getByRole("heading", { name: "ملفي الشخصي" })).toBeInTheDocument();
     for (const route of CUSTOMER_ONLY_ROUTES) {
-      const link = screen.getByRole("link", { name: route.label });
-      expect(link).toHaveAttribute("href", route.path);
+      const link = document.querySelector(`a[href="${route.path}"]`);
+      expect(link, `missing customer account destination ${route.path}`).toBeInTheDocument();
+      expect(link).toHaveTextContent(route.label);
     }
 
     await waitFor(() => {
