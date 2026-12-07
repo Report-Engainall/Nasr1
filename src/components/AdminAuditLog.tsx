@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Printer, RefreshCw, ScrollText, Search, ShieldCheck } from 'lucide-react';
+import { Download, Printer, RefreshCw, ScrollText, Search, ShieldCheck } from 'lucide-react';
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from '@/components/AdminPages';
 import { useAuth } from '@/lib/auth';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
+import { buildAdminAuditLogPageCsv, projectAdminAuditLogExportRow } from '@/lib/admin-audit-log-export';
 
 const AUDIT_PAGE_SIZE = 200;
 
@@ -159,6 +160,7 @@ function AuditLogToolbar({
   onPrevious,
   onNext,
   onPrint,
+  onExport,
 }: {
   canReadAudit: boolean;
   loading: boolean;
@@ -169,6 +171,7 @@ function AuditLogToolbar({
   onPrevious: () => void;
   onNext: () => void;
   onPrint: () => void;
+  onExport: () => void;
 }) {
   return (
     <div className="no-print" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -182,6 +185,9 @@ function AuditLogToolbar({
           onNext={onNext}
         />
       )}
+      <Button variant="outline" onClick={onExport} disabled={!canReadAudit || loading || filteredCount === 0}>
+        <Download size={16} /> تصدير الصفحة الحالية CSV
+      </Button>
       <Button variant="outline" onClick={onPrint} disabled={!canReadAudit || loading || filteredCount === 0}>
         <Printer size={16} /> طباعة النتائج الحالية
       </Button>
@@ -313,6 +319,26 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
 
   const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount });
 
+  const exportCurrentPage = () => {
+    const csv = buildAdminAuditLogPageCsv(
+      page,
+      filtered.map((row) => projectAdminAuditLogExportRow(
+        row,
+        actionLabels[row.action] ?? row.action,
+        dateLabel(row.created_at),
+      )),
+    );
+    const objectUrl = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const anchor = window.document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = `aghbari-audit-log-page-${page}-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.hidden = true;
+    window.document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 0);
+  };
+
   return (
     <AdminPage
       eyebrow="الحوكمة والأمان"
@@ -331,6 +357,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
           onPrevious={() => setPage((value) => Math.max(1, value - 1))}
           onNext={() => setPage((value) => Math.min(pageCount, value + 1))}
           onPrint={() => window.print()}
+          onExport={exportCurrentPage}
         />
       }
     >
