@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldShowCustomerRouteShell } from "./customer-route-shell";
+import { hasVerifiedCustomerRouteIdentity, shouldShowCustomerRouteShell } from "./customer-route-shell";
 
 const customer = {
   isStaff: false,
@@ -8,6 +8,15 @@ const customer = {
 } as const;
 
 describe("customer route shell eligibility", () => {
+  it("recognizes only complete, authenticated customer identities", () => {
+    expect(hasVerifiedCustomerRouteIdentity(customer)).toBe(true);
+    expect(hasVerifiedCustomerRouteIdentity(null)).toBe(false);
+    expect(hasVerifiedCustomerRouteIdentity({ isStaff: true, roles: ["admin"], profileId: "staff" })).toBe(false);
+    expect(hasVerifiedCustomerRouteIdentity({ isStaff: false, roles: ["viewer"], profileId: "profile" })).toBe(false);
+    expect(hasVerifiedCustomerRouteIdentity({ isStaff: false, roles: ["customer"], profileId: null })).toBe(false);
+    expect(hasVerifiedCustomerRouteIdentity({ isStaff: false, roles: ["customer"], profileId: " " })).toBe(false);
+  });
+
   it("wraps standalone customer workspaces with a verified customer profile", () => {
     for (const path of [
       "/orders",
