@@ -2,7 +2,14 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, Tag } from "lucide-react";
 import type { Promotion } from "@/lib/types";
 
-export function StorefrontPromotionHighlights({ promotions }: { promotions: readonly Promotion[] }) {
+export function StorefrontPromotionHighlights({
+  promotions,
+  customerSession,
+}: {
+  promotions: readonly Promotion[];
+  customerSession: boolean;
+}) {
+  if (!customerSession) return null;
   const activePromotions = promotions.filter((promotion) => promotion.is_active);
 
   if (activePromotions.length === 0) return null;
