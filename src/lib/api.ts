@@ -15,7 +15,7 @@ import { calculateBusinessInventoryValue } from './business-inventory-valuation'
 import { summarizeDashboardOrders } from './dashboard-metrics';
 import { retryRead } from './retry';
 import { isStorefrontArtworkKey } from './storefront-artwork';
-import { ADMIN_INTEGRATION_SECRET_SETTING_KEYS, INTEGRATION_SETTING_VALUE_KEYS, assertAdminIntegrationSettingWritable, type IntegrationSettingsSnapshot } from './admin-integration-settings';
+import { ADMIN_INTEGRATION_SECRET_SETTING_KEYS, INTEGRATION_SETTING_VALUE_KEYS, type IntegrationSettingsSnapshot } from './admin-integration-settings';
 import { resolveOnyxSnapshotImportKind, type OnyxSnapshotImportKind } from './onyx-snapshot-import-kind';
 import { PRODUCT_IMAGE_MAX_BYTES } from './product-image';
 import { extractOwnedProductImageObjectPath } from './product-image-security';
@@ -2402,20 +2402,25 @@ export async function fetchSettings(): Promise<AdminSetting[]> {
     .not('key', 'in', excludedSecrets));
   return (data ?? []) as AdminSetting[];
 }
-export async function fetchIntegrationSettings(): Promise<IntegrationSettingsSnapshot> {
+export async function fetchIntegrationSettings(
+  includeSecretMetadata = false,
+): Promise<IntegrationSettingsSnapshot> {
   const { organizationId: orgId } = await getCurrentTenantScope();
-  const [valueRows, secretRows] = await Promise.all([
-    readWithRetry(() => supabase
-      .from('admin_settings')
-      .select('key,value')
-      .eq('organization_id', orgId)
-      .in('key', [...INTEGRATION_SETTING_VALUE_KEYS])),
-    readWithRetry(() => supabase
+  const valueRows = await readWithRetry(() => supabase
+    .from('admin_settings')
+    .select('key,value')
+    .eq('organization_id', orgId)
+    .in('key', [...INTEGRATION_SETTING_VALUE_KEYS]));
+
+  // Staff and other non-manager roles never issue a credential-row query.
+  // The restrictive RLS rule remains the real authorization boundary.
+  const secretRows = includeSecretMetadata
+    ? await readWithRetry(() => supabase
       .from('admin_settings')
       .select('key')
       .eq('organization_id', orgId)
-      .in('key', [...ADMIN_INTEGRATION_SECRET_SETTING_KEYS])),
-  ]);
+      .in('key', [...ADMIN_INTEGRATION_SECRET_SETTING_KEYS]))
+    : [];
 
   const values: Record<string, unknown> = {};
   for (const row of valueRows ?? []) values[row.key] = row.value;
@@ -2429,7 +2434,8 @@ export async function fetchIntegrationSettings(): Promise<IntegrationSettingsSna
 }
 
 export async function updateSetting(key: string, value: unknown, category: string): Promise<void> {
-  assertAdminIntegrationSettingWritable(key);
+  // Integration credentials are authorized by Postgres RLS. The UI role gate is
+  // only a usability boundary and cannot override the database decision.
   const { organizationId: orgId } = await getCurrentTenantScope();
   const { error } = await supabase
     .from('admin_settings')
