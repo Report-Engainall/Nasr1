@@ -198,18 +198,18 @@ async function main() {
   try {
     differences = assertRemoteSourceCoverage(localVersions, parsed.remoteVersions);
   } catch (error) {
-    process.stderr.write(String(error?.message ?? error) + "\\n");
+    process.stderr.write(String(error?.message ?? error) + "\n");
     process.exitCode = 1;
     return;
   }
 
   if (differences.localOnly.length > 0) {
-    process.stdout.write("Pending local-only migrations (not yet applied remotely): " + differences.localOnly.length + "\\n");
+    process.stdout.write("Pending local-only migrations (not yet applied remotely): " + differences.localOnly.length + "\n");
   }
   process.stdout.write(
     "PASS migration history source coverage: " + parsed.remoteVersions.length +
     " applied remote versions have source files; " + differences.localOnly.length +
-    " local-only versions remain unapplied for " + parsed.projectRef + ".\\n",
+    " local-only versions remain unapplied for " + parsed.projectRef + ".\n",
   );
 }
 
