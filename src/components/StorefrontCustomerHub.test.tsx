@@ -114,6 +114,7 @@ describe("customer home hub access policy", () => {
   });
 
   it("does not render the customer dashboard for a staff account", () => {
+    mocks.fetchProfile.mockReset();
     mocks.user = { ...CUSTOMER, isStaff: true, roles: ["manager"] };
     render(<StorefrontCustomerHub />);
     expect(screen.queryByTestId("storefront-customer-hub")).not.toBeInTheDocument();
