@@ -396,18 +396,10 @@ function MyOrdersResults({
 
   return (
     <>
-      <div className="no-print" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-        {totalCount !== null ? <MyOrdersCountNotice count={totalCount} status={statusFilter} searchActive={searchActive} /> : null}
-        {data && data.length > 0 ? (
-          <button type="button" className="sf-btn-secondary" onClick={exportCurrentPage}>
-            <Download size={15} /> تصدير الصفحة الحالية CSV
-          </button>
-        ) : null}
-      </div>
-      {data && data.length > 0 ? (
-        <p className="no-print" style={{ margin: '0 0 10px', color: '#71878c', fontSize: 12 }}>
-          التصدير يقتصر على الطلبات المعروضة في الصفحة الحالية (25 طلبًا كحد أقصى) ويطبق البحث والحالة الحاليين.
-        </p>
+      {totalCount !== null ? (
+        <div className="no-print" style={{ marginBottom: 12 }}>
+          <MyOrdersCountNotice count={totalCount} status={statusFilter} searchActive={searchActive} />
+        </div>
       ) : null}
       {data && data.length === 0 && totalCount === 0 ? <MyOrdersEmptyState status={statusFilter} searchActive={searchActive} /> : null}
       {data && data.length > 0 ? (
@@ -419,6 +411,16 @@ function MyOrdersResults({
           loading={loading}
           onPageChange={onPageChange}
         />
+      ) : null}
+      {data && data.length > 0 ? (
+        <section className="no-print" aria-label="تصدير قائمة الطلبات" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+          <p style={{ margin: 0, color: '#71878c', fontSize: 12 }}>
+            التصدير يقتصر على الطلبات المعروضة في الصفحة الحالية (25 طلبًا كحد أقصى) ويطبق البحث والحالة الحاليين.
+          </p>
+          <button type="button" className="sf-btn-secondary" onClick={exportCurrentPage}>
+            <Download size={15} /> تصدير الصفحة الحالية CSV
+          </button>
+        </section>
       ) : null}
     </>
   );
