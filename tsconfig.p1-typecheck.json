@@ -307,6 +307,13 @@
     "src/components/StaffInvitationActivationPage.test.tsx",
     "src/lib/organization-staff-invitations.ts",
     "src/routes/staff.activate.$token.tsx",
-    "src/lib/organization-staff-invitations.test.ts"
+    "src/lib/organization-staff-invitations.test.ts",
+    "src/components/admin/operations/ErrorLogScreen.tsx",
+    "src/components/admin/operations/ErrorLogScreen.test.tsx",
+    "src/lib/admin-runtime-error-log.ts",
+    "src/lib/admin-runtime-error-log.test.ts",
+    "src/lib/runtime-error-reporting.ts",
+    "src/lib/reference-model/observability/source-readiness.test.ts",
+    "src/lib/runtime-error-reporting.test.ts"
   ]
 }

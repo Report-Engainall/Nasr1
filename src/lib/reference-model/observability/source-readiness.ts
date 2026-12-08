@@ -15,7 +15,7 @@ export interface ReferenceSourceReadiness {
 
 /**
  * Source-contract assessment for the isolated reference-model workstream.
- * These entries are explicit blockers, not sample records or runtime events.
+ * These entries are explicit source capabilities, not sample records or runtime events.
  */
 export const REFERENCE_SOURCE_READINESS: readonly ReferenceSourceReadiness[] = [
   {
@@ -35,9 +35,9 @@ export const REFERENCE_SOURCE_READINESS: readonly ReferenceSourceReadiness[] = [
   {
     id: "error_log",
     title: "سجل أخطاء دائم",
-    status: "BLOCKED_NO_PERSISTENT_SOURCE",
-    source: "src/lib/error-capture.ts · src/lib/runtime-error-reporting.ts",
-    detail: "التقاط الخطأ مؤقت في الذاكرة أو console؛ لا يوجد مصدر متعدد المستخدمين محفوظ يمكن عرضه كسجل عمليات.",
+    status: "PERSISTENT_SOURCE_ADMIN_MANAGER_READ_ONLY",
+    source: "public.admin_runtime_error_events · public.list_admin_runtime_error_events() · public.record_admin_runtime_error_event()",
+    detail: "مصدر دائم من PostgreSQL 17، مشتق من المؤسسة والملف الشخصي المرتبطين بجلسة Auth على الخادم. القراءة للمدير ومدير النظام فقط، والإرسال محدود المعدل ومكرر الطلبات آمن؛ تخزن قائمة حقول تشخيصية منقحة ولا تحفظ الرسائل أو Stack Trace أو الروابط أو الأسرار أو بيانات العميل.",
   },
   {
     id: "developer_tools",

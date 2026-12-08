@@ -600,6 +600,13 @@ on:
       - "src/components/CustomerPaymentReceiptSelfServiceActions.tsx"
       - "src/components/CustomerExternalAccountStatement.test.tsx"
       - "src/components/CustomerExternalAccountStatement.tsx"
+      - "src/lib/admin-runtime-error-log.ts"
+      - "src/lib/admin-runtime-error-log.test.ts"
+      - "src/lib/runtime-error-reporting.ts"
+      - "src/lib/runtime-error-reporting.test.ts"
+      - "src/lib/reference-model/observability/source-readiness.ts"
+      - "src/lib/reference-model/observability/source-readiness.test.ts"
+      - "supabase/tests/admin_runtime_error_log_acceptance.sql"
   pull_request:
     branches:
       - main
@@ -1092,6 +1099,13 @@ on:
       - "src/components/CustomerPaymentReceiptSelfServiceActions.tsx"
       - "src/components/CustomerExternalAccountStatement.test.tsx"
       - "src/components/CustomerExternalAccountStatement.tsx"
+      - "src/lib/admin-runtime-error-log.ts"
+      - "src/lib/admin-runtime-error-log.test.ts"
+      - "src/lib/runtime-error-reporting.ts"
+      - "src/lib/runtime-error-reporting.test.ts"
+      - "src/lib/reference-model/observability/source-readiness.ts"
+      - "src/lib/reference-model/observability/source-readiness.test.ts"
+      - "supabase/tests/admin_runtime_error_log_acceptance.sql"
   workflow_dispatch:
 
 permissions:
