@@ -278,7 +278,7 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
       }
     >
       <NotificationsContent
-        data={visibleNotifications}
+        data={data ? visibleNotifications : data}
         loading={loading}
         error={error}
         onRead={readOne}
