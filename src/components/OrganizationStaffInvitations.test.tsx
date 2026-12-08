@@ -61,7 +61,7 @@ describe("organization staff invitations", () => {
 
     await waitFor(() => {
       expect(createOrganizationStaffInvitation).toHaveBeenCalledWith(
-        " Worker@Example.Invalid ",
+        "Worker@Example.Invalid",
         "accountant",
         48,
       );
