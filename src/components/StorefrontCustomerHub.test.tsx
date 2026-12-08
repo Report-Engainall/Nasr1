@@ -8,11 +8,15 @@ const mocks = vi.hoisted(() => ({
   user: null as null | { profileId: string; name: string; isStaff: boolean; roles: string[] },
   sessionRevision: 1,
   fetchProfile: vi.fn(),
+  from: vi.fn(),
+  orderQuery: { select: vi.fn(), order: vi.fn(), limit: vi.fn() },
 }));
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: mocks.user, sessionRevision: mocks.sessionRevision }),
 }));
+
+vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from } }));
 
 vi.mock("@/lib/customer-account-profile", () => ({
   fetchMyCustomerAccountProfile: mocks.fetchProfile,
@@ -55,6 +59,13 @@ describe("storefront customer home hub", () => {
     mocks.user = CUSTOMER;
     mocks.sessionRevision = 1;
     mocks.fetchProfile.mockReset().mockResolvedValue(PROFILE);
+    mocks.from.mockReset().mockReturnValue(mocks.orderQuery);
+    mocks.orderQuery.select.mockReset().mockReturnValue(mocks.orderQuery);
+    mocks.orderQuery.order.mockReset().mockReturnValue(mocks.orderQuery);
+    mocks.orderQuery.limit.mockReset().mockResolvedValue({
+      data: [{ id: "order-1001", order_number: "A-1001", status: "processing", total_items: 4, created_at: "2026-12-07T10:00:00.000Z" }],
+      error: null,
+    });
   });
 
   it("renders a compact six-action merchant dashboard and excludes staff workspaces", async () => {
@@ -63,6 +74,15 @@ describe("storefront customer home hub", () => {
     expect(await screen.findByRole("heading", { name: "مرحباً، شركة الاختبار للتجارة" })).toBeInTheDocument();
     expect(screen.getByText("الحساب معتمد")).toBeInTheDocument();
     expect(screen.getByText(/آخر تحديث:/)).toBeInTheDocument();
+    const recentOrders = screen.getByTestId("customer-recent-orders");
+    expect(within(recentOrders).getByText("آخر الطلبات")).toBeInTheDocument();
+    expect(within(recentOrders).getByText("طلب رقم A-1001")).toBeInTheDocument();
+    expect(within(recentOrders).getByText("قيد التجهيز")).toBeInTheDocument();
+    expect(within(recentOrders).getByText("4 صنف")).toBeInTheDocument();
+    expect(within(recentOrders).getByRole("link", { name: "فتح الطلب A-1001" })).toHaveAttribute("href", "/orders/order-1001");
+    expect(mocks.from).toHaveBeenCalledWith("orders");
+    expect(mocks.orderQuery.select).toHaveBeenCalledWith("id,order_number,status,total_items,created_at");
+    expect(mocks.orderQuery.limit).toHaveBeenCalledWith(3);
 
     const navigation = screen.getByRole("navigation", { name: "اختصارات حساب التاجر" });
     const links = within(navigation).getAllByRole("link");
@@ -86,6 +106,26 @@ describe("storefront customer home hub", () => {
     }
 
     expect(navigation.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).not.toBeInTheDocument();
+  });
+
+  it("retries a failed recent-orders read and renders the refreshed customer order", async () => {
+    mocks.orderQuery.limit
+      .mockResolvedValueOnce({ data: null, error: { message: "permission denied" } })
+      .mockResolvedValueOnce({ data: [{ id: "order-1002", order_number: "A-1002", status: "delivered", total_items: 2, created_at: "2026-12-06T10:00:00.000Z" }], error: null });
+    render(<StorefrontCustomerHub />);
+    const recentOrders = screen.getByTestId("customer-recent-orders");
+    expect(await within(recentOrders).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر الطلبات.");
+    fireEvent.click(within(recentOrders).getByRole("button", { name: "إعادة تحميل الطلبات" }));
+    expect(await within(recentOrders).findByText("طلب رقم A-1002")).toBeInTheDocument();
+    expect(within(recentOrders).getByText("تم التسليم")).toBeInTheDocument();
+  });
+
+  it("shows an honest empty state when no customer orders exist", async () => {
+    mocks.orderQuery.limit.mockResolvedValue({ data: [], error: null });
+    render(<StorefrontCustomerHub />);
+    const recentOrders = screen.getByTestId("customer-recent-orders");
+    expect(await within(recentOrders).findByText("لا توجد طلبات سابقة على هذا الحساب.")).toBeInTheDocument();
+    expect(within(recentOrders).getByRole("link", { name: "ابدأ التسوق من الكتالوج" })).toHaveAttribute("href", "/catalog");
   });
 
   it("shows an explicit retry when the server cannot verify the customer account status", async () => {
@@ -119,5 +159,6 @@ describe("customer home hub access policy", () => {
     render(<StorefrontCustomerHub />);
     expect(screen.queryByTestId("storefront-customer-hub")).not.toBeInTheDocument();
     expect(mocks.fetchProfile).not.toHaveBeenCalled();
+    expect(mocks.from).not.toHaveBeenCalled();
   });
 });
