@@ -287,11 +287,11 @@ function auditLogStatusNote(input: {
   toDate: string;
 }): string {
   if (!input.canReadAudit) return "يتطلب العرض صلاحية مدير أو مدير النظام";
-  if (input.loading) return "جارٍ تحميل سجل التدقيق...";
-  if (input.totalCount === null) return "تعذر تأكيد إجمالي سجل التدقيق.";
   if (input.fromDate && input.toDate && input.fromDate > input.toDate) {
     return "نطاق التاريخ غير صالح؛ صحح تاريخ البداية والنهاية.";
   }
+  if (input.loading) return "جارٍ تحميل سجل التدقيق...";
+  if (input.totalCount === null) return "تعذر تأكيد إجمالي سجل التدقيق.";
   const totalLabel = input.fromDate || input.toDate
     ? "إجمالي السجلات داخل النطاق الزمني المحدد: "
     : "إجمالي السجلات في المؤسسة: ";
