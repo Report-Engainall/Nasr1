@@ -17,7 +17,7 @@ DECLARE
   v_customer public.customers%ROWTYPE;
   v_membership public.customer_company_memberships%ROWTYPE;
   v_updated_at timestamptz;
-  v_now timestamptz := pg_catalog.clock_timestamp();
+  v_now timestamptz;
 BEGIN
   IF auth.uid() IS NULL OR v_actor IS NULL OR NOT EXISTS (
     SELECT 1
@@ -108,6 +108,8 @@ BEGIN
       'updated_at', v_membership.updated_at
     );
   END IF;
+
+  v_now := pg_catalog.clock_timestamp();
 
   UPDATE public.customer_company_memberships
      SET member_role = v_next_role,
