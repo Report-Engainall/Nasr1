@@ -10,10 +10,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { fetchNotifications } from "@/lib/api";
 import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
 import { getCurrentTenantScope, supabase } from "@/lib/supabase";
 import { fetchMyCustomerServiceCasesPage, type CustomerServicePortalCase } from "@/lib/customer-service-portal";
 import { readCustomerReturnHistoryPage, type CustomerReturnHistoryRecord } from "@/lib/customer-returns";
+import type { Notification } from "@/lib/types";
 
 type RecentCustomerOrder = {
   id: string;
@@ -72,6 +74,29 @@ function parseRecentCustomerQuotes(value: unknown): RecentCustomerQuote[] {
       throw new Error("Incomplete customer quote row.");
     }
     return { id: row.id, quote_number: row.quote_number, status: row.status, created_at: row.created_at as string };
+  });
+}
+type RecentCustomerNotification = Pick<Notification, "id" | "title" | "body" | "is_read" | "created_at">;
+function parseRecentCustomerNotifications(value: unknown): RecentCustomerNotification[] {
+  if (!Array.isArray(value)) throw new Error("Invalid customer notification response.");
+  return value.slice(0, 3).map((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new Error("Invalid customer notification row.");
+    const row = entry as Record<string, unknown>;
+    const createdAt = row.created_at;
+    if (typeof row.id !== "string" || !row.id.trim() ||
+      typeof row.title !== "string" || !row.title.trim() ||
+      (row.body !== null && typeof row.body !== "string") ||
+      typeof row.is_read !== "boolean" ||
+      typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))) {
+      throw new Error("Incomplete customer notification row.");
+    }
+    return {
+      id: row.id,
+      title: row.title,
+      body: typeof row.body === "string" ? row.body.slice(0, 400) : null,
+      is_read: row.is_read,
+      created_at: createdAt,
+    };
   });
 }
 const CUSTOMER_SERVICE_STATUS_LABELS: Record<CustomerServicePortalCase["status"], string> = {
@@ -177,6 +202,10 @@ export function StorefrontCustomerHub() {
   const [returnsLoading, setReturnsLoading] = useState(true);
   const [returnsError, setReturnsError] = useState("");
   const [returnsRetry, setReturnsRetry] = useState(0);
+  const [recentNotifications, setRecentNotifications] = useState<RecentCustomerNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(true);
+  const [notificationsError, setNotificationsError] = useState("");
+  const [notificationsRetry, setNotificationsRetry] = useState(0);
 
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
@@ -351,6 +380,33 @@ export function StorefrontCustomerHub() {
     })();
     return () => { active = false; };
   }, [profileId, roleKey, sessionRevision, returnsRetry, user?.isStaff]);
+
+  useEffect(() => {
+    if (!shouldShowCustomerHomeHub(user)) {
+      setRecentNotifications([]);
+      setNotificationsLoading(false);
+      setNotificationsError("");
+      return;
+    }
+    let active = true;
+    setRecentNotifications([]);
+    setNotificationsLoading(true);
+    setNotificationsError("");
+    void fetchNotifications()
+      .then((rows) => {
+        if (active) setRecentNotifications(parseRecentCustomerNotifications(rows));
+      })
+      .catch(() => {
+        if (active) {
+          setRecentNotifications([]);
+          setNotificationsError("تعذر تحميل آخر التنبيهات.");
+        }
+      })
+      .finally(() => {
+        if (active) setNotificationsLoading(false);
+      });
+    return () => { active = false; };
+  }, [profileId, roleKey, sessionRevision, notificationsRetry, user?.isStaff]);
 
   const authenticatedCustomer = user;
   if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
@@ -615,6 +671,47 @@ export function StorefrontCustomerHub() {
                     الطلب الأصلي
                   </Link>
                 </span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="sf-customer-recent-notifications-title" data-testid="customer-recent-notifications"
+        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div>
+            <h3 id="sf-customer-recent-notifications-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر التنبيهات</h3>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>تحديثات موجهة إلى ملف حسابك الحالي</p>
+          </div>
+          <Link to="/notifications" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل التنبيهات</Link>
+        </header>
+        {notificationsLoading ? (
+          <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل التنبيهات...</p>
+        ) : notificationsError ? (
+          <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
+            <span style={{ fontSize: 12 }}>{notificationsError}</span>
+            <button type="button" onClick={() => setNotificationsRetry((current) => current + 1)}
+              style={{ border: 0, background: "transparent", color: "#087f8d", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>إعادة تحميل التنبيهات</button>
+          </div>
+        ) : recentNotifications.length === 0 ? (
+          <div style={{ padding: "10px 2px", color: "#61777a", fontSize: 12 }}>
+            <p style={{ margin: "0 0 8px" }}>لا توجد تنبيهات مسجلة على هذا الحساب.</p>
+            <Link to="/notifications" style={{ color: "#087f8d", fontWeight: 850, textDecoration: "none" }}>فتح مركز التنبيهات</Link>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {recentNotifications.map((notification) => (
+              <article key={notification.id} aria-label={"تنبيه " + notification.title}
+                style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "10px 11px",
+                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", minWidth: 0 }}>
+                <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                  <strong style={{ fontSize: 12 }}>{notification.title}</strong>
+                  {notification.body ? <small style={{ color: "#718487", fontSize: 10, lineHeight: 1.6, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{notification.body}</small> : null}
+                  <small style={{ color: "#718487", fontSize: 10 }}>{customerServiceCaseDate(notification.created_at)}</small>
+                </span>
+                <strong style={{ color: notification.is_read ? "#718487" : "#9a5a12", fontSize: 10, whiteSpace: "nowrap" }}>
+                  {notification.is_read ? "مقروء" : "جديد"}
+                </strong>
               </article>
             ))}
           </div>
