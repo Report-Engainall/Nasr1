@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAdminAuditLogDateBounds, filterAdminAuditLogByLocalDateRange } from "@/lib/admin-audit-log-filters";
+import { buildAdminAuditLogDateBounds, buildAdminAuditLogSearchFilter, filterAdminAuditLogByLocalDateRange } from "@/lib/admin-audit-log-filters";
 
 describe("admin audit log local date range", () => {
   const dayStart = new Date(2026, 11, 8);
@@ -13,6 +13,17 @@ describe("admin audit log local date range", () => {
     { id: "end", created_at: finalMillisecond.toISOString() },
     { id: "after", created_at: nextDayStart.toISOString() },
   ];
+
+  it("builds a bounded OR search over audit identifiers and strips PostgREST syntax", () => {
+    expect(buildAdminAuditLogSearchFilter("  category_renamed  ")).toBe(
+      "id.ilike.*category\\_renamed*,actor_id.ilike.*category\\_renamed*,action.ilike.*category\\_renamed*,entity_type.ilike.*category\\_renamed*,entity_id.ilike.*category\\_renamed*",
+    );
+    expect(buildAdminAuditLogSearchFilter("*,action.eq.admin")).toBe(
+      "id.ilike.*action eq admin*,actor_id.ilike.*action eq admin*,action.ilike.*action eq admin*,entity_type.ilike.*action eq admin*,entity_id.ilike.*action eq admin*",
+    );
+    expect(buildAdminAuditLogSearchFilter("  !!!  ")).toBeNull();
+    expect(() => buildAdminAuditLogSearchFilter("x".repeat(101))).toThrow("100 حرف");
+  });
 
   it("includes both calendar-day boundaries and excludes adjacent days", () => {
     expect(filterAdminAuditLogByLocalDateRange(rows, "2026-12-08", "2026-12-08").map((row) => row.id))
