@@ -234,7 +234,7 @@ describe("storefront customer home hub", () => {
     });
     fireEvent.click(markRead);
     await waitFor(() => expect(mocks.markNotificationRead).toHaveBeenCalledWith(RECENT_NOTIFICATIONS[0].id));
-    expect(await within(recentNotifications).findByText("مقروء")).toBeInTheDocument();
+    await waitFor(() => expect(within(recentNotifications).getAllByText("مقروء")).toHaveLength(3));
     expect(within(recentNotifications).queryByRole("button", {
       name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
     })).not.toBeInTheDocument();
