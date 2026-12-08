@@ -45,4 +45,17 @@ describe("buildAdminEngineObservationsCsv", () => {
     expect(csv).toContain('"\'=HYPERLINK(""https://invalid.test"")"');
     expect(csv).toContain('"\'+SUM(1,1)"');
   });
+
+  it("neutralizes a formula marker preceded by a tab control character", () => {
+    const hostile: AdminEngineObservationSnapshot = {
+      checkedAt: snapshot.checkedAt,
+      items: [{
+        ...snapshot.items[0],
+        source: "\t=CMD()",
+      }],
+    };
+    const csv = buildAdminEngineObservationsCsv(hostile);
+    expect(csv).toContain('"\'\t=CMD()"');
+  });
+
 });
