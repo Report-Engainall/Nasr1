@@ -111,6 +111,30 @@ describe("SystemHealthScreen multi-source acceptance", () => {
     expect(screen.queryByText("محرك الاستيراد")).not.toBeInTheDocument();
   });
 
+  it("preserves the explicit AI source confirmation label without promoting aggregate health", async () => {
+    mocks.readAdminEngineObservations.mockResolvedValueOnce(snapshot({ ai: "READABLE" }));
+    render(<SystemHealthScreen />);
+
+    expect(await screen.findByText("استجابة المصدر مؤكدة")).toBeInTheDocument();
+    expect(screen.getByText("غير مثبت · UNKNOWN")).toBeInTheDocument();
+  });
+
+  it("uses fixed safe AI failure and timeout reasons without rendering raw source messages", async () => {
+    mocks.readAdminEngineObservations.mockResolvedValueOnce(snapshot({ ai: "UNAVAILABLE" }));
+    const unavailable = render(<SystemHealthScreen />);
+
+    expect(await screen.findByText("المصدر غير متاح")).toBeInTheDocument();
+    expect(screen.getByText("تعذرت قراءة المصدر المعتمد حالياً.")).toBeInTheDocument();
+    unavailable.unmount();
+
+    mocks.readAdminEngineObservations.mockResolvedValueOnce(snapshot({ ai: "TIMEOUT" }));
+    render(<SystemHealthScreen />);
+
+    expect(await screen.findByText("انتهت مهلة الفحص")).toBeInTheDocument();
+    expect(screen.getByText("لم يستجب مصدر ميزانية بوابة الذكاء خلال المهلة المحددة.")).toBeInTheDocument();
+    expect(screen.getByText("غير متاح · UNAVAILABLE")).toBeInTheDocument();
+  });
+
   it("ignores a late read after unmount", async () => {
     let resolve: (value: AdminEngineObservationSnapshot) => void = () => undefined;
     mocks.readAdminEngineObservations.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
