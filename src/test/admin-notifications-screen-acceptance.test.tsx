@@ -226,4 +226,32 @@ describe("admin notifications live screen acceptance", () => {
     expect(screen.getByText("1 تنبيه معروض — 1 غير مقروء ضمن المعروض")).toBeInTheDocument();
   });
 
+
+  it("keeps loaded older pages during a refresh of the same organization and profile", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-same-scope-${index + 1}`,
+      title: `تنبيه الحساب الحالي ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    const olderNotice: Notification = {
+      ...readNotice,
+      id: "notice-same-scope-older",
+      title: "تنبيه أقدم محفوظ للحساب نفسه",
+      created_at: "2026-10-23T10:00:00.000Z",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([olderNotice]);
+    const onNotice = vi.fn();
+    const onOpenTask = vi.fn();
+    const view = render(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    expect(await screen.findByText("تنبيه أقدم محفوظ للحساب نفسه")).toBeInTheDocument();
+
+    showState(firstPage.map((item) => ({ ...item })));
+    view.rerender(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+    expect(screen.getByText("تنبيه أقدم محفوظ للحساب نفسه")).toBeInTheDocument();
+  });
+
 });
