@@ -1132,7 +1132,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
           )}
         </div>
       )}
-      {shoppingListFeedback && (
+      {shoppingListFeedback ? (
         <div
           className="no-print"
           role={shoppingListFeedback.kind === 'error' ? 'alert' : 'status'}
