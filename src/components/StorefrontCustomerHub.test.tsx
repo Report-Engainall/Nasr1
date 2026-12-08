@@ -11,13 +11,15 @@ const mocks = vi.hoisted(() => ({
   fetchServiceCasesPage: vi.fn(),
   from: vi.fn(),
   orderQuery: { select: vi.fn(), order: vi.fn(), limit: vi.fn() },
+  quoteQuery: { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn() },
+  getTenantScope: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: mocks.user, sessionRevision: mocks.sessionRevision }),
 }));
 
-vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from } }));
+vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from }, getCurrentTenantScope: mocks.getTenantScope }));
 
 vi.mock("@/lib/customer-service-portal", () => ({
   fetchMyCustomerServiceCasesPage: mocks.fetchServiceCasesPage,
@@ -67,11 +69,19 @@ describe("storefront customer home hub", () => {
     mocks.fetchServiceCasesPage.mockReset().mockResolvedValue({
       cases: [{ id: "service-case-1", caseCode: "CASE-A1B2C3D4E5", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
     });
-    mocks.from.mockReset().mockReturnValue(mocks.orderQuery);
+    mocks.getTenantScope.mockReset().mockResolvedValue({ organizationId: "verified-current-organization" });
+    mocks.from.mockReset().mockImplementation((table: string) => table === "orders" ? mocks.orderQuery : mocks.quoteQuery);
     mocks.orderQuery.select.mockReset().mockReturnValue(mocks.orderQuery);
     mocks.orderQuery.order.mockReset().mockReturnValue(mocks.orderQuery);
     mocks.orderQuery.limit.mockReset().mockResolvedValue({
       data: [{ id: "order-1001", order_number: "A-1001", status: "processing", total_items: 4, created_at: "2026-12-07T10:00:00.000Z" }],
+      error: null,
+    });
+    mocks.quoteQuery.select.mockReset().mockReturnValue(mocks.quoteQuery);
+    mocks.quoteQuery.eq.mockReset().mockReturnValue(mocks.quoteQuery);
+    mocks.quoteQuery.order.mockReset().mockReturnValue(mocks.quoteQuery);
+    mocks.quoteQuery.limit.mockReset().mockResolvedValue({
+      data: [{ id: "quote-1001", quote_number: "Q-1001", status: "quoted", created_at: "2026-12-07T09:00:00.000Z" }],
       error: null,
     });
   });
@@ -91,6 +101,15 @@ describe("storefront customer home hub", () => {
     expect(mocks.from).toHaveBeenCalledWith("orders");
     expect(mocks.orderQuery.select).toHaveBeenCalledWith("id,order_number,status,total_items,created_at");
     expect(mocks.orderQuery.limit).toHaveBeenCalledWith(3);
+    const recentQuotes = screen.getByTestId("customer-recent-quotes");
+    expect(await within(recentQuotes).findByText("عرض رقم Q-1001")).toBeInTheDocument();
+    expect(within(recentQuotes).getByText("تم التسعير")).toBeInTheDocument();
+    expect(within(recentQuotes).getByRole("link", { name: "فتح عرض السعر Q-1001" })).toHaveAttribute("href", "/quotes");
+    expect(mocks.getTenantScope).toHaveBeenCalledTimes(1);
+    expect(mocks.from).toHaveBeenCalledWith("sales_quotes");
+    expect(mocks.quoteQuery.select).toHaveBeenCalledWith("id,quote_number,status,created_at");
+    expect(mocks.quoteQuery.eq).toHaveBeenCalledWith("organization_id", "verified-current-organization");
+    expect(mocks.quoteQuery.limit).toHaveBeenCalledWith(3);
     const serviceCases = screen.getByTestId("customer-service-cases");
     expect(await within(serviceCases).findByText("CASE-A1B2C3D4E5 · متابعة طلب التوصيل")).toBeInTheDocument();
     expect(within(serviceCases).getByText("بانتظار ردك")).toBeInTheDocument();
@@ -139,6 +158,27 @@ describe("storefront customer home hub", () => {
     const recentOrders = screen.getByTestId("customer-recent-orders");
     expect(await within(recentOrders).findByText("لا توجد طلبات سابقة على هذا الحساب.")).toBeInTheDocument();
     expect(within(recentOrders).getByRole("link", { name: "ابدأ التسوق من الكتالوج" })).toHaveAttribute("href", "/catalog");
+  });
+
+  it("retries a failed quote read and renders the refreshed quote", async () => {
+    mocks.quoteQuery.limit
+      .mockRejectedValueOnce(new Error("temporary quote read failure"))
+      .mockResolvedValueOnce({ data: [{ id: "quote-1002", quote_number: "Q-1002", status: "requested", created_at: "2026-12-08T07:00:00.000Z" }], error: null });
+    render(<StorefrontCustomerHub />);
+    const recentQuotes = screen.getByTestId("customer-recent-quotes");
+    expect(await within(recentQuotes).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر عروض الأسعار.");
+    fireEvent.click(within(recentQuotes).getByRole("button", { name: "إعادة تحميل العروض" }));
+    expect(await within(recentQuotes).findByText("عرض رقم Q-1002")).toBeInTheDocument();
+    expect(within(recentQuotes).getByText("بانتظار التسعير")).toBeInTheDocument();
+    expect(mocks.quoteQuery.limit).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a clear action when there are no previous customer quotes", async () => {
+    mocks.quoteQuery.limit.mockResolvedValue({ data: [], error: null });
+    render(<StorefrontCustomerHub />);
+    const recentQuotes = screen.getByTestId("customer-recent-quotes");
+    expect(await within(recentQuotes).findByText("لا توجد عروض أسعار سابقة على هذا الحساب.")).toBeInTheDocument();
+    expect(within(recentQuotes).getByRole("link", { name: "اطلب عرض سعر تجاري" })).toHaveAttribute("href", "/quotes");
   });
 
   it("retries a failed customer service case read and opens the refreshed case", async () => {
@@ -194,6 +234,7 @@ describe("customer home hub access policy", () => {
     expect(screen.queryByTestId("storefront-customer-hub")).not.toBeInTheDocument();
     expect(mocks.fetchProfile).not.toHaveBeenCalled();
     expect(mocks.fetchServiceCasesPage).not.toHaveBeenCalled();
+    expect(mocks.getTenantScope).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
   });
 });
