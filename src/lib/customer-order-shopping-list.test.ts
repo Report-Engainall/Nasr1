@@ -60,5 +60,11 @@ describe("buildCustomerOrderShoppingListLines", () => {
     ], {
       [productB]: "حبة",
     })).toThrow(/وحدة أحد أصناف الطلب/);
+
+    expect(() => buildCustomerOrderShoppingListLines([
+      { product_id: productB, quantity: 2 },
+    ], {
+      [productB]: "حبة",
+    })).toThrow(/وحدة أحد أصناف الطلب/);
   });
 });
