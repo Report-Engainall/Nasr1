@@ -6,6 +6,7 @@ import type { Notification } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({
   fetchNotifications: vi.fn(),
+  fetchOlderNotifications: vi.fn(),
   markAllNotificationsRead: vi.fn(),
   markNotificationRead: vi.fn(),
   refetch: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     fetchNotifications: mocks.fetchNotifications,
+    fetchOlderNotifications: mocks.fetchOlderNotifications,
     markAllNotificationsRead: mocks.markAllNotificationsRead,
     markNotificationRead: mocks.markNotificationRead,
   };
@@ -130,4 +132,62 @@ describe("admin notifications live screen acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "تعليم الكل كمقروء" }));
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith("رفض الخادم العملية"));
   });
+
+  it("loads older notification pages with the server's stable timestamp/UUID cursor and deduplicates IDs", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-page-1-${index + 1}`,
+      title: `تنبيه الصفحة الأولى ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+      is_read: index > 0,
+    }));
+    const olderNotice: Notification = {
+      ...readNotice,
+      id: "notice-page-2-001",
+      title: "تنبيه من صفحة أقدم",
+      created_at: "2026-10-23T10:00:00.000Z",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([firstPage[29], olderNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    await waitFor(() => expect(mocks.fetchOlderNotifications).toHaveBeenCalledWith({
+      createdAt: firstPage[29].created_at,
+      id: firstPage[29].id,
+    }));
+    expect(await screen.findByText("تنبيه من صفحة أقدم")).toBeInTheDocument();
+    expect(screen.getAllByText(firstPage[29].title)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "تحميل التنبيهات الأقدم" })).not.toBeInTheDocument();
+    expect(screen.getByText(/31 تنبيه معروض/)).toBeInTheDocument();
+  });
+
+  it("keeps the older cursor available after a read failure and allows a real retry", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-retry-${index + 1}`,
+      title: `تنبيه قابل للترقيم ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    showState(firstPage);
+    mocks.fetchOlderNotifications
+      .mockRejectedValueOnce(new Error("raw provider details must not be shown"))
+      .mockResolvedValueOnce([]);
+
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("تعذر تحميل التنبيهات الأقدم من المصدر");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("raw provider details");
+    fireEvent.click(screen.getByRole("button", { name: "إعادة محاولة تحميل الأقدم" }));
+    await waitFor(() => expect(mocks.fetchOlderNotifications).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "إعادة محاولة تحميل الأقدم" })).not.toBeInTheDocument());
+  });
+
+  it("does not offer cursor pagination when the source returns fewer than one full page", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /تحميل التنبيهات الأقدم/ })).not.toBeInTheDocument();
+  });
+
 });
