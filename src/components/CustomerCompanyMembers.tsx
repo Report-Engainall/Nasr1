@@ -10,8 +10,10 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   Copy,
+  Download,
   Link2,
   RefreshCw,
+  Search,
   ShieldCheck,
   UserPlus,
   Users,
@@ -19,6 +21,7 @@ import {
 } from "lucide-react";
 import { Login } from "@/components/Login";
 import { useAuth } from "@/lib/auth";
+import { buildCustomerCompanyMembersCsv } from "@/lib/customer-company-members-export";
 import {
   acceptCompanyInvitation,
   createCompanyInvitation,
@@ -443,12 +446,14 @@ function InvitationHistoryDisclosure() {
 
 function MembersSection({
   members,
+  searching,
   loading,
   busyId,
   disabled,
   onRevoke,
 }: {
   members: CompanyMember[];
+  searching: boolean;
   loading: boolean;
   busyId: string | null;
   disabled: boolean;
@@ -467,7 +472,7 @@ function MembersSection({
     return (
       <section style={{ ...panel, marginBottom: 18 }}>
         <MembersSectionHeading />
-        <p>لا توجد عضويات إضافية حتى الآن.</p>
+        <p>{searching ? "لا توجد عضويات تطابق البحث الحالي." : "لا توجد عضويات إضافية حتى الآن."}</p>
       </section>
     );
   }
@@ -547,12 +552,14 @@ function InvitationRow({
 
 function InvitationsSection({
   invitations,
+  searching,
   loading,
   busyId,
   disabled,
   onRevoke,
 }: {
   invitations: CompanyInvitation[];
+  searching: boolean;
   loading: boolean;
   busyId: string | null;
   disabled: boolean;
@@ -573,7 +580,7 @@ function InvitationsSection({
       <section style={panel}>
         <InvitationsSectionHeading />
         <InvitationHistoryDisclosure />
-        <p>لا توجد دعوات محفوظة.</p>
+        <p>{searching ? "لا توجد دعوات تطابق البحث الحالي." : "لا توجد دعوات محفوظة."}</p>
       </section>
     );
   }
@@ -650,6 +657,7 @@ function CompanyMembersWorkspace() {
   const [data, setData] = useState<CompanyMembershipWorkspace | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CompanyMemberRole>("buyer");
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const createInFlightRef = useRef(false);
@@ -785,6 +793,51 @@ function CompanyMembersWorkspace() {
 
   const canCreate = Boolean(data) && !error;
   const revokeDisabled = loading || !data || Boolean(error) || Boolean(busyId);
+  const normalizedSearch = search.trim().toLocaleLowerCase("ar");
+  const filteredMembers = (data?.members ?? []).filter((member) => {
+    if (!normalizedSearch) return true;
+    const haystack = [
+      member.full_name,
+      member.email ?? "",
+      roleLabel(member.member_role),
+      member.status === "active" ? "نشط" : "ملغى",
+    ].join(" ").toLocaleLowerCase("ar");
+    return haystack.includes(normalizedSearch);
+  });
+  const filteredInvitations = (data?.invitations ?? []).filter((invitation) => {
+    if (!normalizedSearch) return true;
+    const haystack = [
+      invitation.invited_email,
+      roleLabel(invitation.member_role),
+      statusNames[invitation.status],
+    ].join(" ").toLocaleLowerCase("ar");
+    return haystack.includes(normalizedSearch);
+  });
+
+  function exportVisibleRecords() {
+    if (!data || loading || Boolean(error)) return;
+    try {
+      const csv = buildCustomerCompanyMembersCsv({
+        companyName: data.company_name,
+        members: filteredMembers,
+        invitations: filteredInvitations,
+      });
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "aghbari-company-members-" + new Date().toISOString().slice(0, 10) + ".csv";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.URL.revokeObjectURL(url);
+      setError("");
+      setNotice("تم تصدير النتائج المعروضة فقط. يتضمن الملف العضويات والدعوات المحملة، وآخر 100 دعوة كحد أقصى؛ ولا يتضمن رموز الدعوة أو المعرّفات الداخلية.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تصدير سجل أعضاء الشركة.");
+    }
+  }
 
   return (
     <main
@@ -800,6 +853,44 @@ function CompanyMembersWorkspace() {
         onRefresh={() => void load()}
       />
       <WorkspaceFeedback error={error} notice={notice} />
+      <section
+        aria-label="بحث وتصدير أعضاء الشركة"
+        style={{
+          ...panel,
+          marginBottom: 18,
+          display: "grid",
+          gridTemplateColumns: "minmax(220px,1fr) auto",
+          alignItems: "end",
+          gap: 12,
+        }}
+      >
+        <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+          <span>ابحث في العضويات والدعوات</span>
+          <span style={{ position: "relative", display: "block" }}>
+            <Search size={16} aria-hidden="true" style={{ position: "absolute", right: 11, top: 13, color: "#687f82" }} />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value.slice(0, 120))}
+              maxLength={120}
+              placeholder="الاسم أو البريد أو الدور أو الحالة"
+              aria-label="البحث في أعضاء الشركة والدعوات"
+              style={{ width: "100%", boxSizing: "border-box", padding: "10px 36px 10px 11px", border: "1px solid #cbdad9", borderRadius: 9, font: "inherit" }}
+            />
+          </span>
+          <small style={{ color: "#526b70", fontWeight: 400 }}>
+            {filteredMembers.length.toLocaleString("ar-YE")} عضويات و{filteredInvitations.length.toLocaleString("ar-YE")} دعوات مطابقة
+          </small>
+        </label>
+        <button
+          type="button"
+          style={{ ...button, background: "#eef7f7", color: "#165d62", justifyContent: "center" }}
+          disabled={!data || loading || Boolean(error) || (filteredMembers.length === 0 && filteredInvitations.length === 0)}
+          onClick={exportVisibleRecords}
+        >
+          <Download size={16} /> تصدير النتائج CSV
+        </button>
+      </section>
       <InvitationFormSection
         email={email}
         role={role}
@@ -813,14 +904,16 @@ function CompanyMembersWorkspace() {
         onCopy={() => void copyLink()}
       />
       <MembersSection
-        members={data?.members ?? []}
+        members={filteredMembers}
+        searching={Boolean(normalizedSearch)}
         loading={loading}
         busyId={busyId}
         disabled={revokeDisabled}
         onRevoke={(member) => void revokeMember(member)}
       />
       <InvitationsSection
-        invitations={data?.invitations ?? []}
+        invitations={filteredInvitations}
+        searching={Boolean(normalizedSearch)}
         loading={loading}
         busyId={busyId}
         disabled={revokeDisabled}
