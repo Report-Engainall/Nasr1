@@ -27,6 +27,7 @@ describe("customer unread notification count", () => {
     mocks.query.select.mockReturnValue(mocks.query);
     mocks.query.eq
       .mockReturnValueOnce(mocks.query)
+      .mockReturnValueOnce(mocks.query)
       .mockResolvedValueOnce({ count: 7, error: null });
 
     await expect(fetchMyUnreadCustomerNotificationCount()).resolves.toBe(7);
@@ -34,7 +35,8 @@ describe("customer unread notification count", () => {
     expect(mocks.query.select).toHaveBeenCalledWith("id", { count: "exact", head: true });
     expect(mocks.query.eq).toHaveBeenNthCalledWith(1, "organization_id", "verified-org");
     expect(mocks.query.eq).toHaveBeenNthCalledWith(2, "profile_id", "verified-profile");
-    expect(mocks.query.eq).toHaveBeenLastCalledWith("is_read", false);
+    expect(mocks.query.eq).toHaveBeenNthCalledWith(3, "is_read", false);
+    expect(mocks.query.eq).toHaveBeenCalledTimes(3);
   });
 
   it("propagates tenant-scoped read failures", async () => {
@@ -46,6 +48,7 @@ describe("customer unread notification count", () => {
     mocks.from.mockReturnValue(mocks.query);
     mocks.query.select.mockReturnValue(mocks.query);
     mocks.query.eq
+      .mockReturnValueOnce(mocks.query)
       .mockReturnValueOnce(mocks.query)
       .mockResolvedValueOnce({ count: null, error: failure });
 
@@ -60,6 +63,7 @@ describe("customer unread notification count", () => {
     mocks.from.mockReturnValue(mocks.query);
     mocks.query.select.mockReturnValue(mocks.query);
     mocks.query.eq
+      .mockReturnValueOnce(mocks.query)
       .mockReturnValueOnce(mocks.query)
       .mockResolvedValueOnce({ count: null, error: null });
 
