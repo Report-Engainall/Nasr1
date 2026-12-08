@@ -24,8 +24,11 @@ function healthLabel(status: ReturnType<typeof buildSystemHealthSnapshot>["statu
   }
 }
 
-function sourcePresentation(status: AdminEngineObservation["sourceStatus"]) {
-  switch (status) {
+function sourcePresentation(item: AdminEngineObservation) {
+  if (item.id === "ai" && item.sourceStatus === "READABLE") {
+    return { label: "استجابة المصدر مؤكدة", icon: CheckCircle2 };
+  }
+  switch (item.sourceStatus) {
     case "READABLE":
       return { label: "المصدر مقروء", icon: CheckCircle2 };
     case "READABLE_EMPTY":
@@ -35,10 +38,20 @@ function sourcePresentation(status: AdminEngineObservation["sourceStatus"]) {
     case "INVALID":
       return { label: "استجابة غير مطابقة", icon: AlertTriangle };
     case "TIMEOUT":
-      return { label: "انتهت مهلة القراءة", icon: Clock3 };
+      return { label: "انتهت مهلة الفحص", icon: Clock3 };
     default:
       return { label: "المصدر غير متاح", icon: XCircle };
   }
+}
+
+function safeObservationSummary(item: AdminEngineObservation): string {
+  if (item.id === "ai" && item.sourceStatus === "UNAVAILABLE") {
+    return "تعذرت قراءة المصدر المعتمد حالياً.";
+  }
+  if (item.id === "ai" && item.sourceStatus === "TIMEOUT") {
+    return "لم يستجب مصدر ميزانية بوابة الذكاء خلال المهلة المحددة.";
+  }
+  return item.summary;
 }
 
 /**
@@ -172,7 +185,7 @@ export function SystemHealthScreen() {
           ) : (
             <div className="grid gap-3 lg:grid-cols-2">
               {snapshot.items.map((item) => {
-                const presentation = sourcePresentation(item.sourceStatus);
+                const presentation = sourcePresentation(item);
                 const StatusIcon = presentation.icon;
                 return (
                   <article key={item.id} className="min-w-0 rounded-xl border p-4">
@@ -188,7 +201,7 @@ export function SystemHealthScreen() {
                       </div>
                       <span className="shrink-0 rounded-md border px-2 py-1 text-xs">{presentation.label}</span>
                     </div>
-                    <p className="mt-3 text-sm leading-6">{item.summary}</p>
+                    <p className="mt-3 text-sm leading-6">{safeObservationSummary(item)}</p>
                     <dl className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
                       <div>
                         <dt>حالة تنفيذ المحرك</dt>
