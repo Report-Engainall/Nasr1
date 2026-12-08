@@ -84,7 +84,7 @@ describe("AdminAuditLog server-side filters", () => {
     });
     render(<AdminAuditLog />);
 
-    expect(screen.getByLabelText("بحث في سجل التدقيق")).toBeInTheDocument();
+    expect(screen.getByLabelText("بحث في الإجراء أو الكيان أو المعرّف")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("بحث في كامل سجل المؤسسة"))
       .toHaveAttribute("type", "search");
     expect(screen.getByPlaceholderText("بحث في كامل سجل المؤسسة"))
