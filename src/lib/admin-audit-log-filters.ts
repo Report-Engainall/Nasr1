@@ -55,3 +55,74 @@ export function filterAdminAuditLogByLocalDateRange<T extends AdminAuditLogTimes
     return true;
   });
 }
+
+
+export interface AdminAuditLogDateBounds {
+  fromInclusive: string | null;
+  toExclusive: string | null;
+}
+
+/**
+ * Builds local-calendar timestamp bounds for a server query. The end date is
+ * exclusive at the following local midnight so the selected final day is whole.
+ */
+export function buildAdminAuditLogDateBounds(
+  fromDate: string,
+  toDate: string,
+): AdminAuditLogDateBounds {
+  const start = localDayStart(fromDate);
+  const endStart = localDayStart(toDate);
+  if (start === undefined || endStart === undefined) {
+    throw new RangeError("تاريخ البداية أو النهاية غير صالح.");
+  }
+  if (start !== null && endStart !== null && start > endStart) {
+    throw new RangeError("تاريخ البداية لا يمكن أن يأتي بعد تاريخ النهاية.");
+  }
+
+  let toExclusive: string | null = null;
+  if (endStart !== null) {
+    const end = new Date(endStart);
+    end.setDate(end.getDate() + 1);
+    toExclusive = end.toISOString();
+  }
+
+  return {
+    fromInclusive: start === null ? null : new Date(start).toISOString(),
+    toExclusive,
+  };
+}
+
+
+const MAX_AUDIT_SEARCH_LENGTH = 100;
+
+/**
+ * Build a tenant-scoped audit text search over immutable audit identifiers.
+ * User supplied PostgREST operators, separators and wildcards are stripped.
+ */
+export function buildAdminAuditLogSearchFilter(value: string): string | null {
+  if (typeof value !== "string") throw new Error("قيمة البحث في سجل التدقيق غير صالحة.");
+  const normalized = value.normalize("NFKC").trim();
+  if (normalized.length > MAX_AUDIT_SEARCH_LENGTH) {
+    throw new Error("عبارة البحث طويلة جدًا؛ الحد الأقصى 100 حرف.");
+  }
+  const safe = normalized
+    .replace(/[^\p{L}\p{N}\s_-]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (!safe) return null;
+
+  const pattern = "*" + safe.replace(/_/gu, "\\_") + "*";
+  const filters = [
+    "action.ilike." + pattern,
+    "entity_type.ilike." + pattern,
+  ];
+  // UUID columns cannot use ILIKE in PostgreSQL/PostgREST; match them only as complete UUIDs.
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(safe)) {
+    filters.unshift(
+      "id.eq." + safe,
+      "actor_id.eq." + safe,
+      "entity_id.eq." + safe,
+    );
+  }
+  return filters.join(",");
+}
