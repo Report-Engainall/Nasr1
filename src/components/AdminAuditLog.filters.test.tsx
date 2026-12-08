@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest";
+import type { ReactNode, ButtonHTMLAttributes } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+const mocks = vi.hoisted(() => ({
+  useAuth: vi.fn(),
+  getCurrentTenantScope: vi.fn(),
+  from: vi.fn(),
+  queries: [] as Array<Record<string, ReturnType<typeof vi.fn>>>,
+}));
+
+vi.mock("@/lib/auth", () => ({ useAuth: mocks.useAuth }));
+vi.mock("@/lib/supabase", () => ({
+  getCurrentTenantScope: mocks.getCurrentTenantScope,
+  supabase: { from: mocks.from },
+}));
+vi.mock("@/components/AdminPages", () => ({
+  AdminPage: ({ children, toolbar, note }: { children: ReactNode; toolbar: ReactNode; note: string }) =>
+    <main><output>{note}</output>{toolbar}{children}</main>,
+  Button: ({ children, variant: _variant, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: string }) =>
+    <button {...props}>{children}</button>,
+  Empty: ({ text }: { text: string }) => <p role="status">{text}</p>,
+  ErrorBox: ({ message }: { message: string }) => <p role="alert">{message}</p>,
+  Loading: () => <p role="status">جارٍ التحميل</p>,
+  TableWrap: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+import { AdminAuditLog } from "@/components/AdminAuditLog";
+
+function createQuery(count = 401) {
+  const query = {
+    select: vi.fn(),
+    eq: vi.fn(),
+    gte: vi.fn(),
+    lt: vi.fn(),
+    order: vi.fn(),
+    range: vi.fn(),
+  };
+  query.select.mockReturnValue(query);
+  query.eq.mockReturnValue(query);
+  query.gte.mockReturnValue(query);
+  query.lt.mockReturnValue(query);
+  query.order.mockReturnValue(query);
+  query.range.mockResolvedValue({ data: [], error: null, count });
+  mocks.queries.push(query);
+  return query;
+}
+
+describe("AdminAuditLog server-side filters", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.queries.length = 0;
+    mocks.useAuth.mockReturnValue({ user: { roles: ["admin"] } });
+    mocks.getCurrentTenantScope.mockResolvedValue({ organizationId: "org-current" });
+    mocks.from.mockImplementation((table: string) => {
+      expect(table).toBe("audit_logs");
+      return createQuery();
+    });
+  });
+
+  afterEach(() => cleanup());
+
+  it("applies action and full local-calendar date bounds before counting and paging the tenant-scoped source", async () => {
+    render(<AdminAuditLog />);
+
+    await waitFor(() => expect(mocks.queries[0]?.range).toHaveBeenCalledWith(0, 199));
+    expect(mocks.queries[0]?.eq).toHaveBeenCalledWith("organization_id", "org-current");
+    expect(screen.getByRole("status", { name: "صفحة سجل التدقيق" })).toHaveTextContent("صفحة 1 من 3");
+
+    fireEvent.change(screen.getByLabelText("نوع الإجراء"), {
+      target: { value: "catalog.category_renamed" },
+    });
+    fireEvent.change(screen.getByLabelText("من تاريخ سجل التدقيق"), {
+      target: { value: "2026-12-01" },
+    });
+    fireEvent.change(screen.getByLabelText("إلى تاريخ سجل التدقيق"), {
+      target: { value: "2026-12-08" },
+    });
+
+    await waitFor(() => expect(mocks.queries.length).toBeGreaterThanOrEqual(2));
+    const latest = mocks.queries[mocks.queries.length - 1];
+    await waitFor(() => expect(latest.eq).toHaveBeenCalledWith("action", "catalog.category_renamed"));
+    expect(latest.eq).toHaveBeenCalledWith("organization_id", "org-current");
+    expect(latest.gte).toHaveBeenCalledWith(
+      "created_at", new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
+    );
+    expect(latest.lt).toHaveBeenCalledWith(
+      "created_at", new Date(2026, 11, 9, 0, 0, 0, 0).toISOString(),
+    );
+    expect(latest.range).toHaveBeenCalledWith(0, 199);
+  });
+
+  it("does not query audit records for a staff-only session", async () => {
+    mocks.useAuth.mockReturnValue({ user: { roles: ["staff"] } });
+    render(<AdminAuditLog />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("سجل التدقيق متاح للمدير ومدير النظام فقط");
+    expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reversed date range without issuing a query for that invalid filter", async () => {
+    render(<AdminAuditLog />);
+    await waitFor(() => expect(mocks.queries.length).toBe(1));
+
+    fireEvent.change(screen.getByLabelText("من تاريخ سجل التدقيق"), {
+      target: { value: "2026-12-09" },
+    });
+    await waitFor(() => expect(mocks.queries.length).toBe(2));
+
+    fireEvent.change(screen.getByLabelText("إلى تاريخ سجل التدقيق"), {
+      target: { value: "2026-12-08" },
+    });
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("تاريخ البداية لا يمكن أن يأتي بعد تاريخ النهاية.");
+    expect(mocks.queries).toHaveLength(2);
+  });
+});
