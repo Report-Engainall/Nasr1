@@ -313,6 +313,7 @@ export function StorefrontCustomerHub() {
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
       setRecentReturns([]);
+      setReturnsTotalCount(null);
       setReturnsLoading(false);
       setReturnsError("");
       return;
