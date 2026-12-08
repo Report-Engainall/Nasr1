@@ -36,13 +36,14 @@ function parseRecentCustomerOrders(value: unknown): RecentCustomerOrder[] {
   return value.slice(0, 3).map((entry) => {
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new Error("Invalid customer order row.");
     const row = entry as Record<string, unknown>;
-    const timestamp = typeof row.created_at === "string" ? Date.parse(row.created_at) : NaN;
+    const createdAt = row.created_at;
+    const timestamp = typeof createdAt === "string" ? Date.parse(createdAt) : NaN;
     if (typeof row.id !== "string" || !row.id.trim() || typeof row.order_number !== "string" || !row.order_number.trim() ||
-      typeof row.status !== "string" || !row.status.trim() || !Number.isFinite(timestamp)) {
+      typeof row.status !== "string" || !row.status.trim() || typeof createdAt !== "string" || !Number.isFinite(timestamp)) {
       throw new Error("Incomplete customer order row.");
     }
     const totalItems = typeof row.total_items === "number" && Number.isSafeInteger(row.total_items) && row.total_items >= 0 ? row.total_items : null;
-    return { id: row.id, order_number: row.order_number, status: row.status, total_items: totalItems, created_at: row.created_at };
+    return { id: row.id, order_number: row.order_number, status: row.status, total_items: totalItems, created_at: createdAt };
   });
 }
 function recentOrderDate(value: string): string {
@@ -382,6 +383,7 @@ export function StorefrontCustomerHub() {
         </div>
 
         <div
+          data-testid="customer-account-status"
           aria-live="polite"
           style={{
             display: "grid",
