@@ -48,7 +48,7 @@ describe("admin runtime error log data contract", () => {
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain("secret");
   });
 
-  it("rejects malformed server projections and page bounds", async () => {
+  it("rejects invalid page bounds and strips unapproved projection fields", async () => {
     await expect(fetchAdminRuntimeErrorEvents({ limit: 101, offset: 0 })).rejects.toThrow(
       "حدود صفحة سجل الأخطاء غير صالحة.",
     );

@@ -304,6 +304,7 @@
     "src/lib/admin-runtime-error-log.ts",
     "src/lib/admin-runtime-error-log.test.ts",
     "src/lib/runtime-error-reporting.ts",
-    "src/lib/reference-model/observability/source-readiness.test.ts"
+    "src/lib/reference-model/observability/source-readiness.test.ts",
+    "src/lib/runtime-error-reporting.test.ts"
   ]
 }

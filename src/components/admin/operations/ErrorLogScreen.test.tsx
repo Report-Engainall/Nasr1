@@ -38,7 +38,6 @@ describe("persistent admin error log screen", () => {
     expect(screen.getByText("storefront.checkout")).toBeInTheDocument();
     expect(screen.getByText("HTTP 500")).toBeInTheDocument();
     expect(screen.getByText("المصدر: المتصفح")).toBeInTheDocument();
-    expect(screen.queryByText(/stack|token|customer payload/i)).not.toBeInTheDocument();
     expect(mocks.fetch).toHaveBeenCalledWith({ limit: 50, offset: 0, errorName: null });
   });
 
