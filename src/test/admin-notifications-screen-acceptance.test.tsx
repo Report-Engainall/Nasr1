@@ -6,6 +6,7 @@ import type { Notification } from "@/lib/types";
 
 const mocks = vi.hoisted(() => ({
   fetchNotifications: vi.fn(),
+  fetchOlderNotifications: vi.fn(),
   markAllNotificationsRead: vi.fn(),
   markNotificationRead: vi.fn(),
   refetch: vi.fn(),
@@ -17,6 +18,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
   return {
     ...actual,
     fetchNotifications: mocks.fetchNotifications,
+    fetchOlderNotifications: mocks.fetchOlderNotifications,
     markAllNotificationsRead: mocks.markAllNotificationsRead,
     markNotificationRead: mocks.markNotificationRead,
   };
@@ -144,6 +146,7 @@ describe("admin notifications live screen acceptance", () => {
     expect(screen.getByText("لا توجد تنبيهات تطابق البحث أو التصفية الحالية.")).toBeInTheDocument();
   });
 
+
   it("marks all notifications read only after the mutation succeeds and reports server errors", async () => {
     showState([unreadNotice, readNotice]);
     const onNotice = vi.fn();
@@ -159,4 +162,190 @@ describe("admin notifications live screen acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "تعليم الكل كمقروء" }));
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith("رفض الخادم العملية"));
   });
+
+  it("filters paginated notification rows by read state without altering the cursor source", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.getByText("تحديث إعدادات")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "غير مقروء (1)" }));
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.queryByText("تحديث إعدادات")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "مقروء (1)" }));
+    expect(screen.getByText("تحديث إعدادات")).toBeInTheDocument();
+    expect(screen.queryByText("طلب يحتاج متابعة")).not.toBeInTheDocument();
+  });
+
+  it("searches loaded notification title and body and distinguishes no matches from an empty source", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    const search = screen.getByRole("searchbox", { name: "بحث في التنبيهات" });
+    fireEvent.change(search, { target: { value: "مراجعة" } });
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.queryByText("تحديث إعدادات")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "لا توجد مطابقة" } });
+    expect(screen.getByText("لا توجد تنبيهات تطابق البحث أو التصفية الحالية ضمن الصفحات المحمّلة.")).toBeInTheDocument();
+  });
+
+  it("loads older notification pages with the server's stable timestamp/UUID cursor and deduplicates IDs", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-page-1-${index + 1}`,
+      title: `تنبيه الصفحة الأولى ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+      is_read: index > 0,
+    }));
+    const olderNotice: Notification = {
+      ...readNotice,
+      id: "notice-page-2-001",
+      title: "تنبيه من صفحة أقدم",
+      created_at: "2026-10-23T10:00:00.000Z",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([firstPage[29], olderNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    await waitFor(() => expect(mocks.fetchOlderNotifications).toHaveBeenCalledWith({
+      createdAt: firstPage[29].created_at,
+      id: firstPage[29].id,
+    }));
+    expect(await screen.findByText("تنبيه من صفحة أقدم")).toBeInTheDocument();
+    expect(screen.getAllByText(firstPage[29].title)).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "تحميل التنبيهات الأقدم" })).not.toBeInTheDocument();
+    expect(screen.getByText(/31 تنبيه معروض/)).toBeInTheDocument();
+  });
+
+  it("keeps the older cursor available after a read failure and allows a real retry", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-retry-${index + 1}`,
+      title: `تنبيه قابل للترقيم ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    showState(firstPage);
+    mocks.fetchOlderNotifications
+      .mockRejectedValueOnce(new Error("raw provider details must not be shown"))
+      .mockResolvedValueOnce([]);
+
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("تعذر تحميل التنبيهات الأقدم من المصدر");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("raw provider details");
+    fireEvent.click(screen.getByRole("button", { name: "إعادة محاولة تحميل الأقدم" }));
+    await waitFor(() => expect(mocks.fetchOlderNotifications).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "إعادة محاولة تحميل الأقدم" })).not.toBeInTheDocument());
+  });
+
+  it("does not offer cursor pagination when the source returns fewer than one full page", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /تحميل التنبيهات الأقدم/ })).not.toBeInTheDocument();
+  });
+
+
+  it("does not retain previously loaded notification pages when the source account changes", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-account-a-${index + 1}`,
+      title: `حساب أ · تنبيه ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    const olderNotice: Notification = {
+      ...readNotice,
+      id: "notice-account-a-older",
+      title: "تنبيه خاص بالحساب أ",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([olderNotice]);
+    const onNotice = vi.fn();
+    const onOpenTask = vi.fn();
+    const view = render(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    expect(await screen.findByText("تنبيه خاص بالحساب أ")).toBeInTheDocument();
+
+    showState([{
+      ...unreadNotice,
+      id: "notice-account-b",
+      organization_id: "org-002",
+      profile_id: "profile-002",
+      title: "تنبيه الحساب ب",
+    }]);
+    view.rerender(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+
+    expect(await screen.findByText("تنبيه الحساب ب")).toBeInTheDocument();
+    expect(screen.queryByText("تنبيه خاص بالحساب أ")).not.toBeInTheDocument();
+    expect(screen.getByText("1 تنبيه معروض — 1 غير مقروء ضمن المعروض")).toBeInTheDocument();
+  });
+
+
+  it("keeps loaded older pages during a refresh of the same organization and profile", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-same-scope-${index + 1}`,
+      title: `تنبيه الحساب الحالي ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    const olderNotice: Notification = {
+      ...readNotice,
+      id: "notice-same-scope-older",
+      title: "تنبيه أقدم محفوظ للحساب نفسه",
+      created_at: "2026-10-23T10:00:00.000Z",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([olderNotice]);
+    const onNotice = vi.fn();
+    const onOpenTask = vi.fn();
+    const view = render(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    expect(await screen.findByText("تنبيه أقدم محفوظ للحساب نفسه")).toBeInTheDocument();
+
+    showState(firstPage.map((item) => ({ ...item })));
+    view.rerender(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+    expect(screen.getByText("تنبيه أقدم محفوظ للحساب نفسه")).toBeInTheDocument();
+  });
+
+
+  it("updates loaded older notification read state only after server confirmation", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...readNotice,
+      id: `notice-read-page-${index + 1}`,
+      title: `إشعار مقروء ${index + 1}`,
+      created_at: new Date(Date.parse(readNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    const olderUnreadA: Notification = {
+      ...unreadNotice,
+      id: "notice-older-unread-a",
+      title: "إشعار قديم غير مقروء أ",
+    };
+    const olderUnreadB: Notification = {
+      ...unreadNotice,
+      id: "notice-older-unread-b",
+      title: "إشعار قديم غير مقروء ب",
+      created_at: "2026-10-23T10:00:00.000Z",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([olderUnreadA, olderUnreadB]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    expect(await screen.findByText("إشعار قديم غير مقروء أ")).toBeInTheDocument();
+    expect(screen.getByText("32 تنبيه معروض — 2 غير مقروء ضمن المعروض")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "تعليم التنبيه كمقروء: إشعار قديم غير مقروء أ" }));
+    await waitFor(() => expect(mocks.markNotificationRead).toHaveBeenCalledWith("notice-older-unread-a"));
+    expect(screen.getByText("32 تنبيه معروض — 1 غير مقروء ضمن المعروض")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "تعليم الكل كمقروء" }));
+    await waitFor(() => expect(mocks.markAllNotificationsRead).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("32 تنبيه معروض — 0 غير مقروء ضمن المعروض")).toBeInTheDocument();
+  });
+
 });
