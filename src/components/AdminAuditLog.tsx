@@ -378,6 +378,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         actionLabels[row.action] ?? row.action,
         dateLabel(row.created_at),
       )),
+      { fromDate, toDate },
     );
     const objectUrl = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const anchor = window.document.createElement('a');
