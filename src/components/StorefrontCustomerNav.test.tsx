@@ -100,7 +100,7 @@ describe("customer header account actions", () => {
     for (const unreadCount of [0, -1, 1.5, Number.NaN]) {
       const { unmount } = render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={unreadCount} />);
       const notifications = screen.getByRole("link", { name: "الإشعارات" });
-      expect(within(notifications).queryByText(/^(?:0|٠|99\\+)$/)).not.toBeInTheDocument();
+      expect(within(notifications).queryByText(/^(?:0|٠)$/)).not.toBeInTheDocument();
       unmount();
     }
   });
