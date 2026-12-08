@@ -285,6 +285,7 @@ function auditLogStatusNote(input: {
   pageCount: number;
   fromDate: string;
   toDate: string;
+  actionFilter: string;
 }): string {
   if (!input.canReadAudit) return "يتطلب العرض صلاحية مدير أو مدير النظام";
   if (input.fromDate && input.toDate && input.fromDate > input.toDate) {
@@ -292,9 +293,13 @@ function auditLogStatusNote(input: {
   }
   if (input.loading) return "جارٍ تحميل سجل التدقيق...";
   if (input.totalCount === null) return "تعذر تأكيد إجمالي سجل التدقيق.";
-  const totalLabel = input.fromDate || input.toDate
-    ? "إجمالي السجلات داخل النطاق الزمني المحدد: "
-    : "إجمالي السجلات في المؤسسة: ";
+  const totalLabel = input.actionFilter !== 'all' && (input.fromDate || input.toDate)
+    ? "إجمالي السجلات المطابقة للمرشحات المحددة: "
+    : input.actionFilter !== 'all'
+      ? "إجمالي السجلات المطابقة لنوع الإجراء: "
+      : input.fromDate || input.toDate
+        ? "إجمالي السجلات داخل النطاق الزمني المحدد: "
+        : "إجمالي السجلات في المؤسسة: ";
   return totalLabel +
     input.totalCount.toLocaleString("ar-YE") +
     " — الصفحة " + input.page + " من " + input.pageCount;
@@ -407,7 +412,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     });
   }, [rows, search, actionFilter]);
 
-  const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount, fromDate, toDate });
+  const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount, fromDate, toDate, actionFilter });
 
   const exportCurrentPage = () => {
     const csv = buildAdminAuditLogPageCsv(
