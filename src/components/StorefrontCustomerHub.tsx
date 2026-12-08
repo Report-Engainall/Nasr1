@@ -439,7 +439,7 @@ export function StorefrontCustomerHub() {
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
           <div>
             <h3 id="sf-customer-service-cases-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>حالات خدمة العملاء</h3>
-            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>تابع الاستفسارات والطلبات المفتوحة مع فريق الأغبري</p>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>تابع الاستفسارات وطلبات الخدمة مع فريق الأغبري</p>
           </div>
           <Link to="/service-cases" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل الحالات</Link>
         </header>
