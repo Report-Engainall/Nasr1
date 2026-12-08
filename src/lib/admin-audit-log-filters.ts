@@ -112,7 +112,17 @@ export function buildAdminAuditLogSearchFilter(value: string): string | null {
   if (!safe) return null;
 
   const pattern = "*" + safe.replace(/_/gu, "\\_") + "*";
-  return ["id", "actor_id", "action", "entity_type", "entity_id"]
-    .map((field) => field + ".ilike." + pattern)
-    .join(",");
+  const filters = [
+    "action.ilike." + pattern,
+    "entity_type.ilike." + pattern,
+  ];
+  // UUID columns cannot use ILIKE in PostgreSQL/PostgREST; match them only as complete UUIDs.
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(safe)) {
+    filters.unshift(
+      "id.eq." + safe,
+      "actor_id.eq." + safe,
+      "entity_id.eq." + safe,
+    );
+  }
+  return filters.join(",");
 }
