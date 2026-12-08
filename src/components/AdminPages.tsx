@@ -145,7 +145,7 @@ function NotificationsContent({
   return (
     <>
       {visibleData.length === 0 ? (
-        <Empty text="لا توجد تنبيهات تطابق البحث أو التصفية الحالية." />
+        <Empty text="لا توجد تنبيهات تطابق البحث أو التصفية الحالية ضمن الصفحات المحمّلة." />
       ) : (
         <div className="notif-list">
           {visibleData.map((notification) => (
