@@ -42,7 +42,7 @@ describe("buildAdminEngineObservationsCsv", () => {
       }],
     };
     const csv = buildAdminEngineObservationsCsv(hostile);
-    expect(csv).toContain('"""=HYPERLINK(""https://invalid.test"")"""');
-    expect(csv).toContain('""+SUM(1,1)""');
+    expect(csv).toContain('"\'=HYPERLINK(""https://invalid.test"")"');
+    expect(csv).toContain('"\'+SUM(1,1)"');
   });
 });
