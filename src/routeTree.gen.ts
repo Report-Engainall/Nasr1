@@ -85,6 +85,7 @@ import { Route as ProductIdRouteImport } from './routes/product.$id'
 import { Route as SearchAdvancedRouteImport } from './routes/search.advanced'
 import { Route as ApiInvoicePdfInvoiceIdRouteImport } from './routes/api.invoice-pdf.$invoiceId'
 import { Route as CustomerActivateTokenRouteImport } from './routes/customer.activate.$token'
+import { Route as StaffActivateTokenRouteImport } from './routes/staff.activate.$token'
 import { Route as CategorySlugSubcategorySubcategorySlugRouteImport } from './routes/category.$slug.subcategory.$subcategorySlug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -467,6 +468,11 @@ const CustomerActivateTokenRoute = CustomerActivateTokenRouteImport.update({
   path: '/customer/activate/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffActivateTokenRoute = StaffActivateTokenRouteImport.update({
+  id: '/staff/activate/$token',
+  path: '/staff/activate/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CategorySlugSubcategorySubcategorySlugRoute =
   CategorySlugSubcategorySubcategorySlugRouteImport.update({
     id: '/subcategory/$subcategorySlug',
@@ -551,6 +557,7 @@ export interface FileRoutesByFullPath {
   '/orders/': typeof OrdersIndexRoute
   '/api/invoice-pdf/$invoiceId': typeof ApiInvoicePdfInvoiceIdRoute
   '/customer/activate/$token': typeof CustomerActivateTokenRoute
+  '/staff/activate/$token': typeof StaffActivateTokenRoute
   '/category/$slug/subcategory/$subcategorySlug': typeof CategorySlugSubcategorySubcategorySlugRoute
 }
 export interface FileRoutesByTo {
@@ -629,6 +636,7 @@ export interface FileRoutesByTo {
   '/orders': typeof OrdersIndexRoute
   '/api/invoice-pdf/$invoiceId': typeof ApiInvoicePdfInvoiceIdRoute
   '/customer/activate/$token': typeof CustomerActivateTokenRoute
+  '/staff/activate/$token': typeof StaffActivateTokenRoute
   '/category/$slug/subcategory/$subcategorySlug': typeof CategorySlugSubcategorySubcategorySlugRoute
 }
 export interface FileRoutesById {
@@ -709,6 +717,7 @@ export interface FileRoutesById {
   '/orders/': typeof OrdersIndexRoute
   '/api/invoice-pdf/$invoiceId': typeof ApiInvoicePdfInvoiceIdRoute
   '/customer/activate/$token': typeof CustomerActivateTokenRoute
+  '/staff/activate/$token': typeof StaffActivateTokenRoute
   '/category/$slug/subcategory/$subcategorySlug': typeof CategorySlugSubcategorySubcategorySlugRoute
 }
 export interface FileRouteTypes {
@@ -790,6 +799,7 @@ export interface FileRouteTypes {
     | '/orders/'
     | '/api/invoice-pdf/$invoiceId'
     | '/customer/activate/$token'
+    | '/staff/activate/$token'
     | '/category/$slug/subcategory/$subcategorySlug'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -868,6 +878,7 @@ export interface FileRouteTypes {
     | '/orders'
     | '/api/invoice-pdf/$invoiceId'
     | '/customer/activate/$token'
+    | '/staff/activate/$token'
     | '/category/$slug/subcategory/$subcategorySlug'
   id:
     | '__root__'
@@ -947,6 +958,7 @@ export interface FileRouteTypes {
     | '/orders/'
     | '/api/invoice-pdf/$invoiceId'
     | '/customer/activate/$token'
+    | '/staff/activate/$token'
     | '/category/$slug/subcategory/$subcategorySlug'
   fileRoutesById: FileRoutesById
 }
@@ -1024,6 +1036,7 @@ export interface RootRouteChildren {
   ProductIdRoute: typeof ProductIdRoute
   ApiInvoicePdfInvoiceIdRoute: typeof ApiInvoicePdfInvoiceIdRoute
   CustomerActivateTokenRoute: typeof CustomerActivateTokenRoute
+  StaffActivateTokenRoute: typeof StaffActivateTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1560,6 +1573,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CustomerActivateTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff/activate/$token': {
+      id: '/staff/activate/$token'
+      path: '/staff/activate/$token'
+      fullPath: '/staff/activate/$token'
+      preLoaderRoute: typeof StaffActivateTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/category/$slug/subcategory/$subcategorySlug': {
       id: '/category/$slug/subcategory/$subcategorySlug'
       path: '/subcategory/$subcategorySlug'
@@ -1681,6 +1701,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProductIdRoute: ProductIdRoute,
   ApiInvoicePdfInvoiceIdRoute: ApiInvoicePdfInvoiceIdRoute,
   CustomerActivateTokenRoute: CustomerActivateTokenRoute,
+  StaffActivateTokenRoute: StaffActivateTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

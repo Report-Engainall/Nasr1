@@ -35,6 +35,7 @@ import { StorefrontArtworkPicker } from '@/components/StorefrontArtworkPicker';
 import { normalizeStorefrontArtworkKey, type StorefrontArtworkKey } from '@/lib/storefront-artwork';
 import { MemberAuthorizationAccessControls } from '@/components/CustomerManagerRoleAssignment';
 import { AdminAccessMatrix } from '@/components/AdminAccessMatrix';
+import { OrganizationStaffInvitations } from '@/components/OrganizationStaffInvitations';
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { AiGatewayOperationsPanel } from '@/components/intelligence';
@@ -1563,6 +1564,7 @@ export function SettingsPage({ onNotice }: { onNotice: (m: string) => void }) {
       {tab === 'integrations' && canManageStorefrontContent && <IntegrationsSettingsTab />}
       {tab === 'announcements' && canManageStorefrontContent && <StorefrontAnnouncementManager onNotice={onNotice} />}
       {tab === 'access' && canManageRoles && user && <>
+        <OrganizationStaffInvitations />
         <AdminAccessMatrix />
         <OrganizationRoleManagement currentProfileId={user.profileId} onNotice={onNotice} />
       </>}
