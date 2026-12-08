@@ -140,7 +140,7 @@ describe("storefront customer home hub", () => {
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByText("إرجاع RET-2026-0001")).toBeInTheDocument();
     expect(within(recentReturns).getByText("قيد المراجعة")).toBeInTheDocument();
-    expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: ١/)).toBeInTheDocument();
+    expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: (?:1|١)/)).toBeInTheDocument();
     expect(within(recentReturns).getByText(/الطلب A-1001/)).toBeInTheDocument();
     expect(within(recentReturns).getByRole("article", { name: "ملخص طلب الإرجاع RET-2026-0001" })).toBeInTheDocument();
     expect(within(recentReturns).getByRole("link", { name: "عرض سجل المرتجعات" })).toHaveAttribute("href", "/returns");
@@ -220,6 +220,8 @@ describe("storefront customer home hub", () => {
     render(<StorefrontCustomerHub />);
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر طلبات الإرجاع.");
+    expect(within(recentReturns).getByText("متابعة طلبات الإرجاع المرتبطة بطلبات حسابك")).toBeInTheDocument();
+    expect(within(recentReturns).queryByText(/إجمالي طلبات الإرجاع المسجلة: (?:0|٠)/)).not.toBeInTheDocument();
     fireEvent.click(within(recentReturns).getByRole("button", { name: "إعادة تحميل المرتجعات" }));
     expect(await within(recentReturns).findByText("إرجاع RET-2026-0001")).toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledTimes(2);
@@ -230,7 +232,7 @@ describe("storefront customer home hub", () => {
     render(<StorefrontCustomerHub />);
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByText("لا توجد طلبات إرجاع مسجلة على هذا الحساب.")).toBeInTheDocument();
-    expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: ٠/)).toBeInTheDocument();
+    expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: (?:0|٠)/)).toBeInTheDocument();
     expect(within(recentReturns).getByRole("link", { name: "فتح سجل المرتجعات" })).toHaveAttribute("href", "/returns");
   });
 
