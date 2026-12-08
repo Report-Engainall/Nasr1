@@ -78,6 +78,16 @@ BEGIN
      AND member_profile.is_active
      AND member_profile.auth_user_id IS NOT NULL
    WHERE m.profile_id = p_profile_id
+     AND EXISTS (
+       SELECT 1 FROM public.user_roles customer_role
+        WHERE customer_role.profile_id = member_profile.id
+          AND customer_role.role = 'customer'
+     )
+     AND NOT EXISTS (
+       SELECT 1 FROM public.user_roles staff_role
+        WHERE staff_role.profile_id = member_profile.id
+          AND staff_role.role IN ('admin', 'manager', 'staff', 'accountant')
+     )
      AND m.customer_id = v_customer.id
      AND m.organization_id = v_customer.organization_id
      AND m.status = 'active'
