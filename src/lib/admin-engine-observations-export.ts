@@ -12,7 +12,7 @@ const statusLabels: Record<string, string> = {
 function csvCell(value: string | number | null): string {
   const raw = value === null ? "" : String(value);
   // Neutralize spreadsheet formula markers even when preceded by tabs or control whitespace.
-  const formulaSafe = /^[\\u0000-\\u0020]*[=+\\-@]/.test(raw) ? "'" + raw : raw;
+  const formulaSafe = /^[\u0000-\u0020]*[=+\-@]/.test(raw) ? "'" + raw : raw;
   return '"' + formulaSafe.replace(/"/g, '""') + '"';
 }
 
@@ -41,5 +41,5 @@ export function buildAdminEngineObservationsCsv(snapshot: AdminEngineObservation
     item.latencyMs,
     item.checkedAt,
   ]);
-  return "\\uFEFF" + [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\\r\\n") + "\\r\\n";
+  return "\uFEFF" + [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
