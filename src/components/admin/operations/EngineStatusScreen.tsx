@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Activity, AlertTriangle, CheckCircle2, Clock3, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
+import { Activity, AlertTriangle, CheckCircle2, Clock3, Download, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
 import {
   readAdminEngineObservations,
   type AdminEngineObservation,
   type AdminEngineObservationSnapshot,
 } from "@/lib/admin-operation-engine-observations";
+import { buildAdminEngineObservationsCsv } from "@/lib/admin-engine-observations-export";
 
 function sourceStatusLabel(status: AdminEngineObservation["sourceStatus"]): string {
   switch (status) {
@@ -28,6 +29,19 @@ function SourceStatusIcon({ status }: { status: AdminEngineObservation["sourceSt
 
 function formatTimestamp(value: string | null): string {
   return value ? new Date(value).toLocaleString("ar-YE") : "لا يوجد سجل زمني من المصدر";
+}
+
+function downloadCurrentObservationSnapshot(snapshot: AdminEngineObservationSnapshot) {
+  const csv = buildAdminEngineObservationsCsv(snapshot);
+  const objectUrl = window.URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+  const anchor = window.document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = `aghbari-engine-observations-${new Date().toISOString().slice(0, 10)}.csv`;
+  anchor.hidden = true;
+  window.document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 0);
 }
 
 export function EngineStatusScreen() {
@@ -57,6 +71,14 @@ export function EngineStatusScreen() {
             قراءة مصادر التشغيل المحفوظة لكل محرك، مع مهلة مستقلة لكل مصدر وإبقاء حالة التنفيذ غير مثبتة دون probe مخصص.
           </p>
         </div>
+        {snapshot && snapshot.items.length > 0 && (
+          <button type="button" onClick={() => downloadCurrentObservationSnapshot(snapshot)}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50">
+            <Download size={15} aria-hidden="true" />
+            تصدير لقطة الفحص CSV
+          </button>
+        )}
         <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}
           className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50">
           <RefreshCw size={15} aria-hidden="true" />
