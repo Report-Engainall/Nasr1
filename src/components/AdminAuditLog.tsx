@@ -348,6 +348,9 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         .from('audit_logs')
         .select('id,actor_id,action,entity_type,entity_id,created_at', { count: 'exact' })
         .eq('organization_id', organizationId);
+      if (actionFilter !== 'all') {
+        query = query.eq('action', actionFilter);
+      }
       if (dateRangeBounds.fromInclusive) {
         query = query.gte('created_at', dateRangeBounds.fromInclusive);
       }
@@ -382,7 +385,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     } finally {
       if (generation === loadGeneration.current) setLoading(false);
     }
-  }, [canReadAudit, page, dateRangeBounds]);
+  }, [canReadAudit, page, dateRangeBounds, actionFilter]);
 
   useEffect(() => {
     void load();
@@ -454,7 +457,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         search={search}
         onSearchChange={setSearch}
         actionFilter={actionFilter}
-        onActionFilterChange={setActionFilter}
+        onActionFilterChange={(value) => { setActionFilter(value); setPage(1); }}
         actions={actions}
         fromDate={fromDate}
         onFromDateChange={(value) => { setFromDate(value); setPage(1); }}
