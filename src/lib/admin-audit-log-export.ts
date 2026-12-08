@@ -41,11 +41,15 @@ function csvCell(value: string | number): string {
 export function buildAdminAuditLogPageCsv(
   page: number,
   rows: readonly AdminAuditLogExportRow[],
+  dateRange: Readonly<{ fromDate?: string; toDate?: string }> = {},
 ): string {
   const safePage = Number.isSafeInteger(page) && page > 0 ? page : 1;
   const csvRows: readonly (readonly (string | number)[])[] = [
     ["التقرير", "سجل التدقيق"],
-    ["نطاق التصدير", "الصفحة الحالية فقط بعد تطبيق مرشحات البحث ونوع الإجراء؛ لا يمثل كامل سجل المؤسسة."],
+    ["نطاق التصدير", "الصفحة الحالية فقط بعد تطبيق مرشحات البحث ونوع الإجراء والنطاق الزمني؛ لا يمثل كامل سجل المؤسسة."],
+    ["بداية النطاق الزمني", dateRange.fromDate || "غير محدد"],
+    ["نهاية النطاق الزمني", dateRange.toDate || "غير محدد"],
+    ["تفسير التاريخ", "تاريخ محلي حسب توقيت الجهاز"],
     ["رقم الصفحة", safePage],
     ["عدد السجلات", rows.length],
     [],
