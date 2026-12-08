@@ -119,8 +119,9 @@ describe("storefront customer home hub", () => {
     render(<StorefrontCustomerHub />);
 
     expect(await screen.findByRole("heading", { name: "مرحباً، شركة الاختبار للتجارة" })).toBeInTheDocument();
-    expect(screen.getByText("الحساب معتمد")).toBeInTheDocument();
-    expect(screen.getByText(/آخر تحديث:/)).toBeInTheDocument();
+    const accountStatus = screen.getByTestId("customer-account-status");
+    expect(within(accountStatus).getByText("الحساب معتمد")).toBeInTheDocument();
+    expect(within(accountStatus).getByText(/آخر تحديث:/)).toBeInTheDocument();
     const recentOrders = screen.getByTestId("customer-recent-orders");
     expect(within(recentOrders).getByText("آخر الطلبات")).toBeInTheDocument();
     expect(within(recentOrders).getByText("طلب رقم A-1001")).toBeInTheDocument();
@@ -282,6 +283,12 @@ describe("storefront customer home hub", () => {
 });
 
 describe("customer home hub access policy", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.user = CUSTOMER;
+    mocks.sessionRevision = 1;
+  });
+
   it("requires an authenticated customer profile and excludes every staff identity", () => {
     expect(shouldShowCustomerHomeHub(CUSTOMER)).toBe(true);
     expect(shouldShowCustomerHomeHub(null)).toBe(false);
