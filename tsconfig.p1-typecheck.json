@@ -298,6 +298,12 @@
     "src/lib/erp-read-sync.ts",
     "src/lib/erp-read-sync.test.ts",
     "src/lib/admin-audit-log-filters.ts",
-    "src/lib/admin-audit-log-filters.test.ts"
+    "src/lib/admin-audit-log-filters.test.ts",
+    "src/components/admin/operations/ErrorLogScreen.tsx",
+    "src/components/admin/operations/ErrorLogScreen.test.tsx",
+    "src/lib/admin-runtime-error-log.ts",
+    "src/lib/admin-runtime-error-log.test.ts",
+    "src/lib/runtime-error-reporting.ts",
+    "src/lib/reference-model/observability/source-readiness.test.ts"
   ]
 }

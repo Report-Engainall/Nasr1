@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { REFERENCE_SOURCE_READINESS } from "./source-readiness";
 
 describe("reference model source readiness", () => {
-  it("separates the persisted prompt governance source from remaining blocked contracts", () => {
+  it("separates persisted sources from the remaining blocked repository contract", () => {
     expect(REFERENCE_SOURCE_READINESS).toHaveLength(4);
     expect(REFERENCE_SOURCE_READINESS.map((item) => item.id)).toEqual([
       "ai_audit",
@@ -13,7 +13,7 @@ describe("reference model source readiness", () => {
     expect(REFERENCE_SOURCE_READINESS.map((item) => item.status)).toEqual([
       "PERSISTENT_SOURCE_ADMIN_MANAGER_READ_ONLY",
       "PERSISTENT_SOURCE_ADMIN_ONLY",
-      "BLOCKED_NO_PERSISTENT_SOURCE",
+      "PERSISTENT_SOURCE_ADMIN_MANAGER_READ_ONLY",
       "BLOCKED_NO_SAFE_REPOSITORY_READ_SOURCE",
     ]);
   });
@@ -31,5 +31,12 @@ describe("reference model source readiness", () => {
     expect(prompts?.source).toContain("public.ai_prompt_versions");
     expect(prompts?.detail).toMatch(/append-only/);
     expect(prompts?.detail).toMatch(/جلسة Auth نشطة/);
+  });
+
+  it("marks the permanent error log ready only through its restricted RPC contract", () => {
+    const errorLog = REFERENCE_SOURCE_READINESS.find((item) => item.id === "error_log");
+    expect(errorLog?.source).toContain("public.list_admin_runtime_error_events()");
+    expect(errorLog?.status).toBe("PERSISTENT_SOURCE_ADMIN_MANAGER_READ_ONLY");
+    expect(errorLog?.detail).toMatch(/Stack Trace/);
   });
 });
