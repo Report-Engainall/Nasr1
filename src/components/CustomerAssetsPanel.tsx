@@ -1,6 +1,7 @@
 import {useCallback,useEffect,useMemo,useState,type FormEvent} from "react";
 import {useAuth} from "@/lib/auth";
 import {getCurrentTenantScope,supabase} from "@/lib/supabase";
+import {buildCustomerAssetsCsv} from "@/lib/customer-assets-export";
 type Status="active"|"under_maintenance"|"under_repair"|"replaced"|"retired"|"lost"|"returned";
 type Asset={id:string;customer_id:string;product_id:string|null;source_order_id:string|null;source_invoice_id:string|null;asset_name:string;manufacturer:string|null;model:string|null;serial_number:string|null;purchase_date:string|null;purchase_evidence_note:string|null;warranty_provider:string|null;warranty_reference:string|null;warranty_evidence_note:string|null;warranty_start_date:string|null;warranty_end_date:string|null;coverage_reference:string|null;coverage_start_date:string|null;coverage_end_date:string|null;status:Status;notes:string|null;created_at:string;updated_at:string};
 type AssetEvent={id:string;event_type:string;old_status:Status|null;new_status:Status|null;summary:string;reason:string;reference:string|null;details:string|null;event_at:string;previous_customer_id:string|null;new_customer_id:string|null;metadata:Record<string,unknown>|null};
@@ -21,8 +22,15 @@ function createReplacementRequestKey(){
  return "asset_replace_"+Array.from(bytes,value=>value.toString(16).padStart(2,"0")).join("");
 }
 const dateLabel=(v:string|null)=>v?new Date(v+"T00:00:00").toLocaleDateString("ar-YE"):"غير مثبت";
-function csvCell(value:unknown){let s=value==null?"":String(value);if(/^[\s]*[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
-function exportCsv(rows:Asset[]){const headers=["الأصل","الشركة","الموديل","التسلسل","الحالة","تاريخ الشراء","دليل الشراء","مرجع الضمان","بداية الضمان","نهاية الضمان","مرجع التغطية","بداية التغطية","نهاية التغطية"];const data=rows.map(a=>[a.asset_name,a.manufacturer,a.model,a.serial_number,STATUS[a.status],a.purchase_date,a.purchase_evidence_note||a.source_order_id||a.source_invoice_id,a.warranty_reference||a.warranty_evidence_note,a.warranty_start_date,a.warranty_end_date,a.coverage_reference,a.coverage_start_date,a.coverage_end_date]);const blob=new Blob(["\uFEFF"+[headers,...data].map(r=>r.map(csvCell).join(",")).join("\r\n")],{type:"text/csv;charset=utf-8"});const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="customer-assets.csv";a.click();URL.revokeObjectURL(u);}
+function exportCsv(rows:Asset[],orders:Order[],invoices:Invoice[]){
+ const csv=buildCustomerAssetsCsv(rows,orders,invoices);
+ const blob=new Blob([csv],{type:"text/csv;charset=utf-8;"});
+ const url=window.URL.createObjectURL(blob);
+ const anchor=document.createElement("a");
+ anchor.href=url;anchor.download="customer-assets.csv";anchor.style.display="none";
+ document.body.appendChild(anchor);anchor.click();anchor.remove();
+ window.setTimeout(()=>window.URL.revokeObjectURL(url),0);
+}
 export function CustomerAssetsPanel({customerId}:{customerId:string}){
  const {user}=useAuth();const canManage=(user?.roles??[]).some(r=>["admin","manager","customer_manager"].includes(r));
  const [assets,setAssets]=useState<Asset[]>([]),[products,setProducts]=useState<Product[]>([]),[orders,setOrders]=useState<Order[]>([]),[invoices,setInvoices]=useState<Invoice[]>([]),[customers,setCustomers]=useState<Customer[]>([]);
@@ -217,7 +225,7 @@ export function CustomerAssetsPanel({customerId}:{customerId:string}){
  return <section className="panel" dir="rtl" aria-labelledby="customer-assets-title">
   <h3 id="customer-assets-title" style={{margin:0}}>سجل أجهزة وأصول العميل</h3>
   <p style={{margin:"5px 0 10px",fontSize:12,color:"#64748b"}}>سجل أعمال مستقل عن جلسات الدخول؛ يربط الأصل بالصنف والطلب والفاتورة والضمان والصيانة والملكية.</p>
-  <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}><button type="button" className="btn btn-outline" disabled={loading} onClick={()=>void load()}>تحديث</button><button type="button" className="btn btn-outline" disabled={!visible.length} onClick={()=>window.print()}>طباعة</button>{canManage?<><button type="button" className="btn btn-outline" disabled={!visible.length} onClick={()=>exportCsv(visible)}>تصدير CSV</button><button type="button" className="btn primary" onClick={()=>{setEditingAsset(null);setReplacementAsset(null);setReplacementRequestKey("");setForm({name:"",manufacturer:"",model:"",serial:"",product:"",order:"",invoice:"",purchaseDate:"",purchaseEvidence:"",warrantyProvider:"",warrantyRef:"",warrantyEvidence:"",warrantyStart:"",warrantyEnd:"",coverageRef:"",coverageStart:"",coverageEnd:"",notes:"",reason:""});setShowForm(true);}}>إضافة أصل</button></>:null}</div>
+  <div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:10}}><button type="button" className="btn btn-outline" disabled={loading} onClick={()=>void load()}>تحديث</button><button type="button" className="btn btn-outline" disabled={!visible.length} onClick={()=>window.print()}>طباعة</button>{canManage?<><button type="button" className="btn btn-outline" disabled={!visible.length} onClick={()=>exportCsv(visible,orders,invoices)}>تصدير CSV</button><button type="button" className="btn primary" onClick={()=>{setEditingAsset(null);setReplacementAsset(null);setReplacementRequestKey("");setForm({name:"",manufacturer:"",model:"",serial:"",product:"",order:"",invoice:"",purchaseDate:"",purchaseEvidence:"",warrantyProvider:"",warrantyRef:"",warrantyEvidence:"",warrantyStart:"",warrantyEnd:"",coverageRef:"",coverageStart:"",coverageEnd:"",notes:"",reason:""});setShowForm(true);}}>إضافة أصل</button></>:null}</div>
   {notice?<p role="status" className="success-box">{notice}</p>:null}{error?<p role="alert" className="error-box" style={{display:"block"}}>{error}</p>:null}
   <div style={{display:"grid",gridTemplateColumns:"minmax(170px,2fr) minmax(140px,1fr)",gap:8}}><label style={FIELD}>بحث<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="اسم الأصل أو الموديل أو الرقم التسلسلي" style={INPUT}/></label><label style={FIELD}>الحالة<select value={filter} onChange={e=>setFilter(e.target.value as Status|"all")} style={INPUT}><option value="all">كل الحالات</option>{STATUSES.map(s=><option key={s} value={s}>{STATUS[s]}</option>)}</select></label></div>
   <p role="status" style={{fontSize:12,color:"#64748b",margin:"8px 0"}}>عرض {visible.length} من {assets.length} أصل تم تحميلها{hasMoreAssets?"؛ توجد أصول إضافية غير محمّلة":""}.</p>
