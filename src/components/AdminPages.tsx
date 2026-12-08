@@ -323,7 +323,9 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
       description="كل رسائل النظام والتنبيهات في مكان واحد"
       icon={Bell}
       note={data
-        ? `${visibleNotifications.length} تنبيه محمّل — ${unread} غير مقروء ضمن المحمّل`
+        ? visibleNotifications.length === 0
+          ? "0 تنبيه — 0 غير مقروء"
+          : `${visibleNotifications.length} تنبيه معروض — ${unread} غير مقروء ضمن المعروض`
         : "عدد التنبيهات غير متاح"}
       toolbar={
         <>
