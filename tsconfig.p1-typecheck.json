@@ -293,6 +293,7 @@
     "src/lib/erp-read-sync.ts",
     "src/lib/erp-read-sync.test.ts",
     "src/lib/admin-audit-log-filters.ts",
-    "src/lib/admin-audit-log-filters.test.ts"
+    "src/lib/admin-audit-log-filters.test.ts",
+    "src/components/AdminAuditLog.date-range.test.tsx"
   ]
 }
