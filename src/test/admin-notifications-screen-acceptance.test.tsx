@@ -115,6 +115,35 @@ describe("admin notifications live screen acceptance", () => {
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith("تعذر حفظ حالة القراءة"));
   });
 
+  it("filters the live notification list by read state without changing its source data", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.getByText("تحديث إعدادات")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "غير مقروء (1)" }));
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.queryByText("تحديث إعدادات")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "مقروء (1)" }));
+    expect(screen.getByText("تحديث إعدادات")).toBeInTheDocument();
+    expect(screen.queryByText("طلب يحتاج متابعة")).not.toBeInTheDocument();
+  });
+
+  it("searches notification title and body and shows a distinct no-results state", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    const search = screen.getByRole("searchbox", { name: "بحث في التنبيهات" });
+    fireEvent.change(search, { target: { value: "مراجعة" } });
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.queryByText("تحديث إعدادات")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "لا توجد مطابقة" } });
+    expect(screen.getByText("لا توجد تنبيهات تطابق البحث أو التصفية الحالية.")).toBeInTheDocument();
+  });
+
   it("marks all notifications read only after the mutation succeeds and reports server errors", async () => {
     showState([unreadNotice, readNotice]);
     const onNotice = vi.fn();
