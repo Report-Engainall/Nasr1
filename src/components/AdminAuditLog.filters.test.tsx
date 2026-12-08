@@ -35,6 +35,7 @@ function createQuery(count = 401) {
     eq: vi.fn(),
     gte: vi.fn(),
     lt: vi.fn(),
+    or: vi.fn(),
     order: vi.fn(),
     range: vi.fn(),
   };
@@ -42,6 +43,7 @@ function createQuery(count = 401) {
   query.eq.mockReturnValue(query);
   query.gte.mockReturnValue(query);
   query.lt.mockReturnValue(query);
+  query.or.mockReturnValue(query);
   query.order.mockReturnValue(query);
   query.range.mockResolvedValue({ data: [], error: null, count });
   mocks.queries.push(query);
@@ -98,6 +100,24 @@ describe("AdminAuditLog server-side filters", () => {
       "created_at", new Date(2026, 11, 9, 0, 0, 0, 0).toISOString(),
     );
     expect(latest.range).toHaveBeenCalledWith(0, 199);
+  });
+
+  it("applies bounded text search to every matching tenant audit record before count and pagination", async () => {
+    render(<AdminAuditLog />);
+    await waitFor(() => expect(mocks.queries[0]?.range).toHaveBeenCalledWith(0, 199));
+
+    fireEvent.change(screen.getByPlaceholderText("بحث في كامل سجل المؤسسة"), {
+      target: { value: "category_renamed" },
+    });
+
+    await waitFor(() => expect(mocks.queries.some((query) => query.or.mock.calls.length > 0)).toBe(true));
+    const query = [...mocks.queries].reverse().find((candidate) => candidate.or.mock.calls.length > 0);
+    if (!query) throw new Error("لم يُرسل بحث سجل التدقيق إلى الخادم.");
+    expect(query.or).toHaveBeenCalledWith(
+      "id.ilike.*category\\_renamed*,actor_id.ilike.*category\\_renamed*,action.ilike.*category\\_renamed*,entity_type.ilike.*category\\_renamed*,entity_id.ilike.*category\\_renamed*",
+    );
+    expect(query.or.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
+    expect(query.eq).toHaveBeenCalledWith("organization_id", "org-current");
   });
 
   it("does not query audit records for a staff-only session", async () => {
