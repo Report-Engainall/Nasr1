@@ -193,6 +193,9 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
     : null;
   const [olderRowsScope, setOlderRowsScope] = useState<string | null>(notificationScopeKey);
   const paginationGeneration = useRef(0);
+  const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
 
   useEffect(() => {
     if (olderRowsScope !== notificationScopeKey) {
@@ -203,6 +206,9 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
       setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
       setLoadingOlder(false);
       setOlderError(null);
+      setReadFilter('all');
+      setQuery('');
+      setTypeFilter('all');
       return;
     }
 
@@ -231,13 +237,26 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
 
   const unread = visibleNotifications.filter((notification) => !notification.is_read).length;
   const read = visibleNotifications.length - unread;
-  const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('all');
-  const [query, setQuery] = useState('');
+  const notificationTypes = useMemo(
+    () => [...new Set(visibleNotifications.map((notification) => notification.type).filter((type) => type.trim().length > 0))]
+      .sort((left, right) => left.localeCompare(right, 'ar')),
+    [visibleNotifications],
+  );
+  const typeLabels: Record<string, string> = {
+    order: 'الطلبات',
+    stock: 'المخزون',
+    task: 'المهام',
+    ai_task: 'مهام الذكاء الاصطناعي',
+    finance: 'المالية',
+    customer: 'العملاء',
+    system: 'النظام',
+  };
   const filteredNotifications = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase('ar');
     return visibleNotifications.filter((notification) => {
       if (readFilter === 'unread' && notification.is_read) return false;
       if (readFilter === 'read' && !notification.is_read) return false;
+      if (typeFilter !== 'all' && notification.type !== typeFilter) return false;
       if (!normalizedQuery) return true;
       return [
         notification.title,
@@ -247,7 +266,7 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
         notification.entity_id ?? '',
       ].join(' ').toLocaleLowerCase('ar').includes(normalizedQuery);
     });
-  }, [visibleNotifications, readFilter, query]);
+  }, [visibleNotifications, readFilter, query, typeFilter]);
   const notificationFilters = [
     { id: 'all' as const, label: 'الكل', count: visibleNotifications.length },
     { id: 'unread' as const, label: 'غير مقروء', count: unread },
@@ -373,6 +392,20 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
               );
             })}
           </div>
+          <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
+            <span style={quiet}>نوع التنبيه (ضمن المعروض)</span>
+            <select
+              aria-label="نوع التنبيه ضمن المعروض"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+              style={field}
+            >
+              <option value="all">كل الأنواع</option>
+              {notificationTypes.map((type) => (
+                <option key={type} value={type}>{typeLabels[type] ?? type}</option>
+              ))}
+            </select>
+          </label>
           <span aria-live="polite" style={quiet}>
             يعرض {filteredNotifications.length} من {visibleNotifications.length} تنبيه محمّل
           </span>
