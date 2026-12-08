@@ -82,6 +82,6 @@ describe("persistent admin error log screen", () => {
     mocks.fetch.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
     render(<ErrorLogScreen />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("لا توجد أخطاء مسجلة ضمن المرشح الحالي.");
+    expect(await screen.findByText("لا توجد أخطاء مسجلة ضمن المرشح الحالي.")).toHaveAttribute("role", "status");
   });
 });
