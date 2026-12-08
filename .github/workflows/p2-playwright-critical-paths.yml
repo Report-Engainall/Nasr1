@@ -724,9 +724,6 @@ jobs:
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          E2E_SUPABASE_URL: ${{ env.E2E_SUPABASE_URL }}
-          E2E_MANAGER_EMAIL: ${{ env.E2E_MANAGER_EMAIL }}
-          E2E_MANAGER_PASSWORD: ${{ env.E2E_MANAGER_PASSWORD }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-error-log.spec.ts"
       - name: Run purchase-orders XLSX download acceptance in Chromium
         env:
