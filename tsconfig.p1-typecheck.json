@@ -306,6 +306,7 @@
     "src/components/StaffInvitationActivationPage.tsx",
     "src/components/StaffInvitationActivationPage.test.tsx",
     "src/lib/organization-staff-invitations.ts",
-    "src/routes/staff.activate.$token.tsx"
+    "src/routes/staff.activate.$token.tsx",
+    "src/lib/organization-staff-invitations.test.ts"
   ]
 }
