@@ -105,7 +105,7 @@ function AuditLogFilters({
       </div>
       {invalidDateRange && (
         <p role="alert" style={{ margin: 0, color: 'var(--danger, #b42318)', fontSize: 12 }}>
-          تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.
+          تاريخ البداية لا يمكن أن يأتي بعد تاريخ النهاية.
         </p>
       )}
     </section>
