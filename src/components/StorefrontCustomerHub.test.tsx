@@ -174,7 +174,7 @@ describe("storefront customer home hub", () => {
     expect(await within(recentNotifications).findByText("تم تحديث الطلب A-1001")).toBeInTheDocument();
     expect(within(recentNotifications).getByText("طلبك قيد التجهيز")).toBeInTheDocument();
     expect(within(recentNotifications).getByText("جديد")).toBeInTheDocument();
-    expect(within(recentNotifications).getByText("مقروء")).toBeInTheDocument();
+    expect(within(recentNotifications).getAllByText("مقروء")).toHaveLength(2);
     expect(within(recentNotifications).queryByText("تنبيه أقدم خارج الملخص")).not.toBeInTheDocument();
     expect(within(recentNotifications).getByRole("link", { name: "عرض كل التنبيهات" })).toHaveAttribute("href", "/notifications");
     expect(mocks.fetchNotifications).toHaveBeenCalledTimes(1);
