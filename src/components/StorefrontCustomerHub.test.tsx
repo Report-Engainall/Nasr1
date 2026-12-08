@@ -31,9 +31,17 @@ vi.mock("@/lib/customer-account-profile", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, search, children, ...props }: { to: string; search?: { caseCode?: string }; children: ReactNode; [key: string]: unknown }) => (
-    <a href={search?.caseCode ? `${to}?caseCode=${encodeURIComponent(search.caseCode)}` : to} {...props}>{children}</a>
-  ),
+  Link: ({ to, search, params, children, ...props }: {
+    to: string;
+    search?: { caseCode?: string };
+    params?: { id?: string };
+    children: ReactNode;
+    [key: string]: unknown;
+  }) => {
+    const destination = params?.id ? to.replace("$id", encodeURIComponent(params.id)) : to;
+    const href = search?.caseCode ? `${destination}?caseCode=${encodeURIComponent(search.caseCode)}` : destination;
+    return <a href={href} {...props}>{children}</a>;
+  },
 }));
 
 import {
@@ -143,6 +151,7 @@ describe("storefront customer home hub", () => {
     expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: (?:1|١)/)).toBeInTheDocument();
     expect(within(recentReturns).getByText(/الطلب A-1001/)).toBeInTheDocument();
     expect(within(recentReturns).getByRole("article", { name: "ملخص طلب الإرجاع RET-2026-0001" })).toBeInTheDocument();
+    expect(within(recentReturns).getByRole("link", { name: "فتح الطلب الأصلي A-1001" })).toHaveAttribute("href", "/orders/a0000000-0000-4000-8000-000000000101");
     expect(within(recentReturns).getByRole("link", { name: "عرض سجل المرتجعات" })).toHaveAttribute("href", "/returns");
     expect(mocks.rpc).toHaveBeenCalledWith("list_my_customer_return_history", {
       p_after_created_at: null, p_after_id: null, p_limit: 3, p_search: null, p_status: null,
