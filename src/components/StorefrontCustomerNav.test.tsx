@@ -22,8 +22,8 @@ describe("customer primary navigation", () => {
     render(<StorefrontSideNav open />);
     const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
     const links = within(navigation).getAllByRole("link");
-    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(22);
-    expect(links).toHaveLength(22);
+    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(23);
+    expect(links).toHaveLength(23);
 
     const expected = [
       ["/", "الرئيسية"],
@@ -48,6 +48,7 @@ describe("customer primary navigation", () => {
       ["/service-cases", "خدمة العملاء"],
       ["/help", "مركز المساعدة"],
       ["/profile", "حسابي وإعداداتي"],
+      ["/account/password", "أمان الحساب وكلمة المرور"],
     ] as const;
 
     for (const [href, label] of expected) {
