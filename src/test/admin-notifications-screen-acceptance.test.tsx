@@ -133,6 +133,34 @@ describe("admin notifications live screen acceptance", () => {
     await waitFor(() => expect(onNotice).toHaveBeenCalledWith("رفض الخادم العملية"));
   });
 
+  it("filters paginated notification rows by read state without altering the cursor source", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.getByText("تحديث إعدادات")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "غير مقروء (1)" }));
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.queryByText("تحديث إعدادات")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "مقروء (1)" }));
+    expect(screen.getByText("تحديث إعدادات")).toBeInTheDocument();
+    expect(screen.queryByText("طلب يحتاج متابعة")).not.toBeInTheDocument();
+  });
+
+  it("searches loaded notification title and body and distinguishes no matches from an empty source", () => {
+    showState([unreadNotice, readNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    const search = screen.getByRole("searchbox", { name: "بحث في التنبيهات" });
+    fireEvent.change(search, { target: { value: "مراجعة" } });
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.queryByText("تحديث إعدادات")).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "لا توجد مطابقة" } });
+    expect(screen.getByText("لا توجد تنبيهات تطابق البحث أو التصفية الحالية ضمن الصفحات المحمّلة.")).toBeInTheDocument();
+  });
+
   it("loads older notification pages with the server's stable timestamp/UUID cursor and deduplicates IDs", async () => {
     const firstPage = Array.from({ length: 30 }, (_, index) => ({
       ...unreadNotice,
