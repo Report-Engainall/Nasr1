@@ -604,9 +604,15 @@ export function StorefrontCustomerHub() {
                   <strong style={{ fontSize: 12 }}>إرجاع {record.request.request_number}</strong>
                   <small style={{ color: "#718487", fontSize: 10 }}>الطلب {record.order_number} · {customerServiceCaseDate(record.request.created_at)}</small>
                 </span>
-                <strong style={{ color: record.request.status === "under_review" ? "#9a5a12" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
-                  {CUSTOMER_RETURN_STATUS_LABELS[record.request.status]}
-                </strong>
+                <span style={{ display: "grid", justifyItems: "end", gap: 5 }}>
+                  <strong style={{ color: record.request.status === "under_review" ? "#9a5a12" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
+                    {CUSTOMER_RETURN_STATUS_LABELS[record.request.status]}
+                  </strong>
+                  <Link to="/orders/$id" params={{ id: record.order_id }} aria-label={"فتح الطلب الأصلي " + record.order_number}
+                    style={{ color: "#087f8d", fontSize: 10, fontWeight: 800, textDecoration: "none", whiteSpace: "nowrap" }}>
+                    الطلب الأصلي
+                  </Link>
+                </span>
               </article>
             ))}
           </div>
