@@ -25,7 +25,7 @@ describe("admin audit log local date range", () => {
       "action.ilike.*action.eq.admin*,entity_type.ilike.*action.eq.admin*",
     );
     expect(buildAdminAuditLogSearchFilter("customer.status_changed")).toBe(
-      "action.ilike.*customer.status_changed*,entity_type.ilike.*customer.status_changed*",
+      "action.ilike.*customer.status\\_changed*,entity_type.ilike.*customer.status\\_changed*",
     );
     expect(buildAdminAuditLogSearchFilter("20000000")).toBe(
       "and(entity_id.gte.20000000-0000-0000-0000-000000000000,entity_id.lt.20000001-0000-0000-0000-000000000000)," +
