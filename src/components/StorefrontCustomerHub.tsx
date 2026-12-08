@@ -12,6 +12,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
 import { supabase } from "@/lib/supabase";
+import { fetchMyCustomerServiceCasesPage, type CustomerServicePortalCase } from "@/lib/customer-service-portal";
 
 type RecentCustomerOrder = {
   id: string;
@@ -44,6 +45,20 @@ function parseRecentCustomerOrders(value: unknown): RecentCustomerOrder[] {
   });
 }
 function recentOrderDate(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "التاريخ غير متاح";
+  return new Intl.DateTimeFormat("ar-YE", { dateStyle: "medium" }).format(date);
+}
+
+type RecentCustomerServiceCase = Pick<CustomerServicePortalCase, "id" | "caseCode" | "subject" | "status" | "updatedAt">;
+const CUSTOMER_SERVICE_STATUS_LABELS: Record<CustomerServicePortalCase["status"], string> = {
+  open: "مفتوحة",
+  in_progress: "قيد المعالجة",
+  waiting_customer: "بانتظار ردك",
+  resolved: "تم الحل",
+  closed: "مغلقة",
+};
+function customerServiceCaseDate(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "التاريخ غير متاح";
   return new Intl.DateTimeFormat("ar-YE", { dateStyle: "medium" }).format(date);
@@ -117,6 +132,10 @@ export function StorefrontCustomerHub() {
   const [recentOrdersLoading, setRecentOrdersLoading] = useState(true);
   const [recentOrdersError, setRecentOrdersError] = useState("");
   const [recentOrdersRetry, setRecentOrdersRetry] = useState(0);
+  const [recentServiceCases, setRecentServiceCases] = useState<RecentCustomerServiceCase[]>([]);
+  const [serviceCasesLoading, setServiceCasesLoading] = useState(true);
+  const [serviceCasesError, setServiceCasesError] = useState("");
+  const [serviceCasesRetry, setServiceCasesRetry] = useState(0);
 
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
@@ -183,6 +202,36 @@ export function StorefrontCustomerHub() {
     })();
     return () => { active = false; };
   }, [profileId, roleKey, sessionRevision, recentOrdersRetry, user?.isStaff]);
+
+  useEffect(() => {
+    if (!shouldShowCustomerHomeHub(user)) {
+      setRecentServiceCases([]);
+      setServiceCasesLoading(false);
+      setServiceCasesError("");
+      return;
+    }
+    let active = true;
+    setRecentServiceCases([]);
+    setServiceCasesLoading(true);
+    setServiceCasesError("");
+    void fetchMyCustomerServiceCasesPage({ limit: 3 })
+      .then((page) => {
+        if (!active) return;
+        setRecentServiceCases(page.cases.slice(0, 3).map(({ id, caseCode, subject, status, updatedAt }) => ({
+          id, caseCode, subject, status, updatedAt,
+        })));
+      })
+      .catch(() => {
+        if (active) {
+          setRecentServiceCases([]);
+          setServiceCasesError("تعذر تحميل حالات خدمة العملاء.");
+        }
+      })
+      .finally(() => {
+        if (active) setServiceCasesLoading(false);
+      });
+    return () => { active = false; };
+  }, [profileId, roleKey, sessionRevision, serviceCasesRetry, user?.isStaff]);
 
   const authenticatedCustomer = user;
   if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
@@ -318,6 +367,47 @@ export function StorefrontCustomerHub() {
                   </small>
                 </span>
                 <strong style={{ color: "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>{RECENT_ORDER_STATUS_LABELS[order.status] ?? "الحالة قيد التحديث"}</strong>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="sf-customer-service-cases-title" data-testid="customer-service-cases"
+        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div>
+            <h3 id="sf-customer-service-cases-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>حالات خدمة العملاء</h3>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>تابع الاستفسارات والطلبات المفتوحة مع فريق الأغبري</p>
+          </div>
+          <Link to="/service-cases" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل الحالات</Link>
+        </header>
+        {serviceCasesLoading ? (
+          <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل حالات الخدمة...</p>
+        ) : serviceCasesError ? (
+          <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
+            <span style={{ fontSize: 12 }}>{serviceCasesError}</span>
+            <button type="button" onClick={() => setServiceCasesRetry((current) => current + 1)}
+              style={{ border: 0, background: "transparent", color: "#087f8d", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>إعادة تحميل الحالات</button>
+          </div>
+        ) : recentServiceCases.length === 0 ? (
+          <div style={{ padding: "10px 2px", color: "#61777a", fontSize: 12 }}>
+            <p style={{ margin: "0 0 8px" }}>لا توجد حالات خدمة مسجلة على هذا الحساب.</p>
+            <Link to="/service-cases" style={{ color: "#087f8d", fontWeight: 850, textDecoration: "none" }}>فتح طلب خدمة جديد</Link>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {recentServiceCases.map((item) => (
+              <Link key={item.id} to="/service-cases" search={{ caseCode: item.caseCode } as never}
+                aria-label={"فتح حالة الخدمة " + item.caseCode}
+                style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "10px 11px",
+                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", textDecoration: "none", minWidth: 0 }}>
+                <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                  <strong style={{ fontSize: 12 }}>{item.caseCode} · {item.subject}</strong>
+                  <small style={{ color: "#718487", fontSize: 10 }}>آخر تحديث: {customerServiceCaseDate(item.updatedAt)}</small>
+                </span>
+                <strong style={{ color: item.status === "waiting_customer" ? "#9a5a12" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
+                  {CUSTOMER_SERVICE_STATUS_LABELS[item.status]}
+                </strong>
               </Link>
             ))}
           </div>
