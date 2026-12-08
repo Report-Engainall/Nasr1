@@ -114,7 +114,7 @@ describe("AdminAuditLog server-side filters", () => {
     const query = [...mocks.queries].reverse().find((candidate) => candidate.or.mock.calls.length > 0);
     if (!query) throw new Error("لم يُرسل بحث سجل التدقيق إلى الخادم.");
     expect(query.or).toHaveBeenCalledWith(
-      "id.ilike.*category\\_renamed*,actor_id.ilike.*category\\_renamed*,action.ilike.*category\\_renamed*,entity_type.ilike.*category\\_renamed*,entity_id.ilike.*category\\_renamed*",
+      "action.ilike.*category\\_renamed*,entity_type.ilike.*category\\_renamed*",
     );
     expect(query.or.mock.invocationCallOrder[0]).toBeLessThan(query.range.mock.invocationCallOrder[0]);
     expect(query.eq).toHaveBeenCalledWith("organization_id", "org-current");
