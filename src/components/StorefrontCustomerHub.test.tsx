@@ -140,6 +140,7 @@ describe("storefront customer home hub", () => {
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByText("إرجاع RET-2026-0001")).toBeInTheDocument();
     expect(within(recentReturns).getByText("قيد المراجعة")).toBeInTheDocument();
+    expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: ١/)).toBeInTheDocument();
     expect(within(recentReturns).getByText(/الطلب A-1001/)).toBeInTheDocument();
     expect(within(recentReturns).getByRole("article", { name: "ملخص طلب الإرجاع RET-2026-0001" })).toBeInTheDocument();
     expect(within(recentReturns).getByRole("link", { name: "عرض سجل المرتجعات" })).toHaveAttribute("href", "/returns");
@@ -229,6 +230,7 @@ describe("storefront customer home hub", () => {
     render(<StorefrontCustomerHub />);
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByText("لا توجد طلبات إرجاع مسجلة على هذا الحساب.")).toBeInTheDocument();
+    expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: ٠/)).toBeInTheDocument();
     expect(within(recentReturns).getByRole("link", { name: "فتح سجل المرتجعات" })).toHaveAttribute("href", "/returns");
   });
 
