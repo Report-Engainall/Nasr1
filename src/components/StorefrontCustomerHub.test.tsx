@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   user: null as null | { profileId: string; name: string; isStaff: boolean; roles: string[] },
   sessionRevision: 1,
   fetchProfile: vi.fn(),
+  fetchServiceCasesPage: vi.fn(),
   from: vi.fn(),
   orderQuery: { select: vi.fn(), order: vi.fn(), limit: vi.fn() },
 }));
@@ -18,13 +19,17 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from } }));
 
+vi.mock("@/lib/customer-service-portal", () => ({
+  fetchMyCustomerServiceCasesPage: mocks.fetchServiceCasesPage,
+}));
+
 vi.mock("@/lib/customer-account-profile", () => ({
   fetchMyCustomerAccountProfile: mocks.fetchProfile,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) => (
-    <a href={to} {...props}>{children}</a>
+  Link: ({ to, search, children, ...props }: { to: string; search?: { caseCode?: string }; children: ReactNode; [key: string]: unknown }) => (
+    <a href={search?.caseCode ? `${to}?caseCode=${encodeURIComponent(search.caseCode)}` : to} {...props}>{children}</a>
   ),
 }));
 
@@ -59,6 +64,9 @@ describe("storefront customer home hub", () => {
     mocks.user = CUSTOMER;
     mocks.sessionRevision = 1;
     mocks.fetchProfile.mockReset().mockResolvedValue(PROFILE);
+    mocks.fetchServiceCasesPage.mockReset().mockResolvedValue({
+      cases: [{ id: "service-case-1", caseCode: "SC-2026-0001", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
+    });
     mocks.from.mockReset().mockReturnValue(mocks.orderQuery);
     mocks.orderQuery.select.mockReset().mockReturnValue(mocks.orderQuery);
     mocks.orderQuery.order.mockReset().mockReturnValue(mocks.orderQuery);
@@ -83,6 +91,11 @@ describe("storefront customer home hub", () => {
     expect(mocks.from).toHaveBeenCalledWith("orders");
     expect(mocks.orderQuery.select).toHaveBeenCalledWith("id,order_number,status,total_items,created_at");
     expect(mocks.orderQuery.limit).toHaveBeenCalledWith(3);
+    const serviceCases = screen.getByTestId("customer-service-cases");
+    expect(await within(serviceCases).findByText("SC-2026-0001 · متابعة طلب التوصيل")).toBeInTheDocument();
+    expect(within(serviceCases).getByText("بانتظار ردك")).toBeInTheDocument();
+    expect(within(serviceCases).getByRole("link", { name: "فتح حالة الخدمة SC-2026-0001" })).toHaveAttribute("href", "/service-cases?caseCode=SC-2026-0001");
+    expect(mocks.fetchServiceCasesPage).toHaveBeenCalledWith({ limit: 3 });
 
     const navigation = screen.getByRole("navigation", { name: "اختصارات حساب التاجر" });
     const links = within(navigation).getAllByRole("link");
@@ -128,6 +141,27 @@ describe("storefront customer home hub", () => {
     expect(within(recentOrders).getByRole("link", { name: "ابدأ التسوق من الكتالوج" })).toHaveAttribute("href", "/catalog");
   });
 
+  it("retries a failed customer service case read and opens the refreshed case", async () => {
+    mocks.fetchServiceCasesPage
+      .mockRejectedValueOnce(new Error("temporary read failure"))
+      .mockResolvedValueOnce({ cases: [{ id: "service-case-2", caseCode: "SC-2026-0002", subject: "استفسار فاتورة", status: "in_progress", updatedAt: "2026-12-08T08:00:00.000Z" }] });
+    render(<StorefrontCustomerHub />);
+    const serviceCases = screen.getByTestId("customer-service-cases");
+    expect(await within(serviceCases).findByRole("alert")).toHaveTextContent("تعذر تحميل حالات خدمة العملاء.");
+    fireEvent.click(within(serviceCases).getByRole("button", { name: "إعادة تحميل الحالات" }));
+    expect(await within(serviceCases).findByText("SC-2026-0002 · استفسار فاتورة")).toBeInTheDocument();
+    expect(within(serviceCases).getByText("قيد المعالجة")).toBeInTheDocument();
+    expect(mocks.fetchServiceCasesPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a clear next step when the customer has no service cases", async () => {
+    mocks.fetchServiceCasesPage.mockResolvedValue({ cases: [] });
+    render(<StorefrontCustomerHub />);
+    const serviceCases = screen.getByTestId("customer-service-cases");
+    expect(await within(serviceCases).findByText("لا توجد حالات خدمة مسجلة على هذا الحساب.")).toBeInTheDocument();
+    expect(within(serviceCases).getByRole("link", { name: "فتح طلب خدمة جديد" })).toHaveAttribute("href", "/service-cases");
+  });
+
   it("shows an explicit retry when the server cannot verify the customer account status", async () => {
     mocks.fetchProfile
       .mockRejectedValueOnce(new Error("تعذر تحميل الملف التجاري المرتبط بالحساب."))
@@ -159,6 +193,7 @@ describe("customer home hub access policy", () => {
     render(<StorefrontCustomerHub />);
     expect(screen.queryByTestId("storefront-customer-hub")).not.toBeInTheDocument();
     expect(mocks.fetchProfile).not.toHaveBeenCalled();
+    expect(mocks.fetchServiceCasesPage).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
   });
 });
