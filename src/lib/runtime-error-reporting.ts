@@ -1,3 +1,5 @@
+import { recordAdminRuntimeErrorEvent } from "@/lib/admin-runtime-error-log";
+
 type RuntimeErrorContext = {
   boundary?: string;
 };
@@ -5,9 +7,9 @@ type RuntimeErrorContext = {
 /**
  * Provider-neutral browser diagnostics.
  *
- * Deliberately excludes raw messages, stack traces, URLs, tokens, customer data,
- * and arbitrary context values. Detailed server-side errors remain in trusted
- * server logs; there is no third-party telemetry or editor-preview bridge.
+ * Only a bounded error class, an allowlisted boundary key and an HTTP status
+ * are persisted. Messages, stack traces, URLs, tokens, customer data and
+ * arbitrary context values are never sent to the diagnostic store.
  */
 export function reportRuntimeError(error: unknown, context: RuntimeErrorContext = {}) {
   if (typeof window === "undefined") return;
@@ -23,6 +25,9 @@ export function reportRuntimeError(error: unknown, context: RuntimeErrorContext 
     typeof context.boundary === "string"
       ? context.boundary.slice(0, 80)
       : undefined;
+
+  // The ingestion helper deliberately swallows its own errors to prevent a recursive logging loop.
+  void recordAdminRuntimeErrorEvent({ errorName, httpStatus, boundary });
 
   console.error("[Aghbari] Runtime error", {
     errorName,
