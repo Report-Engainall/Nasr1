@@ -89,7 +89,7 @@ describe("AdminAuditLog server-side filters", () => {
       query.gte.mock.calls.some(([column]) => column === "created_at") &&
       query.lt.mock.calls.some(([column]) => column === "created_at"),
     );
-    expect(latest).toBeDefined();
+    if (!latest) throw new Error("لم يُنشأ استعلام بالخادم يجمع جميع مرشحات التدقيق.");
     expect(latest.eq).toHaveBeenCalledWith("organization_id", "org-current");
     expect(latest.gte).toHaveBeenCalledWith(
       "created_at", new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
@@ -104,7 +104,7 @@ describe("AdminAuditLog server-side filters", () => {
     mocks.useAuth.mockReturnValue({ user: { roles: ["staff"] } });
     render(<AdminAuditLog />);
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("سجل التدقيق متاح للمدير ومدير النظام فقط");
+    expect(await screen.findByRole("alert")).toHaveTextContent("تقتصر قراءة سجل التدقيق على مدير المؤسسة ومدير النظام");
     expect(mocks.from).not.toHaveBeenCalled();
   });
 
