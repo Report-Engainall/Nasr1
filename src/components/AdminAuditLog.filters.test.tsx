@@ -79,9 +79,17 @@ describe("AdminAuditLog server-side filters", () => {
       target: { value: "2026-12-08" },
     });
 
-    await waitFor(() => expect(mocks.queries.length).toBeGreaterThanOrEqual(2));
-    const latest = mocks.queries[mocks.queries.length - 1];
-    await waitFor(() => expect(latest.eq).toHaveBeenCalledWith("action", "catalog.category_renamed"));
+    await waitFor(() => expect(mocks.queries.some((query) =>
+      query.eq.mock.calls.some(([column, value]) => column === "action" && value === "catalog.category_renamed") &&
+      query.gte.mock.calls.some(([column]) => column === "created_at") &&
+      query.lt.mock.calls.some(([column]) => column === "created_at"),
+    )).toBe(true));
+    const latest = [...mocks.queries].reverse().find((query) =>
+      query.eq.mock.calls.some(([column, value]) => column === "action" && value === "catalog.category_renamed") &&
+      query.gte.mock.calls.some(([column]) => column === "created_at") &&
+      query.lt.mock.calls.some(([column]) => column === "created_at"),
+    );
+    expect(latest).toBeDefined();
     expect(latest.eq).toHaveBeenCalledWith("organization_id", "org-current");
     expect(latest.gte).toHaveBeenCalledWith(
       "created_at", new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
