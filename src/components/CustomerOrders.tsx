@@ -375,7 +375,7 @@ function MyOrdersResults({
   function exportCurrentPage() {
     if (!data || data.length < 1 || data.length > CUSTOMER_ORDERS_PAGE_SIZE) return;
     const csv = buildCustomerOrdersPageCsv(data.map((order) => ({
-      order_number: order.order_number,
+      order_number: order.order_number ?? '',
       created_at: order.created_at,
       total_items: order.total_items,
       status_label: STATUS_LABELS[order.status] ?? order.status,
