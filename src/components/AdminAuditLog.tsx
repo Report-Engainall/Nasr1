@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Printer, RefreshCw, ScrollText, Search, ShieldCheck } from 'lucide-react';
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from '@/components/AdminPages';
 import { useAuth } from '@/lib/auth';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
 import { buildAdminAuditLogPageCsv, projectAdminAuditLogExportRow } from '@/lib/admin-audit-log-export';
+import { buildAdminAuditLogDateBounds } from '@/lib/admin-audit-log-filters';
 
 const AUDIT_PAGE_SIZE = 200;
 
@@ -51,25 +52,42 @@ function AuditLogFilters({
   actionFilter,
   onActionFilterChange,
   actions,
+  fromDate,
+  onFromDateChange,
+  toDate,
+  onToDateChange,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
   actionFilter: string;
   onActionFilterChange: (value: string) => void;
   actions: string[];
+  fromDate: string;
+  onFromDateChange: (value: string) => void;
+  toDate: string;
+  onToDateChange: (value: string) => void;
 }) {
   return (
     <section className="panel no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 16 }}>
       <label style={{ display: 'grid', gap: 6 }}>
         <span><Search size={14} style={{ verticalAlign: 'middle' }} /> بحث في الإجراء أو الكيان أو المعرّف</span>
-        <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="بحث داخل سجلات الصفحة الحالية" />
+        <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="بحث داخل الصفحة المحمّلة" />
+        <small>يبحث النص في الصفحة الحالية فقط؛ التاريخ ونوع الإجراء يطبّقان على كامل سجل المؤسسة.</small>
       </label>
       <label style={{ display: 'grid', gap: 6 }}>
-        <span>نوع الإجراء</span>
+        <span>نوع الإجراء — على كامل السجل</span>
         <select value={actionFilter} onChange={(event) => onActionFilterChange(event.target.value)}>
           <option value="all">كل الإجراءات</option>
           {actions.map((action) => <option value={action} key={action}>{actionLabels[action] ?? action}</option>)}
         </select>
+      </label>
+      <label style={{ display: 'grid', gap: 6 }}>
+        <span>من تاريخ</span>
+        <input type="date" value={fromDate} onChange={(event) => onFromDateChange(event.target.value)} />
+      </label>
+      <label style={{ display: 'grid', gap: 6 }}>
+        <span>إلى تاريخ</span>
+        <input type="date" value={toDate} min={fromDate || undefined} onChange={(event) => onToDateChange(event.target.value)} />
       </label>
     </section>
   );
@@ -202,6 +220,10 @@ type AuditLogBodyProps = {
   actionFilter: string;
   onActionFilterChange: (value: string) => void;
   actions: string[];
+  fromDate: string;
+  onFromDateChange: (value: string) => void;
+  toDate: string;
+  onToDateChange: (value: string) => void;
   loading: boolean;
   error: string;
   rows: AuditLogRow[];
@@ -219,6 +241,10 @@ function AuditLogBody(props: AuditLogBodyProps) {
         actionFilter={props.actionFilter}
         onActionFilterChange={props.onActionFilterChange}
         actions={props.actions}
+        fromDate={props.fromDate}
+        onFromDateChange={props.onFromDateChange}
+        toDate={props.toDate}
+        onToDateChange={props.onToDateChange}
       />
       <AuditLogContent
         loading={props.loading}
@@ -254,10 +280,14 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   const [search, setSearch] = useState(initialSearch ?? '');
   useEffect(() => { if (initialSearch?.trim()) setSearch(initialSearch); }, [initialSearch]);
   const [actionFilter, setActionFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current;
     if (!canReadAudit) {
       setRows([]);
       setTotalCount(0);
@@ -269,15 +299,23 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     setLoading(true);
     setError('');
     try {
+      const dateBounds = buildAdminAuditLogDateBounds(fromDate, toDate);
       const { organizationId } = await getCurrentTenantScope();
-      const { data, error: queryError, count } = await supabase
+      let query = supabase
         .from('audit_logs')
         .select('id,actor_id,action,entity_type,entity_id,created_at', { count: 'exact' })
-        .eq('organization_id', organizationId)
+        .eq('organization_id', organizationId);
+
+      if (actionFilter !== 'all') query = query.eq('action', actionFilter);
+      if (dateBounds.fromInclusive) query = query.gte('created_at', dateBounds.fromInclusive);
+      if (dateBounds.toExclusive) query = query.lt('created_at', dateBounds.toExclusive);
+
+      const { data, error: queryError, count } = await query
         .order('created_at', { ascending: false })
         .order('id', { ascending: false })
         .range((page - 1) * AUDIT_PAGE_SIZE, page * AUDIT_PAGE_SIZE - 1);
 
+      if (requestId !== loadSequence.current) return;
       if (queryError) throw queryError;
       if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
         throw new Error('لم يؤكد الخادم العدد الإجمالي لسجل التدقيق.');
@@ -291,31 +329,34 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         return;
       }
       setRows((data ?? []) as AuditLogRow[]);
-    } catch {
-      setError('تعذر تحميل سجل التدقيق. حاول التحديث.');
+    } catch (loadError) {
+      if (requestId !== loadSequence.current) return;
+      setError(loadError instanceof RangeError
+        ? loadError.message
+        : 'تعذر تحميل سجل التدقيق. حاول التحديث.');
       setRows([]);
       setTotalCount(null);
     } finally {
-      setLoading(false);
+      if (requestId === loadSequence.current) setLoading(false);
     }
-  }, [canReadAudit, page]);
+  }, [actionFilter, canReadAudit, fromDate, page, toDate]);
 
   useEffect(() => { void load(); }, [load]);
 
   const actions = useMemo(
-    () => [...new Set(rows.map((row) => row.action))].sort((a, b) => a.localeCompare(b, 'ar')),
-    [rows],
+    () => [...new Set([...Object.keys(actionLabels), ...rows.map((row) => row.action), ...(actionFilter === 'all' ? [] : [actionFilter])])]
+      .sort((a, b) => a.localeCompare(b, 'ar')),
+    [actionFilter, rows],
   );
   const pageCount = totalCount === null ? 1 : Math.max(1, Math.ceil(totalCount / AUDIT_PAGE_SIZE));
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase('ar');
     return rows.filter((row) => {
-      if (actionFilter !== 'all' && row.action !== actionFilter) return false;
       if (!needle) return true;
       return [row.id, row.action, row.entity_type ?? '', row.entity_id ?? '', row.actor_id ?? '']
         .some((value) => value.toLocaleLowerCase('ar').includes(needle));
     });
-  }, [rows, search, actionFilter]);
+  }, [rows, search]);
 
   const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount });
 
@@ -366,8 +407,12 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         search={search}
         onSearchChange={setSearch}
         actionFilter={actionFilter}
-        onActionFilterChange={setActionFilter}
+        onActionFilterChange={(value) => { setActionFilter(value); setPage(1); }}
         actions={actions}
+        fromDate={fromDate}
+        onFromDateChange={(value) => { setFromDate(value); setPage(1); }}
+        toDate={toDate}
+        onToDateChange={(value) => { setToDate(value); setPage(1); }}
         loading={loading}
         error={error}
         rows={filtered}
