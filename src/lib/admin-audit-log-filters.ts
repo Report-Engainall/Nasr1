@@ -91,3 +91,28 @@ export function buildAdminAuditLogDateBounds(
     toExclusive,
   };
 }
+
+
+const MAX_AUDIT_SEARCH_LENGTH = 100;
+
+/**
+ * Build a tenant-scoped audit text search over immutable audit identifiers.
+ * User supplied PostgREST operators, separators and wildcards are stripped.
+ */
+export function buildAdminAuditLogSearchFilter(value: string): string | null {
+  if (typeof value !== "string") throw new Error("قيمة البحث في سجل التدقيق غير صالحة.");
+  const normalized = value.normalize("NFKC").trim();
+  if (normalized.length > MAX_AUDIT_SEARCH_LENGTH) {
+    throw new Error("عبارة البحث طويلة جدًا؛ الحد الأقصى 100 حرف.");
+  }
+  const safe = normalized
+    .replace(/[^\p{L}\p{N}\s_-]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  if (!safe) return null;
+
+  const pattern = "*" + safe.replace(/_/gu, "\\_") + "*";
+  return ["id", "actor_id", "action", "entity_type", "entity_id"]
+    .map((field) => field + ".ilike." + pattern)
+    .join(",");
+}
