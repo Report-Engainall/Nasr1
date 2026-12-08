@@ -454,6 +454,15 @@ BEGIN
      FOR UPDATE;
 
     IF FOUND THEN
+      IF NOT EXISTS(
+        SELECT 1 FROM auth.users u
+         WHERE u.id=v_uid
+           AND u.email_confirmed_at IS NOT NULL
+           AND pg_catalog.lower(pg_catalog.btrim(coalesce(u.email,'')))=v_email
+      ) THEN
+        RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='confirm the invited email before linking a staff profile';
+      END IF;
+
       SELECT o.id INTO v_org
         FROM public.organizations o
        WHERE o.id=v_invitation.organization_id AND o.is_active;

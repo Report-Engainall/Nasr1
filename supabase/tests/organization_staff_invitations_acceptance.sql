@@ -158,6 +158,7 @@ DECLARE
   v_worker uuid := '30000000-0000-4000-8000-000000000003';
   v_worker_two uuid := '30000000-0000-4000-8000-000000000004';
   v_customer uuid := '30000000-0000-4000-8000-000000000005';
+  v_unknown_token_user uuid := '30000000-0000-4000-8000-000000000008';
   v_worker_profile uuid;
   v_worker_two_profile uuid;
   v_created jsonb;
@@ -227,6 +228,17 @@ BEGIN
     pg_catalog.jsonb_build_object('sub',v_worker,'email','worker@example.invalid')::text,
     true
   );
+  BEGIN
+    PERFORM public.ensure_profile('موظف الاختبار');
+    RAISE EXCEPTION 'unconfirmed signup unexpectedly linked a staff profile';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+  IF EXISTS(SELECT 1 FROM public.profiles WHERE auth_user_id=v_worker) THEN
+    RAISE EXCEPTION 'unconfirmed email must not reserve the invited staff profile';
+  END IF;
+
+  UPDATE auth.users SET email_confirmed_at=now() WHERE id=v_worker;
   PERFORM public.ensure_profile('موظف الاختبار');
   v_worker_profile := public.current_profile_id();
   IF v_worker_profile IS NULL OR NOT EXISTS(
@@ -235,7 +247,7 @@ BEGIN
        AND organization_id='10000000-0000-4000-8000-000000000001'
        AND auth_user_id=v_worker
   ) THEN
-    RAISE EXCEPTION 'profile must be linked to the invited tenant';
+    RAISE EXCEPTION 'confirmed profile must be linked to the invited tenant';
   END IF;
   IF EXISTS(SELECT 1 FROM public.user_roles WHERE profile_id=v_worker_profile) THEN
     RAISE EXCEPTION 'profile must remain roleless before invitation acceptance';
@@ -254,18 +266,31 @@ BEGIN
     NULL;
   END;
 
-  UPDATE auth.users SET email_confirmed_at=now() WHERE id=v_worker;
-
-  -- An unknown but well-formed token must not provision or bind any profile.
+  -- An unknown token from another confirmed identity must not provision a profile.
+  INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+    (v_unknown_token_user,'unknown-token@example.invalid',now());
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub',v_unknown_token_user::text,true);
+  PERFORM pg_catalog.set_config(
+    'request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub',v_unknown_token_user,'email','unknown-token@example.invalid')::text,
+    true
+  );
   BEGIN
     PERFORM public.accept_organization_staff_invitation(repeat('0',64));
     RAISE EXCEPTION 'unknown token unexpectedly accepted';
   EXCEPTION WHEN SQLSTATE '42501' THEN
     NULL;
   END;
-  IF EXISTS(SELECT 1 FROM public.profiles WHERE auth_user_id=v_worker) THEN
+  IF EXISTS(SELECT 1 FROM public.profiles WHERE auth_user_id=v_unknown_token_user) THEN
     RAISE EXCEPTION 'unknown invitation token must not create or bind a profile';
   END IF;
+
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub',v_worker::text,true);
+  PERFORM pg_catalog.set_config(
+    'request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub',v_worker,'email','worker@example.invalid')::text,
+    true
+  );
 
   v_accepted := public.accept_organization_staff_invitation(v_token);
   IF v_accepted->>'status'<>'accepted' OR v_accepted->>'role'<>'staff'
