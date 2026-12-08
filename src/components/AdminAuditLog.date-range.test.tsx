@@ -117,6 +117,7 @@ describe("AdminAuditLog full date-range server query", () => {
 
     await waitFor(() => expect(mocks.eq).toHaveBeenCalledWith("action", "pricing_rule.updated"));
     await waitFor(() => expect(mocks.range).toHaveBeenCalledWith(0, 199));
+    expect(screen.getByRole("option", { name: "إعادة تسمية تصنيف" })).toBeInTheDocument();
     expect(screen.getByText(/إجمالي السجلات المطابقة لنوع الإجراء: 1/)).toBeInTheDocument();
   });
 
