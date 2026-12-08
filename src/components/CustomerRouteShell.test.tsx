@@ -18,7 +18,7 @@ describe("customer route shell", () => {
     render(<CustomerRouteShell><div>محتوى صفحة العميل</div></CustomerRouteShell>);
 
     const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
-    expect(within(sidebar).getAllByRole("link")).toHaveLength(22);
+    expect(within(sidebar).getAllByRole("link")).toHaveLength(23);
     for (const path of [
       "/",
       "/catalog",
@@ -42,6 +42,7 @@ describe("customer route shell", () => {
       "/service-cases",
       "/help",
       "/profile",
+      "/account/password",
     ]) {
       expect(within(sidebar).getAllByRole("link").some((link) => link.getAttribute("href") === path), path).toBe(true);
     }
