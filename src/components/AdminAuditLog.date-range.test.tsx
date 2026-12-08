@@ -117,7 +117,7 @@ describe("AdminAuditLog full date-range server query", () => {
 
     await waitFor(() => expect(mocks.eq).toHaveBeenCalledWith("action", "pricing_rule.updated"));
     await waitFor(() => expect(mocks.range).toHaveBeenCalledWith(0, 199));
-    expect(screen.getByText(/إجمالي السجلات داخل النطاق الزمني المحدد/)).toBeInTheDocument();
+    expect(screen.getByText(/إجمالي السجلات المطابقة لنوع الإجراء: 1/)).toBeInTheDocument();
   });
 
   it("does not query when the selected local date interval is reversed", async () => {
