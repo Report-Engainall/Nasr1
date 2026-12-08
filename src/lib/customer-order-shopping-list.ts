@@ -4,7 +4,7 @@ export type CustomerOrderShoppingListSourceLine = {
   product_id: string | null;
   quantity: number;
   approved_quantity?: number | null;
-  unit_snapshot: string | null;
+  unit_snapshot?: string | null;
 };
 
 const PRODUCT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
