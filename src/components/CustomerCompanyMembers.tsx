@@ -658,6 +658,7 @@ function CompanyMembersWorkspace() {
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CompanyMemberRole>("buyer");
   const [search, setSearch] = useState("");
+  const [exportError, setExportError] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const createInFlightRef = useRef(false);
@@ -816,6 +817,7 @@ function CompanyMembersWorkspace() {
 
   function exportVisibleRecords() {
     if (!data || loading || Boolean(error)) return;
+    setExportError("");
     try {
       const csv = buildCustomerCompanyMembersCsv({
         companyName: data.company_name,
@@ -831,11 +833,11 @@ function CompanyMembersWorkspace() {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
       setError("");
       setNotice("تم تصدير النتائج المعروضة فقط. يتضمن الملف العضويات والدعوات المحملة، وآخر 100 دعوة كحد أقصى؛ ولا يتضمن رموز الدعوة أو المعرّفات الداخلية.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تصدير سجل أعضاء الشركة.");
+      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير سجل أعضاء الشركة.");
     }
   }
 
@@ -890,6 +892,7 @@ function CompanyMembersWorkspace() {
         >
           <Download size={16} /> تصدير النتائج CSV
         </button>
+        {exportError ? <p role="alert" style={{ gridColumn: "1 / -1", margin: 0, color: "#912727" }}>{exportError}</p> : null}
       </section>
       <InvitationFormSection
         email={email}
