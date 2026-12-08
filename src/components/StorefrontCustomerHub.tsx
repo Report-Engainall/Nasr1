@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth";
 import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
 import { getCurrentTenantScope, supabase } from "@/lib/supabase";
 import { fetchMyCustomerServiceCasesPage, type CustomerServicePortalCase } from "@/lib/customer-service-portal";
+import { readCustomerReturnHistoryPage, type CustomerReturnHistoryRecord } from "@/lib/customer-returns";
 
 type RecentCustomerOrder = {
   id: string;
@@ -84,6 +85,15 @@ function customerServiceCaseDate(value: string): string {
   if (!Number.isFinite(date.getTime())) return "التاريخ غير متاح";
   return new Intl.DateTimeFormat("ar-YE", { dateStyle: "medium" }).format(date);
 }
+const CUSTOMER_RETURN_STATUS_LABELS: Record<CustomerReturnHistoryRecord["request"]["status"], string> = {
+  submitted: "مرسل للمراجعة",
+  under_review: "قيد المراجعة",
+  approved: "مقبول بانتظار الاستلام",
+  rejected: "مرفوض",
+  received: "تم استلام المرتجع",
+  closed: "مغلق",
+  cancelled: "ملغى",
+};
 
 type CustomerShortcut = {
   to: string;
@@ -161,6 +171,10 @@ export function StorefrontCustomerHub() {
   const [quotesLoading, setQuotesLoading] = useState(true);
   const [quotesError, setQuotesError] = useState("");
   const [quotesRetry, setQuotesRetry] = useState(0);
+  const [recentReturns, setRecentReturns] = useState<CustomerReturnHistoryRecord[]>([]);
+  const [returnsLoading, setReturnsLoading] = useState(true);
+  const [returnsError, setReturnsError] = useState("");
+  const [returnsRetry, setReturnsRetry] = useState(0);
 
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
@@ -294,6 +308,42 @@ export function StorefrontCustomerHub() {
     })();
     return () => { active = false; };
   }, [profileId, roleKey, sessionRevision, quotesRetry, user?.isStaff]);
+
+  useEffect(() => {
+    if (!shouldShowCustomerHomeHub(user)) {
+      setRecentReturns([]);
+      setReturnsLoading(false);
+      setReturnsError("");
+      return;
+    }
+    let active = true;
+    setRecentReturns([]);
+    setReturnsLoading(true);
+    setReturnsError("");
+    void (async () => {
+      try {
+        // Use the existing customer-scoped read RPC; no customer or organization id is accepted from the UI.
+        const { data, error: rpcError } = await supabase.rpc("list_my_customer_return_history", {
+          p_after_created_at: null,
+          p_after_id: null,
+          p_limit: 3,
+          p_search: null,
+          p_status: null,
+        });
+        if (rpcError) throw rpcError;
+        const page = readCustomerReturnHistoryPage(data);
+        if (active) setRecentReturns(page.requests.slice(0, 3));
+      } catch {
+        if (active) {
+          setRecentReturns([]);
+          setReturnsError("تعذر تحميل آخر طلبات الإرجاع.");
+        }
+      } finally {
+        if (active) setReturnsLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [profileId, roleKey, sessionRevision, returnsRetry, user?.isStaff]);
 
   const authenticatedCustomer = user;
   if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
@@ -510,6 +560,46 @@ export function StorefrontCustomerHub() {
                 </span>
                 <strong style={{ color: quote.status === "quoted" ? "#17684d" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
                   {CUSTOMER_QUOTE_STATUS_LABELS[quote.status] ?? "الحالة قيد التحديث"}
+                </strong>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="sf-customer-recent-returns-title" data-testid="customer-recent-returns"
+        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div>
+            <h3 id="sf-customer-recent-returns-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر طلبات الإرجاع</h3>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>متابعة طلبات الإرجاع المرتبطة بطلبات حسابك</p>
+          </div>
+          <Link to="/returns" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض سجل المرتجعات</Link>
+        </header>
+        {returnsLoading ? (
+          <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل طلبات الإرجاع...</p>
+        ) : returnsError ? (
+          <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
+            <span style={{ fontSize: 12 }}>{returnsError}</span>
+            <button type="button" onClick={() => setReturnsRetry((current) => current + 1)}
+              style={{ border: 0, background: "transparent", color: "#087f8d", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>إعادة تحميل المرتجعات</button>
+          </div>
+        ) : recentReturns.length === 0 ? (
+          <div style={{ padding: "10px 2px", color: "#61777a", fontSize: 12 }}>
+            <p style={{ margin: "0 0 8px" }}>لا توجد طلبات إرجاع مسجلة على هذا الحساب.</p>
+            <Link to="/returns" style={{ color: "#087f8d", fontWeight: 850, textDecoration: "none" }}>فتح سجل المرتجعات</Link>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {recentReturns.map((record) => (
+              <article key={record.request.id} aria-label={"ملخص طلب الإرجاع " + record.request.request_number}
+                style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "10px 11px",
+                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", minWidth: 0 }}>
+                <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                  <strong style={{ fontSize: 12 }}>إرجاع {record.request.request_number}</strong>
+                  <small style={{ color: "#718487", fontSize: 10 }}>الطلب {record.order_number} · {customerServiceCaseDate(record.request.created_at)}</small>
+                </span>
+                <strong style={{ color: record.request.status === "under_review" ? "#9a5a12" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
+                  {CUSTOMER_RETURN_STATUS_LABELS[record.request.status]}
                 </strong>
               </article>
             ))}
