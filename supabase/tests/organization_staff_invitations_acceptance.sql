@@ -159,6 +159,7 @@ DECLARE
   v_worker_two uuid := '30000000-0000-4000-8000-000000000004';
   v_customer uuid := '30000000-0000-4000-8000-000000000005';
   v_unknown_token_user uuid := '30000000-0000-4000-8000-000000000008';
+  v_wrong_email_user uuid := '30000000-0000-4000-8000-000000000009';
   v_worker_profile uuid;
   v_worker_two_profile uuid;
   v_created jsonb;
@@ -283,6 +284,24 @@ BEGIN
   END;
   IF EXISTS(SELECT 1 FROM public.profiles WHERE auth_user_id=v_unknown_token_user) THEN
     RAISE EXCEPTION 'unknown invitation token must not create or bind a profile';
+  END IF;
+
+  INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
+    (v_wrong_email_user,'wrong-email@example.invalid',now());
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub',v_wrong_email_user::text,true);
+  PERFORM pg_catalog.set_config(
+    'request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub',v_wrong_email_user,'email','wrong-email@example.invalid')::text,
+    true
+  );
+  BEGIN
+    PERFORM public.accept_organization_staff_invitation(v_token);
+    RAISE EXCEPTION 'a different confirmed email unexpectedly accepted the invitation';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+  IF EXISTS(SELECT 1 FROM public.profiles WHERE auth_user_id=v_wrong_email_user) THEN
+    RAISE EXCEPTION 'a different confirmed email must not be bound to the invited tenant';
   END IF;
 
   PERFORM pg_catalog.set_config('request.jwt.claim.sub',v_worker::text,true);
