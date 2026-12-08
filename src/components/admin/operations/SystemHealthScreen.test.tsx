@@ -98,7 +98,7 @@ describe("SystemHealthScreen multi-source acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "إعادة الفحص" }));
 
     await waitFor(() => expect(mocks.readAdminEngineObservations).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText("انتهت مهلة القراءة")).toBeInTheDocument();
+    expect(await screen.findByText("انتهت مهلة الفحص")).toBeInTheDocument();
     expect(screen.getByText("4 / 5")).toBeInTheDocument();
   });
 
