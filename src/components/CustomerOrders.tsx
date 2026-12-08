@@ -14,6 +14,7 @@ import { getOrCreateBoundIdempotencyKey, type BoundIdempotencyKey } from '@/lib/
 import { fetchProductUnitOptions } from '@/lib/product-unit-conversions';
 import { saveCustomerShoppingList } from '@/lib/customer-shopping-lists';
 import { buildCustomerOrderShoppingListLines } from '@/lib/customer-order-shopping-list';
+import { buildCustomerOrdersPageCsv } from '@/lib/customer-orders-page-export';
 
 const CUSTOMER_ORDERS_PAGE_SIZE = 25;
 const CUSTOMER_ORDER_STATUS_POLL_INTERVAL_MS = 45_000;
@@ -371,9 +372,43 @@ function MyOrdersResults({
   if (loading) return <p role="status">جارٍ تحميل الطلبات...</p>;
   if (error) return <MyOrdersErrorState error={error} onRetry={onRetry} />;
 
+  function exportCurrentPage() {
+    if (!data || data.length < 1 || data.length > CUSTOMER_ORDERS_PAGE_SIZE) return;
+    const csv = buildCustomerOrdersPageCsv(data.map((order) => ({
+      order_number: order.order_number,
+      created_at: order.created_at,
+      total_items: order.total_items,
+      status_label: STATUS_LABELS[order.status] ?? order.status,
+      quantity_review_required: order.quantity_review_required === true,
+      payment_update_requested: Boolean(order.customer_payment_requested_at) && order.payment_request_status === 'requested',
+    })));
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'aghbari-my-orders-page-' + String(page).padStart(3, '0') + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+  }
+
   return (
     <>
-      {totalCount !== null ? <MyOrdersCountNotice count={totalCount} status={statusFilter} searchActive={searchActive} /> : null}
+      <div className="no-print" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+        {totalCount !== null ? <MyOrdersCountNotice count={totalCount} status={statusFilter} searchActive={searchActive} /> : null}
+        {data && data.length > 0 ? (
+          <button type="button" className="sf-btn-secondary" onClick={exportCurrentPage}>
+            <Download size={15} /> تصدير الصفحة الحالية CSV
+          </button>
+        ) : null}
+      </div>
+      {data && data.length > 0 ? (
+        <p className="no-print" style={{ margin: '0 0 10px', color: '#71878c', fontSize: 12 }}>
+          التصدير يقتصر على الطلبات المعروضة في الصفحة الحالية (25 طلبًا كحد أقصى) ويطبق البحث والحالة الحاليين.
+        </p>
+      ) : null}
       {data && data.length === 0 && totalCount === 0 ? <MyOrdersEmptyState status={statusFilter} searchActive={searchActive} /> : null}
       {data && data.length > 0 ? (
         <MyOrdersTable
