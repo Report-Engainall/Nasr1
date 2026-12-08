@@ -55,3 +55,36 @@ export function filterAdminAuditLogByLocalDateRange<T extends AdminAuditLogTimes
     return true;
   });
 }
+
+export type AdminAuditLogLocalDateRangeBounds = Readonly<{
+  fromInclusive: string | null;
+  toExclusive: string | null;
+}>;
+
+/**
+ * Resolves local calendar dates to ISO instants for a tenant-scoped server query.
+ * The end date is inclusive; its exclusive bound is the next local calendar day.
+ * Returns null for malformed, impossible or reversed ranges.
+ */
+export function resolveAdminAuditLogLocalDateRangeBounds(
+  fromDate: string,
+  toDate: string,
+): AdminAuditLogLocalDateRangeBounds | null {
+  const start = localDayStart(fromDate);
+  const endStart = localDayStart(toDate);
+
+  if (start === undefined || endStart === undefined) return null;
+  if (start !== null && endStart !== null && start > endStart) return null;
+
+  let toExclusive: string | null = null;
+  if (endStart !== null) {
+    const end = new Date(endStart);
+    end.setDate(end.getDate() + 1);
+    toExclusive = end.toISOString();
+  }
+
+  return {
+    fromInclusive: start === null ? null : new Date(start).toISOString(),
+    toExclusive,
+  };
+}
