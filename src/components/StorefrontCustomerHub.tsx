@@ -172,6 +172,7 @@ export function StorefrontCustomerHub() {
   const [quotesError, setQuotesError] = useState("");
   const [quotesRetry, setQuotesRetry] = useState(0);
   const [recentReturns, setRecentReturns] = useState<CustomerReturnHistoryRecord[]>([]);
+  const [returnsTotalCount, setReturnsTotalCount] = useState<number | null>(null);
   const [returnsLoading, setReturnsLoading] = useState(true);
   const [returnsError, setReturnsError] = useState("");
   const [returnsRetry, setReturnsRetry] = useState(0);
@@ -318,6 +319,7 @@ export function StorefrontCustomerHub() {
     }
     let active = true;
     setRecentReturns([]);
+    setReturnsTotalCount(null);
     setReturnsLoading(true);
     setReturnsError("");
     void (async () => {
@@ -332,7 +334,10 @@ export function StorefrontCustomerHub() {
         });
         if (rpcError) throw rpcError;
         const page = readCustomerReturnHistoryPage(data);
-        if (active) setRecentReturns(page.requests.slice(0, 3));
+        if (active) {
+          setRecentReturns(page.requests.slice(0, 3));
+          setReturnsTotalCount(page.total_count);
+        }
       } catch {
         if (active) {
           setRecentReturns([]);
@@ -571,7 +576,7 @@ export function StorefrontCustomerHub() {
         <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
           <div>
             <h3 id="sf-customer-recent-returns-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر طلبات الإرجاع</h3>
-            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>متابعة طلبات الإرجاع المرتبطة بطلبات حسابك</p>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>{returnsTotalCount === null ? "متابعة طلبات الإرجاع المرتبطة بطلبات حسابك" : "إجمالي طلبات الإرجاع المسجلة: " + returnsTotalCount.toLocaleString("ar-YE")}</p>
           </div>
           <Link to="/returns" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض سجل المرتجعات</Link>
         </header>
