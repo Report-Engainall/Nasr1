@@ -180,24 +180,37 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
-  const [olderRowsSource, setOlderRowsSource] = useState(data);
+  const notificationScopeKey = data?.[0]?.organization_id && data[0].profile_id
+    ? `${data[0].organization_id}:${data[0].profile_id}`
+    : null;
+  const [olderRowsScope, setOlderRowsScope] = useState<string | null>(notificationScopeKey);
   const paginationGeneration = useRef(0);
-  const paginationSource = useRef(data);
-  if (paginationSource.current !== data) {
-    // Invalidate a pending request during render, before stale rows can be painted for a new account.
-    paginationSource.current = data;
+  const paginationScope = useRef<string | null>(notificationScopeKey);
+  if (paginationScope.current !== notificationScopeKey) {
+    // Invalidate pending pages immediately when the organization/profile changes.
+    paginationScope.current = notificationScopeKey;
     paginationGeneration.current += 1;
   }
 
   useEffect(() => {
-    setOlderRowsSource(data);
-    setOlderRows([]);
-    setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
-    setLoadingOlder(false);
-    setOlderError(null);
-  }, [data]);
+    if (olderRowsScope !== notificationScopeKey) {
+      setOlderRowsScope(notificationScopeKey);
+      setOlderRows([]);
+      setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
+      setLoadingOlder(false);
+      setOlderError(null);
+      return;
+    }
 
-  const hasCurrentPagination = olderRowsSource === data;
+    if (data && data.length < NOTIFICATION_PAGE_SIZE) {
+      setOlderRows([]);
+      setHasMoreOlder(false);
+    } else if (data?.length === NOTIFICATION_PAGE_SIZE) {
+      setHasMoreOlder(true);
+    }
+  }, [data, notificationScopeKey, olderRowsScope]);
+
+  const hasCurrentPagination = notificationScopeKey !== null && olderRowsScope === notificationScopeKey;
   const currentOlderRows = hasCurrentPagination ? olderRows : [];
   const currentHasMoreOlder = hasCurrentPagination && hasMoreOlder;
   const currentLoadingOlder = hasCurrentPagination && loadingOlder;
