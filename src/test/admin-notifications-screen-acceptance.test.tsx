@@ -190,4 +190,34 @@ describe("admin notifications live screen acceptance", () => {
     expect(screen.queryByRole("button", { name: /تحميل التنبيهات الأقدم/ })).not.toBeInTheDocument();
   });
 
+
+  it("does not retain previously loaded notification pages when the source account changes", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...unreadNotice,
+      id: `notice-account-a-${index + 1}`,
+      title: `حساب أ · تنبيه ${index + 1}`,
+      created_at: new Date(Date.parse(unreadNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    const olderNotice: Notification = {
+      ...readNotice,
+      id: "notice-account-a-older",
+      title: "تنبيه خاص بالحساب أ",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([olderNotice]);
+    const onNotice = vi.fn();
+    const onOpenTask = vi.fn();
+    const view = render(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    expect(await screen.findByText("تنبيه خاص بالحساب أ")).toBeInTheDocument();
+
+    showState([{ ...unreadNotice, id: "notice-account-b", title: "تنبيه الحساب ب" }]);
+    view.rerender(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
+
+    expect(await screen.findByText("تنبيه الحساب ب")).toBeInTheDocument();
+    expect(screen.queryByText("تنبيه خاص بالحساب أ")).not.toBeInTheDocument();
+    expect(screen.getByText("1 تنبيه معروض — 1 غير مقروء ضمن المعروض")).toBeInTheDocument();
+  });
+
 });
