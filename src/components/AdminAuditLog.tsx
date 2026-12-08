@@ -4,7 +4,7 @@ import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from '@/compon
 import { useAuth } from '@/lib/auth';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
 import { buildAdminAuditLogPageCsv, projectAdminAuditLogExportRow } from '@/lib/admin-audit-log-export';
-import { filterAdminAuditLogByLocalDateRange } from '@/lib/admin-audit-log-filters';
+import { resolveAdminAuditLogLocalDateRangeBounds } from '@/lib/admin-audit-log-filters';
 
 const AUDIT_PAGE_SIZE = 200;
 
@@ -283,11 +283,16 @@ function auditLogStatusNote(input: {
   totalCount: number | null;
   page: number;
   pageCount: number;
+  fromDate: string;
+  toDate: string;
 }): string {
   if (!input.canReadAudit) return "يتطلب العرض صلاحية مدير أو مدير النظام";
   if (input.loading) return "جارٍ تحميل سجل التدقيق...";
   if (input.totalCount === null) return "تعذر تأكيد إجمالي سجل التدقيق.";
-  return "إجمالي السجلات في المؤسسة: " +
+  const totalLabel = input.fromDate || input.toDate
+    ? "إجمالي السجلات داخل النطاق الزمني المحدد: "
+    : "إجمالي السجلات في المؤسسة: ";
+  return totalLabel +
     input.totalCount.toLocaleString("ar-YE") +
     " — الصفحة " + input.page + " من " + input.pageCount;
 }
@@ -305,8 +310,21 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const dateRangeBounds = useMemo(
+    () => resolveAdminAuditLogLocalDateRangeBounds(fromDate, toDate),
+    [fromDate, toDate],
+  );
+  const invalidDateRange = dateRangeBounds === null;
 
   const load = useCallback(async () => {
+    if (dateRangeBounds === null) {
+      setRows([]);
+      setTotalCount(0);
+      setError('');
+      setLoading(false);
+      return;
+    }
+
     if (!canReadAudit) {
       setRows([]);
       setTotalCount(0);
@@ -319,10 +337,17 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     setError('');
     try {
       const { organizationId } = await getCurrentTenantScope();
-      const { data, error: queryError, count } = await supabase
+      let query = supabase
         .from('audit_logs')
         .select('id,actor_id,action,entity_type,entity_id,created_at', { count: 'exact' })
-        .eq('organization_id', organizationId)
+        .eq('organization_id', organizationId);
+      if (dateRangeBounds.fromInclusive) {
+        query = query.gte('created_at', dateRangeBounds.fromInclusive);
+      }
+      if (dateRangeBounds.toExclusive) {
+        query = query.lt('created_at', dateRangeBounds.toExclusive);
+      }
+      const { data, error: queryError, count } = await query
         .order('created_at', { ascending: false })
         .order('id', { ascending: false })
         .range((page - 1) * AUDIT_PAGE_SIZE, page * AUDIT_PAGE_SIZE - 1);
@@ -347,7 +372,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     } finally {
       setLoading(false);
     }
-  }, [canReadAudit, page]);
+  }, [canReadAudit, page, dateRangeBounds]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -356,19 +381,17 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     [rows],
   );
   const pageCount = totalCount === null ? 1 : Math.max(1, Math.ceil(totalCount / AUDIT_PAGE_SIZE));
-  const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase('ar');
-    const matchingSearchAndAction = rows.filter((row) => {
+    return rows.filter((row) => {
       if (actionFilter !== 'all' && row.action !== actionFilter) return false;
       if (!needle) return true;
       return [row.id, row.action, row.entity_type ?? '', row.entity_id ?? '', row.actor_id ?? '']
         .some((value) => value.toLocaleLowerCase('ar').includes(needle));
     });
-    return filterAdminAuditLogByLocalDateRange(matchingSearchAndAction, fromDate, toDate);
-  }, [rows, search, actionFilter, fromDate, toDate]);
+  }, [rows, search, actionFilter]);
 
-  const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount });
+  const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount, fromDate, toDate });
 
   const exportCurrentPage = () => {
     const csv = buildAdminAuditLogPageCsv(
@@ -421,9 +444,9 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         onActionFilterChange={setActionFilter}
         actions={actions}
         fromDate={fromDate}
-        onFromDateChange={setFromDate}
+        onFromDateChange={(value) => { setFromDate(value); setPage(1); }}
         toDate={toDate}
-        onToDateChange={setToDate}
+        onToDateChange={(value) => { setToDate(value); setPage(1); }}
         invalidDateRange={invalidDateRange}
         loading={loading}
         error={error}
