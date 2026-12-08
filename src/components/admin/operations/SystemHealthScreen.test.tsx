@@ -83,7 +83,7 @@ describe("SystemHealthScreen multi-source acceptance", () => {
 
     expect(await screen.findByText("محجوب بالصلاحية")).toBeInTheDocument();
     expect(screen.getByText("المصدر غير متاح")).toBeInTheDocument();
-    expect(screen.getByText("انتهت مهلة القراءة")).toBeInTheDocument();
+    expect(screen.getByText("انتهت مهلة الفحص")).toBeInTheDocument();
     expect(screen.getByText("غير متاح · UNAVAILABLE")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
   });
