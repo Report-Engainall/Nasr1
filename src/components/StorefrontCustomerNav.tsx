@@ -45,12 +45,19 @@ export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
 export function StorefrontHeaderAccountActions({
   customerAuthenticated,
   compact = false,
+  unreadCount = null,
 }: {
   customerAuthenticated: boolean;
   compact?: boolean;
+  unreadCount?: number | null;
 }) {
   if (!customerAuthenticated) return null;
 
+  const hasUnread = typeof unreadCount === "number" && Number.isSafeInteger(unreadCount) && unreadCount > 0;
+  const notificationLabel = hasUnread
+    ? "الإشعارات (" + unreadCount.toLocaleString("ar-YE") + " غير مقروء)"
+    : "الإشعارات";
+  const notificationBadge = hasUnread ? (unreadCount > 99 ? "99+" : unreadCount.toLocaleString("ar-YE")) : null;
   const baseLinkStyle = {
     display: 'inline-flex',
     alignItems: 'center',
@@ -78,8 +85,17 @@ export function StorefrontHeaderAccountActions({
 
   return (
     <>
-      <Link to="/notifications" aria-label="الإشعارات" title="الإشعارات" style={linkStyle}>
-        <Bell size={16} aria-hidden="true" />
+      <Link to="/notifications" aria-label={notificationLabel} title={notificationLabel} style={linkStyle}>
+        <span style={{ position: 'relative', display: 'inline-flex' }}>
+          <Bell size={16} aria-hidden="true" />
+          {notificationBadge ? (
+            <b aria-hidden="true" style={{
+              position: 'absolute', top: -8, insetInlineEnd: -10, minWidth: 15, height: 15,
+              display: 'grid', placeItems: 'center', padding: '0 3px', borderRadius: 999,
+              background: '#c43b36', color: '#fff', fontSize: 9, lineHeight: 1, fontWeight: 900,
+            }}>{notificationBadge}</b>
+          ) : null}
+        </span>
         {!compact ? 'الإشعارات' : null}
       </Link>
       <Link to="/profile" aria-label="حسابي" title="حسابي" style={linkStyle}>
