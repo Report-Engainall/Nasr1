@@ -290,6 +290,7 @@
     "src/lib/customer-financial-source.ts",
     "src/lib/customer-financial-source.test.ts",
     "src/lib/erp-read-sync.ts",
-    "src/lib/erp-read-sync.test.ts"
+    "src/lib/erp-read-sync.test.ts",
+    "src/test/admin-notifications-screen-acceptance.test.tsx"
   ]
 }
