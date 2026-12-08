@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { fetchNotifications } from "@/lib/api";
+import { fetchNotifications, markNotificationRead } from "@/lib/api";
 import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
 import { getCurrentTenantScope, supabase } from "@/lib/supabase";
 import { fetchMyCustomerServiceCasesPage, type CustomerServicePortalCase } from "@/lib/customer-service-portal";
@@ -206,6 +206,8 @@ export function StorefrontCustomerHub() {
   const [notificationsLoading, setNotificationsLoading] = useState(true);
   const [notificationsError, setNotificationsError] = useState("");
   const [notificationsRetry, setNotificationsRetry] = useState(0);
+  const [notificationActionId, setNotificationActionId] = useState<string | null>(null);
+  const [notificationActionError, setNotificationActionError] = useState("");
 
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
@@ -410,6 +412,22 @@ export function StorefrontCustomerHub() {
 
   const authenticatedCustomer = user;
   if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
+
+  async function markCustomerNotificationAsRead(notificationId: string) {
+    if (notificationActionId) return;
+    setNotificationActionId(notificationId);
+    setNotificationActionError("");
+    try {
+      await markNotificationRead(notificationId);
+      setRecentNotifications((current) => current.map((notification) =>
+        notification.id === notificationId ? { ...notification, is_read: true } : notification
+      ));
+    } catch {
+      setNotificationActionError("تعذر تأكيد قراءة التنبيه. لم تتغير حالته؛ أعد المحاولة من مركز التنبيهات.");
+    } finally {
+      setNotificationActionId(null);
+    }
+  }
 
   const businessName = profile?.business_name.trim() || authenticatedCustomer.name.trim() || "حسابك التجاري";
   const statusLabel = profile ? ACCOUNT_STATUS_LABELS[profile.status] : null;
@@ -708,6 +726,14 @@ export function StorefrontCustomerHub() {
                   <strong style={{ fontSize: 12 }}>{notification.title}</strong>
                   {notification.body ? <small style={{ color: "#718487", fontSize: 10, lineHeight: 1.6, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{notification.body}</small> : null}
                   <small style={{ color: "#718487", fontSize: 10 }}>{customerServiceCaseDate(notification.created_at)}</small>
+                  {!notification.is_read ? (
+                    <button type="button" disabled={notificationActionId !== null}
+                      aria-label={"تعليم التنبيه كمقروء: " + notification.title}
+                      onClick={() => { void markCustomerNotificationAsRead(notification.id); }}
+                      style={{ justifySelf: "start", border: 0, padding: 0, background: "transparent", color: "#087f8d", fontSize: 10, fontWeight: 850, cursor: "pointer" }}>
+                      {notificationActionId === notification.id ? "جار تأكيد القراءة..." : "تعليم كمقروء"}
+                    </button>
+                  ) : null}
                 </span>
                 <strong style={{ color: notification.is_read ? "#718487" : "#9a5a12", fontSize: 10, whiteSpace: "nowrap" }}>
                   {notification.is_read ? "مقروء" : "جديد"}
@@ -716,6 +742,11 @@ export function StorefrontCustomerHub() {
             ))}
           </div>
         )}
+        {notificationActionError ? (
+          <div role="alert" style={{ marginTop: 9, padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20", fontSize: 11 }}>
+            {notificationActionError}
+          </div>
+        ) : null}
       </section>
     </section>
   );
