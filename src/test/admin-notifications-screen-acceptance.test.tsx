@@ -212,7 +212,13 @@ describe("admin notifications live screen acceptance", () => {
     fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
     expect(await screen.findByText("تنبيه خاص بالحساب أ")).toBeInTheDocument();
 
-    showState([{ ...unreadNotice, id: "notice-account-b", title: "تنبيه الحساب ب" }]);
+    showState([{
+      ...unreadNotice,
+      id: "notice-account-b",
+      organization_id: "org-002",
+      profile_id: "profile-002",
+      title: "تنبيه الحساب ب",
+    }]);
     view.rerender(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
 
     expect(await screen.findByText("تنبيه الحساب ب")).toBeInTheDocument();
