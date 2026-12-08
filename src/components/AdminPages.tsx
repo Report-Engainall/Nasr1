@@ -116,6 +116,7 @@ function NotificationRow({
 
 function NotificationsContent({
   data,
+  visibleData,
   loading,
   error,
   onRead,
@@ -126,6 +127,7 @@ function NotificationsContent({
   onLoadOlder,
 }: {
   data: Notification[] | null | undefined;
+  visibleData: Notification[];
   loading: boolean;
   error: string | null;
   onRead: (id: string) => void;
@@ -138,15 +140,20 @@ function NotificationsContent({
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   if (!data) return <Empty text="تعذر التحقق من التنبيهات؛ حدّث البيانات." />;
-  if (data.length === 0) return <Empty text="لا توجد تنبيهات حالياً." />;
 
   return (
     <>
-      <div className="notif-list">
-        {data.map((notification) => (
+      {data.length === 0 ? (
+        <Empty text="لا توجد تنبيهات حالياً." />
+      ) : visibleData.length === 0 ? (
+        <Empty text="لا توجد تنبيهات تطابق البحث أو التصفية الحالية ضمن الصفحات المحمّلة." />
+      ) : (
+        <div className="notif-list">
+          {visibleData.map((notification) => (
           <NotificationRow key={notification.id} notification={notification} onRead={onRead} onOpenTask={onOpenTask} />
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
       {hasMoreOlder && (
         <div className="mt-4 flex flex-col items-center gap-2">
           {olderError && <p className="text-sm text-destructive" role="alert">{olderError}</p>}
@@ -222,6 +229,29 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   }, [data, currentOlderRows]);
 
   const unread = visibleNotifications.filter((notification) => !notification.is_read).length;
+  const read = visibleNotifications.length - unread;
+  const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [query, setQuery] = useState('');
+  const filteredNotifications = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('ar');
+    return visibleNotifications.filter((notification) => {
+      if (readFilter === 'unread' && notification.is_read) return false;
+      if (readFilter === 'read' && !notification.is_read) return false;
+      if (!normalizedQuery) return true;
+      return [
+        notification.title,
+        notification.body ?? '',
+        notification.type,
+        notification.entity_type ?? '',
+        notification.entity_id ?? '',
+      ].join(' ').toLocaleLowerCase('ar').includes(normalizedQuery);
+    });
+  }, [visibleNotifications, readFilter, query]);
+  const notificationFilters = [
+    { id: 'all' as const, label: 'الكل', count: visibleNotifications.length },
+    { id: 'unread' as const, label: 'غير مقروء', count: unread },
+    { id: 'read' as const, label: 'مقروء', count: read },
+  ];
 
   const loadOlder = useCallback(async () => {
     if (currentLoadingOlder || !currentHasMoreOlder) return;
@@ -303,8 +333,53 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
         </>
       }
     >
+      {data && visibleNotifications.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 12, marginBottom: 14 }}>
+          <label style={{ display: 'grid', gap: 6, flex: '1 1 240px', maxWidth: 420 }}>
+            <span style={quiet}>بحث بالعنوان أو النص أو مرجع العملية (ضمن المعروض)</span>
+            <input
+              type="search"
+              aria-label="بحث في التنبيهات"
+              placeholder="ابحث في التنبيهات..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              style={field}
+            />
+          </label>
+          <div role="group" aria-label="حالة التنبيهات" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {notificationFilters.map((filter) => {
+              const active = readFilter === filter.id;
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setReadFilter(filter.id)}
+                  style={{
+                    border: `1px solid ${active ? 'var(--aghbari-brand, #078a98)' : 'var(--aghbari-border, #d8e2e6)'}`,
+                    borderRadius: 999,
+                    padding: '8px 12px',
+                    background: active ? 'var(--aghbari-brand-soft, #e5f7f7)' : 'var(--card, #fff)',
+                    color: 'var(--aghbari-text, #24434a)',
+                    font: 'inherit',
+                    fontSize: 12,
+                    fontWeight: active ? 800 : 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {filter.label} ({filter.count})
+                </button>
+              );
+            })}
+          </div>
+          <span aria-live="polite" style={quiet}>
+            يعرض {filteredNotifications.length} من {visibleNotifications.length} تنبيه محمّل
+          </span>
+        </div>
+      )}
       <NotificationsContent
         data={data ? visibleNotifications : data}
+        visibleData={filteredNotifications}
         loading={loading}
         error={error}
         onRead={readOne}
