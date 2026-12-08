@@ -107,6 +107,7 @@ const CUSTOMER_ONLY_ROUTES = [
   { path: "/compare", label: /مقارنة المنتجات/ },
   { path: "/company/members", label: /أعضاء الشركة/ },
   { path: "/service-cases", label: /حالات خدمة العملاء/ },
+  { path: "/account/password", label: /كلمة المرور/ },
 ];
 
 describe("My Aghbari customer account navigation", () => {
