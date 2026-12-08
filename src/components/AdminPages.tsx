@@ -185,15 +185,11 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
     : null;
   const [olderRowsScope, setOlderRowsScope] = useState<string | null>(notificationScopeKey);
   const paginationGeneration = useRef(0);
-  const paginationScope = useRef<string | null>(notificationScopeKey);
-  if (paginationScope.current !== notificationScopeKey) {
-    // Invalidate pending pages immediately when the organization/profile changes.
-    paginationScope.current = notificationScopeKey;
-    paginationGeneration.current += 1;
-  }
 
   useEffect(() => {
     if (olderRowsScope !== notificationScopeKey) {
+      // The new scope is already hidden from render; invalidate its prior request before showing any older rows.
+      paginationGeneration.current += 1;
       setOlderRowsScope(notificationScopeKey);
       setOlderRows([]);
       setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
