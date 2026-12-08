@@ -28,6 +28,7 @@ describe("staff invitation activation", () => {
       loading: false,
       signIn: vi.fn(),
       signUp: vi.fn(),
+      signOut: vi.fn(),
     } as unknown as ReturnType<typeof useAuth>);
     vi.mocked(acceptOrganizationStaffInvitation).mockResolvedValue({
       invitation_id: "11111111-1111-4111-8111-111111111111",
@@ -45,6 +46,30 @@ describe("staff invitation activation", () => {
     });
     expect(await screen.findByRole("heading", { name: "تم قبول دعوة الموظف" })).toBeInTheDocument();
     expect(screen.getByText(/موظف تشغيل/)).toBeInTheDocument();
+  });
+
+
+  it("offers a local sign-out path when a different account is active", async () => {
+    const signOut = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(useAuth).mockReturnValue({
+      user: {
+        id: "other-auth-user",
+        profileId: "other-profile",
+        email: "other@example.invalid",
+        name: "مستخدم آخر",
+        roles: ["customer"],
+        isStaff: false,
+      },
+      ready: true,
+      loading: false,
+      signIn: vi.fn(),
+      signUp: vi.fn(),
+      signOut,
+    } as unknown as ReturnType<typeof useAuth>);
+
+    render(<StaffInvitationActivationPage token={"c".repeat(64)} />);
+    fireEvent.click(screen.getByRole("button", { name: "تسجيل الخروج واستخدام البريد المدعو" }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
   });
 
   it("does not render the activation workflow for an invalid token", () => {

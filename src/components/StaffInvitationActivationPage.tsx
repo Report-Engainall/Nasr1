@@ -25,7 +25,7 @@ const panelStyle = {
 } as const;
 
 export function StaffInvitationActivationPage({ token }: { token: string }) {
-  const { user, ready, loading, signIn, signUp } = useAuth();
+  const { user, ready, loading, signIn, signUp, signOut } = useAuth();
   const [mode, setMode] = useState<"register" | "login">("register");
   const [name, setName] = useState("");
   const [email, setEmail] = useState(user?.email ?? "");
@@ -72,6 +72,24 @@ export function StaffInvitationActivationPage({ token }: { token: string }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "تعذر إكمال تسجيل الحساب.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function switchToInvitedAccount() {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await signOut();
+      setMode("register");
+      setEmail("");
+      setPassword("");
+      setNotice("تم تسجيل الخروج. أدخل البريد الذي استلم الدعوة لتفعيل الحساب.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تسجيل الخروج من الحساب الحالي.");
     } finally {
       setBusy(false);
     }
@@ -168,10 +186,16 @@ export function StaffInvitationActivationPage({ token }: { token: string }) {
       </p>
       {error && <p role="alert" style={{ color: "#9b2c2c" }}>{error}</p>}
       {notice && <p role="status" style={{ color: "#17684d" }}>{notice}</p>}
-      <button type="button" onClick={() => void acceptInvitation()} disabled={busy}
-        style={{ border: 0, borderRadius: 9, padding: "12px 16px", background: "#087f8d", color: "#fff", fontWeight: 800 }}>
-        {busy ? "جارٍ التحقق وقبول الدعوة..." : "تحقق من البريد وقبول الدعوة"}
-      </button>
+      <div style={{ display: "flex", gap: 9, flexWrap: "wrap" }}>
+        <button type="button" onClick={() => void acceptInvitation()} disabled={busy}
+          style={{ border: 0, borderRadius: 9, padding: "12px 16px", background: "#087f8d", color: "#fff", fontWeight: 800 }}>
+          {busy ? "جارٍ التحقق وقبول الدعوة..." : "تحقق من البريد وقبول الدعوة"}
+        </button>
+        <button type="button" onClick={() => void switchToInvitedAccount()} disabled={busy}
+          style={{ border: "1px solid #cbdada", borderRadius: 9, padding: "12px 16px", background: "#fff", color: "#36585d", fontWeight: 700 }}>
+          تسجيل الخروج واستخدام البريد المدعو
+        </button>
+      </div>
     </main>
   );
 }
