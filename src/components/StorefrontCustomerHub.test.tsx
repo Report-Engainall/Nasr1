@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   sessionRevision: 1,
   fetchProfile: vi.fn(),
   fetchServiceCasesPage: vi.fn(),
+  fetchNotifications: vi.fn(),
   from: vi.fn(),
   orderQuery: { select: vi.fn(), order: vi.fn(), limit: vi.fn() },
   quoteQuery: { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn() },
@@ -24,6 +25,10 @@ vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc 
 
 vi.mock("@/lib/customer-service-portal", () => ({
   fetchMyCustomerServiceCasesPage: mocks.fetchServiceCasesPage,
+}));
+
+vi.mock("@/lib/api", () => ({
+  fetchNotifications: mocks.fetchNotifications,
 }));
 
 vi.mock("@/lib/customer-account-profile", () => ({
@@ -78,6 +83,12 @@ const RECENT_RETURN_PAGE = {
     },
   }],
 };
+const RECENT_NOTIFICATIONS = [
+  { id: "a0000000-0000-4000-8000-000000000301", title: "تم تحديث الطلب A-1001", body: "طلبك قيد التجهيز", is_read: false, created_at: "2026-12-08T08:00:00.000Z" },
+  { id: "a0000000-0000-4000-8000-000000000302", title: "رد جديد على حالة الخدمة", body: null, is_read: true, created_at: "2026-12-08T07:00:00.000Z" },
+  { id: "a0000000-0000-4000-8000-000000000303", title: "عرض سعر جديد", body: "تم تحديث عرض السعر", is_read: true, created_at: "2026-12-08T06:00:00.000Z" },
+  { id: "a0000000-0000-4000-8000-000000000304", title: "تنبيه أقدم خارج الملخص", body: null, is_read: true, created_at: "2026-12-07T06:00:00.000Z" },
+];
 
 const PROFILE = {
   customer_code: "C-001",
@@ -97,6 +108,7 @@ describe("storefront customer home hub", () => {
     mocks.fetchServiceCasesPage.mockReset().mockResolvedValue({
       cases: [{ id: "service-case-1", caseCode: "CASE-A1B2C3D4E5", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
     });
+    mocks.fetchNotifications.mockReset().mockResolvedValue(RECENT_NOTIFICATIONS);
     mocks.getTenantScope.mockReset().mockResolvedValue({ organizationId: "verified-current-organization" });
     mocks.rpc.mockReset().mockResolvedValue({ data: RECENT_RETURN_PAGE, error: null });
     mocks.from.mockReset().mockImplementation((table: string) => table === "orders" ? mocks.orderQuery : mocks.quoteQuery);
@@ -158,6 +170,15 @@ describe("storefront customer home hub", () => {
       p_after_created_at: null, p_after_id: null, p_limit: 3, p_search: null, p_status: null,
     });
 
+    const recentNotifications = screen.getByTestId("customer-recent-notifications");
+    expect(await within(recentNotifications).findByText("تم تحديث الطلب A-1001")).toBeInTheDocument();
+    expect(within(recentNotifications).getByText("طلبك قيد التجهيز")).toBeInTheDocument();
+    expect(within(recentNotifications).getByText("جديد")).toBeInTheDocument();
+    expect(within(recentNotifications).getByText("مقروء")).toBeInTheDocument();
+    expect(within(recentNotifications).queryByText("تنبيه أقدم خارج الملخص")).not.toBeInTheDocument();
+    expect(within(recentNotifications).getByRole("link", { name: "عرض كل التنبيهات" })).toHaveAttribute("href", "/notifications");
+    expect(mocks.fetchNotifications).toHaveBeenCalledTimes(1);
+
     const navigation = screen.getByRole("navigation", { name: "اختصارات حساب التاجر" });
     const links = within(navigation).getAllByRole("link");
     expect(links).toHaveLength(6);
@@ -200,6 +221,26 @@ describe("storefront customer home hub", () => {
     const recentOrders = screen.getByTestId("customer-recent-orders");
     expect(await within(recentOrders).findByText("لا توجد طلبات سابقة على هذا الحساب.")).toBeInTheDocument();
     expect(within(recentOrders).getByRole("link", { name: "ابدأ التسوق من الكتالوج" })).toHaveAttribute("href", "/catalog");
+  });
+
+  it("retries a failed notification read and renders the refreshed notification", async () => {
+    mocks.fetchNotifications
+      .mockRejectedValueOnce(new Error("temporary notification read failure"))
+      .mockResolvedValueOnce([RECENT_NOTIFICATIONS[0]]);
+    render(<StorefrontCustomerHub />);
+    const recentNotifications = screen.getByTestId("customer-recent-notifications");
+    expect(await within(recentNotifications).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر التنبيهات.");
+    fireEvent.click(within(recentNotifications).getByRole("button", { name: "إعادة تحميل التنبيهات" }));
+    expect(await within(recentNotifications).findByText("تم تحديث الطلب A-1001")).toBeInTheDocument();
+    expect(mocks.fetchNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an honest empty state when the customer has no notifications", async () => {
+    mocks.fetchNotifications.mockResolvedValue([]);
+    render(<StorefrontCustomerHub />);
+    const recentNotifications = screen.getByTestId("customer-recent-notifications");
+    expect(await within(recentNotifications).findByText("لا توجد تنبيهات مسجلة على هذا الحساب.")).toBeInTheDocument();
+    expect(within(recentNotifications).getByRole("link", { name: "فتح مركز التنبيهات" })).toHaveAttribute("href", "/notifications");
   });
 
   it("retries a failed quote read and renders the refreshed quote", async () => {
@@ -308,5 +349,6 @@ describe("customer home hub access policy", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.getTenantScope).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
+    expect(mocks.fetchNotifications).not.toHaveBeenCalled();
   });
 });
