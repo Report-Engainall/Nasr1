@@ -65,7 +65,7 @@ describe("storefront customer home hub", () => {
     mocks.sessionRevision = 1;
     mocks.fetchProfile.mockReset().mockResolvedValue(PROFILE);
     mocks.fetchServiceCasesPage.mockReset().mockResolvedValue({
-      cases: [{ id: "service-case-1", caseCode: "SC-2026-0001", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
+      cases: [{ id: "service-case-1", caseCode: "CASE-A1B2C3D4E5", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
     });
     mocks.from.mockReset().mockReturnValue(mocks.orderQuery);
     mocks.orderQuery.select.mockReset().mockReturnValue(mocks.orderQuery);
@@ -92,9 +92,9 @@ describe("storefront customer home hub", () => {
     expect(mocks.orderQuery.select).toHaveBeenCalledWith("id,order_number,status,total_items,created_at");
     expect(mocks.orderQuery.limit).toHaveBeenCalledWith(3);
     const serviceCases = screen.getByTestId("customer-service-cases");
-    expect(await within(serviceCases).findByText("SC-2026-0001 · متابعة طلب التوصيل")).toBeInTheDocument();
+    expect(await within(serviceCases).findByText("CASE-A1B2C3D4E5 · متابعة طلب التوصيل")).toBeInTheDocument();
     expect(within(serviceCases).getByText("بانتظار ردك")).toBeInTheDocument();
-    expect(within(serviceCases).getByRole("link", { name: "فتح حالة الخدمة SC-2026-0001" })).toHaveAttribute("href", "/service-cases?caseCode=SC-2026-0001");
+    expect(within(serviceCases).getByRole("link", { name: "فتح حالة الخدمة CASE-A1B2C3D4E5" })).toHaveAttribute("href", "/service-cases?caseCode=CASE-A1B2C3D4E5");
     expect(mocks.fetchServiceCasesPage).toHaveBeenCalledWith({ limit: 3 });
 
     const navigation = screen.getByRole("navigation", { name: "اختصارات حساب التاجر" });
@@ -144,12 +144,12 @@ describe("storefront customer home hub", () => {
   it("retries a failed customer service case read and opens the refreshed case", async () => {
     mocks.fetchServiceCasesPage
       .mockRejectedValueOnce(new Error("temporary read failure"))
-      .mockResolvedValueOnce({ cases: [{ id: "service-case-2", caseCode: "SC-2026-0002", subject: "استفسار فاتورة", status: "in_progress", updatedAt: "2026-12-08T08:00:00.000Z" }] });
+      .mockResolvedValueOnce({ cases: [{ id: "service-case-2", caseCode: "CASE-F6A7B8C9D0", subject: "استفسار فاتورة", status: "in_progress", updatedAt: "2026-12-08T08:00:00.000Z" }] });
     render(<StorefrontCustomerHub />);
     const serviceCases = screen.getByTestId("customer-service-cases");
     expect(await within(serviceCases).findByRole("alert")).toHaveTextContent("تعذر تحميل حالات خدمة العملاء.");
     fireEvent.click(within(serviceCases).getByRole("button", { name: "إعادة تحميل الحالات" }));
-    expect(await within(serviceCases).findByText("SC-2026-0002 · استفسار فاتورة")).toBeInTheDocument();
+    expect(await within(serviceCases).findByText("CASE-F6A7B8C9D0 · استفسار فاتورة")).toBeInTheDocument();
     expect(within(serviceCases).getByText("قيد المعالجة")).toBeInTheDocument();
     expect(mocks.fetchServiceCasesPage).toHaveBeenCalledTimes(2);
   });
