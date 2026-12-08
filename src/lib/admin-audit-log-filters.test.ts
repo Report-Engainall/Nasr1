@@ -16,10 +16,13 @@ describe("admin audit log local date range", () => {
 
   it("builds a bounded OR search over audit identifiers and strips PostgREST syntax", () => {
     expect(buildAdminAuditLogSearchFilter("  category_renamed  ")).toBe(
-      "id.ilike.*category\\_renamed*,actor_id.ilike.*category\\_renamed*,action.ilike.*category\\_renamed*,entity_type.ilike.*category\\_renamed*,entity_id.ilike.*category\\_renamed*",
+      "action.ilike.*category\\_renamed*,entity_type.ilike.*category\\_renamed*",
+    );
+    expect(buildAdminAuditLogSearchFilter("11111111-1111-4111-8111-111111111111")).toBe(
+      "id.eq.11111111-1111-4111-8111-111111111111,actor_id.eq.11111111-1111-4111-8111-111111111111,entity_id.eq.11111111-1111-4111-8111-111111111111,action.ilike.*11111111-1111-4111-8111-111111111111*,entity_type.ilike.*11111111-1111-4111-8111-111111111111*",
     );
     expect(buildAdminAuditLogSearchFilter("*,action.eq.admin")).toBe(
-      "id.ilike.*action eq admin*,actor_id.ilike.*action eq admin*,action.ilike.*action eq admin*,entity_type.ilike.*action eq admin*,entity_id.ilike.*action eq admin*",
+      "action.ilike.*action eq admin*,entity_type.ilike.*action eq admin*",
     );
     expect(buildAdminAuditLogSearchFilter("  !!!  ")).toBeNull();
     expect(() => buildAdminAuditLogSearchFilter("x".repeat(101))).toThrow("100 حرف");
