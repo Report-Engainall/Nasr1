@@ -85,7 +85,7 @@ describe("SystemHealthScreen multi-source acceptance", () => {
     expect(screen.getByText("المصدر غير متاح")).toBeInTheDocument();
     expect(screen.getByText("انتهت مهلة القراءة")).toBeInTheDocument();
     expect(screen.getByText("غير متاح · UNAVAILABLE")).toBeInTheDocument();
-    expect(screen.getByText("3 / 5")).toBeInTheDocument();
+    expect(screen.getByText("2 / 5")).toBeInTheDocument();
   });
 
   it("refreshes all source observations and replaces the old snapshot", async () => {
