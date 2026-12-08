@@ -104,7 +104,8 @@ describe("storefront customer home hub", () => {
     const recentQuotes = screen.getByTestId("customer-recent-quotes");
     expect(await within(recentQuotes).findByText("عرض رقم Q-1001")).toBeInTheDocument();
     expect(within(recentQuotes).getByText("تم التسعير")).toBeInTheDocument();
-    expect(within(recentQuotes).getByRole("link", { name: "فتح عرض السعر Q-1001" })).toHaveAttribute("href", "/quotes");
+    expect(within(recentQuotes).getByRole("article", { name: "ملخص عرض السعر Q-1001" })).toBeInTheDocument();
+    expect(within(recentQuotes).getByRole("link", { name: "عرض كل العروض" })).toHaveAttribute("href", "/quotes");
     expect(mocks.getTenantScope).toHaveBeenCalledTimes(1);
     expect(mocks.from).toHaveBeenCalledWith("sales_quotes");
     expect(mocks.quoteQuery.select).toHaveBeenCalledWith("id,quote_number,status,created_at");
