@@ -500,10 +500,10 @@ export function StorefrontCustomerHub() {
         ) : (
           <div style={{ display: "grid", gap: 8 }}>
             {recentQuotes.map((quote) => (
-              <Link key={quote.id} to="/quotes"
-                aria-label={"فتح عرض السعر " + quote.quote_number}
+              <article key={quote.id}
+                aria-label={"ملخص عرض السعر " + quote.quote_number}
                 style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "10px 11px",
-                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", textDecoration: "none", minWidth: 0 }}>
+                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", minWidth: 0 }}>
                 <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
                   <strong style={{ fontSize: 12 }}>عرض رقم {quote.quote_number}</strong>
                   <small style={{ color: "#718487", fontSize: 10 }}>تاريخ الطلب: {customerServiceCaseDate(quote.created_at)}</small>
@@ -511,7 +511,7 @@ export function StorefrontCustomerHub() {
                 <strong style={{ color: quote.status === "quoted" ? "#17684d" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
                   {CUSTOMER_QUOTE_STATUS_LABELS[quote.status] ?? "الحالة قيد التحديث"}
                 </strong>
-              </Link>
+              </article>
             ))}
           </div>
         )}
