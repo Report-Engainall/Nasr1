@@ -13,13 +13,14 @@ const mocks = vi.hoisted(() => ({
   orderQuery: { select: vi.fn(), order: vi.fn(), limit: vi.fn() },
   quoteQuery: { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn() },
   getTenantScope: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
   useAuth: () => ({ user: mocks.user, sessionRevision: mocks.sessionRevision }),
 }));
 
-vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from }, getCurrentTenantScope: mocks.getTenantScope }));
+vi.mock("@/lib/supabase", () => ({ supabase: { from: mocks.from, rpc: mocks.rpc }, getCurrentTenantScope: mocks.getTenantScope }));
 
 vi.mock("@/lib/customer-service-portal", () => ({
   fetchMyCustomerServiceCasesPage: mocks.fetchServiceCasesPage,
@@ -51,6 +52,25 @@ const CUSTOMER = {
   roles: ["customer"],
 };
 
+const EMPTY_RETURN_PAGE = {
+  as_of: "2026-12-08T00:00:00.000Z", total_count: 0, page_size: 3,
+  has_more: false, next_cursor: null, side_effects: "NONE", requests: [],
+};
+const RECENT_RETURN_PAGE = {
+  as_of: "2026-12-08T00:00:00.000Z", total_count: 1, page_size: 3,
+  has_more: false, next_cursor: null, side_effects: "NONE",
+  requests: [{
+    order_id: "a0000000-0000-4000-8000-000000000101", order_number: "A-1001",
+    order_status: "delivered", order_created_at: "2026-12-01T09:00:00.000Z",
+    request: {
+      id: "a0000000-0000-4000-8000-000000000201", request_number: "RET-2026-0001",
+      status: "under_review", reason: "damaged", notes: null, review_note: null,
+      customer_cancelled_at: null, customer_cancellation_reason: null,
+      created_at: "2026-12-07T11:00:00.000Z", items: [],
+    },
+  }],
+};
+
 const PROFILE = {
   customer_code: "C-001",
   status: "approved" as const,
@@ -70,6 +90,7 @@ describe("storefront customer home hub", () => {
       cases: [{ id: "service-case-1", caseCode: "CASE-A1B2C3D4E5", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
     });
     mocks.getTenantScope.mockReset().mockResolvedValue({ organizationId: "verified-current-organization" });
+    mocks.rpc.mockReset().mockResolvedValue({ data: RECENT_RETURN_PAGE, error: null });
     mocks.from.mockReset().mockImplementation((table: string) => table === "orders" ? mocks.orderQuery : mocks.quoteQuery);
     mocks.orderQuery.select.mockReset().mockReturnValue(mocks.orderQuery);
     mocks.orderQuery.order.mockReset().mockReturnValue(mocks.orderQuery);
@@ -116,6 +137,15 @@ describe("storefront customer home hub", () => {
     expect(within(serviceCases).getByText("بانتظار ردك")).toBeInTheDocument();
     expect(within(serviceCases).getByRole("link", { name: "فتح حالة الخدمة CASE-A1B2C3D4E5" })).toHaveAttribute("href", "/service-cases?caseCode=CASE-A1B2C3D4E5");
     expect(mocks.fetchServiceCasesPage).toHaveBeenCalledWith({ limit: 3 });
+    const recentReturns = screen.getByTestId("customer-recent-returns");
+    expect(await within(recentReturns).findByText("إرجاع RET-2026-0001")).toBeInTheDocument();
+    expect(within(recentReturns).getByText("قيد المراجعة")).toBeInTheDocument();
+    expect(within(recentReturns).getByText(/الطلب A-1001/)).toBeInTheDocument();
+    expect(within(recentReturns).getByRole("article", { name: "ملخص طلب الإرجاع RET-2026-0001" })).toBeInTheDocument();
+    expect(within(recentReturns).getByRole("link", { name: "عرض سجل المرتجعات" })).toHaveAttribute("href", "/returns");
+    expect(mocks.rpc).toHaveBeenCalledWith("list_my_customer_return_history", {
+      p_after_created_at: null, p_after_id: null, p_limit: 3, p_search: null, p_status: null,
+    });
 
     const navigation = screen.getByRole("navigation", { name: "اختصارات حساب التاجر" });
     const links = within(navigation).getAllByRole("link");
@@ -182,6 +212,26 @@ describe("storefront customer home hub", () => {
     expect(within(recentQuotes).getByRole("link", { name: "اطلب عرض سعر تجاري" })).toHaveAttribute("href", "/quotes");
   });
 
+  it("retries a failed customer return read and displays the refreshed request", async () => {
+    mocks.rpc
+      .mockResolvedValueOnce({ data: null, error: { message: "temporary return read failure" } })
+      .mockResolvedValueOnce({ data: RECENT_RETURN_PAGE, error: null });
+    render(<StorefrontCustomerHub />);
+    const recentReturns = screen.getByTestId("customer-recent-returns");
+    expect(await within(recentReturns).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر طلبات الإرجاع.");
+    fireEvent.click(within(recentReturns).getByRole("button", { name: "إعادة تحميل المرتجعات" }));
+    expect(await within(recentReturns).findByText("إرجاع RET-2026-0001")).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows an honest empty state when the customer has no return requests", async () => {
+    mocks.rpc.mockResolvedValue({ data: EMPTY_RETURN_PAGE, error: null });
+    render(<StorefrontCustomerHub />);
+    const recentReturns = screen.getByTestId("customer-recent-returns");
+    expect(await within(recentReturns).findByText("لا توجد طلبات إرجاع مسجلة على هذا الحساب.")).toBeInTheDocument();
+    expect(within(recentReturns).getByRole("link", { name: "فتح سجل المرتجعات" })).toHaveAttribute("href", "/returns");
+  });
+
   it("retries a failed customer service case read and opens the refreshed case", async () => {
     mocks.fetchServiceCasesPage
       .mockRejectedValueOnce(new Error("temporary read failure"))
@@ -235,6 +285,7 @@ describe("customer home hub access policy", () => {
     expect(screen.queryByTestId("storefront-customer-hub")).not.toBeInTheDocument();
     expect(mocks.fetchProfile).not.toHaveBeenCalled();
     expect(mocks.fetchServiceCasesPage).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.getTenantScope).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
   });
