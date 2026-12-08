@@ -33,6 +33,7 @@ describe("buildCustomerOrdersPageCsv", () => {
 
   it("rejects malformed rows and over-sized pages rather than exporting partial assumptions", () => {
     expect(() => buildCustomerOrdersPageCsv([{ ...row, total_items: 1.5 }])).toThrow(/غير صالحة/);
+    expect(() => buildCustomerOrdersPageCsv([{ ...row, order_number: "" }])).toThrow(/غير صالحة/);
     expect(() => buildCustomerOrdersPageCsv(Array.from({ length: 26 }, () => row))).toThrow(/25/);
   });
 
