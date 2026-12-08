@@ -11,7 +11,7 @@ import {
   X, ExternalLink, Save, Download, Printer,
 } from 'lucide-react';
 import {
-  fetchAiAlerts, fetchAiTasks, fetchNotifications, fetchAdminOrderById, fetchOrderItems,
+  fetchAiAlerts, fetchAiTasks, fetchNotifications, fetchOlderNotifications, NOTIFICATION_PAGE_SIZE, fetchAdminOrderById, fetchOrderItems,
   fetchOnyxSnapshots, type OnyxSnapshotSummary,
   fetchSettings, fetchSuppliers, fetchAdminStorefrontAnnouncements, saveStorefrontAnnouncement,
   markAllNotificationsRead, markNotificationRead, resolveAiAlert, toggleAiTaskStatus,
@@ -120,12 +120,20 @@ function NotificationsContent({
   error,
   onRead,
   onOpenTask,
+  hasMoreOlder,
+  loadingOlder,
+  olderError,
+  onLoadOlder,
 }: {
   data: Notification[] | null | undefined;
   loading: boolean;
   error: string | null;
   onRead: (id: string) => void;
   onOpenTask: (taskId: string) => void;
+  hasMoreOlder: boolean;
+  loadingOlder: boolean;
+  olderError: string | null;
+  onLoadOlder: () => void;
 }) {
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
@@ -133,18 +141,104 @@ function NotificationsContent({
   if (data.length === 0) return <Empty text="لا توجد تنبيهات حالياً." />;
 
   return (
-    <div className="notif-list">
-      {data.map((notification) => (
-        <NotificationRow key={notification.id} notification={notification} onRead={onRead} onOpenTask={onOpenTask} />
-      ))}
-    </div>
+    <>
+      <div className="notif-list">
+        {data.map((notification) => (
+          <NotificationRow key={notification.id} notification={notification} onRead={onRead} onOpenTask={onOpenTask} />
+        ))}
+      </div>
+      {hasMoreOlder && (
+        <div className="mt-4 flex flex-col items-center gap-2">
+          {olderError && <p className="text-sm text-destructive" role="alert">{olderError}</p>}
+          <button
+            type="button"
+            onClick={onLoadOlder}
+            disabled={loadingOlder}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loadingOlder
+              ? "جارٍ تحميل التنبيهات الأقدم…"
+              : olderError
+                ? "إعادة محاولة تحميل الأقدم"
+                : "تحميل التنبيهات الأقدم"}
+          </button>
+        </div>
+      )}
+      {!hasMoreOlder && data.length >= NOTIFICATION_PAGE_SIZE && (
+        <p className="mt-4 text-center text-xs text-muted-foreground" role="status">
+          تم الوصول إلى نهاية سجل التنبيهات المتاح لهذا الحساب.
+        </p>
+      )}
+    </>
   );
 }
 
 export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) => void; onOpenTask: (taskId: string) => void }) {
   const { data, loading, error, refetch } = useFetch(fetchNotifications);
   useRefreshWhileActive({ refresh: refetch, busy: loading });
-  const unread = data?.filter((n) => !n.is_read).length ?? 0;
+  const [olderRows, setOlderRows] = useState<Notification[]>([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  const paginationGeneration = useRef(0);
+
+  useEffect(() => {
+    paginationGeneration.current += 1;
+    setOlderRows([]);
+    setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
+    setLoadingOlder(false);
+    setOlderError(null);
+  }, [data]);
+
+  const visibleNotifications = useMemo(() => {
+    const seen = new Set<string>();
+    return [...(data ?? []), ...olderRows].filter((notification) => {
+      if (seen.has(notification.id)) return false;
+      seen.add(notification.id);
+      return true;
+    });
+  }, [data, olderRows]);
+
+  const unread = visibleNotifications.filter((notification) => !notification.is_read).length;
+
+  const loadOlder = useCallback(async () => {
+    if (loadingOlder || !hasMoreOlder) return;
+    const lastVisible = visibleNotifications[visibleNotifications.length - 1];
+    if (!lastVisible) {
+      setHasMoreOlder(false);
+      return;
+    }
+
+    const generation = paginationGeneration.current;
+    setLoadingOlder(true);
+    setOlderError(null);
+    try {
+      const nextPage = await fetchOlderNotifications({
+        createdAt: lastVisible.created_at,
+        id: lastVisible.id,
+      });
+      if (generation !== paginationGeneration.current) return;
+
+      const knownIds = new Set(visibleNotifications.map((notification) => notification.id));
+      const additions = nextPage.filter((notification) => {
+        if (knownIds.has(notification.id)) return false;
+        knownIds.add(notification.id);
+        return true;
+      });
+      if (additions.length > 0) {
+        setOlderRows((current) => [...current, ...additions]);
+      }
+      // A full page with no new IDs means the cursor did not advance; stop rather
+      // than offering an infinite button that would repeatedly fetch the same rows.
+      setHasMoreOlder(nextPage.length === NOTIFICATION_PAGE_SIZE && additions.length > 0);
+    } catch {
+      if (generation === paginationGeneration.current) {
+        setOlderError("تعذر تحميل التنبيهات الأقدم من المصدر. تحقق من الاتصال ثم أعد المحاولة.");
+      }
+    } finally {
+      if (generation === paginationGeneration.current) setLoadingOlder(false);
+    }
+  }, [hasMoreOlder, loadingOlder, visibleNotifications]);
 
   async function readAll() {
     try {
@@ -171,7 +265,11 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
       title="التنبيهات"
       description="كل رسائل النظام والتنبيهات في مكان واحد"
       icon={Bell}
-      note={data ? `${data.length} تنبيه — ${unread} غير مقروء` : "عدد التنبيهات غير متاح"}
+      note={data
+        ? visibleNotifications.length === 0
+          ? "0 تنبيه — 0 غير مقروء"
+          : `${visibleNotifications.length} تنبيه معروض — ${unread} غير مقروء ضمن المعروض`
+        : "عدد التنبيهات غير متاح"}
       toolbar={
         <>
           <Button variant="secondary" onClick={refetch}><RefreshCw size={16} /> تحديث</Button>
@@ -179,7 +277,17 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
         </>
       }
     >
-      <NotificationsContent data={data} loading={loading} error={error} onRead={readOne} onOpenTask={onOpenTask} />
+      <NotificationsContent
+        data={visibleNotifications}
+        loading={loading}
+        error={error}
+        onRead={readOne}
+        onOpenTask={onOpenTask}
+        hasMoreOlder={hasMoreOlder}
+        loadingOlder={loadingOlder}
+        olderError={olderError}
+        onLoadOlder={loadOlder}
+      />
     </AdminPage>
   );
 }
