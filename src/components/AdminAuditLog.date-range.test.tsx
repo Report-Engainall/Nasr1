@@ -118,6 +118,8 @@ describe("AdminAuditLog full date-range server query", () => {
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("تاريخ البداية يجب ألا يتجاوز تاريخ النهاية");
+    expect(screen.getByText("نطاق التاريخ غير صالح؛ صحح تاريخ البداية والنهاية.")).toBeInTheDocument();
+    expect(screen.queryByText(/إجمالي السجلات داخل النطاق الزمني المحدد: 0/)).not.toBeInTheDocument();
     expect(mocks.range).not.toHaveBeenCalled();
   });
 });
