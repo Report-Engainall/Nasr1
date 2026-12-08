@@ -190,6 +190,7 @@ describe("P4 admin engine source observations", () => {
 
 describe("P4 monitoring screens", () => {
   it("uses the real budget RPC result but keeps aggregate health unknown without verified evidence", async () => {
+    setReadableSources();
     mocks.fetchAiGatewayBudget.mockResolvedValue({
       ok: true,
       status: "READY",
@@ -205,6 +206,7 @@ describe("P4 monitoring screens", () => {
   });
 
   it("never renders an untrusted raw failure message from the health source", async () => {
+    setReadableSources();
     const unsafeMessage = "Authorization: Bearer test-secret customer@example.test payload=private stack trace";
     mocks.fetchAiGatewayBudget.mockResolvedValue({
       ok: false,
@@ -223,6 +225,7 @@ describe("P4 monitoring screens", () => {
   });
 
   it("does not describe permission denial as a system outage", async () => {
+    setReadableSources();
     mocks.fetchAiGatewayBudget.mockResolvedValue({
       ok: false,
       status: "DENIED",
@@ -235,6 +238,7 @@ describe("P4 monitoring screens", () => {
   });
 
   it("shows source outage without displaying a healthy state", async () => {
+    setReadableSources();
     mocks.fetchAiGatewayBudget.mockResolvedValue({
       ok: false,
       status: "UNAVAILABLE",
@@ -248,6 +252,7 @@ describe("P4 monitoring screens", () => {
   });
 
   it("converts a stalled health read into an explicit unavailable state", async () => {
+    setReadableSources();
     vi.useFakeTimers();
     mocks.fetchAiGatewayBudget.mockImplementation(() => new Promise(() => {}));
     render(<SystemHealthScreen />);
