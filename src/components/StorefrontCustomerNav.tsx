@@ -85,7 +85,7 @@ export function StorefrontHeaderAccountActions({
 
   return (
     <>
-      <Link to="/notifications" aria-label={notificationLabel} title={notificationLabel} style={linkStyle}>
+      <Link to="/notifications" aria-label={notificationLabel} aria-live="polite" aria-atomic="true" title={notificationLabel} style={linkStyle}>
         <span style={{ position: 'relative', display: 'inline-flex' }}>
           <Bell size={16} aria-hidden="true" />
           {notificationBadge ? (
