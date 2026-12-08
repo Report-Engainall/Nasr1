@@ -30,12 +30,21 @@ describe("admin audit log page export", () => {
     }]);
 
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    expect(csv).toContain('"نطاق التصدير","الصفحة الحالية فقط بعد تطبيق مرشحات البحث ونوع الإجراء؛ لا يمثل كامل سجل المؤسسة."');
+    expect(csv).toContain('"نطاق التصدير","الصفحة الحالية فقط بعد تطبيق مرشحات البحث ونوع الإجراء والنطاق الزمني؛ لا يمثل كامل سجل المؤسسة."');
+    expect(csv).toContain('"بداية النطاق الزمني","غير محدد"');
+    expect(csv).toContain('"نهاية النطاق الزمني","غير محدد"');
+    expect(csv).toContain('"تفسير التاريخ","تاريخ محلي حسب توقيت الجهاز"');
     expect(csv).toContain('"رقم الصفحة","3"');
     expect(csv).toContain('"عدد السجلات","1"');
     expect(csv).toContain('"التاريخ","الإجراء","نوع الكيان","معرف الكيان (مختصر)","منفذ الحدث (مختصر)"');
     expect(csv).toContain('"a1b2c3d4","12345678"');
     expect(csv.endsWith("\r\n")).toBe(true);
+  });
+
+  it("records the applied local date range in the page export", () => {
+    const csv = buildAdminAuditLogPageCsv(2, [], { fromDate: "2026-12-01", toDate: "2026-12-08" });
+    expect(csv).toContain('"بداية النطاق الزمني","2026-12-01"');
+    expect(csv).toContain('"نهاية النطاق الزمني","2026-12-08"');
   });
 
   it("escapes CSV quotes and neutralizes spreadsheet formulas in text cells", () => {

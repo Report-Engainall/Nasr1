@@ -4,6 +4,7 @@ import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from '@/compon
 import { useAuth } from '@/lib/auth';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
 import { buildAdminAuditLogPageCsv, projectAdminAuditLogExportRow } from '@/lib/admin-audit-log-export';
+import { filterAdminAuditLogByLocalDateRange } from '@/lib/admin-audit-log-filters';
 
 const AUDIT_PAGE_SIZE = 200;
 
@@ -51,12 +52,22 @@ function AuditLogFilters({
   actionFilter,
   onActionFilterChange,
   actions,
+  fromDate,
+  onFromDateChange,
+  toDate,
+  onToDateChange,
+  invalidDateRange,
 }: {
   search: string;
   onSearchChange: (value: string) => void;
   actionFilter: string;
   onActionFilterChange: (value: string) => void;
   actions: string[];
+  fromDate: string;
+  onFromDateChange: (value: string) => void;
+  toDate: string;
+  onToDateChange: (value: string) => void;
+  invalidDateRange: boolean;
 }) {
   return (
     <section className="panel no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 16 }}>
@@ -71,6 +82,32 @@ function AuditLogFilters({
           {actions.map((action) => <option value={action} key={action}>{actionLabels[action] ?? action}</option>)}
         </select>
       </label>
+      <label style={{ display: 'grid', gap: 6 }}>
+        <span>من تاريخ (توقيت الجهاز)</span>
+        <input type="date" aria-label="من تاريخ سجل التدقيق" value={fromDate}
+          onChange={(event) => onFromDateChange(event.target.value)} />
+      </label>
+      <label style={{ display: 'grid', gap: 6 }}>
+        <span>إلى تاريخ (توقيت الجهاز)</span>
+        <input type="date" aria-label="إلى تاريخ سجل التدقيق" value={toDate}
+          onChange={(event) => onToDateChange(event.target.value)} />
+      </label>
+      <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
+        <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground, #64748b)' }}>
+          يُطبق النطاق على السجلات المحمّلة في الصفحة الحالية فقط.
+        </p>
+        {(fromDate || toDate) && (
+          <button type="button" onClick={() => { onFromDateChange(''); onToDateChange(''); }}
+            style={{ border: 0, background: 'transparent', color: 'var(--aghbari-brand, #078a98)', font: 'inherit', cursor: 'pointer' }}>
+            مسح نطاق التاريخ
+          </button>
+        )}
+      </div>
+      {invalidDateRange && (
+        <p role="alert" style={{ margin: 0, color: 'var(--danger, #b42318)', fontSize: 12 }}>
+          تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.
+        </p>
+      )}
     </section>
   );
 }
@@ -202,6 +239,11 @@ type AuditLogBodyProps = {
   actionFilter: string;
   onActionFilterChange: (value: string) => void;
   actions: string[];
+  fromDate: string;
+  onFromDateChange: (value: string) => void;
+  toDate: string;
+  onToDateChange: (value: string) => void;
+  invalidDateRange: boolean;
   loading: boolean;
   error: string;
   rows: AuditLogRow[];
@@ -219,6 +261,11 @@ function AuditLogBody(props: AuditLogBodyProps) {
         actionFilter={props.actionFilter}
         onActionFilterChange={props.onActionFilterChange}
         actions={props.actions}
+        fromDate={props.fromDate}
+        onFromDateChange={props.onFromDateChange}
+        toDate={props.toDate}
+        onToDateChange={props.onToDateChange}
+        invalidDateRange={props.invalidDateRange}
       />
       <AuditLogContent
         loading={props.loading}
@@ -254,6 +301,8 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   const [search, setSearch] = useState(initialSearch ?? '');
   useEffect(() => { if (initialSearch?.trim()) setSearch(initialSearch); }, [initialSearch]);
   const [actionFilter, setActionFilter] = useState('all');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState<number | null>(null);
 
@@ -307,15 +356,17 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     [rows],
   );
   const pageCount = totalCount === null ? 1 : Math.max(1, Math.ceil(totalCount / AUDIT_PAGE_SIZE));
+  const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase('ar');
-    return rows.filter((row) => {
+    const matchingSearchAndAction = rows.filter((row) => {
       if (actionFilter !== 'all' && row.action !== actionFilter) return false;
       if (!needle) return true;
       return [row.id, row.action, row.entity_type ?? '', row.entity_id ?? '', row.actor_id ?? '']
         .some((value) => value.toLocaleLowerCase('ar').includes(needle));
     });
-  }, [rows, search, actionFilter]);
+    return filterAdminAuditLogByLocalDateRange(matchingSearchAndAction, fromDate, toDate);
+  }, [rows, search, actionFilter, fromDate, toDate]);
 
   const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount });
 
@@ -327,6 +378,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         actionLabels[row.action] ?? row.action,
         dateLabel(row.created_at),
       )),
+      { fromDate, toDate },
     );
     const objectUrl = window.URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const anchor = window.document.createElement('a');
@@ -368,6 +420,11 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         actionFilter={actionFilter}
         onActionFilterChange={setActionFilter}
         actions={actions}
+        fromDate={fromDate}
+        onFromDateChange={setFromDate}
+        toDate={toDate}
+        onToDateChange={setToDate}
+        invalidDateRange={invalidDateRange}
         loading={loading}
         error={error}
         rows={filtered}
