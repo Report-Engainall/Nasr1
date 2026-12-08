@@ -59,6 +59,7 @@ import { fetchCustomerAddresses, type CustomerAddress } from '@/lib/customer-add
 import { readPendingSavedProductChanges, setStorefrontSavedProduct, storefrontWishlistStorageKey, syncStorefrontSavedProducts } from '@/lib/saved-products';
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '@/lib/product-unit-conversions';
 import { canRecordRecentlyViewedProducts, recordRecentlyViewedProduct } from '@/lib/recently-viewed-products';
+import { fetchMyUnreadCustomerNotificationCount } from '@/lib/customer-unread-notifications';
 import { StorefrontRecentlyViewed } from '@/components/StorefrontRecentlyViewed';
 import { StorefrontBackInStock, StorefrontBottomNav, StorefrontHeaderAccountActions, StorefrontSideNav } from '@/components/StorefrontCustomerNav';
 import { readStorefrontCompareIds, storefrontCompareStorageKey, writeStorefrontCompareIds } from '@/lib/storefront-compare';
@@ -175,6 +176,24 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     roles: effectiveRoles,
     isStaff: user?.isStaff === true,
   });
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState<number | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!authReady || !shouldShowCustomerHomeHub(user)) {
+      setUnreadNotificationCount(null);
+      return () => { active = false; };
+    }
+    setUnreadNotificationCount(null);
+    void fetchMyUnreadCustomerNotificationCount()
+      .then((count) => {
+        if (active) setUnreadNotificationCount(count);
+      })
+      .catch(() => {
+        // Unknown is not zero: omit the badge if the scoped count cannot be verified.
+        if (active) setUnreadNotificationCount(null);
+      });
+    return () => { active = false; };
+  }, [authReady, user?.id, user?.profileId, user?.isStaff, effectiveRoles.join('|')]);
   const navigate = useNavigate();
   const [view, setView] = useState<StoreView>(initialView);
   const [query, setQuery] = useState(() => normalizeCatalogSearchQuery(initialQuery ?? ''));
@@ -1174,10 +1193,10 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
             onProductSelect={openProduct}
             onCategorySelect={(category) => submitPredictiveSearch(query, category.id)}
           />
-          <div className="sf-header-links"><a href="https://wa.me/967773636735" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0d9488', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><Phone size={15} /> واتساب</a><Link to="/search/advanced" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><SlidersHorizontal size={15} /> بحث متقدم</Link><button onClick={() => void navigate({ to: '/wishlist' })}><Heart size={16} /> المفضلة <b>{wishlist.length}</b></button><button onClick={() => void navigate({ to: '/compare' })}><GitCompare size={16} /> مقارنة</button><button onClick={() => { setMatrixFeedback(null); setView('matrix'); }}><ClipboardList size={16} /> طلب سريع</button><Link to="/orders" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><FileText size={16} /> طلباتي</Link><StorefrontHeaderAccountActions customerAuthenticated={shouldShowCustomerHomeHub(user)} />{!user && <Link to="/login" style={{ color: '#0b97a5', fontWeight: 800, fontSize: 11 }}>دخول</Link>}</div>
+          <div className="sf-header-links"><a href="https://wa.me/967773636735" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0d9488', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><Phone size={15} /> واتساب</a><Link to="/search/advanced" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><SlidersHorizontal size={15} /> بحث متقدم</Link><button onClick={() => void navigate({ to: '/wishlist' })}><Heart size={16} /> المفضلة <b>{wishlist.length}</b></button><button onClick={() => void navigate({ to: '/compare' })}><GitCompare size={16} /> مقارنة</button><button onClick={() => { setMatrixFeedback(null); setView('matrix'); }}><ClipboardList size={16} /> طلب سريع</button><Link to="/orders" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><FileText size={16} /> طلباتي</Link><StorefrontHeaderAccountActions customerAuthenticated={shouldShowCustomerHomeHub(user)} unreadCount={unreadNotificationCount} />{!user && <Link to="/login" style={{ color: '#0b97a5', fontWeight: 800, fontSize: 11 }}>دخول</Link>}</div>
           {shouldShowCustomerHomeHub(user) ? (
             <div className="sf-mobile-account-actions">
-              <StorefrontHeaderAccountActions customerAuthenticated compact />
+              <StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={unreadNotificationCount} />
             </div>
           ) : null}
           <button className="sf-cart-btn" onClick={() => void navigate({ to: '/cart' })}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
