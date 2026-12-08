@@ -47,8 +47,8 @@ describe("buildCustomerCompanyMembersCsv", () => {
       invitations: [],
     });
 
-    expect(csv).toContain('"'=1+1"');
-    expect(csv).toContain('"'=HYPERLINK(""https://attacker.invalid"",""open"")"');
+    expect(csv).toContain(`"'=1+1"`);
+    expect(csv).toContain(`"'=HYPERLINK(""https://attacker.invalid"",""open"")"`);
   });
 
   it("exports a truthful header-only CSV when no rows are supplied", () => {
