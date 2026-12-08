@@ -55,3 +55,39 @@ export function filterAdminAuditLogByLocalDateRange<T extends AdminAuditLogTimes
     return true;
   });
 }
+
+
+export interface AdminAuditLogDateBounds {
+  fromInclusive: string | null;
+  toExclusive: string | null;
+}
+
+/**
+ * Builds local-calendar timestamp bounds for a server query. The end date is
+ * exclusive at the following local midnight so the selected final day is whole.
+ */
+export function buildAdminAuditLogDateBounds(
+  fromDate: string,
+  toDate: string,
+): AdminAuditLogDateBounds {
+  const start = localDayStart(fromDate);
+  const endStart = localDayStart(toDate);
+  if (start === undefined || endStart === undefined) {
+    throw new RangeError("تاريخ البداية أو النهاية غير صالح.");
+  }
+  if (start !== null && endStart !== null && start > endStart) {
+    throw new RangeError("تاريخ البداية لا يمكن أن يأتي بعد تاريخ النهاية.");
+  }
+
+  let toExclusive: string | null = null;
+  if (endStart !== null) {
+    const end = new Date(endStart);
+    end.setDate(end.getDate() + 1);
+    toExclusive = end.toISOString();
+  }
+
+  return {
+    fromInclusive: start === null ? null : new Date(start).toISOString(),
+    toExclusive,
+  };
+}

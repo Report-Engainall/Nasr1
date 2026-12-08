@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Printer, RefreshCw, ScrollText, Search, ShieldCheck } from 'lucide-react';
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from '@/components/AdminPages';
 import { useAuth } from '@/lib/auth';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
 import { buildAdminAuditLogPageCsv, projectAdminAuditLogExportRow } from '@/lib/admin-audit-log-export';
-import { filterAdminAuditLogByLocalDateRange } from '@/lib/admin-audit-log-filters';
+import { buildAdminAuditLogDateBounds } from '@/lib/admin-audit-log-filters';
 
 const AUDIT_PAGE_SIZE = 200;
 
@@ -94,7 +94,7 @@ function AuditLogFilters({
       </label>
       <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
         <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground, #64748b)' }}>
-          يُطبق النطاق على السجلات المحمّلة في الصفحة الحالية فقط.
+          التاريخ ونوع الإجراء يطبّقان على كامل سجل المؤسسة قبل الترقيم؛ البحث النصي يقتصر على الصفحة الحالية.
         </p>
         {(fromDate || toDate) && (
           <button type="button" onClick={() => { onFromDateChange(''); onToDateChange(''); }}
@@ -105,7 +105,7 @@ function AuditLogFilters({
       </div>
       {invalidDateRange && (
         <p role="alert" style={{ margin: 0, color: 'var(--danger, #b42318)', fontSize: 12 }}>
-          تاريخ البداية يجب ألا يتجاوز تاريخ النهاية.
+          تاريخ البداية أو النهاية غير صالح؛ تحقق من اليوم والشهر وترتيب النطاق.
         </p>
       )}
     </section>
@@ -305,8 +305,10 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState<number | null>(null);
+  const loadSequence = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadSequence.current;
     if (!canReadAudit) {
       setRows([]);
       setTotalCount(0);
@@ -318,15 +320,23 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     setLoading(true);
     setError('');
     try {
+      const dateBounds = buildAdminAuditLogDateBounds(fromDate, toDate);
       const { organizationId } = await getCurrentTenantScope();
-      const { data, error: queryError, count } = await supabase
+      let query = supabase
         .from('audit_logs')
         .select('id,actor_id,action,entity_type,entity_id,created_at', { count: 'exact' })
-        .eq('organization_id', organizationId)
+        .eq('organization_id', organizationId);
+
+      if (actionFilter !== 'all') query = query.eq('action', actionFilter);
+      if (dateBounds.fromInclusive) query = query.gte('created_at', dateBounds.fromInclusive);
+      if (dateBounds.toExclusive) query = query.lt('created_at', dateBounds.toExclusive);
+
+      const { data, error: queryError, count } = await query
         .order('created_at', { ascending: false })
         .order('id', { ascending: false })
         .range((page - 1) * AUDIT_PAGE_SIZE, page * AUDIT_PAGE_SIZE - 1);
 
+      if (requestId !== loadSequence.current) return;
       if (queryError) throw queryError;
       if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
         throw new Error('لم يؤكد الخادم العدد الإجمالي لسجل التدقيق.');
@@ -340,33 +350,41 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         return;
       }
       setRows((data ?? []) as AuditLogRow[]);
-    } catch {
-      setError('تعذر تحميل سجل التدقيق. حاول التحديث.');
+    } catch (loadError) {
+      if (requestId !== loadSequence.current) return;
+      // The date controls already render the validation message; don't duplicate it as a source error.
+      setError(loadError instanceof RangeError ? '' : 'تعذر تحميل سجل التدقيق. حاول التحديث.');
       setRows([]);
       setTotalCount(null);
     } finally {
-      setLoading(false);
+      if (requestId === loadSequence.current) setLoading(false);
     }
-  }, [canReadAudit, page]);
+  }, [actionFilter, canReadAudit, fromDate, page, toDate]);
 
   useEffect(() => { void load(); }, [load]);
 
   const actions = useMemo(
-    () => [...new Set(rows.map((row) => row.action))].sort((a, b) => a.localeCompare(b, 'ar')),
-    [rows],
+    () => [...new Set([...Object.keys(actionLabels), ...rows.map((row) => row.action), ...(actionFilter === 'all' ? [] : [actionFilter])])]
+      .sort((a, b) => a.localeCompare(b, 'ar')),
+    [actionFilter, rows],
   );
   const pageCount = totalCount === null ? 1 : Math.max(1, Math.ceil(totalCount / AUDIT_PAGE_SIZE));
-  const invalidDateRange = Boolean(fromDate && toDate && fromDate > toDate);
+  const invalidDateRange = useMemo(() => {
+    try {
+      buildAdminAuditLogDateBounds(fromDate, toDate);
+      return false;
+    } catch {
+      return Boolean(fromDate || toDate);
+    }
+  }, [fromDate, toDate]);
   const filtered = useMemo(() => {
     const needle = search.trim().toLocaleLowerCase('ar');
-    const matchingSearchAndAction = rows.filter((row) => {
-      if (actionFilter !== 'all' && row.action !== actionFilter) return false;
+    return rows.filter((row) => {
       if (!needle) return true;
       return [row.id, row.action, row.entity_type ?? '', row.entity_id ?? '', row.actor_id ?? '']
         .some((value) => value.toLocaleLowerCase('ar').includes(needle));
     });
-    return filterAdminAuditLogByLocalDateRange(matchingSearchAndAction, fromDate, toDate);
-  }, [rows, search, actionFilter, fromDate, toDate]);
+  }, [rows, search]);
 
   const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount });
 
@@ -418,12 +436,12 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         search={search}
         onSearchChange={setSearch}
         actionFilter={actionFilter}
-        onActionFilterChange={setActionFilter}
+        onActionFilterChange={(value) => { setActionFilter(value); setPage(1); }}
         actions={actions}
         fromDate={fromDate}
-        onFromDateChange={setFromDate}
+        onFromDateChange={(value) => { setFromDate(value); setPage(1); }}
         toDate={toDate}
-        onToDateChange={setToDate}
+        onToDateChange={(value) => { setToDate(value); setPage(1); }}
         invalidDateRange={invalidDateRange}
         loading={loading}
         error={error}

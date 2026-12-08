@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterAdminAuditLogByLocalDateRange } from "@/lib/admin-audit-log-filters";
+import { buildAdminAuditLogDateBounds, filterAdminAuditLogByLocalDateRange } from "@/lib/admin-audit-log-filters";
 
 describe("admin audit log local date range", () => {
   const dayStart = new Date(2026, 11, 8);
@@ -37,4 +37,35 @@ describe("admin audit log local date range", () => {
     expect(filterAdminAuditLogByLocalDateRange([{ created_at: "not-a-timestamp" }], "2026-12-08", ""))
       .toEqual([]);
   });
+
+  it("builds a full local calendar interval with an exclusive next-day end", () => {
+    const bounds = buildAdminAuditLogDateBounds("2026-12-01", "2026-12-08");
+    expect(bounds.fromInclusive).toBe(new Date(2026, 11, 1, 0, 0, 0, 0).toISOString());
+    expect(bounds.toExclusive).toBe(new Date(2026, 11, 9, 0, 0, 0, 0).toISOString());
+  });
+
+  it("allows an open start or end boundary", () => {
+    expect(buildAdminAuditLogDateBounds("2026-12-01", "")).toEqual({
+      fromInclusive: new Date(2026, 11, 1, 0, 0, 0, 0).toISOString(),
+      toExclusive: null,
+    });
+    expect(buildAdminAuditLogDateBounds("", "2026-12-08")).toEqual({
+      fromInclusive: null,
+      toExclusive: new Date(2026, 11, 9, 0, 0, 0, 0).toISOString(),
+    });
+    expect(buildAdminAuditLogDateBounds("", "")).toEqual({
+      fromInclusive: null,
+      toExclusive: null,
+    });
+  });
+
+  it.each(["2026-02-29", "2026-13-01", "08-12-2026"])("rejects invalid calendar date %s", (value) => {
+    expect(() => buildAdminAuditLogDateBounds(value, "")).toThrow(RangeError);
+  });
+
+  it("rejects a start date after the end date before any query runs", () => {
+    expect(() => buildAdminAuditLogDateBounds("2026-12-09", "2026-12-08"))
+      .toThrow("تاريخ البداية لا يمكن أن يأتي بعد تاريخ النهاية.");
+  });
+
 });
