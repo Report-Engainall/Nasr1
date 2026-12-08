@@ -42,16 +42,17 @@ function purchaseEvidence(
   ordersById: ReadonlyMap<string, string>,
   invoicesById: ReadonlyMap<string, string>,
 ): string {
-  if (asset.purchase_evidence_note?.trim()) return asset.purchase_evidence_note.trim();
+  const references: string[] = [];
+  if (asset.purchase_evidence_note?.trim()) references.push(asset.purchase_evidence_note.trim());
   if (asset.source_order_id) {
     const orderNumber = ordersById.get(asset.source_order_id);
-    return orderNumber ? "طلب " + orderNumber : "طلب مرتبط — الرقم غير متاح";
+    references.push(orderNumber ? "طلب " + orderNumber : "طلب مرتبط — الرقم غير متاح");
   }
   if (asset.source_invoice_id) {
     const invoiceNumber = invoicesById.get(asset.source_invoice_id);
-    return invoiceNumber ? "فاتورة " + invoiceNumber : "فاتورة مرتبطة — الرقم غير متاح";
+    references.push(invoiceNumber ? "فاتورة " + invoiceNumber : "فاتورة مرتبطة — الرقم غير متاح");
   }
-  return "";
+  return references.join(" · ");
 }
 
 /**
