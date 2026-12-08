@@ -352,9 +352,8 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
       setRows((data ?? []) as AuditLogRow[]);
     } catch (loadError) {
       if (requestId !== loadSequence.current) return;
-      setError(loadError instanceof RangeError
-        ? loadError.message
-        : 'تعذر تحميل سجل التدقيق. حاول التحديث.');
+      // The date controls already render the validation message; don't duplicate it as a source error.
+      setError(loadError instanceof RangeError ? '' : 'تعذر تحميل سجل التدقيق. حاول التحديث.');
       setRows([]);
       setTotalCount(null);
     } finally {
