@@ -265,6 +265,7 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   async function readAll() {
     try {
       await markAllNotificationsRead();
+      setOlderRows((current) => current.map((notification) => ({ ...notification, is_read: true })));
       await refetch();
       onNotice("تم تعليم الكل كمقروء");
     } catch (e) {
@@ -275,6 +276,9 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   async function readOne(id: string) {
     try {
       await markNotificationRead(id);
+      setOlderRows((current) => current.map((notification) =>
+        notification.id === id ? { ...notification, is_read: true } : notification,
+      ));
       await refetch();
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "تعذر تعليم التنبيه كمقروء");
