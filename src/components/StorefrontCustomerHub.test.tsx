@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   fetchProfile: vi.fn(),
   fetchServiceCasesPage: vi.fn(),
   fetchNotifications: vi.fn(),
+  markNotificationRead: vi.fn(),
   from: vi.fn(),
   orderQuery: { select: vi.fn(), order: vi.fn(), limit: vi.fn() },
   quoteQuery: { select: vi.fn(), eq: vi.fn(), order: vi.fn(), limit: vi.fn() },
@@ -29,6 +30,7 @@ vi.mock("@/lib/customer-service-portal", () => ({
 
 vi.mock("@/lib/api", () => ({
   fetchNotifications: mocks.fetchNotifications,
+  markNotificationRead: mocks.markNotificationRead,
 }));
 
 vi.mock("@/lib/customer-account-profile", () => ({
@@ -109,6 +111,7 @@ describe("storefront customer home hub", () => {
       cases: [{ id: "service-case-1", caseCode: "CASE-A1B2C3D4E5", subject: "متابعة طلب التوصيل", status: "waiting_customer", updatedAt: "2026-12-07T12:00:00.000Z" }],
     });
     mocks.fetchNotifications.mockReset().mockResolvedValue(RECENT_NOTIFICATIONS);
+    mocks.markNotificationRead.mockReset().mockResolvedValue(undefined);
     mocks.getTenantScope.mockReset().mockResolvedValue({ organizationId: "verified-current-organization" });
     mocks.rpc.mockReset().mockResolvedValue({ data: RECENT_RETURN_PAGE, error: null });
     mocks.from.mockReset().mockImplementation((table: string) => table === "orders" ? mocks.orderQuery : mocks.quoteQuery);
@@ -221,6 +224,35 @@ describe("storefront customer home hub", () => {
     const recentOrders = screen.getByTestId("customer-recent-orders");
     expect(await within(recentOrders).findByText("لا توجد طلبات سابقة على هذا الحساب.")).toBeInTheDocument();
     expect(within(recentOrders).getByRole("link", { name: "ابدأ التسوق من الكتالوج" })).toHaveAttribute("href", "/catalog");
+  });
+
+  it("marks one customer notification as read only after the existing scoped server action succeeds", async () => {
+    render(<StorefrontCustomerHub />);
+    const recentNotifications = screen.getByTestId("customer-recent-notifications");
+    const markRead = await within(recentNotifications).findByRole("button", {
+      name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
+    });
+    fireEvent.click(markRead);
+    await waitFor(() => expect(mocks.markNotificationRead).toHaveBeenCalledWith(RECENT_NOTIFICATIONS[0].id));
+    expect(await within(recentNotifications).findByText("مقروء")).toBeInTheDocument();
+    expect(within(recentNotifications).queryByRole("button", {
+      name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
+    })).not.toBeInTheDocument();
+  });
+
+  it("keeps an unread notification unchanged when the server does not confirm the read action", async () => {
+    mocks.markNotificationRead.mockRejectedValueOnce(new Error("permission denied"));
+    render(<StorefrontCustomerHub />);
+    const recentNotifications = screen.getByTestId("customer-recent-notifications");
+    const markRead = await within(recentNotifications).findByRole("button", {
+      name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
+    });
+    fireEvent.click(markRead);
+    expect(await within(recentNotifications).findByRole("alert")).toHaveTextContent("تعذر تأكيد قراءة التنبيه");
+    expect(within(recentNotifications).getByText("جديد")).toBeInTheDocument();
+    expect(within(recentNotifications).getByRole("button", {
+      name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
+    })).toBeInTheDocument();
   });
 
   it("retries a failed notification read and renders the refreshed notification", async () => {
@@ -350,5 +382,6 @@ describe("customer home hub access policy", () => {
     expect(mocks.getTenantScope).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
     expect(mocks.fetchNotifications).not.toHaveBeenCalled();
+    expect(mocks.markNotificationRead).not.toHaveBeenCalled();
   });
 });
