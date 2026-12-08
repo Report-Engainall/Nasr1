@@ -92,8 +92,8 @@ describe("AdminAuditLog full date-range server query", () => {
     expect(mocks.gte).not.toHaveBeenCalled();
     expect(mocks.lt).not.toHaveBeenCalled();
 
-    const from = screen.getByRole("textbox", { name: "من تاريخ سجل التدقيق" });
-    const to = screen.getByRole("textbox", { name: "إلى تاريخ سجل التدقيق" });
+    const from = screen.getByLabelText("من تاريخ سجل التدقيق");
+    const to = screen.getByLabelText("إلى تاريخ سجل التدقيق");
     fireEvent.change(from, { target: { value: "2026-12-08" } });
     fireEvent.change(to, { target: { value: "2026-12-09" } });
 
@@ -110,10 +110,10 @@ describe("AdminAuditLog full date-range server query", () => {
     await waitFor(() => expect(mocks.range).toHaveBeenCalledTimes(1));
     mocks.range.mockClear();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "من تاريخ سجل التدقيق" }), {
+    fireEvent.change(screen.getByLabelText("من تاريخ سجل التدقيق"), {
       target: { value: "2026-12-10" },
     });
-    fireEvent.change(screen.getByRole("textbox", { name: "إلى تاريخ سجل التدقيق" }), {
+    fireEvent.change(screen.getByLabelText("إلى تاريخ سجل التدقيق"), {
       target: { value: "2026-12-08" },
     });
 
