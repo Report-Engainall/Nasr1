@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Plus, CreditCard as Edit2, Trash2, Search, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import type { Product, Category } from '../../lib/types'
+import { parseAdminCatalogPriceDraft } from '../../lib/admin-catalog-price-input'
 import { archiveAdminCatalogProduct, createAdminCatalogCategory, saveAdminCatalogProductWithStorefrontDetails } from '../../lib/admin-catalog-commands'
 import { getAvailableStock, isLowStock, isOutOfStock } from '../../lib/pricing'
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '../../lib/product-unit-conversions'
@@ -173,9 +174,9 @@ function ProductForm({ product, categories, allProducts, onSave, onCreateCategor
   const [form, setForm] = useState({
     name: product?.name || '', item_code: product?.item_code || '', barcode: product?.barcode || '',
     unit: product?.unit || 'قطعة', category_id: product?.category_id || '',
-    description: product?.description || '', base_price: product?.base_price || 0,
-    price_wholesale_of_wholesale: product?.price_wholesale_of_wholesale || 0, price_wholesale: product?.price_wholesale || 0,
-    price_retail: product?.price_retail || 0,
+    description: product?.description || '', base_price: product ? String(product.base_price) : '',
+    price_wholesale_of_wholesale: product ? String(product.price_wholesale_of_wholesale) : '', price_wholesale: product ? String(product.price_wholesale) : '',
+    price_retail: product ? String(product.price_retail) : '',
     is_featured: product?.is_featured || false, is_active: product?.is_active ?? true,
   })
   const [storefrontDetails, setStorefrontDetails] = useState<AdminStorefrontProductDetails>(EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS);
@@ -184,6 +185,7 @@ function ProductForm({ product, categories, allProducts, onSave, onCreateCategor
   const [detailsError, setDetailsError] = useState('');
   const [alternateUnits, setAlternateUnits] = useState<ProductAlternateUnit[]>([]);
   const [alternateUnitsError, setAlternateUnitsError] = useState('');
+  const [priceError, setPriceError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -220,7 +222,18 @@ function ProductForm({ product, categories, allProducts, onSave, onCreateCategor
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (detailsLoading || detailsError) return;
-    onSave({ ...form, category_id: form.category_id || null, storefrontDetails });
+    try {
+      const prices = parseAdminCatalogPriceDraft({
+        base_price: form.base_price,
+        price_wholesale_of_wholesale: form.price_wholesale_of_wholesale,
+        price_wholesale: form.price_wholesale,
+        price_retail: form.price_retail,
+      });
+      setPriceError('');
+      onSave({ ...form, ...prices, category_id: form.category_id || null, storefrontDetails });
+    } catch (error) {
+      setPriceError(error instanceof Error ? error.message : 'تحقق من الأسعار المدخلة.');
+    }
   }
 
   return (
@@ -230,7 +243,7 @@ function ProductForm({ product, categories, allProducts, onSave, onCreateCategor
           <h2 style={{ fontSize: '18px' }}>{product ? 'تعديل منتج' : 'منتج جديد'}</h2>
           <button onClick={onClose} className="btn btn-ghost"><X size={20} /></button>
         </div>
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             <div style={{ gridColumn: 'span 2' }}><label className="label">اسم المنتج</label><input className="input" required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} /></div>
             <div><label className="label">كود الصنف</label><input className="input" required value={form.item_code} onChange={e => setForm({ ...form, item_code: e.target.value })} /></div>
@@ -238,10 +251,11 @@ function ProductForm({ product, categories, allProducts, onSave, onCreateCategor
             <div><label className="label">الباركود</label><input className="input" value={form.barcode} onChange={e => setForm({ ...form, barcode: e.target.value })} /></div>
             <div><label className="label">التصنيف</label><div style={{display:'flex',gap:6}}><select className="input" value={form.category_id} onChange={e => setForm({ ...form, category_id: e.target.value })}><option value="">—</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button type="button" className="btn btn-secondary btn-sm" onClick={async()=>{const id=await onCreateCategory();if(id)setForm(current=>({...current,category_id:id}))}}>إضافة تصنيف</button></div></div>
             <div style={{ gridColumn: 'span 2' }}><label className="label">الوصف</label><textarea className="input" rows={2} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} /></div>
-            <div><label className="label">السعر الأساسي</label><input className="input" type="number" value={form.base_price} onChange={e => setForm({ ...form, base_price: parseFloat(e.target.value) || 0 })} /></div>
-            <div><label className="label">سعر جملة الجملة</label><input className="input" type="number" value={form.price_wholesale_of_wholesale} onChange={e => setForm({ ...form, price_wholesale_of_wholesale: parseFloat(e.target.value) || 0 })} /></div>
-            <div><label className="label">سعر الجملة</label><input className="input" type="number" value={form.price_wholesale} onChange={e => setForm({ ...form, price_wholesale: parseFloat(e.target.value) || 0 })} /></div>
-            <div><label className="label">سعر التجزئة</label><input className="input" type="number" value={form.price_retail} onChange={e => setForm({ ...form, price_retail: parseFloat(e.target.value) || 0 })} /></div>
+            <div><label className="label">السعر الأساسي</label><input className="input" type="number" min="0" max="999999999999" step="0.01" required aria-label="السعر الأساسي" value={form.base_price} aria-invalid={Boolean(priceError)} onChange={e => { setForm({ ...form, base_price: e.target.value }); setPriceError(''); }} /></div>
+            <div><label className="label">سعر جملة الجملة</label><input className="input" type="number" min="0" max="999999999999" step="0.01" required aria-label="سعر جملة الجملة" value={form.price_wholesale_of_wholesale} aria-invalid={Boolean(priceError)} onChange={e => { setForm({ ...form, price_wholesale_of_wholesale: e.target.value }); setPriceError(''); }} /></div>
+            <div><label className="label">سعر الجملة</label><input className="input" type="number" min="0" max="999999999999" step="0.01" required aria-label="سعر الجملة" value={form.price_wholesale} aria-invalid={Boolean(priceError)} onChange={e => { setForm({ ...form, price_wholesale: e.target.value }); setPriceError(''); }} /></div>
+            <div><label className="label">سعر التجزئة</label><input className="input" type="number" min="0" max="999999999999" step="0.01" required aria-label="سعر التجزئة" value={form.price_retail} aria-invalid={Boolean(priceError)} onChange={e => { setForm({ ...form, price_retail: e.target.value }); setPriceError(''); }} /></div>
+            {priceError ? <p role="alert" style={{ gridColumn: 'span 2', color: 'var(--color-error)' }}>{priceError}</p> : null}
             <div style={{ gridColumn: 'span 2', display: 'flex', gap: '16px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '14px' }}><input type="checkbox" checked={form.is_active} onChange={e => { const isActive = e.target.checked; setForm({ ...form, is_active: isActive }); if (!isActive) updateStorefrontDetails({ alternatives: [], complements: [] }); }} /> نشط</label>
             </div>
