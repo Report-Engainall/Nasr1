@@ -21,6 +21,7 @@
     "src/components/AdminOrderCreationDialog.tsx",
     "src/components/AdminPages.settings-architecture.test.tsx",
     "src/components/AdminPages.tsx",
+    "src/test/admin-notifications-screen-acceptance.test.tsx",
     "src/components/AghbariApp.tsx",
     "src/components/BulkProductImageUploader.tsx",
     "src/components/CashExpenseCommitmentWorkspace.test.tsx",

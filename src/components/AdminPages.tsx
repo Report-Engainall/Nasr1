@@ -116,12 +116,14 @@ function NotificationRow({
 
 function NotificationsContent({
   data,
+  visibleData,
   loading,
   error,
   onRead,
   onOpenTask,
 }: {
   data: Notification[] | null | undefined;
+  visibleData: Notification[];
   loading: boolean;
   error: string | null;
   onRead: (id: string) => void;
@@ -131,10 +133,11 @@ function NotificationsContent({
   if (error) return <ErrorBox message={error} />;
   if (!data) return <Empty text="تعذر التحقق من التنبيهات؛ حدّث البيانات." />;
   if (data.length === 0) return <Empty text="لا توجد تنبيهات حالياً." />;
+  if (visibleData.length === 0) return <Empty text="لا توجد تنبيهات تطابق البحث أو التصفية الحالية." />;
 
   return (
     <div className="notif-list">
-      {data.map((notification) => (
+      {visibleData.map((notification) => (
         <NotificationRow key={notification.id} notification={notification} onRead={onRead} onOpenTask={onOpenTask} />
       ))}
     </div>
@@ -145,6 +148,31 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   const { data, loading, error, refetch } = useFetch(fetchNotifications);
   useRefreshWhileActive({ refresh: refetch, busy: loading });
   const unread = data?.filter((n) => !n.is_read).length ?? 0;
+  const read = data?.filter((n) => n.is_read).length ?? 0;
+  const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('all');
+  const [query, setQuery] = useState('');
+  const visibleNotifications = useMemo(() => {
+    if (!data) return [];
+    const normalizedQuery = query.trim().toLowerCase();
+    return data.filter((notification) => {
+      if (readFilter === 'unread' && notification.is_read) return false;
+      if (readFilter === 'read' && !notification.is_read) return false;
+      if (!normalizedQuery) return true;
+      const searchableText = [
+        notification.title,
+        notification.body ?? '',
+        notification.type,
+        notification.entity_type ?? '',
+        notification.entity_id ?? '',
+      ].join(' ').toLowerCase();
+      return searchableText.includes(normalizedQuery);
+    });
+  }, [data, query, readFilter]);
+  const readFilters = [
+    { id: 'all' as const, label: 'الكل', count: data?.length ?? 0 },
+    { id: 'unread' as const, label: 'غير مقروء', count: unread },
+    { id: 'read' as const, label: 'مقروء', count: read },
+  ];
 
   async function readAll() {
     try {
@@ -179,7 +207,58 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
         </>
       }
     >
-      <NotificationsContent data={data} loading={loading} error={error} onRead={readOne} onOpenTask={onOpenTask} />
+      {data && data.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 12, marginBottom: 14 }}>
+          <label style={{ display: 'grid', gap: 6, flex: '1 1 240px', maxWidth: 420 }}>
+            <span style={quiet}>بحث بالعنوان أو النص أو مرجع العملية</span>
+            <input
+              type="search"
+              aria-label="بحث في التنبيهات"
+              placeholder="ابحث في التنبيهات..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              style={field}
+            />
+          </label>
+          <div role="group" aria-label="حالة التنبيهات" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {readFilters.map((filter) => {
+              const active = readFilter === filter.id;
+              return (
+                <button
+                  key={filter.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setReadFilter(filter.id)}
+                  style={{
+                    border: `1px solid ${active ? 'var(--aghbari-brand, #078a98)' : 'var(--aghbari-border, #d8e2e6)'}`,
+                    borderRadius: 999,
+                    padding: '8px 12px',
+                    background: active ? 'var(--aghbari-brand-soft, #e5f7f7)' : 'var(--card, #fff)',
+                    color: 'var(--aghbari-text, #24434a)',
+                    font: 'inherit',
+                    fontSize: 12,
+                    fontWeight: active ? 800 : 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {filter.label} ({filter.count})
+                </button>
+              );
+            })}
+          </div>
+          <span aria-live="polite" style={quiet}>
+            يعرض {visibleNotifications.length} من {data.length} تنبيه
+          </span>
+        </div>
+      )}
+      <NotificationsContent
+        data={data}
+        visibleData={visibleNotifications}
+        loading={loading}
+        error={error}
+        onRead={readOne}
+        onOpenTask={onOpenTask}
+      />
     </AdminPage>
   );
 }
