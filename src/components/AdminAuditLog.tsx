@@ -315,8 +315,10 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     [fromDate, toDate],
   );
   const invalidDateRange = dateRangeBounds === null;
+  const loadGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    const generation = ++loadGeneration.current;
     if (dateRangeBounds === null) {
       setRows([]);
       setTotalCount(0);
@@ -337,6 +339,8 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     setError('');
     try {
       const { organizationId } = await getCurrentTenantScope();
+      if (generation !== loadGeneration.current) return;
+
       let query = supabase
         .from('audit_logs')
         .select('id,actor_id,action,entity_type,entity_id,created_at', { count: 'exact' })
@@ -352,6 +356,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         .order('id', { ascending: false })
         .range((page - 1) * AUDIT_PAGE_SIZE, page * AUDIT_PAGE_SIZE - 1);
 
+      if (generation !== loadGeneration.current) return;
       if (queryError) throw queryError;
       if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
         throw new Error('لم يؤكد الخادم العدد الإجمالي لسجل التدقيق.');
@@ -366,15 +371,20 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
       }
       setRows((data ?? []) as AuditLogRow[]);
     } catch {
-      setError('تعذر تحميل سجل التدقيق. حاول التحديث.');
-      setRows([]);
-      setTotalCount(null);
+      if (generation === loadGeneration.current) {
+        setError('تعذر تحميل سجل التدقيق. حاول التحديث.');
+        setRows([]);
+        setTotalCount(null);
+      }
     } finally {
-      setLoading(false);
+      if (generation === loadGeneration.current) setLoading(false);
     }
   }, [canReadAudit, page, dateRangeBounds]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    return () => { loadGeneration.current += 1; };
+  }, [load]);
 
   const actions = useMemo(
     () => [...new Set(rows.map((row) => row.action))].sort((a, b) => a.localeCompare(b, 'ar')),
