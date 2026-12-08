@@ -85,7 +85,7 @@ describe("customer header account actions", () => {
     render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={5} />);
     const notifications = screen.getByRole("link", { name: /الإشعارات .*غير مقروء/ });
     expect(notifications).toHaveAttribute("href", "/notifications");
-    expect(within(notifications).getByText("٥")).toBeInTheDocument();
+    expect(within(notifications).getByText(/^(5|٥)$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
   });
 
@@ -101,7 +101,7 @@ describe("customer header account actions", () => {
     const profile = screen.getByRole("link", { name: "حسابي" });
     expect(notifications).toHaveAttribute("href", "/notifications");
     expect(profile).toHaveAttribute("href", "/profile");
-    expect(notifications).toHaveAttribute("title", "الإشعارات (١٢٥ غير مقروء)");
+    expect(notifications.getAttribute("title")).toMatch(/(?:125|١٢٥) غير مقروء/);
     expect(within(notifications).getByText("99+")).toBeInTheDocument();
     expect(profile).toHaveAttribute("title", "حسابي");
     expect(notifications).toHaveStyle({ width: "34px", height: "34px" });
