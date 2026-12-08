@@ -64,9 +64,9 @@ describe("admin runtime error log data contract", () => {
       error: null,
     });
 
-    await expect(fetchAdminRuntimeErrorEvents()).rejects.toThrow(
-      "استجابة سجل الأخطاء لا تطابق عقد البيانات الآمن.",
-    );
+    const page = await fetchAdminRuntimeErrorEvents();
+    expect(page.items[0]).not.toHaveProperty("message");
+    expect(JSON.stringify(page.items)).not.toContain("must not pass");
   });
 
   it("maps forbidden reads to a role-safe message and suppresses ingestion failures", async () => {
