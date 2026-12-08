@@ -1,20 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, CheckCircle2, Clock3, RefreshCw, ShieldAlert, XCircle } from "lucide-react";
-import { fetchAiGatewayBudget, type AiGatewayBudgetResult } from "@/lib/intelligence/ai-gateway-operations-client";
-import { buildSystemHealthSnapshot, type SystemHealthProbe } from "@/lib/intelligence/system-health";
 import {
-  ADMIN_OBSERVABILITY_PROBE_TIMEOUT_MS,
-  AdminObservabilityTimeoutError,
-  withAdminObservabilityTimeout,
-} from "@/lib/admin-observability-deadline";
-
-type ProbeState = {
-  result: AiGatewayBudgetResult;
-  probe: SystemHealthProbe;
-  attemptedAt: string;
-  completedAt: string;
-  timedOut: boolean;
-};
+  Activity,
+  AlertTriangle,
+  CheckCircle2,
+  Clock3,
+  RefreshCw,
+  ShieldAlert,
+  XCircle,
+} from "lucide-react";
+import {
+  readAdminEngineObservations,
+  type AdminEngineObservation,
+  type AdminEngineObservationSnapshot,
+} from "@/lib/admin-operation-engine-observations";
+import { buildSystemHealthSnapshot } from "@/lib/intelligence/system-health";
 
 function healthLabel(status: ReturnType<typeof buildSystemHealthSnapshot>["status"]): string {
   switch (status) {
@@ -25,87 +24,84 @@ function healthLabel(status: ReturnType<typeof buildSystemHealthSnapshot>["statu
   }
 }
 
-function sourceLabel(result: AiGatewayBudgetResult | null, timedOut: boolean): string {
-  if (timedOut) return "انتهت مهلة الفحص";
-  if (!result) return "لم يكتمل الفحص";
-  if (result.ok) return "استجابة المصدر مؤكدة";
-  if (result.status === "DENIED") return "محجوب بالصلاحية";
-  if (result.status === "ERROR") return "استجابة غير صالحة";
-  return "المصدر غير متاح";
+function sourcePresentation(status: AdminEngineObservation["sourceStatus"]) {
+  switch (status) {
+    case "READABLE":
+      return { label: "المصدر مقروء", icon: CheckCircle2 };
+    case "READABLE_EMPTY":
+      return { label: "المصدر مقروء بلا سجلات", icon: Activity };
+    case "DENIED":
+      return { label: "محجوب بالصلاحية", icon: ShieldAlert };
+    case "INVALID":
+      return { label: "استجابة غير مطابقة", icon: AlertTriangle };
+    case "TIMEOUT":
+      return { label: "انتهت مهلة القراءة", icon: Clock3 };
+    default:
+      return { label: "المصدر غير متاح", icon: XCircle };
+  }
 }
 
-function safeSourceFailureReason(result: AiGatewayBudgetResult, timedOut: boolean): string {
-  if (timedOut) {
-    return "لم يستجب مصدر ميزانية بوابة الذكاء خلال المهلة المحددة؛ لم تُقبل القراءة كدليل.";
-  }
-  if (result.ok) return "";
-  if (result.status === "DENIED") {
-    return "رفضت صلاحيات الجلسة الحالية قراءة ملخص ميزانية بوابة الذكاء.";
-  }
-  if (result.status === "ERROR") {
-    return "استجابة مصدر ميزانية بوابة الذكاء غير مطابقة للعقد؛ لم تُقبل كدليل.";
-  }
-  return "تعذرت قراءة المصدر المعتمد حالياً.";
+/**
+ * Source readability is not proof of a healthy runtime. The evidence-backed
+ * health engine intentionally keeps every component UNKNOWN until a matching,
+ * fresh, verified SYSTEM_PROBE EvidenceRecord exists.
+ */
+function buildObservedHealth(snapshot: AdminEngineObservationSnapshot) {
+  const requiredComponents = snapshot.items.map((item) => item.id.toUpperCase() + "_SOURCE_READ");
+  const probes = snapshot.items.map((item, index) => ({
+    component: requiredComponents[index]!,
+    status: item.sourceStatus === "UNAVAILABLE" || item.sourceStatus === "TIMEOUT"
+      ? "UNAVAILABLE" as const
+      : "UNKNOWN" as const,
+    checkedAt: item.checkedAt,
+    latencyMs: item.latencyMs,
+    sourceEvidenceId: null,
+    errorCode: item.sourceStatus === "READABLE" || item.sourceStatus === "READABLE_EMPTY"
+      ? null
+      : "SOURCE_" + item.sourceStatus,
+    owner: null,
+    freshForSeconds: 120,
+  }));
+
+  return buildSystemHealthSnapshot({
+    asOf: snapshot.checkedAt,
+    requiredComponents,
+    probes,
+    // The source reader returns current read metadata, not persistent verified EvidenceRecords.
+    evidenceRecords: [],
+  });
+}
+
+function formatTimestamp(value: string | null): string {
+  return value ? new Date(value).toLocaleString("ar-YE") : "لا يوجد سجل زمني من المصدر";
 }
 
 export function SystemHealthScreen() {
-  const [probeState, setProbeState] = useState<ProbeState | null>(null);
+  const [snapshot, setSnapshot] = useState<AdminEngineObservationSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const attemptedAt = new Date().toISOString();
-    const startedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
     setLoading(true);
-    setProbeState(null);
-
-    const finish = (result: AiGatewayBudgetResult, timedOut = false) => {
-      if (!active) return;
-      const completedAt = new Date().toISOString();
-      const endedAt = typeof performance !== "undefined" ? performance.now() : Date.now();
-      const latencyMs = Math.max(0, Math.round(endedAt - startedAt));
-      const probe: SystemHealthProbe = {
-        component: "AI_GATEWAY_BUDGET_READ",
-        status: result.ok ? "HEALTHY" : timedOut || result.status === "UNAVAILABLE" ? "UNAVAILABLE" : "UNKNOWN",
-        checkedAt: completedAt,
-        latencyMs,
-        sourceEvidenceId: null,
-        errorCode: result.ok ? null : timedOut ? "PROBE_TIMEOUT" : result.status,
-        owner: null,
-        freshForSeconds: 120,
-      };
-      setProbeState({ result, probe, attemptedAt, completedAt, timedOut });
-    };
-
-    void withAdminObservabilityTimeout(() => fetchAiGatewayBudget())
-      .then((result) => finish(result))
-      .catch((error: unknown) => finish({
-        ok: false,
-        status: "UNAVAILABLE",
-        message: error instanceof AdminObservabilityTimeoutError
-          ? "انتهت مهلة فحص صحة النظام."
-          : "تعذر قراءة ملخص ميزانية بوابة الذكاء من المصدر المعتمد.",
-      }, error instanceof AdminObservabilityTimeoutError))
+    setSnapshot(null);
+    setError(false);
+    void readAdminEngineObservations()
+      .then((value) => { if (active) setSnapshot(value); })
+      .catch(() => { if (active) { setSnapshot(null); setError(true); } })
       .finally(() => { if (active) setLoading(false); });
-
     return () => { active = false; };
   }, [refreshKey]);
 
-  const health = useMemo(() => buildSystemHealthSnapshot({
-    asOf: probeState?.completedAt ?? new Date().toISOString(),
-    requiredComponents: ["AI_GATEWAY_BUDGET_READ"],
-    probes: probeState ? [probeState.probe] : [],
-    // No persistent, VERIFIED EvidenceRecord is returned by this RPC today.
-    // The aggregate health model therefore correctly refuses to mark the system HEALTHY.
-    evidenceRecords: [],
-  }), [probeState]);
-
-  const result = probeState?.result ?? null;
-  const timedOut = probeState?.timedOut ?? false;
-  const SourceIcon = timedOut ? Clock3 : result?.ok ? CheckCircle2
-    : result?.status === "DENIED" ? ShieldAlert
-      : result ? XCircle : Activity;
+  const health = useMemo(
+    () => snapshot ? buildObservedHealth(snapshot) : null,
+    [snapshot],
+  );
+  const readableCount = snapshot?.items.filter(
+    (item) => item.sourceStatus === "READABLE" || item.sourceStatus === "READABLE_EMPTY",
+  ).length ?? 0;
+  const unavailableCount = snapshot ? snapshot.items.length - readableCount : 0;
 
   return (
     <section dir="rtl" aria-label="صحة النظام" className="space-y-4">
@@ -113,67 +109,121 @@ export function SystemHealthScreen() {
         <div>
           <h2 className="text-lg font-semibold">صحة النظام</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            فحوص مصادر حقيقية مع فصل قابلية قراءة المصدر عن إثبات سلامة النظام بالكامل.
+            خمس قراءات فعلية لمصادر التشغيل، مع فصل نجاح القراءة عن إثبات سلامة تنفيذ المحرك.
           </p>
         </div>
-        <button type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50">
+        <button
+          type="button"
+          onClick={() => setRefreshKey((value) => value + 1)}
+          disabled={loading}
+          className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm disabled:opacity-50"
+        >
           <RefreshCw size={15} aria-hidden="true" />
           {loading ? "جارٍ الفحص…" : "إعادة الفحص"}
         </button>
       </header>
 
-      <article className="rounded-xl border p-4" aria-live="polite" aria-busy={loading}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-xs text-muted-foreground">حالة النظام المجمّعة</p>
-            <strong className="mt-1 block text-xl">{healthLabel(health.status)} · {health.status}</strong>
-          </div>
-          <span className="rounded-md border px-3 py-1 text-xs">فحص مطلوب: 1 · أدلة موثقة: 0</span>
-        </div>
-        <p className="mt-3 text-sm text-muted-foreground">
-          {health.status === "UNKNOWN"
-            ? "لا توجد سجلات Evidence موثقة ومكتملة مرتبطة بالفحص؛ لذلك لا تُرفع الحالة العامة إلى سليم، حتى عند نجاح قراءة RPC."
-            : health.status === "UNAVAILABLE"
-              ? "فشل المصدر المطلوب أو انتهت مهلة قراءته؛ لا توجد أدلة تسمح باعتبار النظام سليماً."
-              : "تعكس الحالة نتيجة الفحص المطلوب ضمن حدود المصدر المسجل."}
+      {loading && (
+        <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">
+          جارٍ قراءة مصادر صحة النظام…
         </p>
-        {health.warnings.length > 0 && (
-          <p className="mt-2 text-xs text-muted-foreground">رموز الإثبات: {health.warnings.join("، ")}</p>
-        )}
-      </article>
+      )}
+      {error && (
+        <p role="alert" className="rounded-lg border p-4 text-sm">
+          تعذر إكمال دورة فحص المصادر. لم تُعرض بيانات قديمة أو حالة بديلة.
+        </p>
+      )}
 
-      <article className="rounded-xl border p-4" aria-live="polite" aria-busy={loading}>
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 text-muted-foreground"><SourceIcon size={20} aria-hidden="true" /></span>
-          <div className="min-w-0 flex-1">
-            <h3 className="font-semibold">قراءة ملخص ميزانية بوابة الذكاء</h3>
-            <code dir="ltr" className="mt-1 block break-all text-xs text-muted-foreground">public.get_ai_gateway_budget</code>
-            <p className="mt-2 text-sm font-semibold">
-              {loading ? "جارٍ طلب المصدر الحالي…" : sourceLabel(result, timedOut)}
+      {snapshot && health && (
+        <>
+          <article className="rounded-xl border p-4" aria-live="polite">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <p className="text-xs text-muted-foreground">الحالة العامة المثبتة</p>
+                <strong className="mt-1 block text-xl">{healthLabel(health.status)} · {health.status}</strong>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">مصادر تمت قراءتها</p>
+                <strong className="mt-1 block text-xl tabular-nums">{readableCount} / {snapshot.items.length}</strong>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">مصادر لم تكتمل قراءتها</p>
+                <strong className="mt-1 block text-xl tabular-nums">{unavailableCount}</strong>
+              </div>
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">
+              نجاح قراءة الإعدادات أو السجلات لا يثبت تنفيذ المحرك. لا تُعرض الحالة العامة كسليمة دون أدلة
+              SYSTEM_PROBE حديثة وموثقة ومطابقة لكل مكوّن.
             </p>
-            {!loading && result && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {result.ok
-                  ? "استجاب RPC الإداري. هذا يؤكد قراءة الملخص فقط، ولا يثبت اتصال مزود خارجي أو نجاح طلب نموذج."
-                  : safeSourceFailureReason(result, timedOut)}
+            {health.warnings.length > 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                حدود الإثبات: {health.warnings.join("، ")}
               </p>
             )}
-            {probeState && (
-              <dl className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
-                <div><dt>بدء الفحص</dt><dd><time dateTime={probeState.attemptedAt}>{new Date(probeState.attemptedAt).toLocaleString("ar-YE")}</time></dd></div>
-                <div><dt>اكتمال الفحص</dt><dd><time dateTime={probeState.completedAt}>{new Date(probeState.completedAt).toLocaleString("ar-YE")}</time></dd></div>
-                <div><dt>زمن الطلب من المتصفح</dt><dd>{probeState.probe.latencyMs === null ? "غير متاح" : probeState.probe.latencyMs + " مللي ثانية"}</dd></div>
-                <div><dt>مهلة القراءة</dt><dd>{ADMIN_OBSERVABILITY_PROBE_TIMEOUT_MS / 1000} ثانية</dd></div>
-                <div><dt>دليل المصدر</dt><dd>{result?.ok ? "قراءة RPC ناجحة" : "لا يوجد إثبات نجاح"}</dd></div>
-              </dl>
-            )}
-          </div>
-        </div>
-      </article>
+            <p className="mt-2 text-xs text-muted-foreground">
+              آخر دورة فحص: <time dateTime={snapshot.checkedAt}>{new Date(snapshot.checkedAt).toLocaleString("ar-YE")}</time>
+            </p>
+          </article>
+
+          {snapshot.items.length === 0 ? (
+            <p role="status" className="rounded-lg border p-4 text-sm text-muted-foreground">
+              لم تُرجع مصادر التشغيل أي عناصر للفحص.
+            </p>
+          ) : (
+            <div className="grid gap-3 lg:grid-cols-2">
+              {snapshot.items.map((item) => {
+                const presentation = sourcePresentation(item.sourceStatus);
+                const StatusIcon = presentation.icon;
+                return (
+                  <article key={item.id} className="min-w-0 rounded-xl border p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-2">
+                        <span className="mt-0.5 text-muted-foreground">
+                          <StatusIcon size={18} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="font-semibold">{item.title}</h3>
+                          <code dir="ltr" className="mt-1 block break-all text-xs text-muted-foreground">{item.source}</code>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-md border px-2 py-1 text-xs">{presentation.label}</span>
+                    </div>
+                    <p className="mt-3 text-sm leading-6">{item.summary}</p>
+                    <dl className="mt-3 grid gap-2 text-xs text-muted-foreground sm:grid-cols-2">
+                      <div>
+                        <dt>حالة تنفيذ المحرك</dt>
+                        <dd className="font-semibold text-foreground">UNKNOWN — غير مثبتة</dd>
+                      </div>
+                      <div>
+                        <dt>عدد السجلات</dt>
+                        <dd>{item.recordCount === null ? "غير منطبق" : String(item.recordCount)}</dd>
+                      </div>
+                      <div>
+                        <dt>زمن قراءة المصدر</dt>
+                        <dd>{item.latencyMs === null ? "غير متاح" : item.latencyMs + " مللي ثانية"}</dd>
+                      </div>
+                      <div>
+                        <dt>آخر سجل محفوظ</dt>
+                        <dd>{formatTimestamp(item.latestRecordAt)}</dd>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <dt>وقت التحقق</dt>
+                        <dd><time dateTime={item.checkedAt}>{new Date(item.checkedAt).toLocaleString("ar-YE")}</time></dd>
+                      </div>
+                    </dl>
+                    <p className="mt-3 border-t pt-3 text-xs leading-6 text-muted-foreground">{item.boundary}</p>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
 
       <p className="text-xs leading-6 text-muted-foreground">
-        النطاق الحالي: فحص واحد لقراءة ملخص الميزانية. لم تُجرَ probes مستقلة لـAuth أو Storage أو Edge Functions أو قاعدة البيانات العامة أو Onyx. قياس الكمون هو زمن دورة الطلب من المتصفح، وليس زمن تنفيذ الخادم وحده. المهلة تمنع تعليق الواجهة، لكنها لا تلغي طلباً بدأه عميل لا يدعم الإلغاء.
+        المصادر: دفعات الاستيراد، قواعد التسعير، ملخص ميزانية بوابة الذكاء، لقطات Onyx المحفوظة، وطلبات التصدير
+        المرئية للحساب الحالي. الفحوص للقراءة فقط؛ لا تشغّل استيراداً أو تسعيراً أو تصديراً ولا تتصل بنظام Onyx
+        أو مزود نموذج خارجي. حالة تنفيذ كل محرك تظل غير مثبتة دون probe مستقل ودليل خادمي موثق.
       </p>
     </section>
   );
