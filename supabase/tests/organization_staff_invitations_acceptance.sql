@@ -255,6 +255,18 @@ BEGIN
   END;
 
   UPDATE auth.users SET email_confirmed_at=now() WHERE id=v_worker;
+
+  -- An unknown but well-formed token must not provision or bind any profile.
+  BEGIN
+    PERFORM public.accept_organization_staff_invitation(repeat('0',64));
+    RAISE EXCEPTION 'unknown token unexpectedly accepted';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+  IF EXISTS(SELECT 1 FROM public.profiles WHERE auth_user_id=v_worker) THEN
+    RAISE EXCEPTION 'unknown invitation token must not create or bind a profile';
+  END IF;
+
   v_accepted := public.accept_organization_staff_invitation(v_token);
   IF v_accepted->>'status'<>'accepted' OR v_accepted->>'role'<>'staff'
      OR (v_accepted->>'profile_id')::uuid<>v_worker_profile

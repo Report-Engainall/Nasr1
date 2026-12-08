@@ -307,19 +307,8 @@ BEGIN
     pg_catalog.hashtextextended('aghbari:profile-email:' || v_auth_email,0)
   );
 
-  -- ensure_profile recognizes a pending staff invitation and deliberately creates
-  -- a roleless profile in that invitation's tenant instead of a customer account.
-  PERFORM public.ensure_profile(NULL);
-
-  SELECT p.* INTO v_profile
-    FROM public.profiles p
-   WHERE p.auth_user_id=auth.uid() AND p.is_active=true
-   FOR UPDATE;
-  IF NOT FOUND OR pg_catalog.lower(pg_catalog.btrim(coalesce(v_profile.email,'')))<>v_auth_email THEN
-    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='the active profile does not match the confirmed email';
-  END IF;
-  v_profile_id := v_profile.id;
-
+  -- Resolve and lock the exact invitation before profile provisioning. Invalid or
+  -- mismatched tokens must not create even a roleless profile or bind an identity.
   SELECT i.* INTO v_invitation
     FROM public.organization_staff_invitations i
    WHERE i.token_hash=pg_catalog.encode(public.digest(pg_catalog.lower(pg_catalog.btrim(p_token)),'sha256'),'hex')
@@ -327,11 +316,22 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='staff invitation does not exist';
   END IF;
+  IF v_invitation.invited_email<>v_auth_email THEN
+    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='sign in with the exact email address that received this invitation';
+  END IF;
 
-  IF v_invitation.status='accepted' AND v_invitation.accepted_by_profile_id=v_profile_id
-     AND v_invitation.profile_id=v_profile_id THEN
+  IF v_invitation.status='accepted' THEN
+    SELECT p.* INTO v_profile
+      FROM public.profiles p
+     WHERE p.auth_user_id=auth.uid() AND p.is_active=true
+     FOR UPDATE;
+    IF NOT FOUND OR pg_catalog.lower(pg_catalog.btrim(coalesce(v_profile.email,'')))<>v_auth_email
+       OR v_invitation.accepted_by_profile_id IS DISTINCT FROM v_profile.id
+       OR v_invitation.profile_id IS DISTINCT FROM v_profile.id THEN
+      RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='accepted invitation replay belongs to a different profile';
+    END IF;
     RETURN pg_catalog.jsonb_build_object(
-      'invitation_id',v_invitation.id,'profile_id',v_profile_id,
+      'invitation_id',v_invitation.id,'profile_id',v_profile.id,
       'email',v_auth_email,'role',v_invitation.invited_role,
       'status','accepted','replayed',true
     );
@@ -346,9 +346,20 @@ BEGIN
   ) THEN
     RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='the invited organization is no longer active';
   END IF;
-  IF v_invitation.invited_email<>v_auth_email THEN
-    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='sign in with the exact email address that received this invitation';
+
+  -- ensure_profile recognizes this confirmed, tenant-bound invitation and
+  -- deliberately creates a roleless profile until this transaction assigns the role.
+  PERFORM public.ensure_profile(NULL);
+
+  SELECT p.* INTO v_profile
+    FROM public.profiles p
+   WHERE p.auth_user_id=auth.uid() AND p.is_active=true
+   FOR UPDATE;
+  IF NOT FOUND OR pg_catalog.lower(pg_catalog.btrim(coalesce(v_profile.email,'')))<>v_auth_email THEN
+    RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='the active profile does not match the confirmed email';
   END IF;
+  v_profile_id := v_profile.id;
+
   IF v_invitation.profile_id IS DISTINCT FROM v_profile_id
      OR v_profile.organization_id IS DISTINCT FROM v_invitation.organization_id THEN
     RAISE EXCEPTION USING ERRCODE='42501', MESSAGE='the invitation is not bound to this profile and organization';
