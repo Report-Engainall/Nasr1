@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { ArrowLeft, Download, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { Login } from "@/components/Login";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
@@ -11,6 +11,7 @@ import {
   type CustomerReturnHistoryCursor,
   type CustomerReturnHistoryRecord,
 } from "@/lib/customer-returns";
+import { buildCustomerReturnsPageCsv } from "@/lib/customer-returns-export";
 
 const PAGE_SIZE = 50;
 
@@ -169,6 +170,25 @@ function CustomerReturnsWorkspace({ user }: {
 
   const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
+  function exportCurrentPage() {
+    if (loading || error || records.length === 0) return;
+    try {
+      const csv = buildCustomerReturnsPageCsv(records);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "aghbari-customer-returns-page-" + String(page + 1).padStart(3, "0") + "-" + new Date().toISOString().slice(0, 10) + ".csv";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+    } catch {
+      setError("تعذر إنشاء ملف سجل المرتجعات لهذه الصفحة.");
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8" dir="rtl">
       <header className="mb-6 rounded-2xl border bg-card p-5 sm:p-7">
@@ -180,9 +200,14 @@ function CustomerReturnsWorkspace({ user }: {
               سجل طلبات الإرجاع الخاص بحسابك، مع حالة المراجعة والقرار وأسباب السحب. البحث والصفحات يعملان مباشرة على سجل المرتجعات الخادمي.
             </p>
           </div>
-          <button type="button" className="btn secondary" disabled={loading} onClick={() => void load()}>
-            <RefreshCw size={16}/>{loading ? "جار التحديث..." : "تحديث السجل"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn secondary" disabled={loading} onClick={() => void load()}>
+              <RefreshCw size={16}/>{loading ? "جار التحديث..." : "تحديث السجل"}
+            </button>
+            <button type="button" className="btn secondary" disabled={loading || Boolean(error) || records.length === 0} onClick={exportCurrentPage}>
+              <Download size={16}/>تصدير الصفحة CSV
+            </button>
+          </div>
         </div>
         <div className="mt-5 grid gap-3 sm:grid-cols-3">
           <article className="rounded-xl border p-3">
@@ -266,7 +291,7 @@ function CustomerReturnsWorkspace({ user }: {
           ) : null}
         </div>
         <span className="w-full text-xs text-muted-foreground">
-          {totalCount.toLocaleString("ar-YE")} نتيجة في سجل حسابك{appliedQuery ? " مطابقة للبحث" : ""}{appliedStatus ? " بالحالة: " + (statusLabels[appliedStatus] ?? appliedStatus) : ""} · التصفية والبحث يشملان السجل كله لا الصفحة الظاهرة فقط.
+          {totalCount.toLocaleString("ar-YE")} نتيجة في سجل حسابك{appliedQuery ? " مطابقة للبحث" : ""}{appliedStatus ? " بالحالة: " + (statusLabels[appliedStatus] ?? appliedStatus) : ""} · التصفية والبحث يشملان السجل كله لا الصفحة الظاهرة فقط. التصدير يقتصر على سجلات الصفحة الحالية ({records.length} من 50 كحد أقصى).
         </span>
       </form>
 
