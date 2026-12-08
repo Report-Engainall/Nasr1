@@ -23,6 +23,8 @@
     "src/components/AdminPages.tsx",
     "src/test/admin-notifications-screen-acceptance.test.tsx",
     "src/components/AghbariApp.tsx",
+    "src/components/AdminSuppliersWorkspace.tsx",
+    "src/components/AdminSuppliersWorkspace.test.tsx",
     "src/components/BulkProductImageUploader.tsx",
     "src/components/CashExpenseCommitmentWorkspace.test.tsx",
     "src/components/CashExpenseCommitmentWorkspace.tsx",
