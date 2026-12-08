@@ -133,6 +133,20 @@ async function savePreset(page: Page, preset: AdminThemePalette & { label: strin
   await page.getByRole("button", { name: "حفظ وتطبيق المظهر", exact: true }).click();
 }
 
+async function setColorInput(page: Page, index: 0 | 1, value: string): Promise<void> {
+  const input = page.locator('input[type="color"]').nth(index);
+  await expect(input).toBeVisible();
+  await input.evaluate((element, nextValue) => {
+    const colorInput = element as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    if (!setter) throw new Error("Native color input value setter is unavailable.");
+    setter.call(colorInput, nextValue);
+    colorInput.dispatchEvent(new Event("input", { bubbles: true }));
+    colorInput.dispatchEvent(new Event("change", { bubbles: true }));
+  }, value);
+  await expect(input).toHaveValue(value);
+}
+
 async function waitForSavedPalette(
   db: ReturnType<typeof postgres>,
   page: Page,
@@ -318,8 +332,8 @@ test("admin and manager save/reload organization appearance while staff remains 
     await waitForSavedPalette(db, defaultsAdmin, organizationId, DEFAULT_ADMIN_THEME_PALETTE);
 
     // Restore the exact effective palette that existed before this disposable test.
-    await defaultsAdmin.getByLabel("اللون الأساسي").fill(original.primary);
-    await defaultsAdmin.getByLabel("لون التمييز").fill(original.accent);
+    await setColorInput(defaultsAdmin, 0, original.primary);
+    await setColorInput(defaultsAdmin, 1, original.accent);
     await defaultsAdmin.getByRole("button", { name: "حفظ وتطبيق المظهر", exact: true }).click();
     await waitForSavedPalette(db, defaultsAdmin, organizationId, original);
     await defaultsAdmin.reload();
