@@ -236,4 +236,27 @@ describe("AdminAuditLog server-side filters", () => {
     expect(mocks.queries).toHaveLength(2);
   });
 
+
+  it("clears a stale navigation search and resets pagination when the route search becomes empty", async () => {
+    const view = render(<AdminAuditLog initialSearch="catalog.category_renamed" />);
+    await waitFor(() => expect(mocks.queries[0]?.or).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.queries[0]?.range).toHaveBeenCalledWith(0, 199));
+
+    fireEvent.click(screen.getByRole("button", { name: "التالي" }));
+    await waitFor(() => {
+      const latest = mocks.queries[mocks.queries.length - 1];
+      expect(latest?.range).toHaveBeenCalledWith(200, 399);
+    });
+
+    view.rerender(<AdminAuditLog initialSearch="" />);
+    expect(screen.getByPlaceholderText("بحث في كامل سجل المؤسسة")).toHaveValue("");
+
+    await waitFor(() => {
+      const latest = mocks.queries[mocks.queries.length - 1];
+      expect(latest?.range).toHaveBeenCalledWith(0, 199);
+      expect(latest?.or).not.toHaveBeenCalled();
+    }, { timeout: 2000 });
+  });
+
+
 });
