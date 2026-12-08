@@ -118,6 +118,9 @@ AS $function$
    LIMIT 1;
 $function$;
 
+-- Seed an intentionally over-broad table grant; the production migration must remove it.
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.customer_company_memberships TO authenticated, anon;
+
 -- Apply the real production migration under test.
 \ir ../migrations/20261209110000_customer_company_member_role_update.sql
 
@@ -161,6 +164,21 @@ INSERT INTO public.customer_company_memberships(
 
 DO $grant_check$
 BEGIN
+  IF pg_catalog.has_table_privilege(
+    'authenticated',
+    'public.customer_company_memberships',
+    'UPDATE'
+  ) OR pg_catalog.has_table_privilege(
+    'authenticated',
+    'public.customer_company_memberships',
+    'SELECT'
+  ) OR pg_catalog.has_table_privilege(
+    'anon',
+    'public.customer_company_memberships',
+    'UPDATE'
+  ) THEN
+    RAISE EXCEPTION 'direct customer membership table grants were not revoked';
+  END IF;
   IF NOT pg_catalog.has_function_privilege(
     'authenticated',
     'public.update_customer_company_member_role(uuid,text)',
