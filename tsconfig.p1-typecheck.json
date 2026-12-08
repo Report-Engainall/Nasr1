@@ -274,6 +274,8 @@
     "src/lib/intelligence/evidence-passport.test.ts",
     "src/components/SupplierFinancialWorkspaceHub.test.tsx",
     "src/components/AdminAuditLog.tsx",
+    "src/lib/admin-audit-log-filters.test.ts",
+    "src/components/AdminAuditLog.filters.test.tsx",
     "src/components/admin/operations/EngineStatusScreen.tsx",
     "src/components/admin/operations/EngineStatusScreen.export.test.tsx",
     "src/lib/admin-operation-engine-observations.ts",
