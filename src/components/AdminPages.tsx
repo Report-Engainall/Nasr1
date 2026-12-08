@@ -180,29 +180,42 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
+  const [olderRowsSource, setOlderRowsSource] = useState(data);
   const paginationGeneration = useRef(0);
+  const paginationSource = useRef(data);
+  if (paginationSource.current !== data) {
+    // Invalidate a pending request during render, before stale rows can be painted for a new account.
+    paginationSource.current = data;
+    paginationGeneration.current += 1;
+  }
 
   useEffect(() => {
-    paginationGeneration.current += 1;
+    setOlderRowsSource(data);
     setOlderRows([]);
     setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
     setLoadingOlder(false);
     setOlderError(null);
   }, [data]);
 
+  const hasCurrentPagination = olderRowsSource === data;
+  const currentOlderRows = hasCurrentPagination ? olderRows : [];
+  const currentHasMoreOlder = hasCurrentPagination && hasMoreOlder;
+  const currentLoadingOlder = hasCurrentPagination && loadingOlder;
+  const currentOlderError = hasCurrentPagination ? olderError : null;
+
   const visibleNotifications = useMemo(() => {
     const seen = new Set<string>();
-    return [...(data ?? []), ...olderRows].filter((notification) => {
+    return [...(data ?? []), ...currentOlderRows].filter((notification) => {
       if (seen.has(notification.id)) return false;
       seen.add(notification.id);
       return true;
     });
-  }, [data, olderRows]);
+  }, [data, currentOlderRows]);
 
   const unread = visibleNotifications.filter((notification) => !notification.is_read).length;
 
   const loadOlder = useCallback(async () => {
-    if (loadingOlder || !hasMoreOlder) return;
+    if (currentLoadingOlder || !currentHasMoreOlder) return;
     const lastVisible = visibleNotifications[visibleNotifications.length - 1];
     if (!lastVisible) {
       setHasMoreOlder(false);
@@ -238,7 +251,7 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
     } finally {
       if (generation === paginationGeneration.current) setLoadingOlder(false);
     }
-  }, [hasMoreOlder, loadingOlder, visibleNotifications]);
+  }, [currentHasMoreOlder, currentLoadingOlder, data, visibleNotifications]);
 
   async function readAll() {
     try {
@@ -283,9 +296,9 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
         error={error}
         onRead={readOne}
         onOpenTask={onOpenTask}
-        hasMoreOlder={hasMoreOlder}
-        loadingOlder={loadingOlder}
-        olderError={olderError}
+        hasMoreOlder={currentHasMoreOlder}
+        loadingOlder={currentLoadingOlder}
+        olderError={currentOlderError}
         onLoadOlder={loadOlder}
       />
     </AdminPage>
