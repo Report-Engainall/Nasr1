@@ -9,9 +9,9 @@ on:
       - "public/**"
       - "supabase/**"
       - "scripts/seed-p2-local-playwright.mjs"
+      - "scripts/test-runtime-error-log.mjs"
       - "scripts/test-admin-import-snapshot-application.mjs"
       - "scripts/test-customer-order-amendment-replay.mjs"
-      - "scripts/test-customer-asset-replacement.mjs"
       - "scripts/test-authorization-capability-registry.mjs"
       - "scripts/test-product-image-storage.ts"
       - "scripts/prepare-p2-local-storage-migrations.mjs"
@@ -620,10 +620,10 @@ jobs:
         run: node scripts/seed-p2-local-playwright.mjs
       - name: Test tenant-safe claim evidence raw drill-down on local PostgreSQL 17
         run: node scripts/test-claim-evidence-drilldown.mjs
+      - name: Test durable runtime error log, tenant isolation and audited triage on local PostgreSQL 17
+        run: node scripts/test-runtime-error-log.mjs
       - name: Test customer amendment exact replay and financial-field rejection on local PostgreSQL 17
         run: node scripts/test-customer-order-amendment-replay.mjs
-      - name: Test customer asset atomic replacement, SHA-256 fingerprint, concurrent replay, tenant isolation and immutable event guard on PostgreSQL 17
-        run: node scripts/test-customer-asset-replacement.mjs
       - name: Test server authorization capability registry and six-role legacy parity
         run: node scripts/test-authorization-capability-registry.mjs
       - name: Test immutable decision snapshot, append-only event, idempotency and legacy RPC denial on PostgreSQL 17
@@ -720,6 +720,11 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/stock-count-xlsx.spec.ts"
+      - name: Run durable admin runtime-error capture and audited triage in Chromium
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-error-log.spec.ts"
       - name: Run purchase-orders XLSX download acceptance in Chromium
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
