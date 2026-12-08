@@ -105,6 +105,21 @@ describe("AdminAuditLog full date-range server query", () => {
     expect(mocks.range).toHaveBeenLastCalledWith(0, 199);
   });
 
+  it("applies the action filter to the full tenant query before pagination", async () => {
+    render(<AdminAuditLog />);
+    await waitFor(() => expect(mocks.range).toHaveBeenCalledTimes(1));
+    mocks.eq.mockClear();
+    mocks.range.mockClear();
+
+    fireEvent.change(screen.getByLabelText("نوع الإجراء"), {
+      target: { value: "pricing_rule.updated" },
+    });
+
+    await waitFor(() => expect(mocks.eq).toHaveBeenCalledWith("action", "pricing_rule.updated"));
+    await waitFor(() => expect(mocks.range).toHaveBeenCalledWith(0, 199));
+    expect(screen.getByText(/إجمالي السجلات داخل النطاق الزمني المحدد/)).toBeInTheDocument();
+  });
+
   it("does not query when the selected local date interval is reversed", async () => {
     render(<AdminAuditLog />);
     await waitFor(() => expect(mocks.range).toHaveBeenCalledTimes(1));
