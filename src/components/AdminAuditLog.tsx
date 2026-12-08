@@ -75,7 +75,7 @@ function AuditLogFilters({
     <section className="panel no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 16 }}>
       <label style={{ display: 'grid', gap: 6 }}>
         <span><Search size={14} style={{ verticalAlign: 'middle' }} /> بحث في الإجراء أو الكيان أو المعرّف</span>
-        <input type="search" aria-label="بحث في سجل التدقيق" maxLength={100} autoComplete="off"
+        <input type="search" aria-label="بحث في الإجراء أو الكيان أو المعرّف" maxLength={100} autoComplete="off"
           value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="بحث في كامل سجل المؤسسة" />
       </label>
       <label style={{ display: 'grid', gap: 6 }}>
