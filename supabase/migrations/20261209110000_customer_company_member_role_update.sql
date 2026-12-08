@@ -91,7 +91,7 @@ BEGIN
      AND m.customer_id = v_customer.id
      AND m.organization_id = v_customer.organization_id
      AND m.status = 'active'
-   FOR UPDATE OF m;
+   FOR UPDATE OF m, member_profile;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'العضوية غير نشطة أو لا تتبع حساب شركتك';
