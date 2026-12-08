@@ -312,7 +312,10 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   const [error, setError] = useState('');
   const [search, setSearch] = useState(initialSearch ?? '');
   const [debouncedSearch, setDebouncedSearch] = useState(initialSearch ?? '');
-  useEffect(() => { if (initialSearch?.trim()) setSearch(initialSearch); }, [initialSearch]);
+  useEffect(() => {
+    setSearch((initialSearch ?? '').slice(0, 100));
+    setPage(1);
+  }, [initialSearch]);
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search), 250);
     return () => window.clearTimeout(timeout);
