@@ -85,6 +85,7 @@ describe("customer header account actions", () => {
     render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={5} />);
     const notifications = screen.getByRole("link", { name: /الإشعارات .*غير مقروء/ });
     expect(notifications).toHaveAttribute("href", "/notifications");
+    expect(notifications).toHaveAttribute("aria-live", "polite");
     expect(within(notifications).getByText(/^(5|٥)$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
   });
@@ -93,6 +94,15 @@ describe("customer header account actions", () => {
     render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={null} />);
     expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
     expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it("does not show a notification badge for a verified zero or invalid count", () => {
+    for (const unreadCount of [0, -1, 1.5, Number.NaN]) {
+      const { unmount } = render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={unreadCount} />);
+      const notifications = screen.getByRole("link", { name: "الإشعارات" });
+      expect(within(notifications).queryByText(/^(?:0|٠|99\\+)$/)).not.toBeInTheDocument();
+      unmount();
+    }
   });
 
   it("keeps labeled icon-only account actions available for compact mobile headers", () => {
