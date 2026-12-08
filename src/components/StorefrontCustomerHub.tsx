@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
-import { supabase } from "@/lib/supabase";
+import { getCurrentTenantScope, supabase } from "@/lib/supabase";
 import { fetchMyCustomerServiceCasesPage, type CustomerServicePortalCase } from "@/lib/customer-service-portal";
 
 type RecentCustomerOrder = {
@@ -51,6 +51,27 @@ function recentOrderDate(value: string): string {
 }
 
 type RecentCustomerServiceCase = Pick<CustomerServicePortalCase, "id" | "caseCode" | "subject" | "status" | "updatedAt">;
+type RecentCustomerQuote = { id: string; quote_number: string; status: string; created_at: string };
+const CUSTOMER_QUOTE_STATUS_LABELS: Record<string, string> = {
+  requested: "بانتظار التسعير",
+  quoted: "تم التسعير",
+  accepted: "مقبول",
+  rejected: "مرفوض",
+  expired: "منتهي",
+};
+function parseRecentCustomerQuotes(value: unknown): RecentCustomerQuote[] {
+  if (!Array.isArray(value)) throw new Error("Invalid customer quote response.");
+  return value.slice(0, 3).map((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new Error("Invalid customer quote row.");
+    const row = entry as Record<string, unknown>;
+    const timestamp = typeof row.created_at === "string" ? Date.parse(row.created_at) : NaN;
+    if (typeof row.id !== "string" || !row.id.trim() || typeof row.quote_number !== "string" || !row.quote_number.trim() ||
+      typeof row.status !== "string" || !row.status.trim() || !Number.isFinite(timestamp)) {
+      throw new Error("Incomplete customer quote row.");
+    }
+    return { id: row.id, quote_number: row.quote_number, status: row.status, created_at: row.created_at as string };
+  });
+}
 const CUSTOMER_SERVICE_STATUS_LABELS: Record<CustomerServicePortalCase["status"], string> = {
   open: "مفتوحة",
   in_progress: "قيد المعالجة",
@@ -136,6 +157,10 @@ export function StorefrontCustomerHub() {
   const [serviceCasesLoading, setServiceCasesLoading] = useState(true);
   const [serviceCasesError, setServiceCasesError] = useState("");
   const [serviceCasesRetry, setServiceCasesRetry] = useState(0);
+  const [recentQuotes, setRecentQuotes] = useState<RecentCustomerQuote[]>([]);
+  const [quotesLoading, setQuotesLoading] = useState(true);
+  const [quotesError, setQuotesError] = useState("");
+  const [quotesRetry, setQuotesRetry] = useState(0);
 
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
@@ -232,6 +257,43 @@ export function StorefrontCustomerHub() {
       });
     return () => { active = false; };
   }, [profileId, roleKey, sessionRevision, serviceCasesRetry, user?.isStaff]);
+
+  useEffect(() => {
+    if (!shouldShowCustomerHomeHub(user)) {
+      setRecentQuotes([]);
+      setQuotesLoading(false);
+      setQuotesError("");
+      return;
+    }
+    let active = true;
+    setRecentQuotes([]);
+    setQuotesLoading(true);
+    setQuotesError("");
+    void (async () => {
+      try {
+        // The current authenticated tenant scope and RLS own quote visibility; never accept an organization/customer id from the UI.
+        const { organizationId } = await getCurrentTenantScope();
+        const { data, error: queryError } = await supabase
+          .from("sales_quotes")
+          .select("id,quote_number,status,created_at")
+          .eq("organization_id", organizationId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(3);
+        if (queryError) throw queryError;
+        const projected = parseRecentCustomerQuotes(data);
+        if (active) setRecentQuotes(projected);
+      } catch {
+        if (active) {
+          setRecentQuotes([]);
+          setQuotesError("تعذر تحميل آخر عروض الأسعار.");
+        }
+      } finally {
+        if (active) setQuotesLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [profileId, roleKey, sessionRevision, quotesRetry, user?.isStaff]);
 
   const authenticatedCustomer = user;
   if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
@@ -407,6 +469,47 @@ export function StorefrontCustomerHub() {
                 </span>
                 <strong style={{ color: item.status === "waiting_customer" ? "#9a5a12" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
                   {CUSTOMER_SERVICE_STATUS_LABELS[item.status]}
+                </strong>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="sf-customer-recent-quotes-title" data-testid="customer-recent-quotes"
+        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div>
+            <h3 id="sf-customer-recent-quotes-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر عروض الأسعار</h3>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>طلبات التسعير التجارية وتحديثاتها الأخيرة</p>
+          </div>
+          <Link to="/quotes" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل العروض</Link>
+        </header>
+        {quotesLoading ? (
+          <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل عروض الأسعار...</p>
+        ) : quotesError ? (
+          <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
+            <span style={{ fontSize: 12 }}>{quotesError}</span>
+            <button type="button" onClick={() => setQuotesRetry((current) => current + 1)}
+              style={{ border: 0, background: "transparent", color: "#087f8d", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>إعادة تحميل العروض</button>
+          </div>
+        ) : recentQuotes.length === 0 ? (
+          <div style={{ padding: "10px 2px", color: "#61777a", fontSize: 12 }}>
+            <p style={{ margin: "0 0 8px" }}>لا توجد عروض أسعار سابقة على هذا الحساب.</p>
+            <Link to="/quotes" style={{ color: "#087f8d", fontWeight: 850, textDecoration: "none" }}>اطلب عرض سعر تجاري</Link>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {recentQuotes.map((quote) => (
+              <Link key={quote.id} to="/quotes"
+                aria-label={"فتح عرض السعر " + quote.quote_number}
+                style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "10px 11px",
+                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", textDecoration: "none", minWidth: 0 }}>
+                <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                  <strong style={{ fontSize: 12 }}>عرض رقم {quote.quote_number}</strong>
+                  <small style={{ color: "#718487", fontSize: 10 }}>تاريخ الطلب: {customerServiceCaseDate(quote.created_at)}</small>
+                </span>
+                <strong style={{ color: quote.status === "quoted" ? "#17684d" : "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>
+                  {CUSTOMER_QUOTE_STATUS_LABELS[quote.status] ?? "الحالة قيد التحديث"}
                 </strong>
               </Link>
             ))}
