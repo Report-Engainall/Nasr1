@@ -1,6 +1,20 @@
 name: P1 Admin Context Verification
 
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/components/admin/operations/**"
+      - "src/lib/admin-runtime-error-log.ts"
+      - "src/lib/admin-runtime-error-log.test.ts"
+      - "src/lib/runtime-error-reporting.ts"
+      - "src/lib/runtime-error-reporting.test.ts"
+      - "src/lib/reference-model/observability/**"
+      - "supabase/migrations/**"
+      - "supabase/tests/admin_runtime_error_log_acceptance.sql"
+      - "tsconfig.p1-typecheck.json"
+      - ".github/workflows/p1-admin-context-verification.yml"
   push:
     branches:
       - main
