@@ -16,12 +16,20 @@ function requiredEnv(name: string): string {
   return value;
 }
 
-function assertLoopback(url: URL, expectedPort: string, label: string): void {
+function assertLoopback(url: URL, label: string, expectedPort?: string): void {
+  const port = Number(url.port);
   if (
     !["localhost", "127.0.0.1", "::1"].includes(url.hostname) ||
-    url.port !== expectedPort
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
+    (expectedPort !== undefined && url.port !== expectedPort)
   ) {
-    throw new Error(label + " must point to the disposable loopback service on port " + expectedPort + ".");
+    throw new Error(
+      label +
+        " must point to a disposable loopback service" +
+        (expectedPort === undefined ? " on a valid local port." : " on port " + expectedPort + "."),
+    );
   }
 }
 
@@ -159,8 +167,10 @@ test("admin and manager save/reload organization appearance while staff remains 
   if (!/^[0-9a-f]{40}$/.test(sourceSha)) throw new Error("E2E_SOURCE_SHA must be an exact commit SHA.");
   const apiUrl = new URL(requiredEnv("SUPABASE_URL"));
   const databaseUrl = new URL(requiredEnv("TEST_DATABASE_URL"));
-  assertLoopback(apiUrl, "54321", "Supabase API");
-  assertLoopback(databaseUrl, "54322", "PostgreSQL connection");
+  assertLoopback(apiUrl, "Supabase API", "54321");
+  // Supabase CLI may allocate a free PostgreSQL host port when its default is busy.
+  // The DATABASE_URL is exported by `supabase status`; bind security to loopback and verify PG17 below.
+  assertLoopback(databaseUrl, "PostgreSQL connection");
 
   const db = postgres(databaseUrl.toString(), { max: 1, prepare: false, idle_timeout: 5 });
   const contexts: BrowserContext[] = [];
@@ -174,6 +184,13 @@ test("admin and manager save/reload organization appearance while staff remains 
     const managerPassword = requiredEnv("E2E_MANAGER_PASSWORD");
     const staffEmail = requiredEnv("E2E_STAFF_EMAIL");
     const staffPassword = requiredEnv("E2E_STAFF_PASSWORD");
+
+    const versionRows = await db.unsafe("select current_setting('server_version_num') as server_version_num");
+    const serverVersionNum = Number(
+      (versionRows[0] as unknown as { server_version_num: string }).server_version_num,
+    );
+    expect(serverVersionNum, "The local PostgreSQL endpoint exported by Supabase must be PostgreSQL 17.").toBeGreaterThanOrEqual(170000);
+    expect(serverVersionNum).toBeLessThan(180000);
 
     const [adminActor, managerActor, staffActor] = await Promise.all([
       findActor(db, adminEmail, "admin"),
@@ -330,6 +347,8 @@ test("admin and manager save/reload organization appearance while staff remains 
       resetDefaultsUsesTenantWriter: true,
       originalEffectivePaletteRestored: true,
       databaseReadWasReadOnly: true,
+      databaseHostWasLoopbackOnly: true,
+      postgresMajorVersion: 17,
       sameTenantRoleFixturesVerified: true,
       noPermissionOrRoleChanges: true,
       noProductionWrites: true,
