@@ -18,6 +18,7 @@ on:
   push:
     branches:
       - main
+      - 'p1/**'
     paths:
       - "docs/execution/ACTIVE_HANDOFF.md"
       - "src/components/AdminAccessMatrix.test.tsx"
