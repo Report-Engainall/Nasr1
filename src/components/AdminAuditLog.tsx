@@ -398,7 +398,8 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   }, [load]);
 
   const actions = useMemo(
-    () => [...new Set(rows.map((row) => row.action))].sort((a, b) => a.localeCompare(b, 'ar')),
+    () => [...new Set([...Object.keys(actionLabels), ...rows.map((row) => row.action)])]
+      .sort((a, b) => a.localeCompare(b, 'ar')),
     [rows],
   );
   const pageCount = totalCount === null ? 1 : Math.max(1, Math.ceil(totalCount / AUDIT_PAGE_SIZE));
