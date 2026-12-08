@@ -11,6 +11,43 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { fetchMyCustomerAccountProfile, type CustomerAccountProfile } from "@/lib/customer-account-profile";
+import { supabase } from "@/lib/supabase";
+
+type RecentCustomerOrder = {
+  id: string;
+  order_number: string;
+  status: string;
+  total_items: number | null;
+  created_at: string;
+};
+const RECENT_ORDER_STATUS_LABELS: Record<string, string> = {
+  draft: "مسودة", pending: "بانتظار المراجعة", received: "تم الاستلام",
+  reviewing: "قيد المراجعة", returned: "أُعيد للمراجعة",
+  needs_customer_amendment: "بانتظار تعديلك", returned_for_adjustment: "أُعيد للتعديل",
+  approved: "معتمد", confirmed: "مؤكد", awaiting_customer_payment: "بانتظار إبلاغ السداد",
+  preparing: "قيد التجهيز", processing: "قيد التجهيز", prepared: "جاهز للشحن",
+  dispatched: "تم الشحن", shipped: "تم الشحن", delivered: "تم التسليم",
+  invoiced: "مفوتر", cancelled: "ملغى", rejected: "مرفوض",
+};
+function parseRecentCustomerOrders(value: unknown): RecentCustomerOrder[] {
+  if (!Array.isArray(value)) throw new Error("Invalid customer order response.");
+  return value.slice(0, 3).map((entry) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new Error("Invalid customer order row.");
+    const row = entry as Record<string, unknown>;
+    const timestamp = typeof row.created_at === "string" ? Date.parse(row.created_at) : NaN;
+    if (typeof row.id !== "string" || !row.id.trim() || typeof row.order_number !== "string" || !row.order_number.trim() ||
+      typeof row.status !== "string" || !row.status.trim() || !Number.isFinite(timestamp)) {
+      throw new Error("Incomplete customer order row.");
+    }
+    const totalItems = typeof row.total_items === "number" && Number.isSafeInteger(row.total_items) && row.total_items >= 0 ? row.total_items : null;
+    return { id: row.id, order_number: row.order_number, status: row.status, total_items: totalItems, created_at: row.created_at };
+  });
+}
+function recentOrderDate(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "التاريخ غير متاح";
+  return new Intl.DateTimeFormat("ar-YE", { dateStyle: "medium" }).format(date);
+}
 
 type CustomerShortcut = {
   to: string;
@@ -76,6 +113,10 @@ export function StorefrontCustomerHub() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
+  const [recentOrders, setRecentOrders] = useState<RecentCustomerOrder[]>([]);
+  const [recentOrdersLoading, setRecentOrdersLoading] = useState(true);
+  const [recentOrdersError, setRecentOrdersError] = useState("");
+  const [recentOrdersRetry, setRecentOrdersRetry] = useState(0);
 
   useEffect(() => {
     if (!shouldShowCustomerHomeHub(user)) {
@@ -107,6 +148,41 @@ export function StorefrontCustomerHub() {
       active = false;
     };
   }, [profileId, roleKey, sessionRevision, retryCount, user?.isStaff]);
+
+  useEffect(() => {
+    if (!shouldShowCustomerHomeHub(user)) {
+      setRecentOrders([]);
+      setRecentOrdersLoading(false);
+      setRecentOrdersError("");
+      return;
+    }
+    let active = true;
+    setRecentOrders([]);
+    setRecentOrdersLoading(true);
+    setRecentOrdersError("");
+    void (async () => {
+      try {
+        // Verified customer session + RLS determine ownership; no customer/org id comes from the browser.
+        const { data, error: queryError } = await supabase
+          .from("orders")
+          .select("id,order_number,status,total_items,created_at")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(3);
+        if (queryError) throw queryError;
+        const projected = parseRecentCustomerOrders(data);
+        if (active) setRecentOrders(projected);
+      } catch {
+        if (active) {
+          setRecentOrders([]);
+          setRecentOrdersError("تعذر تحميل آخر الطلبات.");
+        }
+      } finally {
+        if (active) setRecentOrdersLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [profileId, roleKey, sessionRevision, recentOrdersRetry, user?.isStaff]);
 
   const authenticatedCustomer = user;
   if (!authenticatedCustomer || !shouldShowCustomerHomeHub(authenticatedCustomer)) return null;
@@ -206,6 +282,47 @@ export function StorefrontCustomerHub() {
           </Link>
         ))}
       </nav>
+      <section aria-labelledby="sf-customer-recent-orders-title" data-testid="customer-recent-orders"
+        style={{ marginTop: 14, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
+        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div>
+            <h3 id="sf-customer-recent-orders-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر الطلبات</h3>
+            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>أحدث ثلاثة طلبات مسجلة على حسابك التجاري</p>
+          </div>
+          <Link to="/orders" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل الطلبات</Link>
+        </header>
+        {recentOrdersLoading ? (
+          <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل آخر الطلبات...</p>
+        ) : recentOrdersError ? (
+          <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
+            <span style={{ fontSize: 12 }}>{recentOrdersError}</span>
+            <button type="button" onClick={() => setRecentOrdersRetry((current) => current + 1)}
+              style={{ border: 0, background: "transparent", color: "#087f8d", fontSize: 12, fontWeight: 850, cursor: "pointer" }}>إعادة تحميل الطلبات</button>
+          </div>
+        ) : recentOrders.length === 0 ? (
+          <div style={{ padding: "10px 2px", color: "#61777a", fontSize: 12 }}>
+            <p style={{ margin: "0 0 8px" }}>لا توجد طلبات سابقة على هذا الحساب.</p>
+            <Link to="/catalog" style={{ color: "#087f8d", fontWeight: 850, textDecoration: "none" }}>ابدأ التسوق من الكتالوج</Link>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 8 }}>
+            {recentOrders.map((order) => (
+              <Link key={order.id} to={("/orders/" + encodeURIComponent(order.id)) as never}
+                aria-label={"فتح الطلب " + order.order_number}
+                style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", alignItems: "center", gap: 8, padding: "10px 11px",
+                  border: "1px solid #e8efee", borderRadius: 10, color: "#17484d", textDecoration: "none", minWidth: 0 }}>
+                <span style={{ minWidth: 0, display: "grid", gap: 3 }}>
+                  <strong style={{ fontSize: 12 }}>طلب رقم {order.order_number}</strong>
+                  <small style={{ color: "#718487", fontSize: 10 }}>
+                    {recentOrderDate(order.created_at)} · {order.total_items === null ? "عدد الأصناف غير متاح" : order.total_items.toLocaleString("ar-YE") + " صنف"}
+                  </small>
+                </span>
+                <strong style={{ color: "#087f8d", fontSize: 11, whiteSpace: "nowrap" }}>{RECENT_ORDER_STATUS_LABELS[order.status] ?? "الحالة قيد التحديث"}</strong>
+              </Link>
+            ))}
+          </div>
+        )}
+      </section>
     </section>
   );
 }
