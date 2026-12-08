@@ -164,7 +164,7 @@ describe("admin notifications live screen acceptance", () => {
     expect(screen.getByText("انخفاض رصيد المخزون")).toBeInTheDocument();
     expect(screen.queryByText("طلب يحتاج متابعة")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "الكل (2)" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("1 من 2 تنبيه محمّل")).toBeInTheDocument();
+    expect(screen.getByText("يعرض 1 من 2 تنبيه محمّل")).toBeInTheDocument();
   });
 
   it("searches loaded notification title and body and distinguishes no matches from an empty source", () => {
