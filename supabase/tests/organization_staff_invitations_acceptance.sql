@@ -238,6 +238,13 @@ BEGIN
     RAISE EXCEPTION 'unconfirmed email must not reserve the invited staff profile';
   END IF;
 
+  BEGIN
+    PERFORM public.accept_organization_staff_invitation(v_token);
+    RAISE EXCEPTION 'unconfirmed email unexpectedly accepted an invitation';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
   UPDATE auth.users SET email_confirmed_at=now() WHERE id=v_worker;
   PERFORM public.ensure_profile('موظف الاختبار');
   v_worker_profile := public.current_profile_id();
@@ -258,13 +265,6 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'pending invitation must bind the roleless profile';
   END IF;
-
-  BEGIN
-    PERFORM public.accept_organization_staff_invitation(v_token);
-    RAISE EXCEPTION 'unconfirmed email unexpectedly accepted an invitation';
-  EXCEPTION WHEN SQLSTATE '42501' THEN
-    NULL;
-  END;
 
   -- An unknown token from another confirmed identity must not provision a profile.
   INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
