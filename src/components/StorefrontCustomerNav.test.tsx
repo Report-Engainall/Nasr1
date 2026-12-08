@@ -81,19 +81,28 @@ describe("customer mobile navigation", () => {
 
 
 describe("customer header account actions", () => {
-  it("shows profile and notifications links to an authenticated customer", () => {
-    render(<StorefrontHeaderAccountActions customerAuthenticated />);
-    expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
+  it("shows the exact unread notification count accessibly to an authenticated customer", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={5} />);
+    const notifications = screen.getByRole("link", { name: /الإشعارات .*غير مقروء/ });
+    expect(notifications).toHaveAttribute("href", "/notifications");
+    expect(within(notifications).getByText("٥")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
   });
 
+  it("does not invent a zero unread count when the count is unavailable", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={null} />);
+    expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
   it("keeps labeled icon-only account actions available for compact mobile headers", () => {
-    render(<StorefrontHeaderAccountActions customerAuthenticated compact />);
-    const notifications = screen.getByRole("link", { name: "الإشعارات" });
+    render(<StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={125} />);
+    const notifications = screen.getByRole("link", { name: /الإشعارات .*غير مقروء/ });
     const profile = screen.getByRole("link", { name: "حسابي" });
     expect(notifications).toHaveAttribute("href", "/notifications");
     expect(profile).toHaveAttribute("href", "/profile");
-    expect(notifications).toHaveAttribute("title", "الإشعارات");
+    expect(notifications).toHaveAttribute("title", "الإشعارات (١٢٥ غير مقروء)");
+    expect(within(notifications).getByText("99+")).toBeInTheDocument();
     expect(profile).toHaveAttribute("title", "حسابي");
     expect(notifications).toHaveStyle({ width: "34px", height: "34px" });
     expect(profile).toHaveStyle({ width: "34px", height: "34px" });
