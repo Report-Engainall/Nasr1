@@ -4,7 +4,7 @@ import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from '@/compon
 import { useAuth } from '@/lib/auth';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
 import { buildAdminAuditLogPageCsv, projectAdminAuditLogExportRow } from '@/lib/admin-audit-log-export';
-import { buildAdminAuditLogDateBounds } from '@/lib/admin-audit-log-filters';
+import { buildAdminAuditLogDateBounds, buildAdminAuditLogSearchFilter } from '@/lib/admin-audit-log-filters';
 
 const AUDIT_PAGE_SIZE = 200;
 
@@ -73,7 +73,7 @@ function AuditLogFilters({
     <section className="panel no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 16 }}>
       <label style={{ display: 'grid', gap: 6 }}>
         <span><Search size={14} style={{ verticalAlign: 'middle' }} /> بحث في الإجراء أو الكيان أو المعرّف</span>
-        <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="بحث داخل سجلات الصفحة الحالية" />
+        <input value={search} onChange={(event) => onSearchChange(event.target.value)} placeholder="بحث في كامل سجل المؤسسة" />
       </label>
       <label style={{ display: 'grid', gap: 6 }}>
         <span>نوع الإجراء</span>
@@ -94,7 +94,7 @@ function AuditLogFilters({
       </label>
       <div style={{ display: 'flex', alignItems: 'end', gap: 10, flexWrap: 'wrap' }}>
         <p style={{ margin: 0, fontSize: 12, color: 'var(--muted-foreground, #64748b)' }}>
-          التاريخ ونوع الإجراء يطبّقان على كامل سجل المؤسسة قبل الترقيم؛ البحث النصي يقتصر على الصفحة الحالية.
+          البحث النصي ونوع الإجراء والتاريخ تُطبّق على كامل سجل المؤسسة قبل العدّ والترقيم.
         </p>
         {(fromDate || toDate) && (
           <button type="button" onClick={() => { onFromDateChange(''); onToDateChange(''); }}
@@ -299,7 +299,12 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState(initialSearch ?? '');
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch ?? '');
   useEffect(() => { if (initialSearch?.trim()) setSearch(initialSearch); }, [initialSearch]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => setDebouncedSearch(search), 250);
+    return () => window.clearTimeout(timeout);
+  }, [search]);
   const [actionFilter, setActionFilter] = useState('all');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -321,6 +326,13 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     setError('');
     try {
       const dateBounds = buildAdminAuditLogDateBounds(fromDate, toDate);
+      const searchFilter = buildAdminAuditLogSearchFilter(debouncedSearch);
+      if (debouncedSearch.trim() && !searchFilter) {
+        setRows([]);
+        setTotalCount(0);
+        setLoading(false);
+        return;
+      }
       const { organizationId } = await getCurrentTenantScope();
       let query = supabase
         .from('audit_logs')
@@ -330,6 +342,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
       if (actionFilter !== 'all') query = query.eq('action', actionFilter);
       if (dateBounds.fromInclusive) query = query.gte('created_at', dateBounds.fromInclusive);
       if (dateBounds.toExclusive) query = query.lt('created_at', dateBounds.toExclusive);
+      if (searchFilter) query = query.or(searchFilter);
 
       const { data, error: queryError, count } = await query
         .order('created_at', { ascending: false })
@@ -359,7 +372,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
     } finally {
       if (requestId === loadSequence.current) setLoading(false);
     }
-  }, [actionFilter, canReadAudit, fromDate, page, toDate]);
+  }, [actionFilter, canReadAudit, debouncedSearch, fromDate, page, toDate]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -377,21 +390,12 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
       return Boolean(fromDate || toDate);
     }
   }, [fromDate, toDate]);
-  const filtered = useMemo(() => {
-    const needle = search.trim().toLocaleLowerCase('ar');
-    return rows.filter((row) => {
-      if (!needle) return true;
-      return [row.id, row.action, row.entity_type ?? '', row.entity_id ?? '', row.actor_id ?? '']
-        .some((value) => value.toLocaleLowerCase('ar').includes(needle));
-    });
-  }, [rows, search]);
-
   const note = auditLogStatusNote({ canReadAudit, loading, totalCount, page, pageCount });
 
   const exportCurrentPage = () => {
     const csv = buildAdminAuditLogPageCsv(
       page,
-      filtered.map((row) => projectAdminAuditLogExportRow(
+      rows.map((row) => projectAdminAuditLogExportRow(
         row,
         actionLabels[row.action] ?? row.action,
         dateLabel(row.created_at),
@@ -422,7 +426,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
           loading={loading}
           page={page}
           pageCount={pageCount}
-          filteredCount={filtered.length}
+          filteredCount={rows.length}
           onReload={() => void load()}
           onPrevious={() => setPage((value) => Math.max(1, value - 1))}
           onNext={() => setPage((value) => Math.min(pageCount, value + 1))}
@@ -434,7 +438,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
       <AuditLogBody
         canReadAudit={canReadAudit}
         search={search}
-        onSearchChange={setSearch}
+        onSearchChange={(value) => { setSearch(value.slice(0, 100)); setPage(1); }}
         actionFilter={actionFilter}
         onActionFilterChange={(value) => { setActionFilter(value); setPage(1); }}
         actions={actions}
@@ -445,7 +449,7 @@ export function AdminAuditLog({ initialSearch }: { initialSearch?: string } = {}
         invalidDateRange={invalidDateRange}
         loading={loading}
         error={error}
-        rows={filtered}
+        rows={rows}
         loadedCount={rows.length}
       />
     </AdminPage>
