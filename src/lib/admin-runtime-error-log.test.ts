@@ -25,11 +25,12 @@ describe("admin runtime error log data contract", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   it("sends only safe metadata and excludes arbitrary boundary content", async () => {
     const eventKey = "10000000-0000-4000-8000-000000000001";
-    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(eventKey);
+    vi.stubGlobal("crypto", { randomUUID: () => eventKey } as unknown as Crypto);
 
     const accepted = await recordAdminRuntimeErrorEvent({
       errorName: "TypeError",
