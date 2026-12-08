@@ -169,6 +169,7 @@ function describeCustomerCartSyncState(state: string, isOnline: boolean): string
 function StorefrontSession({ onExit, initialView = 'shop', initialProductId, initialQuery, initialCategoryId, initialAvailableOnly, initialBrandId, initialUnit, initialPriceDisplayableOnly }: StorefrontProps) {
   const { user, ready: authReady } = useAuth();
   const effectiveRoles = Array.isArray(user?.roles) ? [...user.roles].sort() : [];
+  const isVerifiedCustomer = shouldShowCustomerHomeHub(user);
   const storefrontIdentityKey = JSON.stringify({
     authReady,
     userId: user?.id ?? null,
@@ -179,7 +180,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
   const [unreadNotificationCount, setUnreadNotificationCount] = useState<number | null>(null);
   useEffect(() => {
     let active = true;
-    if (!authReady || !shouldShowCustomerHomeHub(user)) {
+    if (!authReady || !isVerifiedCustomer) {
       setUnreadNotificationCount(null);
       return () => { active = false; };
     }
@@ -193,7 +194,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
         if (active) setUnreadNotificationCount(null);
       });
     return () => { active = false; };
-  }, [authReady, user?.id, user?.profileId, user?.isStaff, effectiveRoles.join('|')]);
+  }, [authReady, isVerifiedCustomer, user?.id, user?.profileId, user?.isStaff, effectiveRoles.join('|')]);
   const navigate = useNavigate();
   const [view, setView] = useState<StoreView>(initialView);
   const [query, setQuery] = useState(() => normalizeCatalogSearchQuery(initialQuery ?? ''));
