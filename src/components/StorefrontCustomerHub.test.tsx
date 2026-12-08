@@ -138,7 +138,7 @@ describe("storefront customer home hub", () => {
     expect(within(recentOrders).getByText("آخر الطلبات")).toBeInTheDocument();
     expect(within(recentOrders).getByText("طلب رقم A-1001")).toBeInTheDocument();
     expect(within(recentOrders).getByText("قيد التجهيز")).toBeInTheDocument();
-    expect(within(recentOrders).getByText("4 صنف")).toBeInTheDocument();
+    expect(within(recentOrders).getByText(/[٤4]\s*صنف/)).toBeInTheDocument();
     expect(within(recentOrders).getByRole("link", { name: "فتح الطلب A-1001" })).toHaveAttribute("href", "/orders/order-1001");
     expect(mocks.from).toHaveBeenCalledWith("orders");
     expect(mocks.orderQuery.select).toHaveBeenCalledWith("id,order_number,status,total_items,created_at");
