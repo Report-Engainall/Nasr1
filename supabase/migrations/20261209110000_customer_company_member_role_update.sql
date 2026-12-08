@@ -163,6 +163,10 @@ BEGIN
 END;
 $function$;
 
+-- Membership rows are read and mutated only through the security-definer RPCs.
+-- Revoke any inherited/direct table grants before exposing the owner-scoped function.
+REVOKE ALL ON TABLE public.customer_company_memberships FROM PUBLIC, anon, authenticated;
+
 REVOKE ALL ON FUNCTION public.update_customer_company_member_role(uuid, text)
   FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_customer_company_member_role(uuid, text)
