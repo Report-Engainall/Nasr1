@@ -18,24 +18,35 @@ import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontHeaderAccountAc
 afterEach(() => cleanup());
 
 describe("customer primary navigation", () => {
-  it("exposes the eleven customer destinations without staff workspaces", () => {
+  it("exposes all 22 customer destinations without staff workspaces", () => {
     render(<StorefrontSideNav open />);
     const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
     const links = within(navigation).getAllByRole("link");
-    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(11);
-    expect(links).toHaveLength(11);
+    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(22);
+    expect(links).toHaveLength(22);
 
     const expected = [
       ["/", "الرئيسية"],
       ["/catalog", "المتجر والكتالوج"],
+      ["/offers", "العروض التجارية"],
+      ["/reorder", "إعادة الطلب"],
+      ["/shopping-lists", "قوائم الشراء"],
+      ["/wishlist", "المفضلة"],
+      ["/compare", "مقارنة المنتجات"],
       ["/orders", "طلباتي"],
-      ["/invoices", "فواتيري ومدفوعاتي"],
-      ["/finance", "حسابي المالي وكشف الحساب"],
-      ["/offers", "عروضي التجارية"],
-      ["/wishlist", "المفضلة وقوائم الشراء"],
-      ["/returns", "المرتجعات والبلاغات"],
-      ["/company/members", "فروع المنشأة والمستخدمون المفوضون"],
+      ["/quotes", "عروض الأسعار"],
+      ["/invoices", "فواتيري"],
+      ["/payments", "دفعاتي"],
+      ["/finance", "المركز المالي"],
+      ["/statement", "كشف الحساب"],
+      ["/returns", "المرتجعات"],
+      ["/company/members", "أعضاء وفروع المنشأة"],
+      ["/company/contacts", "جهات اتصال الشركة"],
+      ["/addresses", "عناوين التوصيل"],
+      ["/my-devices", "أجهزتي وجلساتي"],
+      ["/notifications", "التنبيهات"],
       ["/service-cases", "خدمة العملاء"],
+      ["/help", "مركز المساعدة"],
       ["/profile", "حسابي وإعداداتي"],
     ] as const;
 
