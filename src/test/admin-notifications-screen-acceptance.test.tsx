@@ -254,4 +254,40 @@ describe("admin notifications live screen acceptance", () => {
     expect(screen.getByText("تنبيه أقدم محفوظ للحساب نفسه")).toBeInTheDocument();
   });
 
+
+  it("updates loaded older notification read state only after server confirmation", async () => {
+    const firstPage = Array.from({ length: 30 }, (_, index) => ({
+      ...readNotice,
+      id: `notice-read-page-${index + 1}`,
+      title: `إشعار مقروء ${index + 1}`,
+      created_at: new Date(Date.parse(readNotice.created_at) - index * 60_000).toISOString(),
+    }));
+    const olderUnreadA: Notification = {
+      ...unreadNotice,
+      id: "notice-older-unread-a",
+      title: "إشعار قديم غير مقروء أ",
+    };
+    const olderUnreadB: Notification = {
+      ...unreadNotice,
+      id: "notice-older-unread-b",
+      title: "إشعار قديم غير مقروء ب",
+      created_at: "2026-10-23T10:00:00.000Z",
+    };
+    showState(firstPage);
+    mocks.fetchOlderNotifications.mockResolvedValueOnce([olderUnreadA, olderUnreadB]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
+    expect(await screen.findByText("إشعار قديم غير مقروء أ")).toBeInTheDocument();
+    expect(screen.getByText("32 تنبيه معروض — 2 غير مقروء ضمن المعروض")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "تعليم التنبيه كمقروء: إشعار قديم غير مقروء أ" }));
+    await waitFor(() => expect(mocks.markNotificationRead).toHaveBeenCalledWith("notice-older-unread-a"));
+    expect(screen.getByText("32 تنبيه معروض — 1 غير مقروء ضمن المعروض")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "تعليم الكل كمقروء" }));
+    await waitFor(() => expect(mocks.markAllNotificationsRead).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("32 تنبيه معروض — 0 غير مقروء ضمن المعروض")).toBeInTheDocument();
+  });
+
 });
