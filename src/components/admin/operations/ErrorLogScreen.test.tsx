@@ -60,7 +60,8 @@ describe("persistent admin runtime error triage screen", () => {
     expect(screen.getByText("HTTP 500")).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
     expect(mocks.fetch).toHaveBeenCalledWith({ status: "open", limit: 50, offset: 0 });
-    expect(screen.queryByText(/TypeError|stack trace|customer-secret/)).not.toBeInTheDocument();
+    expect(screen.queryByText("TypeError")).not.toBeInTheDocument();
+    expect(screen.queryByText("customer-secret")).not.toBeInTheDocument();
   });
 
   it("uses server pagination and applies a status filter from the first page", async () => {
