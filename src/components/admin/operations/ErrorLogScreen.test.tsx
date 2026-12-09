@@ -107,7 +107,7 @@ describe("persistent admin runtime error triage screen", () => {
     mocks.fetch.mockResolvedValue(snapshot([], 0));
     render(<ErrorLogScreen />);
 
-    expect(await screen.findByRole("status")).toHaveTextContent("لا توجد سجلات ضمن الحالة المحددة");
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("لا توجد سجلات ضمن الحالة المحددة"));
   });
 
   it("moves an event through acknowledged and resolved only after server confirmation", async () => {
