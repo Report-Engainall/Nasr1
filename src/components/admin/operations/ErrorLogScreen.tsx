@@ -147,7 +147,7 @@ export function ErrorLogScreen() {
         </div>
       )}
       {!loading && !loadError && items.length === 0 && (
-        <div role="status" className="rounded-xl border border-dashed p-6 text-center">
+        <div role="status" aria-live="polite" className="rounded-xl border border-dashed p-6 text-center">
           <CheckCircle2 className="mx-auto mb-2 text-muted-foreground" size={22} aria-hidden="true" />
           <p className="font-medium">لا توجد سجلات ضمن الحالة المحددة</p>
           <p className="mt-1 text-sm text-muted-foreground">تعرض الشاشة السجلات الفعلية فقط؛ لا تُنشأ أخطاء أو أوقات افتراضية.</p>
