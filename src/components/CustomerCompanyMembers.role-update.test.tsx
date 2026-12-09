@@ -147,6 +147,9 @@ describe("CustomerCompanyMembers role editor", () => {
     fireEvent.change(activeSelect, { target: { value: "viewer" } });
 
     await waitFor(() => expect(activeSelect).toBeDisabled());
+    // The unresolved RPC represents a server write that commits before its
+    // response reaches the browser; the subsequent workspace reload must read it.
+    mocks.memberRole = "viewer";
     resolveUpdate?.({
       membership_id: activeMembershipId,
       member_profile_id: activeProfileId,
