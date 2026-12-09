@@ -113,6 +113,19 @@ describe("CustomerCompanyMembers role editor", () => {
     expect(screen.getByRole("status")).toHaveTextContent("أكد الخادم تحديث دور أحمد العضو إلى «المحاسب»");
   });
 
+  it("keeps the current role when the owner cancels the confirmation", async () => {
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    render(<CustomerCompanyMembersPage />);
+    const activeSelect = await screen.findByRole("combobox", { name: "تغيير دور أحمد العضو" });
+
+    fireEvent.change(activeSelect, { target: { value: "finance" } });
+
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(mocks.updateRole).not.toHaveBeenCalled();
+    expect(activeSelect).toHaveValue("buyer");
+    expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(1);
+  });
+
   it("does not optimistically change the selected role when the role RPC fails", async () => {
     mocks.updateRole.mockRejectedValueOnce(new Error("permission denied"));
     render(<CustomerCompanyMembersPage />);
