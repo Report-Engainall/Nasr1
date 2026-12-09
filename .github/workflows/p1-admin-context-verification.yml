@@ -105,6 +105,8 @@ on:
       - "src/lib/storefront-categories.test.ts"
       - "src/test/public-catalog-privacy.test.ts"
       - "src/lib/admin-catalog-commands.ts"
+      - "src/lib/admin-catalog-price-input.test.ts"
+      - "src/lib/admin-catalog-price-input.ts"
       - "src/lib/api.ts"
       - "src/lib/types.ts"
       - "supabase/migrations/20261117210000_storefront_visual_artwork_management.sql"
