@@ -24,6 +24,8 @@ on:
       - "supabase/tests/opening_inventory_baseline_approval.sql"
       - "supabase/migrations/20261112001302_vip_customer_tier_preview_label.sql"
       - "src/components/AghbariApp.tsx"
+      - "src/components/AdminSuppliersWorkspace.tsx"
+      - "src/components/AdminSuppliersWorkspace.test.tsx"
       - "src/components/admin/operations/**"
       - "src/components/intelligence/TaskQualityReviewCenter.tsx"
       - "src/components/intelligence/TaskQualityReviewCenter.test.tsx"
