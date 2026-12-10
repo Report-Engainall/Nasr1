@@ -566,7 +566,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
     const [o, i, h] = await Promise.all([
       supabase.from('orders').select('id,order_number,customer_id,status,total_items,notes,created_at,quantity_review_required,customer_adjustment_note,customer_payment_requested_at,customer_confirmed_at,payment_request_status,delivery_address_snapshot').eq('id', id).maybeSingle(),
       supabase.from('order_items').select('id,product_id,item_code,product_name_snapshot,unit_snapshot,quantity,requested_quantity,approved_quantity').eq('order_id', id),
-      supabase.from('order_status_history').select('id,to_status,created_at,notes').eq('order_id', id).order('created_at'),
+      supabase.from('order_status_history').select('id,to_status,created_at').eq('order_id', id).order('created_at'),
     ]);
     if (o.error || i.error || h.error) throw new Error('تعذر تحميل الطلب');
     const amendmentResult = await supabase
@@ -583,13 +583,13 @@ function OrderInvoiceInner({ id }: { id: string }) {
       .eq('order_id', id)
       .maybeSingle();
     const cancellation = cancellationResult.error ? null : cancellationResult.data as CustomerOrderCancellationSummary | null;
-    if (!o.data) return { order: null, items: [] as CustomerOrderLine[], history: [] as { id: string; to_status: string; created_at: string; notes: string | null }[], customer: null as { customer_code: string; business_name: string; contact_name: string | null } | null, amendment: null as CustomerOrderAmendmentSummary | null, cancellation: null as CustomerOrderCancellationSummary | null };
+    if (!o.data) return { order: null, items: [] as CustomerOrderLine[], history: [] as { id: string; to_status: string; created_at: string }[], customer: null as { customer_code: string; business_name: string; contact_name: string | null } | null, amendment: null as CustomerOrderAmendmentSummary | null, cancellation: null as CustomerOrderCancellationSummary | null };
     const customer = await supabase.from('customers').select('customer_code,business_name,contact_name').eq('id', o.data.customer_id).maybeSingle();
     if (customer.error) throw new Error('تعذر تحميل بيانات العميل');
     return {
       order: o.data as CustomerOrderDocument,
       items: (i.data ?? []) as CustomerOrderLine[],
-      history: (h.data ?? []) as { id: string; to_status: string; created_at: string; notes: string | null }[],
+      history: (h.data ?? []) as { id: string; to_status: string; created_at: string }[],
       customer: customer.data as { customer_code: string; business_name: string; contact_name: string | null } | null,
       amendment,
       cancellation,
