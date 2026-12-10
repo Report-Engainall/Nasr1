@@ -214,7 +214,7 @@ function CustomerNotificationWorkspace() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {unread > 0 && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void markAllRead(); }} disabled={busyId === '__all__'}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void markAllRead(); }} disabled={busyId !== null}>
               <Check size={14} /> تعليم الكل كمقروء
             </button>
           )}
@@ -287,7 +287,7 @@ function CustomerNotificationWorkspace() {
               key={notification.id}
               notification={notification}
               isStaff={Boolean(user?.isStaff)}
-              busy={busyId === notification.id}
+              busy={busyId !== null}
               onOpen={(item) => { void openDestination(item); }}
               onRead={(id) => { void markRead(id); }}
             />
