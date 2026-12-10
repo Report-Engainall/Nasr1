@@ -74,7 +74,7 @@ export async function saveCustomerOrderShoppingList(
 
   // A successful RPC response is not enough for the UI to announce completion.
   // Read the tenant-scoped list projection and verify that this exact list is visible.
-  let persistedLists;
+  let persistedLists: Awaited<ReturnType<typeof fetchCustomerShoppingLists>>;
   try {
     persistedLists = await fetchCustomerShoppingLists();
   } catch {
