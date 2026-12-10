@@ -21,6 +21,7 @@ type QueryResult = { data: unknown[]; error: { message: string } | null };
 const mocks = vi.hoisted(() => ({
   user: null as TestUser | null,
   from: vi.fn(),
+  selectCalls: [] as Array<{ table: string; columns: string }>,
   results: {} as Record<string, QueryResult>,
   rpc: vi.fn(),
   signOut: vi.fn(),
@@ -60,7 +61,10 @@ const CUSTOMER: TestUser = {
 
 function makeQuery(table: string) {
   const query = {
-    select: vi.fn(() => query),
+    select: vi.fn((columns: string) => {
+      mocks.selectCalls.push({ table, columns });
+      return query;
+    }),
     eq: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),
@@ -98,6 +102,7 @@ describe("customer order detail real route acceptance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.user = null;
+    mocks.selectCalls.length = 0;
     mocks.results = {};
     mocks.rpc.mockReset();
     mocks.from.mockReset().mockImplementation((table: string) => makeQuery(table));
@@ -215,6 +220,9 @@ describe("customer order detail real route acceptance", () => {
     };
 
     await mountOrderRoute();
+
+    const historyRead = mocks.selectCalls.find((entry) => entry.table === "order_status_history");
+    expect(historyRead?.columns).toBe("id,to_status,created_at");
 
     const history = host?.querySelector<HTMLElement>('[data-testid="customer-order-status-history"]');
     expect(history).toBeInTheDocument();
