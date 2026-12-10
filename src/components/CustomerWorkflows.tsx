@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Login } from "@/components/Login";
+import { requestCustomerSalesQuote, respondToCustomerSalesQuote } from "@/lib/customer-quote-actions";
 import { useAuth } from "@/lib/auth";
 import { getCurrentTenantScope, supabase } from "@/lib/supabase";
 import {
@@ -2578,33 +2579,42 @@ function Quotes() {
     }
     setBusy(true);
     setError("");
-    const r = await supabase.rpc("request_sales_quote", { p_lines: lines, p_notes: notes.trim() });
-    if (r.error)
-      setError(
-        r.error.message.includes("approved customer")
-          ? "حسابك التجاري بانتظار الاعتماد قبل طلب عرض سعر."
-          : "تعذر إرسال الطلب: " + r.error.message,
-      );
-    else {
+    setNotice("");
+    try {
+      await requestCustomerSalesQuote({ lines, notes });
       setQuantities({});
       setNotes("");
       setNotice("تم إرسال طلب عرض السعر. لم يتم إنشاء طلب بيع أو فرض سعر.");
       await load();
+    } catch (cause) {
+      // A transport failure can occur after the server commits. Refresh the
+      // list but keep the customer's draft and never encourage blind replay.
+      await load();
+      setError(cause instanceof Error
+        ? cause.message
+        : "تعذر تأكيد إرسال طلب عرض السعر. افحص سجل عروضك قبل إعادة الإرسال لتجنب التكرار.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
   async function answer(id: string, accept: boolean) {
     setBusy(true);
     setError("");
-    const r = await supabase.rpc("customer_respond_to_quote", { p_quote_id: id, p_accept: accept });
-    if (r.error) setError("تعذر تحديث العرض: " + r.error.message);
-    else {
+    setNotice("");
+    try {
+      await respondToCustomerSalesQuote(id, accept);
       setNotice(
         accept ? "سُجلت موافقتك على الأسعار. يلزم إنشاء طلب منفصل للشراء." : "تم رفض العرض.",
       );
       await load();
+    } catch (cause) {
+      await load();
+      setError(cause instanceof Error
+        ? cause.message
+        : "تعذر تأكيد ردك على العرض. حدّث السجل وتحقق من حالته قبل إجراء رد آخر.");
+    } finally {
+      setBusy(false);
     }
-    setBusy(false);
   }
   const label = (s: string) =>
     ({
