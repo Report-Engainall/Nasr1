@@ -1163,7 +1163,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: bun run build
 
-customer-company-member-role-pg17:
+  customer-company-member-role-pg17:
     name: PostgreSQL 17 customer company member role acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 10
