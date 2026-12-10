@@ -76,6 +76,27 @@ afterEach(() => {
 });
 
 describe("CustomerServicePortal financial service requests", () => {
+  it("keeps server-granted case creation available when the case-list read RPC fails", async () => {
+    mocks.fetchPage.mockRejectedValueOnce(new Error("case page read temporarily failed"));
+    render(<CustomerServicePortal />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "تعذر تحميل قائمة حالات الخدمة حاليًا",
+    );
+    expect(screen.getByRole("button", { name: "طلب مراجعة الرصيد" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "طلب مراجعة الرصيد" }));
+    fireEvent.click(screen.getByRole("button", { name: "إرسال الطلب المالي" }));
+
+    await waitFor(() => expect(mocks.createCase).toHaveBeenCalledTimes(1));
+    expect(mocks.createCase).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: "customer-request-key-0001",
+      caseType: "service_request",
+      subject: "طلب مراجعة رصيد الحساب",
+    }));
+    expect(screen.getByText(/تم فتح الحالة SRV-2026-0001/)).toBeInTheDocument();
+    expect(mocks.fetchContext).toHaveBeenCalledTimes(2);
+  });
+
   it("creates a balance-review case through the customer-scoped service request RPC", async () => {
     render(<CustomerServicePortal />);
     await screen.findByRole("button", { name: "طلب مراجعة الرصيد" });
