@@ -133,9 +133,19 @@ BEGIN
        'public.get_my_customer_service_cases_page(timestamptz,uuid,integer,text,text,text)','EXECUTE')
      OR has_function_privilege('anon',
        'public.get_my_customer_service_cases_page(timestamptz,uuid,integer,text,text,text)','EXECUTE')
-     OR has_function_privilege('public',
-       'public.get_my_customer_service_cases_page(timestamptz,uuid,integer,text,text,text)','EXECUTE') THEN
-    RAISE EXCEPTION 'Paged reader grants must remain authenticated-only.';
+     OR EXISTS (
+       SELECT 1
+         FROM pg_catalog.pg_proc p
+         JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+         CROSS JOIN LATERAL pg_catalog.aclexplode(
+           coalesce(p.proacl,pg_catalog.acldefault('f',p.proowner))
+         ) acl
+        WHERE n.nspname='public'
+          AND p.proname='get_my_customer_service_cases_page'
+          AND acl.grantee=0
+          AND acl.privilege_type='EXECUTE'
+     ) THEN
+    RAISE EXCEPTION 'Paged reader grants must remain authenticated-only, without PUBLIC or anon execution.';
   END IF;
 
   -- This invocation executes the FOR KEY SHARE and post-lock membership re-check;
