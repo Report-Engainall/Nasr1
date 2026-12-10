@@ -95,7 +95,10 @@ describe("CustomerFinanceCenterPage", () => {
     expect(screen.getByText("الرصيد الختامي")).toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("get_customer_account_statement");
     expect(mocks.revalidate).toHaveBeenCalledWith(source);
-    expect(screen.queryByRole("link", { name: "فواتيري" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "كشف الحساب" })).toHaveAttribute("href", "/statement");
+    expect(screen.getByRole("link", { name: "فواتيري" })).toHaveAttribute("href", "/invoices");
+    expect(screen.getByRole("link", { name: "دفعاتي" })).toHaveAttribute("href", "/payments");
+    expect(screen.getByRole("link", { name: "طلباتي" })).toHaveAttribute("href", "/orders");
   });
 
   it("does not read an external statement when the source is stale", async () => {
