@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import { isValidAdminCatalogPriceAmount } from './admin-catalog-price-input';
 import { isStorefrontArtworkKey, type StorefrontArtworkKey } from './storefront-artwork';
 import { buildAdminStorefrontProductDetailsPayload, type AdminStorefrontProductDetails } from './storefront-product-details';
 
@@ -38,8 +39,7 @@ function invokeAdminRpc(name: string, args: Record<string, unknown>): Promise<{ 
 }
 
 function validAmount(value: unknown, label: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0
-    || value > 999999999999 || Math.round(value * 100) !== value * 100) {
+  if (!isValidAdminCatalogPriceAmount(value)) {
     throw new Error('سعر غير صالح: ' + label);
   }
   return value;
