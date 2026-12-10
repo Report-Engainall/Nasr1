@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { readCustomerAssetServiceContext, type CustomerAssetServiceContext } from "./customer-asset-service-request";
 import {
   randomCaseRequestKey,
   type CustomerServiceCasePriority,
@@ -127,6 +128,21 @@ export async function fetchMyCustomerServicePortalContext(): Promise<CustomerSer
     canReply: row.can_reply,
     canCreate: row.can_create,
   };
+}
+
+
+export async function fetchMyCustomerAssetServiceContext(assetId: string): Promise<CustomerAssetServiceContext> {
+  if (!uuidPattern.test(assetId)) throw new Error("معرف الجهاز غير صالح.");
+  // The current customer session and database RLS determine asset ownership.
+  // Do not accept customer, profile, or organization identifiers from the URL.
+  const { data, error } = await supabase
+    .from("customer_assets")
+    .select("asset_name,manufacturer,model,serial_number,warranty_provider,warranty_reference,warranty_start_date,warranty_end_date")
+    .eq("id", assetId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("لم يُعثر على جهاز مطابق ضمن الأصول المسموح بها لحسابك.");
+  return readCustomerAssetServiceContext(data);
 }
 
 
