@@ -101,6 +101,26 @@ describe("CustomerFinanceCenterPage", () => {
     expect(screen.getByRole("link", { name: "طلباتي" })).toHaveAttribute("href", "/orders");
   });
 
+  it("exposes the same read-only finance workspaces for MUTAKAMEL only after source confirmation", async () => {
+    const { source, statement } = externalFixtures();
+    const mutakamelSource = { ...source, source_mode: "MUTAKAMEL" as const };
+    const mutakamelStatement = { ...statement, source_mode: "MUTAKAMEL" as const };
+    mocks.source.mockResolvedValue(mutakamelSource);
+    mocks.rpc.mockResolvedValue({
+      data: { source_mode: "MUTAKAMEL", external_statement: mutakamelStatement },
+      error: null,
+    });
+    mocks.revalidate.mockResolvedValue({ source: mutakamelSource, unchanged: true });
+
+    render(<CustomerFinanceCenterPage />);
+
+    expect(await screen.findByRole("heading", { name: /كشف الحساب المعتمد — المتكامل/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "كشف الحساب" })).toHaveAttribute("href", "/statement");
+    expect(screen.getByRole("link", { name: "فواتيري" })).toHaveAttribute("href", "/invoices");
+    expect(screen.getByRole("link", { name: "دفعاتي" })).toHaveAttribute("href", "/payments");
+    expect(mocks.revalidate).toHaveBeenCalledWith(mutakamelSource);
+  });
+
   it("does not read an external statement when the source is stale", async () => {
     const { source } = externalFixtures();
     mocks.source.mockResolvedValue({ ...source, is_stale: true });
