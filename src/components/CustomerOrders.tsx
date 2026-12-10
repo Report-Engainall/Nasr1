@@ -12,7 +12,7 @@ import { downloadCustomerOrderWorkbookXlsx } from '@/lib/customer-order-xlsx';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { getOrCreateBoundIdempotencyKey, type BoundIdempotencyKey } from '@/lib/bound-idempotency-key';
 import { fetchProductUnitOptions } from '@/lib/product-unit-conversions';
-import { saveCustomerShoppingList } from '@/lib/customer-shopping-lists';
+import { saveCustomerOrderShoppingList } from '@/lib/customer-order-shopping-list-rpc';
 import { buildCustomerOrderShoppingListLines } from '@/lib/customer-order-shopping-list';
 import { buildCustomerOrdersPageCsv } from '@/lib/customer-orders-page-export';
 
@@ -893,17 +893,11 @@ function OrderInvoiceInner({ id }: { id: string }) {
 
       const lines = buildCustomerOrderShoppingListLines(items, currentBaseUnits);
       const orderReference = String(order.order_number ?? '').trim() || 'السابق';
-      const listId = await saveCustomerShoppingList({
+      await saveCustomerOrderShoppingList({
+        sourceOrderId: order.id,
         name: ('مشتريات من الطلب ' + orderReference).slice(0, 100),
-        category: 'custom',
-        isDraft: false,
-        recurrence: 'none',
-        nextRunOn: null,
         items: lines,
       });
-      if (!CUSTOMER_REORDER_PRODUCT_ID_PATTERN.test(listId)) {
-        throw new Error('لم يؤكد الخادم معرّف قائمة مشتريات صالحًا؛ لم نعرض نجاحًا غير مؤكد.');
-      }
 
       setShoppingListSaved(true);
       setShoppingListFeedback({
@@ -913,7 +907,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
     } catch (cause) {
       setShoppingListFeedback({
         kind: 'error',
-        message: cause instanceof Error ? cause.message : 'تعذر تحويل الطلب السابق إلى قائمة مشتريات؛ لم يتم إنشاء طلب أو تعديل المخزون.',
+        message: cause instanceof Error ? cause.message : 'تعذر تأكيد قائمة المشتريات. أعد المحاولة من الطلب نفسه؛ لا نعرض نجاحًا قبل التحقق من القائمة على الخادم.',
       });
     } finally {
       shoppingListSaveInFlightRef.current = false;
