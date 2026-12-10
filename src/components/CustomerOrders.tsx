@@ -1172,7 +1172,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
         >
           <p style={{ margin: 0 }}>{shoppingListFeedback.message}</p>
           {shoppingListFeedback.kind === 'success' && (
-            <Link to="/reorder" className="sf-link" style={{ display: 'inline-flex', marginTop: 8 }}>فتح قوائم المشتريات</Link>
+            <Link to="/shopping-lists" className="sf-link" style={{ display: 'inline-flex', marginTop: 8 }}>فتح قوائم المشتريات</Link>
           )}
         </div>
       ) : null}
