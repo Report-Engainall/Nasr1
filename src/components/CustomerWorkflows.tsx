@@ -265,7 +265,7 @@ type QuoteLine = {
   product_name_snapshot: string;
   unit_snapshot: string | null;
   requested_quantity: number | string;
-  target_unit_price: number | string | null;
+  target_unit_price?: number | string | null;
   quoted_unit_price: number | string | null;
 };
 type ReorderTemplate = {
@@ -2427,7 +2427,7 @@ function Quotes() {
         const lineRows = await supabase
           .from("sales_quote_items")
           .select(
-            "id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price",
+            "id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,quoted_unit_price",
           )
           .in("quote_id", quoteRows.map((quote) => quote.id))
           .order("created_at");
@@ -2493,7 +2493,7 @@ function Quotes() {
       if (additions.length > 0) {
         const lineResult = await supabase
           .from("sales_quote_items")
-          .select("id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price")
+          .select("id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,quoted_unit_price")
           .in("quote_id", additions.map((quote) => quote.id))
           .order("created_at");
         if (lineResult.error) throw new Error("تعذر تحميل بنود العروض الأقدم؛ لم تُضف عروضًا بلا تفاصيلها.");
@@ -4428,7 +4428,7 @@ export function StaffQuotesPage() {
     const r = await supabase
       .from("sales_quote_items")
       .select(
-        "id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price",
+        "id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,quoted_unit_price",
       )
       .eq("quote_id", q.id)
       .order("created_at");
