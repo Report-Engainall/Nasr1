@@ -1072,7 +1072,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
               return (
                 <li key={entry.id} style={{ paddingInlineStart: 5 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <strong style={{ color: latest ? '#087f8d' : '#344e55' }}>{label}</strong>
+                    <strong style={{ color: latest ? '#087f8d' : '#344e55' }}>تم تحديث الطلب إلى: {label}</strong>
                     {latest ? <span style={{ fontSize: 11, fontWeight: 800, color: '#087f8d' }}>آخر تحديث</span> : null}
                   </div>
                   <time dateTime={entry.created_at} style={{ display: 'block', marginTop: 3, color: '#647b80', fontSize: 12 }}>
