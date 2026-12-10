@@ -56,6 +56,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchCustomerAddresses, type CustomerAddress } from '@/lib/customer-addresses';
+import { getCustomerAddressListState } from '@/lib/customer-checkout-address-state';
 import { readPendingSavedProductChanges, setStorefrontSavedProduct, storefrontWishlistStorageKey, syncStorefrontSavedProducts } from '@/lib/saved-products';
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '@/lib/product-unit-conversions';
 import { canRecordRecentlyViewedProducts, recordRecentlyViewedProduct } from '@/lib/recently-viewed-products';
@@ -2484,12 +2485,20 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
   const [deliveryAddresses, setDeliveryAddresses] = useState<CustomerAddress[]>([]);
   const [deliveryAddressId, setDeliveryAddressId] = useState('');
   const [deliveryAddressesLoading, setDeliveryAddressesLoading] = useState(false);
+  const [deliveryAddressesLoaded, setDeliveryAddressesLoaded] = useState(false);
   const [deliveryAddressesError, setDeliveryAddressesError] = useState('');
   const [deliveryAddressRetry, setDeliveryAddressRetry] = useState(0);
   const selectedDeliveryAddress = useMemo(
     () => deliveryAddresses.find((address) => address.id === deliveryAddressId) ?? null,
     [deliveryAddresses, deliveryAddressId],
   );
+  const deliveryAddressListState = getCustomerAddressListState({
+    available: Boolean(user?.profileId) && !isStaffOnly,
+    loading: deliveryAddressesLoading,
+    loaded: deliveryAddressesLoaded,
+    error: deliveryAddressesError,
+    count: deliveryAddresses.length,
+  });
   const [cartValidation, setCartValidation] = useState<CheckoutValidation | null>(null);
   const [previewLoading, setPreviewLoading] = useState(true);
   const [previewError, setPreviewError] = useState('');
@@ -2541,11 +2550,13 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       setDeliveryAddresses([]);
       setDeliveryAddressId('');
       setDeliveryAddressesLoading(false);
+      setDeliveryAddressesLoaded(false);
       setDeliveryAddressesError('');
       return () => { active = false; };
     }
 
     setDeliveryAddressesLoading(true);
+    setDeliveryAddressesLoaded(false);
     setDeliveryAddressesError('');
     void fetchCustomerAddresses().then((addresses) => {
       if (!active) return;
@@ -2555,10 +2566,12 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
           ? current
           : addresses.find((address) => address.is_default)?.id ?? addresses[0]?.id ?? '',
       );
+      setDeliveryAddressesLoaded(true);
     }).catch((cause) => {
       if (!active) return;
       setDeliveryAddresses([]);
       setDeliveryAddressId('');
+      setDeliveryAddressesLoaded(false);
       setDeliveryAddressesError(cause instanceof Error ? cause.message : 'تعذر تحميل عناوين التوصيل.');
     }).finally(() => {
       if (active) setDeliveryAddressesLoading(false);
@@ -2809,8 +2822,16 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       setError('أدخل الاسم الكامل ورقم هاتف صالحًا قبل مراجعة الطلب.');
       return;
     }
-    if (deliveryAddressesLoading) {
+    if (deliveryAddressListState === 'loading') {
       setError('انتظر اكتمال تحميل عناوين التوصيل قبل مراجعة الطلب.');
+      return;
+    }
+    if (deliveryAddressListState === 'unavailable') {
+      setError('يلزم حساب عميل مرتبط بمنشأة لقراءة عناوين التوصيل قبل مراجعة الطلب.');
+      return;
+    }
+    if (deliveryAddressListState === 'error') {
+      setError('تعذر التحقق من عناوين التوصيل المحفوظة. أعد تحميلها قبل متابعة الطلب؛ لم نفترض أن قائمة عناوينك فارغة.');
       return;
     }
     if (previewLoading || !cartValidation || !cartValidation.valid || !cartValidation.pricing_verified) {
@@ -2902,7 +2923,7 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                       <button className="sf-link" type="button" onClick={() => setDeliveryAddressRetry((n) => n + 1)}>إعادة تحميل العناوين</button>
                     </div>
                   )}
-                  {!deliveryAddressesLoading && deliveryAddresses.length === 0 && (
+                  {deliveryAddressListState === 'empty' && (
                     <p className="sf-checkout-hint">لا يوجد عنوان محفوظ. يمكنك المتابعة دون عنوان، أو <Link to="/addresses" className="sf-link">إضافة عنوان توصيل</Link>.</p>
                   )}
                   {selectedDeliveryAddress && (
