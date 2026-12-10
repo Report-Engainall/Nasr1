@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  Bell, ClipboardList, FolderOpen, Headphones, Home, Package, PackageCheck, RotateCcw, ShoppingBag, ShoppingCart, Users, UserRound,
+  Bell, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -45,12 +45,19 @@ export function StorefrontBottomNav({ cartCount }: { cartCount: number }) {
 export function StorefrontHeaderAccountActions({
   customerAuthenticated,
   compact = false,
+  unreadCount = null,
 }: {
   customerAuthenticated: boolean;
   compact?: boolean;
+  unreadCount?: number | null;
 }) {
   if (!customerAuthenticated) return null;
 
+  const hasUnread = typeof unreadCount === "number" && Number.isSafeInteger(unreadCount) && unreadCount > 0;
+  const notificationLabel = hasUnread
+    ? "الإشعارات (" + unreadCount.toLocaleString("ar-YE") + " غير مقروء)"
+    : "الإشعارات";
+  const notificationBadge = hasUnread ? (unreadCount > 99 ? "99+" : unreadCount.toLocaleString("ar-YE")) : null;
   const baseLinkStyle = {
     display: 'inline-flex',
     alignItems: 'center',
@@ -78,8 +85,17 @@ export function StorefrontHeaderAccountActions({
 
   return (
     <>
-      <Link to="/notifications" aria-label="الإشعارات" title="الإشعارات" style={linkStyle}>
-        <Bell size={16} aria-hidden="true" />
+      <Link to="/notifications" aria-label={notificationLabel} aria-live="polite" aria-atomic="true" title={notificationLabel} style={linkStyle}>
+        <span style={{ position: 'relative', display: 'inline-flex' }}>
+          <Bell size={16} aria-hidden="true" />
+          {notificationBadge ? (
+            <b aria-hidden="true" style={{
+              position: 'absolute', top: -8, insetInlineEnd: -10, minWidth: 15, height: 15,
+              display: 'grid', placeItems: 'center', padding: '0 3px', borderRadius: 999,
+              background: '#c43b36', color: '#fff', fontSize: 9, lineHeight: 1, fontWeight: 900,
+            }}>{notificationBadge}</b>
+          ) : null}
+        </span>
         {!compact ? 'الإشعارات' : null}
       </Link>
       <Link to="/profile" aria-label="حسابي" title="حسابي" style={linkStyle}>
@@ -99,25 +115,37 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
     items: [
       { to: '/', label: 'الرئيسية', icon: Home },
       { to: '/catalog', label: 'المتجر والكتالوج', icon: ShoppingBag },
-      { to: '/offers', label: 'عروضي التجارية', icon: Package },
+      { to: '/offers', label: 'العروض التجارية', icon: Package },
+      { to: '/reorder', label: 'إعادة الطلب', icon: RefreshCw },
+      { to: '/shopping-lists', label: 'قوائم الشراء', icon: ListChecks },
+      { to: '/wishlist', label: 'المفضلة', icon: FolderOpen },
+      { to: '/compare', label: 'مقارنة المنتجات', icon: GitCompareArrows },
     ],
   },
   {
     title: 'الطلبات والمالية',
     items: [
       { to: '/orders', label: 'طلباتي', icon: PackageCheck },
-      { to: '/invoices', label: 'فواتيري ومدفوعاتي', icon: ClipboardList },
-      { to: '/finance', label: 'حسابي المالي وكشف الحساب', icon: UserRound },
-      { to: '/returns', label: 'المرتجعات والبلاغات', icon: RotateCcw },
+      { to: '/quotes', label: 'عروض الأسعار', icon: ClipboardList },
+      { to: '/invoices', label: 'فواتيري', icon: FileText },
+      { to: '/payments', label: 'دفعاتي', icon: CreditCard },
+      { to: '/finance', label: 'المركز المالي', icon: Wallet },
+      { to: '/statement', label: 'كشف الحساب', icon: FileText },
+      { to: '/returns', label: 'المرتجعات', icon: RotateCcw },
     ],
   },
   {
     title: 'المنشأة والخدمات',
     items: [
-      { to: '/wishlist', label: 'المفضلة وقوائم الشراء', icon: FolderOpen },
-      { to: '/company/members', label: 'فروع المنشأة والمستخدمون المفوضون', icon: Users },
+      { to: '/company/members', label: 'أعضاء وفروع المنشأة', icon: Users },
+      { to: '/company/contacts', label: 'جهات اتصال الشركة', icon: Users },
+      { to: '/addresses', label: 'عناوين التوصيل', icon: MapPin },
+      { to: '/my-devices', label: 'أجهزتي وجلساتي', icon: Smartphone },
+      { to: '/notifications', label: 'التنبيهات', icon: Bell },
       { to: '/service-cases', label: 'خدمة العملاء', icon: Headphones },
+      { to: '/help', label: 'مركز المساعدة', icon: Headphones },
       { to: '/profile', label: 'حسابي وإعداداتي', icon: UserRound },
+      { to: '/account/password', label: 'أمان الحساب وكلمة المرور', icon: KeyRound },
     ],
   },
 ];

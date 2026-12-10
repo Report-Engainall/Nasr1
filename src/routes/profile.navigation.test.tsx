@@ -192,6 +192,7 @@ describe("My Aghbari customer account navigation", () => {
       expect(document.querySelector(`a[href="${route.path}"]`)).toBeNull();
     }
     expect(document.querySelector('a[href="/admin"]')).not.toBeNull();
+    expect(document.querySelector('a[href="/account/password"]')).not.toBeNull();
     expect(screen.queryByLabelText("اسم الشركة")).not.toBeInTheDocument();
   });
 
@@ -322,6 +323,7 @@ describe("My Aghbari customer account navigation", () => {
     for (const route of CUSTOMER_ONLY_ROUTES) {
       expect(document.querySelector(`a[href="${route.path}"]`)).toBeNull();
     }
+    expect(document.querySelector('a[href="/account/password"]')).not.toBeNull();
   });
   it("keeps the company editor hidden while loading and reveals it after a valid profile arrives", async () => {
     let resolveProfile!: (value: typeof PROFILE_FIXTURE) => void;

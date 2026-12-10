@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StaffCustomer360Summary } from "@/lib/customer-360-summary";
+import type { CustomerInteraction } from "@/lib/types";
+import { projectStaffCustomer360PrintDocument } from "@/lib/customer-360-print";
 import { buildStaffCustomer360WorkbookXlsx } from "@/lib/customer-360-xlsx";
 
 const statusDistribution = [
@@ -108,6 +110,25 @@ function sample(): StaffCustomer360Summary {
       overdue_invoice_count: 4,
       overdue_outstanding: 900,
     }],
+  };
+}
+
+
+function interaction(index = 0): CustomerInteraction {
+  return {
+    id: "11111111-2222-4333-8444-" + String(index + 1).padStart(12, "0"),
+    interaction_type: "whatsapp",
+    subject: "متابعة طلب " + String(index + 1),
+    details: "تم تسجيل نتيجة التواصل للعميل.",
+    interaction_at: "2026-10-30T09:15:00.000Z",
+    next_follow_up_at: "2026-10-31T10:30:00.000Z",
+    created_at: "2026-10-30T09:20:00.000Z",
+    recorded_by_name: "موظف المبيعات",
+    follow_up_task_id: "aaaaaaaa-bbbb-4ccc-8ddd-" + String(index + 1).padStart(12, "0"),
+    follow_up_due_at: "2026-10-31T10:30:00.000Z",
+    follow_up_status: "pending",
+    follow_up_cancellation_reason: null,
+    follow_up_updated_at: null,
   };
 }
 
@@ -233,6 +254,68 @@ describe("staff customer 360 XLSX export", () => {
       follow_up_updated_at: null,
     }));
     expect(() => buildStaffCustomer360WorkbookXlsx(sample(), interactions)).toThrow(/حد أحدث 50/);
+  });
+
+
+  it("projects a strict print allowlist and strips customer, interaction and follow-up identifiers", () => {
+    const source = sample();
+    source.customer.id = "99999999-8888-4777-8666-555555555555";
+    source.customer.contact_name = "اسم جهة الاتصال الخاص";
+    source.customer.phone = "+967700000000";
+    source.customer.email = "private-contact@example.invalid";
+
+    const input = interaction();
+    const document = projectStaffCustomer360PrintDocument(source, [input]);
+    expect(document.interactions).toEqual([{
+      interactionType: "whatsapp",
+      subject: "متابعة طلب 1",
+      details: "تم تسجيل نتيجة التواصل للعميل.",
+      interactionAt: "2026-10-30T09:15:00.000Z",
+      nextFollowUpAt: "2026-10-31T10:30:00.000Z",
+      createdAt: "2026-10-30T09:20:00.000Z",
+      recordedByName: "موظف المبيعات",
+    }]);
+
+    expect(document.customer).not.toHaveProperty("id");
+    expect(document.customer).not.toHaveProperty("contact_name");
+    expect(document.customer).not.toHaveProperty("phone");
+    expect(document.customer).not.toHaveProperty("email");
+
+    const serialized = JSON.stringify(document);
+    for (const privateValue of [
+      source.customer.id,
+      input.id,
+      input.follow_up_task_id,
+      "اسم جهة الاتصال الخاص",
+      "+967700000000",
+      "private-contact@example.invalid",
+    ]) {
+      expect(serialized).not.toContain(privateValue);
+    }
+  });
+
+  it("accepts exactly 50 interaction records and rejects 51 in the print projection", () => {
+    const bounded = Array.from({ length: 50 }, (_value, index) => interaction(index));
+    expect(projectStaffCustomer360PrintDocument(sample(), bounded).interactions).toHaveLength(50);
+    expect(() => projectStaffCustomer360PrintDocument(sample(), [...bounded, interaction(50)]))
+      .toThrow(/حد أحدث 50/);
+  });
+
+  it("rejects unsupported interaction kinds, blank content and invalid timestamps before print", () => {
+    expect(() => projectStaffCustomer360PrintDocument(sample(), [{
+      ...interaction(),
+      interaction_type: "system" as CustomerInteraction["interaction_type"],
+    }])).toThrow(/نوع تواصل غير صالح/);
+
+    expect(() => projectStaffCustomer360PrintDocument(sample(), [{
+      ...interaction(),
+      subject: "   ",
+    }])).toThrow(/نص مفقود/);
+
+    expect(() => projectStaffCustomer360PrintDocument(sample(), [{
+      ...interaction(),
+      interaction_at: "not-a-date",
+    }])).toThrow(/تاريخ غير صالح/);
   });
 
 });
