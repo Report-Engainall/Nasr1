@@ -343,9 +343,7 @@ export function CustomerFinanceCenterPage() {
           loading ? <section className="panel" role="status">جارٍ تحميل كشف الحساب من المصدر المعتمد والتحقق من نسخته...</section> : null
       ) : null}
 
-      {canNavigateToFinancialDocs ? <CustomerFinanceLinks sourceMode={source!.source_mode} /> :
-        source?.source_mode !== "APP_ONLY" && source?.source_status === "active" && !source?.is_stale
-          ? <CustomerFinanceLinks sourceMode={source.source_mode} /> : null}
+      {canNavigateToFinancialDocs ? <CustomerFinanceLinks sourceMode={source!.source_mode} /> : null}
     </main>
   );
 }
