@@ -20,11 +20,21 @@ END
 $roles$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
-CREATE OR REPLACE FUNCTION auth.uid()
-RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
-AS $function$
-  SELECT nullif(pg_catalog.current_setting('request.jwt.claim.sub',true),'')::uuid
-$function$;
+DO $auth_uid$
+BEGIN
+  -- Supabase PostgreSQL images already own auth.uid() in the protected auth schema.
+  -- Do not replace that platform function; provide a minimal test stub only on vanilla PG.
+  IF pg_catalog.to_regprocedure('auth.uid()') IS NULL THEN
+    EXECUTE $ddl$
+      CREATE FUNCTION auth.uid()
+      RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
+      AS $function$
+        SELECT nullif(pg_catalog.current_setting('request.jwt.claim.sub',true),'')::uuid
+      $function$
+    $ddl$;
+  END IF;
+END
+$auth_uid$;
 
 CREATE TABLE public.organizations(id uuid PRIMARY KEY);
 CREATE TABLE public.profiles(
