@@ -1,8 +1,11 @@
+import { useState } from "react";
+import { Download } from "lucide-react";
 import {
   customerExternalStatementEntryTypeLabel,
   formatCustomerExternalStatementAmount,
   type CustomerExternalStatement,
 } from "@/lib/customer-external-statement";
+import { buildCustomerExternalStatementCurrencyCsv } from "@/lib/customer-external-statement-export";
 
 type Props = { statement: CustomerExternalStatement };
 
@@ -41,7 +44,33 @@ function documentReviewHref(
 }
 
 export function CustomerExternalAccountStatement({ statement }: Props) {
+  const [exportError, setExportError] = useState<string | null>(null);
   const totalEntries = statement.currencies.reduce((sum, currency) => sum + currency.entry_count, 0);
+
+  function exportCurrency(currencyCode: string) {
+    setExportError(null);
+    try {
+      const csv = buildCustomerExternalStatementCurrencyCsv(statement, currencyCode);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = [
+        "aghbari-external-statement",
+        statement.source_mode.toLowerCase(),
+        currencyCode.toLowerCase(),
+        statement.source_as_of.slice(0, 10),
+      ].join("-") + ".csv";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير كشف هذه العملة.");
+    }
+  }
+
   return (
     <section className="customer-external-account-statement" dir="rtl" aria-labelledby="external-account-statement-heading" style={{ display: "grid", gap: 14 }}>
       <header className="panel">
@@ -61,8 +90,19 @@ export function CustomerExternalAccountStatement({ statement }: Props) {
             <h3 id={"external-statement-" + currency.currency_code} style={{ margin: 0 }}>
               كشف {currency.currency_code}
             </h3>
-            <small>وقت لقطة بيانات العملة (UTC): <time dateTime={currency.source_as_of}>{formatSourceTimestampUtc(currency.source_as_of)}</time></small>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              <small>وقت لقطة بيانات العملة (UTC): <time dateTime={currency.source_as_of}>{formatSourceTimestampUtc(currency.source_as_of)}</time></small>
+              <button
+                type="button"
+                className="btn secondary no-print"
+                aria-label={"تصدير كشف " + currency.currency_code + " CSV"}
+                onClick={() => exportCurrency(currency.currency_code)}
+              >
+                <Download size={15} /> تصدير CSV
+              </button>
+            </div>
           </div>
+          {exportError ? <p className="no-print" role="alert">{exportError}</p> : null}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(165px,1fr))", gap: 10, marginTop: 12 }}>
             <article className="report-metric">
               <span>إجمالي المدين</span>

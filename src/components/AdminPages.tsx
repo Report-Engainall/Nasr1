@@ -11,7 +11,7 @@ import {
   X, ExternalLink, Save, Download, Printer,
 } from 'lucide-react';
 import {
-  fetchAiAlerts, fetchAiTasks, fetchNotifications, fetchAdminOrderById, fetchOrderItems,
+  fetchAiAlerts, fetchAiTasks, fetchNotifications, fetchOlderNotifications, NOTIFICATION_PAGE_SIZE, fetchAdminOrderById, fetchOrderItems,
   fetchOnyxSnapshots, type OnyxSnapshotSummary,
   fetchSettings, fetchSuppliers, fetchAdminStorefrontAnnouncements, saveStorefrontAnnouncement,
   markAllNotificationsRead, markNotificationRead, resolveAiAlert, toggleAiTaskStatus,
@@ -35,6 +35,7 @@ import { StorefrontArtworkPicker } from '@/components/StorefrontArtworkPicker';
 import { normalizeStorefrontArtworkKey, type StorefrontArtworkKey } from '@/lib/storefront-artwork';
 import { MemberAuthorizationAccessControls } from '@/components/CustomerManagerRoleAssignment';
 import { AdminAccessMatrix } from '@/components/AdminAccessMatrix';
+import { OrganizationStaffInvitations } from '@/components/OrganizationStaffInvitations';
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { AiGatewayOperationsPanel } from '@/components/intelligence';
@@ -121,6 +122,10 @@ function NotificationsContent({
   error,
   onRead,
   onOpenTask,
+  hasMoreOlder,
+  loadingOlder,
+  olderError,
+  onLoadOlder,
 }: {
   data: Notification[] | null | undefined;
   visibleData: Notification[];
@@ -128,55 +133,189 @@ function NotificationsContent({
   error: string | null;
   onRead: (id: string) => void;
   onOpenTask: (taskId: string) => void;
+  hasMoreOlder: boolean;
+  loadingOlder: boolean;
+  olderError: string | null;
+  onLoadOlder: () => void;
 }) {
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   if (!data) return <Empty text="تعذر التحقق من التنبيهات؛ حدّث البيانات." />;
-  if (data.length === 0) return <Empty text="لا توجد تنبيهات حالياً." />;
-  if (visibleData.length === 0) return <Empty text="لا توجد تنبيهات تطابق البحث أو التصفية الحالية." />;
 
   return (
-    <div className="notif-list">
-      {visibleData.map((notification) => (
-        <NotificationRow key={notification.id} notification={notification} onRead={onRead} onOpenTask={onOpenTask} />
-      ))}
-    </div>
+    <>
+      {data.length === 0 ? (
+        <Empty text="لا توجد تنبيهات حالياً." />
+      ) : visibleData.length === 0 ? (
+        <Empty text="لا توجد تنبيهات تطابق البحث أو التصفية الحالية ضمن الصفحات المحمّلة." />
+      ) : (
+        <div className="notif-list">
+          {visibleData.map((notification) => (
+          <NotificationRow key={notification.id} notification={notification} onRead={onRead} onOpenTask={onOpenTask} />
+          ))}
+        </div>
+      )}
+      {hasMoreOlder && (
+        <div className="mt-4 flex flex-col items-center gap-2">
+          {olderError && <p className="text-sm text-destructive" role="alert">{olderError}</p>}
+          <button
+            type="button"
+            onClick={onLoadOlder}
+            disabled={loadingOlder}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {loadingOlder
+              ? "جارٍ تحميل التنبيهات الأقدم…"
+              : olderError
+                ? "إعادة محاولة تحميل الأقدم"
+                : "تحميل التنبيهات الأقدم"}
+          </button>
+        </div>
+      )}
+      {!hasMoreOlder && data.length >= NOTIFICATION_PAGE_SIZE && (
+        <p className="mt-4 text-center text-xs text-muted-foreground" role="status">
+          تم الوصول إلى نهاية سجل التنبيهات المتاح لهذا الحساب.
+        </p>
+      )}
+    </>
   );
 }
 
 export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) => void; onOpenTask: (taskId: string) => void }) {
   const { data, loading, error, refetch } = useFetch(fetchNotifications);
   useRefreshWhileActive({ refresh: refetch, busy: loading });
-  const unread = data?.filter((n) => !n.is_read).length ?? 0;
-  const read = data?.filter((n) => n.is_read).length ?? 0;
+  const [olderRows, setOlderRows] = useState<Notification[]>([]);
+  const [hasMoreOlder, setHasMoreOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
+  const notificationScopeKey = data?.[0]?.organization_id && data[0].profile_id
+    ? `${data[0].organization_id}:${data[0].profile_id}`
+    : null;
+  const [olderRowsScope, setOlderRowsScope] = useState<string | null>(notificationScopeKey);
+  const paginationGeneration = useRef(0);
   const [readFilter, setReadFilter] = useState<'all' | 'unread' | 'read'>('all');
   const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState('all');
+
+  useEffect(() => {
+    if (olderRowsScope !== notificationScopeKey) {
+      // The new scope is already hidden from render; invalidate its prior request before showing any older rows.
+      paginationGeneration.current += 1;
+      setOlderRowsScope(notificationScopeKey);
+      setOlderRows([]);
+      setHasMoreOlder(data?.length === NOTIFICATION_PAGE_SIZE);
+      setLoadingOlder(false);
+      setOlderError(null);
+      setReadFilter('all');
+      setQuery('');
+      setTypeFilter('all');
+      return;
+    }
+
+    if (data && data.length < NOTIFICATION_PAGE_SIZE) {
+      setOlderRows([]);
+      setHasMoreOlder(false);
+    } else if (data?.length === NOTIFICATION_PAGE_SIZE) {
+      setHasMoreOlder(true);
+    }
+  }, [data, notificationScopeKey, olderRowsScope]);
+
+  const hasCurrentPagination = notificationScopeKey !== null && olderRowsScope === notificationScopeKey;
+  const currentOlderRows = hasCurrentPagination ? olderRows : [];
+  const currentHasMoreOlder = hasCurrentPagination && hasMoreOlder;
+  const currentLoadingOlder = hasCurrentPagination && loadingOlder;
+  const currentOlderError = hasCurrentPagination ? olderError : null;
+
   const visibleNotifications = useMemo(() => {
-    if (!data) return [];
-    const normalizedQuery = query.trim().toLowerCase();
-    return data.filter((notification) => {
+    const seen = new Set<string>();
+    return [...(data ?? []), ...currentOlderRows].filter((notification) => {
+      if (seen.has(notification.id)) return false;
+      seen.add(notification.id);
+      return true;
+    });
+  }, [data, currentOlderRows]);
+
+  const unread = visibleNotifications.filter((notification) => !notification.is_read).length;
+  const read = visibleNotifications.length - unread;
+  const notificationTypes = useMemo(
+    () => [...new Set(visibleNotifications.map((notification) => notification.type).filter((type) => type.trim().length > 0))]
+      .sort((left, right) => left.localeCompare(right, 'ar')),
+    [visibleNotifications],
+  );
+  const typeLabels: Record<string, string> = {
+    order: 'الطلبات',
+    stock: 'المخزون',
+    task: 'المهام',
+    ai_task: 'مهام الذكاء الاصطناعي',
+    finance: 'المالية',
+    customer: 'العملاء',
+    system: 'النظام',
+  };
+  const filteredNotifications = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('ar');
+    return visibleNotifications.filter((notification) => {
       if (readFilter === 'unread' && notification.is_read) return false;
       if (readFilter === 'read' && !notification.is_read) return false;
+      if (typeFilter !== 'all' && notification.type !== typeFilter) return false;
       if (!normalizedQuery) return true;
-      const searchableText = [
+      return [
         notification.title,
         notification.body ?? '',
         notification.type,
         notification.entity_type ?? '',
         notification.entity_id ?? '',
-      ].join(' ').toLowerCase();
-      return searchableText.includes(normalizedQuery);
+      ].join(' ').toLocaleLowerCase('ar').includes(normalizedQuery);
     });
-  }, [data, query, readFilter]);
-  const readFilters = [
-    { id: 'all' as const, label: 'الكل', count: data?.length ?? 0 },
+  }, [visibleNotifications, readFilter, query, typeFilter]);
+  const notificationFilters = [
+    { id: 'all' as const, label: 'الكل', count: visibleNotifications.length },
     { id: 'unread' as const, label: 'غير مقروء', count: unread },
     { id: 'read' as const, label: 'مقروء', count: read },
   ];
 
+  const loadOlder = useCallback(async () => {
+    if (currentLoadingOlder || !currentHasMoreOlder) return;
+    const lastVisible = visibleNotifications[visibleNotifications.length - 1];
+    if (!lastVisible) {
+      setHasMoreOlder(false);
+      return;
+    }
+
+    const generation = paginationGeneration.current;
+    setLoadingOlder(true);
+    setOlderError(null);
+    try {
+      const nextPage = await fetchOlderNotifications({
+        createdAt: lastVisible.created_at,
+        id: lastVisible.id,
+      });
+      if (generation !== paginationGeneration.current) return;
+
+      const knownIds = new Set(visibleNotifications.map((notification) => notification.id));
+      const additions = nextPage.filter((notification) => {
+        if (knownIds.has(notification.id)) return false;
+        knownIds.add(notification.id);
+        return true;
+      });
+      if (additions.length > 0) {
+        setOlderRows((current) => [...current, ...additions]);
+      }
+      // A full page with no new IDs means the cursor did not advance; stop rather
+      // than offering an infinite button that would repeatedly fetch the same rows.
+      setHasMoreOlder(nextPage.length === NOTIFICATION_PAGE_SIZE && additions.length > 0);
+    } catch {
+      if (generation === paginationGeneration.current) {
+        setOlderError("تعذر تحميل التنبيهات الأقدم من المصدر. تحقق من الاتصال ثم أعد المحاولة.");
+      }
+    } finally {
+      if (generation === paginationGeneration.current) setLoadingOlder(false);
+    }
+  }, [currentHasMoreOlder, currentLoadingOlder, data, visibleNotifications]);
+
   async function readAll() {
     try {
       await markAllNotificationsRead();
+      setOlderRows((current) => current.map((notification) => ({ ...notification, is_read: true })));
       await refetch();
       onNotice("تم تعليم الكل كمقروء");
     } catch (e) {
@@ -187,6 +326,9 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
   async function readOne(id: string) {
     try {
       await markNotificationRead(id);
+      setOlderRows((current) => current.map((notification) =>
+        notification.id === id ? { ...notification, is_read: true } : notification,
+      ));
       await refetch();
     } catch (e) {
       onNotice(e instanceof Error ? e.message : "تعذر تعليم التنبيه كمقروء");
@@ -199,7 +341,11 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
       title="التنبيهات"
       description="كل رسائل النظام والتنبيهات في مكان واحد"
       icon={Bell}
-      note={data ? `${data.length} تنبيه — ${unread} غير مقروء` : "عدد التنبيهات غير متاح"}
+      note={data
+        ? visibleNotifications.length === 0
+          ? "0 تنبيه — 0 غير مقروء"
+          : `${visibleNotifications.length} تنبيه معروض — ${unread} غير مقروء ضمن المعروض`
+        : "عدد التنبيهات غير متاح"}
       toolbar={
         <>
           <Button variant="secondary" onClick={refetch}><RefreshCw size={16} /> تحديث</Button>
@@ -207,10 +353,10 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
         </>
       }
     >
-      {data && data.length > 0 && (
+      {data && visibleNotifications.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 12, marginBottom: 14 }}>
           <label style={{ display: 'grid', gap: 6, flex: '1 1 240px', maxWidth: 420 }}>
-            <span style={quiet}>بحث بالعنوان أو النص أو مرجع العملية</span>
+            <span style={quiet}>بحث بالعنوان أو النص أو مرجع العملية (ضمن المعروض)</span>
             <input
               type="search"
               aria-label="بحث في التنبيهات"
@@ -221,7 +367,7 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
             />
           </label>
           <div role="group" aria-label="حالة التنبيهات" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {readFilters.map((filter) => {
+            {notificationFilters.map((filter) => {
               const active = readFilter === filter.id;
               return (
                 <button
@@ -246,18 +392,36 @@ export function Notifications({ onNotice, onOpenTask }: { onNotice: (m: string) 
               );
             })}
           </div>
+          <label style={{ display: 'grid', gap: 6, minWidth: 180 }}>
+            <span style={quiet}>نوع التنبيه (ضمن المعروض)</span>
+            <select
+              aria-label="نوع التنبيه ضمن المعروض"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+              style={field}
+            >
+              <option value="all">كل الأنواع</option>
+              {notificationTypes.map((type) => (
+                <option key={type} value={type}>{typeLabels[type] ?? type}</option>
+              ))}
+            </select>
+          </label>
           <span aria-live="polite" style={quiet}>
-            يعرض {visibleNotifications.length} من {data.length} تنبيه
+            يعرض {filteredNotifications.length} من {visibleNotifications.length} تنبيه محمّل
           </span>
         </div>
       )}
       <NotificationsContent
-        data={data}
-        visibleData={visibleNotifications}
+        data={data ? visibleNotifications : data}
+        visibleData={filteredNotifications}
         loading={loading}
         error={error}
         onRead={readOne}
         onOpenTask={onOpenTask}
+        hasMoreOlder={currentHasMoreOlder}
+        loadingOlder={currentLoadingOlder}
+        olderError={currentOlderError}
+        onLoadOlder={loadOlder}
       />
     </AdminPage>
   );
@@ -1433,6 +1597,7 @@ export function SettingsPage({ onNotice }: { onNotice: (m: string) => void }) {
       {tab === 'integrations' && canManageStorefrontContent && <IntegrationsSettingsTab />}
       {tab === 'announcements' && canManageStorefrontContent && <StorefrontAnnouncementManager onNotice={onNotice} />}
       {tab === 'access' && canManageRoles && user && <>
+        <OrganizationStaffInvitations />
         <AdminAccessMatrix />
         <OrganizationRoleManagement currentProfileId={user.profileId} onNotice={onNotice} />
       </>}

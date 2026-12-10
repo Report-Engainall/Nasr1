@@ -9,8 +9,8 @@ on:
       - "public/**"
       - "supabase/**"
       - "scripts/seed-p2-local-playwright.mjs"
-      - "e2e/admin-organization-theme.spec.ts"
       - "scripts/test-admin-import-snapshot-application.mjs"
+      - "scripts/test-runtime-error-log.mjs"
       - "scripts/test-customer-order-amendment-replay.mjs"
       - "scripts/test-customer-asset-replacement.mjs"
       - "scripts/test-authorization-capability-registry.mjs"
@@ -176,6 +176,8 @@ jobs:
             echo "::warning::Package cache returned HTTP 429; retrying after ${delay}s (attempt ${attempt}/3)."
             sleep "$delay"
           done
+      - name: Run customer device export focused Vitest acceptance
+        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx
       - name: Install pinned Playwright runner outside the project lockfile
         shell: bash
         run: |
@@ -619,6 +621,8 @@ jobs:
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/seed-p2-local-playwright.mjs
+      - name: Test privacy-safe runtime error logging, tenant isolation and audited triage on PostgreSQL 17
+        run: node scripts/test-runtime-error-log.mjs
       - name: Test tenant-safe claim evidence raw drill-down on local PostgreSQL 17
         run: node scripts/test-claim-evidence-drilldown.mjs
       - name: Test customer amendment exact replay and financial-field rejection on local PostgreSQL 17
@@ -721,6 +725,11 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/stock-count-xlsx.spec.ts"
+      - name: Run persistent admin runtime error capture and triage in Chromium
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-error-log.spec.ts"
       - name: Run purchase-orders XLSX download acceptance in Chromium
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
@@ -924,6 +933,7 @@ jobs:
           assert.equal(theme.noPermissionOrRoleChanges, true);
           assert.equal(theme.noProductionWrites, true);
           assert.deepEqual(theme.browserRuntimeErrors, []);
+
 
           const category = await readProof(process.env.E2E_CATEGORY_PROOF_PATH, "Admin category-tree Chromium");
           assert.equal(category.result, "PASS");

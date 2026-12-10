@@ -120,7 +120,7 @@ export function CustomerDeviceChangeRequestsPanel() {
     setLoading(true);
     setError("");
     try {
-      const result = await callDeviceRequestRpc("fetch_my_customer_device_change_requests", { p_limit: 25 });
+      const result = await callDeviceRequestRpc("fetch_my_customer_device_change_requests", { p_limit: 50 });
       if (result.error) throw new Error(result.error.message || "تعذر تحميل طلبات تغيير الجهاز.");
       const rows = parseCustomerRequests(result.data);
       if (current === generation.current) setItems(rows);
@@ -245,7 +245,10 @@ export function CustomerDeviceChangeRequestsPanel() {
       )}
 
       <div className="mt-5 grid gap-3">
-        <h3 className="text-sm font-bold">سجل طلباتي</h3>
+        <div>
+          <h3 className="text-sm font-bold">سجل طلباتي</h3>
+          <p className="mt-1 text-xs text-muted-foreground">تعرض هذه القائمة أحدث 50 طلباً كحد أقصى من سجل حسابك.</p>
+        </div>
         {loading && items.length === 0 ? <p role="status" className="text-sm text-muted-foreground">جار تحميل السجل…</p> : null}
         {!loading && !error && items.length === 0 ? <p className="rounded-lg border p-4 text-sm text-muted-foreground">لا توجد طلبات تغيير جهاز مسجلة لهذا الحساب.</p> : null}
         {items.map((item) => (
