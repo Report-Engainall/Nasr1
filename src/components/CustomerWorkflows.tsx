@@ -2447,7 +2447,7 @@ function Quotes() {
     } finally {
       setLoading(false);
     }
-  }, []);;
+  }, []);
   useEffect(() => {
     void load();
   }, [load]);
