@@ -2907,9 +2907,26 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                     className="sf-checkout-select"
                     value={deliveryAddressId}
                     onChange={(event) => setDeliveryAddressId(event.target.value)}
-                    disabled={deliveryAddressesLoading || submitting || ambiguousSubmit}
+                    disabled={
+                      deliveryAddressListState === 'loading' ||
+                      deliveryAddressListState === 'error' ||
+                      deliveryAddressListState === 'unavailable' ||
+                      submitting ||
+                      ambiguousSubmit
+                    }
                   >
-                    <option value="">بدون عنوان محفوظ — سأؤكد تفاصيل التوصيل لاحقًا</option>
+                    <option
+                      value=""
+                      disabled={deliveryAddressListState !== 'empty' && deliveryAddressListState !== 'ready'}
+                    >
+                      {deliveryAddressListState === 'loading'
+                        ? 'جار التحقق من عناوين التوصيل...'
+                        : deliveryAddressListState === 'error'
+                          ? 'تعذر التحقق من العناوين — أعد التحميل'
+                          : deliveryAddressListState === 'unavailable'
+                            ? 'سجّل الدخول بحساب عميل لاختيار عنوان محفوظ'
+                            : 'بدون عنوان محفوظ — سأؤكد تفاصيل التوصيل لاحقًا'}
+                    </option>
                     {deliveryAddresses.map((address) => (
                       <option key={address.id} value={address.id}>
                         {address.label} — {address.city} — {address.address_line1}
