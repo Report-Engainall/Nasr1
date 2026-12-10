@@ -5,11 +5,11 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import * as ts from "typescript";
 import { resolve } from "node:path";
 
-const diagnostics = vi.hoisted(() => ({ fetch: vi.fn() }));
+const runtimeErrors = vi.hoisted(() => ({ fetch: vi.fn(), transition: vi.fn() }));
 
-vi.mock("@/lib/admin-runtime-error-log", () => ({
-  ADMIN_RUNTIME_ERROR_PAGE_SIZE: 50,
-  fetchAdminRuntimeErrorEvents: diagnostics.fetch,
+vi.mock("@/lib/runtime-error-events", () => ({
+  fetchAdminRuntimeErrorEvents: runtimeErrors.fetch,
+  transitionAdminRuntimeErrorEvent: runtimeErrors.transition,
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -276,17 +276,19 @@ describe("P4 monitoring screens", () => {
   });
 
   it("renders only server-confirmed persistent error metadata, never temporary raw error data", async () => {
-    diagnostics.fetch.mockResolvedValue({
+    runtimeErrors.fetch.mockResolvedValue({
       items: [],
       total: 0,
       limit: 50,
       offset: 0,
+      read_at: READ_AT,
     });
     render(<ErrorLogScreen />);
 
     expect(await screen.findByRole("region", { name: "سجل الأخطاء" })).toBeInTheDocument();
-    expect(await screen.findByText("لا توجد أخطاء مسجلة ضمن المرشح الحالي.")).toBeInTheDocument();
-    expect(screen.getByText(/لا يخزن السجل رسائل الخطأ أو Stack Trace/)).toBeInTheDocument();
+    expect(await screen.findByText("لا توجد سجلات ضمن الحالة المحددة")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("لا توجد سجلات ضمن الحالة المحددة");
+    expect(screen.getByText(/لا تُخزّن الرسالة الخام أو stack trace/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "تحديث السجل" })).toBeInTheDocument();

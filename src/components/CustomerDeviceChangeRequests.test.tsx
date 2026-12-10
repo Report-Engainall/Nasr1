@@ -100,7 +100,7 @@ describe("customer device change request workflow", () => {
     });
 
     render(<CustomerDeviceChangeRequestsPanel />);
-    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("fetch_my_customer_device_change_requests", { p_limit: 25 }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith("fetch_my_customer_device_change_requests", { p_limit: 50 }));
 
     fireEvent.change(screen.getByLabelText("سبب تغيير الجهاز"), {
       target: { value: "انتقلت إلى هاتف جديد وأحتاج اعتماد الجهاز الجديد" },
@@ -116,6 +116,28 @@ describe("customer device change request workflow", () => {
     ));
     expect(await screen.findByText("بانتظار موافقة الإدارة")).toBeInTheDocument();
     expect(screen.getByText(/لن تُفصل جلساتك الحالية عند الإرسال/)).toBeInTheDocument();
+  });
+
+  it("renders a longer customer request history within the supported 50-row limit", async () => {
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      ...customerRequest(index % 2 === 0 ? "approved" : "rejected"),
+      id: `11111111-1111-4111-8111-${String(index + 1).padStart(12, "0")}`,
+      reason: "سبب تغيير الجهاز رقم " + String(index + 1),
+      requested_device: "Android · Chrome",
+    }));
+    mocks.rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      if (name === "fetch_my_customer_device_change_requests") {
+        expect(args).toEqual({ p_limit: 50 });
+        return { data: { items: rows }, error: null };
+      }
+      return { data: null, error: { message: "unexpected RPC" } };
+    });
+
+    render(<CustomerDeviceChangeRequestsPanel />);
+    await screen.findByText("سبب تغيير الجهاز رقم 30");
+    expect(screen.getByText("سبب تغيير الجهاز رقم 1")).toBeInTheDocument();
+    expect(screen.getByText("تعرض هذه القائمة أحدث 50 طلباً كحد أقصى من سجل حسابك.")).toBeInTheDocument();
+    expect(mocks.rpc).toHaveBeenCalledWith("fetch_my_customer_device_change_requests", { p_limit: 50 });
   });
 
   it("reuses the exact idempotency key when a network failure is retried with the unchanged customer payload", async () => {

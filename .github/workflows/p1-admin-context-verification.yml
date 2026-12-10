@@ -24,6 +24,8 @@ on:
       - "supabase/tests/opening_inventory_baseline_approval.sql"
       - "supabase/migrations/20261112001302_vip_customer_tier_preview_label.sql"
       - "src/components/AghbariApp.tsx"
+      - "src/components/AdminSuppliersWorkspace.tsx"
+      - "src/components/AdminSuppliersWorkspace.test.tsx"
       - "src/components/admin/operations/**"
       - "src/components/intelligence/TaskQualityReviewCenter.tsx"
       - "src/components/intelligence/TaskQualityReviewCenter.test.tsx"
@@ -103,6 +105,8 @@ on:
       - "src/lib/storefront-categories.test.ts"
       - "src/test/public-catalog-privacy.test.ts"
       - "src/lib/admin-catalog-commands.ts"
+      - "src/lib/admin-catalog-price-input.test.ts"
+      - "src/lib/admin-catalog-price-input.ts"
       - "src/lib/api.ts"
       - "src/lib/types.ts"
       - "supabase/migrations/20261117210000_storefront_visual_artwork_management.sql"
@@ -1145,7 +1149,7 @@ jobs:
         if: always() && steps.install.outcome == 'success'
         run: bun run build
 
-  customer-company-member-role-pg17:
+customer-company-member-role-pg17:
     name: PostgreSQL 17 customer company member role acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 10
