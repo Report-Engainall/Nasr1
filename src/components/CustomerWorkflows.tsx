@@ -2582,17 +2582,26 @@ function Quotes() {
     setNotice("");
     try {
       await requestCustomerSalesQuote({ lines, notes });
-      setQuantities({});
-      setNotes("");
-      setNotice("تم إرسال طلب عرض السعر. لم يتم إنشاء طلب بيع أو فرض سعر.");
-      await load();
     } catch (cause) {
       // A transport failure can occur after the server commits. Refresh the
       // list but keep the customer's draft and never encourage blind replay.
-      await load();
+      try { await load(); } catch { /* Keep the original ambiguous action result visible. */ }
       setError(cause instanceof Error
         ? cause.message
         : "تعذر تأكيد إرسال طلب عرض السعر. افحص سجل عروضك قبل إعادة الإرسال لتجنب التكرار.");
+      setBusy(false);
+      return;
+    }
+
+    // The RPC returned a valid server quote ID. This is a confirmed success,
+    // independent of whether the follow-up list refresh can complete.
+    setQuantities({});
+    setNotes("");
+    setNotice("تم إرسال طلب عرض السعر. لم يتم إنشاء طلب بيع أو فرض سعر.");
+    try {
+      await load();
+    } catch {
+      setError("تم إرسال طلب عرض السعر بنجاح، لكن تعذر تحديث السجل الآن. اضغط تحديث العروض قبل أي إجراء آخر.");
     } finally {
       setBusy(false);
     }
@@ -2603,15 +2612,22 @@ function Quotes() {
     setNotice("");
     try {
       await respondToCustomerSalesQuote(id, accept);
-      setNotice(
-        accept ? "سُجلت موافقتك على الأسعار. يلزم إنشاء طلب منفصل للشراء." : "تم رفض العرض.",
-      );
-      await load();
     } catch (cause) {
-      await load();
+      try { await load(); } catch { /* Keep the original ambiguous action result visible. */ }
       setError(cause instanceof Error
         ? cause.message
         : "تعذر تأكيد ردك على العرض. حدّث السجل وتحقق من حالته قبل إجراء رد آخر.");
+      setBusy(false);
+      return;
+    }
+
+    setNotice(
+      accept ? "سُجلت موافقتك على الأسعار. يلزم إنشاء طلب منفصل للشراء." : "تم رفض العرض.",
+    );
+    try {
+      await load();
+    } catch {
+      setError("تم تسجيل ردك على العرض، لكن تعذر تحديث السجل الآن. اضغط تحديث العروض للتحقق من الحالة.");
     } finally {
       setBusy(false);
     }
