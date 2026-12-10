@@ -76,6 +76,7 @@ describe("observability architecture route is not duplicated in general settings
       roles: currentRoles,
     };
     supabaseRpc.mockImplementation(async (functionName: string, args?: Record<string, unknown>) => {
+      if (functionName === "list_organization_staff_invitations") return { data: [], error: null };
       if (functionName === "list_organization_user_roles") {
         return { data: [{ ...currentProfile, roles: [...currentRoles] }], error: null };
       }

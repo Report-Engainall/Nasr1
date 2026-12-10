@@ -5,6 +5,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import * as ts from "typescript";
 import { resolve } from "node:path";
 
+const runtimeErrors = vi.hoisted(() => ({ fetch: vi.fn(), transition: vi.fn() }));
+
+vi.mock("@/lib/runtime-error-events", () => ({
+  fetchAdminRuntimeErrorEvents: runtimeErrors.fetch,
+  transitionAdminRuntimeErrorEvent: runtimeErrors.transition,
+}));
+
 const mocks = vi.hoisted(() => ({
   fetchImportJobsPage: vi.fn(),
   fetchPricingRules: vi.fn(),
@@ -268,15 +275,23 @@ describe("P4 monitoring screens", () => {
     expect(screen.queryByText("سليم · HEALTHY")).not.toBeInTheDocument();
   });
 
-  it("does not render temporary raw errors as a persistent error log", () => {
+  it("renders only server-confirmed persistent error metadata, never temporary raw error data", async () => {
+    runtimeErrors.fetch.mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 50,
+      offset: 0,
+      read_at: READ_AT,
+    });
     render(<ErrorLogScreen />);
 
-    expect(screen.getByRole("region", { name: "سجل الأخطاء" })).toBeInTheDocument();
-    expect(screen.getByText("BLOCKED_NO_PERSISTENT_SOURCE")).toBeInTheDocument();
-    expect(screen.getByText(/لا يوجد سجل أخطاء دائم قابل للقراءة/)).toBeInTheDocument();
-    expect(screen.getByText(/لن نُنشئ معرفات أو أوقاتاً أو تصنيفات/)).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "سجل الأخطاء" })).toBeInTheDocument();
+    expect(await screen.findByText("لا توجد سجلات ضمن الحالة المحددة")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("لا توجد سجلات ضمن الحالة المحددة");
+    expect(screen.getByText(/لا تُخزّن الرسالة الخام أو stack trace/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "تحديث السجل" })).toBeInTheDocument();
   });
 
   it("renders architecture from the actual route tree and canonical navigation registry", () => {

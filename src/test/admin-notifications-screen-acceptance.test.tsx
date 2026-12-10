@@ -148,6 +148,25 @@ describe("admin notifications live screen acceptance", () => {
     expect(screen.queryByText("طلب يحتاج متابعة")).not.toBeInTheDocument();
   });
 
+  it("filters real notification rows by type without changing the read-state filters", () => {
+    const stockNotice: Notification = {
+      ...readNotice,
+      id: "notice-stock-001",
+      type: "stock",
+      title: "انخفاض رصيد المخزون",
+    };
+    showState([unreadNotice, stockNotice]);
+    render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
+
+    expect(screen.getByText("طلب يحتاج متابعة")).toBeInTheDocument();
+    expect(screen.getByText("انخفاض رصيد المخزون")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("نوع التنبيه ضمن المعروض"), { target: { value: "stock" } });
+    expect(screen.getByText("انخفاض رصيد المخزون")).toBeInTheDocument();
+    expect(screen.queryByText("طلب يحتاج متابعة")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "الكل (2)" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("يعرض 1 من 2 تنبيه محمّل")).toBeInTheDocument();
+  });
+
   it("searches loaded notification title and body and distinguishes no matches from an empty source", () => {
     showState([unreadNotice, readNotice]);
     render(<Notifications onNotice={vi.fn()} onOpenTask={vi.fn()} />);
@@ -239,12 +258,15 @@ describe("admin notifications live screen acceptance", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "تحميل التنبيهات الأقدم" }));
     expect(await screen.findByText("تنبيه خاص بالحساب أ")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("نوع التنبيه ضمن المعروض"), { target: { value: "order" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "بحث في التنبيهات" }), { target: { value: "حساب أ" } });
 
     showState([{
       ...unreadNotice,
       id: "notice-account-b",
       organization_id: "org-002",
       profile_id: "profile-002",
+      type: "stock",
       title: "تنبيه الحساب ب",
     }]);
     view.rerender(<Notifications onNotice={onNotice} onOpenTask={onOpenTask} />);
@@ -252,6 +274,10 @@ describe("admin notifications live screen acceptance", () => {
     expect(await screen.findByText("تنبيه الحساب ب")).toBeInTheDocument();
     expect(screen.queryByText("تنبيه خاص بالحساب أ")).not.toBeInTheDocument();
     expect(screen.getByText("1 تنبيه معروض — 1 غير مقروء ضمن المعروض")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByLabelText("نوع التنبيه ضمن المعروض")).toHaveValue("all");
+      expect(screen.getByRole("searchbox", { name: "بحث في التنبيهات" })).toHaveValue("");
+    });
   });
 
 
