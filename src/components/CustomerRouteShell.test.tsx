@@ -14,11 +14,38 @@ import { CustomerRouteShell } from "./CustomerRouteShell";
 afterEach(() => cleanup());
 
 describe("customer route shell", () => {
-  it("exposes the same 11 customer destinations and five mobile essentials on standalone pages", () => {
+  it("exposes all 22 existing customer destinations and five mobile essentials on standalone pages", () => {
     render(<CustomerRouteShell><div>محتوى صفحة العميل</div></CustomerRouteShell>);
 
     const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
-    expect(within(sidebar).getAllByRole("link")).toHaveLength(11);
+    expect(within(sidebar).getAllByRole("link")).toHaveLength(23);
+    for (const path of [
+      "/",
+      "/catalog",
+      "/offers",
+      "/reorder",
+      "/shopping-lists",
+      "/wishlist",
+      "/compare",
+      "/orders",
+      "/quotes",
+      "/invoices",
+      "/payments",
+      "/finance",
+      "/statement",
+      "/returns",
+      "/company/members",
+      "/company/contacts",
+      "/addresses",
+      "/my-devices",
+      "/notifications",
+      "/service-cases",
+      "/help",
+      "/profile",
+      "/account/password",
+    ]) {
+      expect(within(sidebar).getAllByRole("link").some((link) => link.getAttribute("href") === path), path).toBe(true);
+    }
     expect(within(sidebar).getByRole("link", { name: "حسابي وإعداداتي" })).toHaveAttribute("href", "/profile");
     expect(within(sidebar).queryByRole("link", { name: /الإدارة|الموردين|المخازن/ })).not.toBeInTheDocument();
 

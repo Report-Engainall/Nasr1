@@ -18,25 +18,37 @@ import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontHeaderAccountAc
 afterEach(() => cleanup());
 
 describe("customer primary navigation", () => {
-  it("exposes the eleven customer destinations without staff workspaces", () => {
+  it("exposes all 23 customer destinations without staff workspaces", () => {
     render(<StorefrontSideNav open />);
     const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
     const links = within(navigation).getAllByRole("link");
-    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(11);
-    expect(links).toHaveLength(11);
+    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(23);
+    expect(links).toHaveLength(23);
 
     const expected = [
       ["/", "الرئيسية"],
       ["/catalog", "المتجر والكتالوج"],
+      ["/offers", "العروض التجارية"],
+      ["/reorder", "إعادة الطلب"],
+      ["/shopping-lists", "قوائم الشراء"],
+      ["/wishlist", "المفضلة"],
+      ["/compare", "مقارنة المنتجات"],
       ["/orders", "طلباتي"],
-      ["/invoices", "فواتيري ومدفوعاتي"],
-      ["/finance", "حسابي المالي وكشف الحساب"],
-      ["/offers", "عروضي التجارية"],
-      ["/wishlist", "المفضلة وقوائم الشراء"],
-      ["/returns", "المرتجعات والبلاغات"],
-      ["/company/members", "فروع المنشأة والمستخدمون المفوضون"],
+      ["/quotes", "عروض الأسعار"],
+      ["/invoices", "فواتيري"],
+      ["/payments", "دفعاتي"],
+      ["/finance", "المركز المالي"],
+      ["/statement", "كشف الحساب"],
+      ["/returns", "المرتجعات"],
+      ["/company/members", "أعضاء وفروع المنشأة"],
+      ["/company/contacts", "جهات اتصال الشركة"],
+      ["/addresses", "عناوين التوصيل"],
+      ["/my-devices", "أجهزتي وجلساتي"],
+      ["/notifications", "التنبيهات"],
       ["/service-cases", "خدمة العملاء"],
+      ["/help", "مركز المساعدة"],
       ["/profile", "حسابي وإعداداتي"],
+      ["/account/password", "أمان الحساب وكلمة المرور"],
     ] as const;
 
     for (const [href, label] of expected) {
@@ -69,19 +81,38 @@ describe("customer mobile navigation", () => {
 
 
 describe("customer header account actions", () => {
-  it("shows profile and notifications links to an authenticated customer", () => {
-    render(<StorefrontHeaderAccountActions customerAuthenticated />);
-    expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
+  it("shows the exact unread notification count accessibly to an authenticated customer", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={5} />);
+    const notifications = screen.getByRole("link", { name: /الإشعارات .*غير مقروء/ });
+    expect(notifications).toHaveAttribute("href", "/notifications");
+    expect(notifications).toHaveAttribute("aria-live", "polite");
+    expect(within(notifications).getByText(/^(5|٥)$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "حسابي" })).toHaveAttribute("href", "/profile");
   });
 
+  it("does not invent a zero unread count when the count is unavailable", () => {
+    render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={null} />);
+    expect(screen.getByRole("link", { name: "الإشعارات" })).toHaveAttribute("href", "/notifications");
+    expect(screen.queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it("does not show a notification badge for a verified zero or invalid count", () => {
+    for (const unreadCount of [0, -1, 1.5, Number.NaN]) {
+      const { unmount } = render(<StorefrontHeaderAccountActions customerAuthenticated unreadCount={unreadCount} />);
+      const notifications = screen.getByRole("link", { name: "الإشعارات" });
+      expect(within(notifications).queryByText(/^(?:0|٠)$/)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   it("keeps labeled icon-only account actions available for compact mobile headers", () => {
-    render(<StorefrontHeaderAccountActions customerAuthenticated compact />);
-    const notifications = screen.getByRole("link", { name: "الإشعارات" });
+    render(<StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={125} />);
+    const notifications = screen.getByRole("link", { name: /الإشعارات .*غير مقروء/ });
     const profile = screen.getByRole("link", { name: "حسابي" });
     expect(notifications).toHaveAttribute("href", "/notifications");
     expect(profile).toHaveAttribute("href", "/profile");
-    expect(notifications).toHaveAttribute("title", "الإشعارات");
+    expect(notifications.getAttribute("title")).toMatch(/(?:125|١٢٥) غير مقروء/);
+    expect(within(notifications).getByText("99+")).toBeInTheDocument();
     expect(profile).toHaveAttribute("title", "حسابي");
     expect(notifications).toHaveStyle({ width: "34px", height: "34px" });
     expect(profile).toHaveStyle({ width: "34px", height: "34px" });
