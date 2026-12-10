@@ -180,6 +180,98 @@ describe("customer order detail real route acceptance", () => {
     expect(host?.textContent).not.toContain("تأكيد طلب");
   });
 
+  it("shows server-recorded order status events in the customer page without exposing internal notes", async () => {
+    mocks.user = CUSTOMER;
+    const orderId = "33333333-3333-4333-8333-333333333333";
+    mocks.results = {
+      orders: { data: [{
+        id: orderId,
+        order_number: "SO-HISTORY-001",
+        customer_id: CUSTOMER.profileId,
+        status: "shipped",
+        total_items: 2,
+        notes: null,
+        admin_notes: "PRIVATE-ADMIN-NOTE",
+        created_at: "2026-12-01T08:00:00.000Z",
+        quantity_review_required: false,
+        customer_adjustment_note: null,
+        customer_payment_requested_at: null,
+        customer_confirmed_at: null,
+        payment_request_status: "none",
+        delivery_address_snapshot: null,
+      }], error: null },
+      order_items: { data: [], error: null },
+      order_status_history: { data: [
+        { id: "history-1", to_status: "pending", created_at: "2026-12-01T08:01:00.000Z", notes: "PRIVATE-OLD-HISTORY-NOTE" },
+        { id: "history-2", to_status: "confirmed", created_at: "2026-12-01T09:00:00.000Z", notes: "PRIVATE-CONFIRMATION-NOTE" },
+        { id: "history-3", to_status: "shipped", created_at: "2026-12-02T10:30:00.000Z", notes: "PRIVATE-SHIPMENT-NOTE" },
+      ], error: null },
+      customers: { data: [{
+        id: "PRIVATE-CUSTOMER-ROW-ID",
+        customer_code: "C-HISTORY-001",
+        business_name: "شركة العميل",
+        contact_name: null,
+      }], error: null },
+    };
+
+    await mountOrderRoute();
+
+    const history = host?.querySelector<HTMLElement>('[data-testid="customer-order-status-history"]');
+    expect(history).toBeInTheDocument();
+    expect(history?.querySelectorAll("ol > li")).toHaveLength(3);
+    expect(history?.textContent).toContain("سجل تحديثات الطلب");
+    expect(history?.textContent).toContain("بانتظار المراجعة");
+    expect(history?.textContent).toContain("مؤكد");
+    expect(history?.textContent).toContain("تم الشحن");
+    expect(history?.textContent).toContain("آخر تحديث");
+    expect(history?.querySelector('time[datetime="2026-12-02T10:30:00.000Z"]')).toBeInTheDocument();
+    expect(history?.textContent).toContain("يعرض هذا السجل تغييرات الحالة المحفوظة فقط");
+    expect(history?.textContent).not.toContain("PRIVATE");
+    expect(history?.textContent).not.toContain("تتبع مباشر");
+    expect(history?.textContent).not.toContain("رقم الشحنة");
+    expect(host?.textContent).not.toContain("987654");
+    expect(host?.textContent).not.toContain("12345");
+    expect(mocks.from).toHaveBeenCalledWith("order_status_history");
+  });
+
+  it("does not invent history events when the order has no persisted status transitions", async () => {
+    mocks.user = CUSTOMER;
+    const orderId = "33333333-3333-4333-8333-333333333333";
+    mocks.results = {
+      orders: { data: [{
+        id: orderId,
+        order_number: "SO-HISTORY-EMPTY",
+        customer_id: CUSTOMER.profileId,
+        status: "pending",
+        total_items: 0,
+        notes: null,
+        created_at: "2026-12-01T08:00:00.000Z",
+        quantity_review_required: false,
+        customer_adjustment_note: null,
+        customer_payment_requested_at: null,
+        customer_confirmed_at: null,
+        payment_request_status: "none",
+        delivery_address_snapshot: null,
+      }], error: null },
+      order_items: { data: [], error: null },
+      order_status_history: { data: [], error: null },
+      customers: { data: [{
+        customer_code: "C-HISTORY-EMPTY",
+        business_name: "شركة العميل",
+        contact_name: null,
+      }], error: null },
+    };
+
+    await mountOrderRoute();
+
+    const history = host?.querySelector<HTMLElement>('[data-testid="customer-order-status-history"]');
+    expect(history).toBeInTheDocument();
+    expect(history?.querySelectorAll("ol > li")).toHaveLength(0);
+    expect(history?.textContent).toContain("لم تُسجل تحديثات انتقال الحالة لهذا الطلب بعد");
+    expect(history?.textContent).toContain("بانتظار المراجعة");
+    expect(history?.textContent).not.toContain("آخر تحديث");
+  });
+
   it("prints the order through an explicit customer-visible projection", async () => {
     mocks.user = CUSTOMER;
     const orderId = "33333333-3333-4333-8333-333333333333";
