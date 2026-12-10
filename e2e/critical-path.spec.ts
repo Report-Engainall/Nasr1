@@ -474,6 +474,9 @@ async function completeManagerApprovalProof(
     await refresh.click();
     await expect(customerPage.getByText(/الحالة:\s*مؤكد/)).toBeVisible({ timeout: 30_000 });
     await expect(customerPage.getByText("مؤكد", { exact: true })).toBeVisible();
+    const orderHistory = customerPage.getByTestId("customer-order-status-history");
+    await expect(orderHistory).toBeVisible();
+    await expect(orderHistory).toContainText("تم تحديث الطلب إلى: مؤكد");
   });
 
   if (!process.env.TEST_DATABASE_URL) {
