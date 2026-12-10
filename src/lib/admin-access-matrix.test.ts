@@ -91,10 +91,10 @@ describe("admin access presentation contract", () => {
     }
   });
 
-  it("offers safe CSV export for the filtered current audit page", () => {
+  it("offers safe CSV export for the server-filtered current audit page", () => {
     expect(adminAuditLogSource).toContain("buildAdminAuditLogPageCsv");
     expect(adminAuditLogSource).toContain("projectAdminAuditLogExportRow");
-    expect(adminAuditLogSource).toContain("filtered.map((row)");
+    expect(adminAuditLogSource).toContain("rows.map((row)");
     expect(adminAuditLogSource).toContain("تصدير الصفحة الحالية CSV");
     expect(adminAuditLogSource).toContain("onExport={exportCurrentPage}");
     expect(adminAuditLogSource).toContain("disabled={!canReadAudit || loading || filteredCount === 0}");

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CustomerExternalAccountStatement, CustomerExternalFinanceEntries } from "./CustomerExternalAccountStatement";
 import type { CustomerExternalStatement } from "@/lib/customer-external-statement";
 
@@ -86,6 +86,54 @@ describe("customer external account statement workspace", () => {
     expect(usdReview.searchParams.get("type")).toBe("opening_balance");
   });
 
+  it("downloads separate YER and USD files without mixing their ledger rows", async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const blobs: Blob[] = [];
+    const createObjectURL = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return "blob:external-statement-" + blobs.length;
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+
+    const readBlob = (blob: Blob) => new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsText(blob, "utf-8");
+    });
+
+    try {
+      const { container } = render(<CustomerExternalAccountStatement statement={statement} />);
+      fireEvent.click(screen.getByRole("button", { name: "تصدير كشف YER CSV" }));
+      await waitFor(() => expect(blobs).toHaveLength(1));
+      const yerCsv = await readBlob(blobs[0]);
+      expect(yerCsv).toContain('"YER"');
+      expect(yerCsv).toContain('"JV-001"');
+      expect(yerCsv).not.toContain('"USD"');
+      expect(yerCsv).not.toContain('"JV-USD-001"');
+
+      fireEvent.click(screen.getByRole("button", { name: "تصدير كشف USD CSV" }));
+      await waitFor(() => expect(blobs).toHaveLength(2));
+      const usdCsv = await readBlob(blobs[1]);
+      expect(usdCsv).toContain('"USD"');
+      expect(usdCsv).toContain('"JV-USD-001"');
+      expect(usdCsv).not.toContain('"YER"');
+      expect(usdCsv).not.toContain('"JV-001"');
+
+      expect(createObjectURL).toHaveBeenCalledTimes(2);
+      expect(container.querySelectorAll("button[aria-label^='تصدير كشف']")).toHaveLength(2);
+      expect(document.querySelector("a[download*='yer']") ?? document.querySelector("a[download*='usd']")).toBeNull();
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
   it("labels source snapshot times as UTC without claiming they are sync-completion times", () => {
     const { container } = render(<CustomerExternalAccountStatement statement={statement} />);
     expect(container).toHaveTextContent("تاريخ لقطة المصدر (UTC):");
@@ -113,6 +161,7 @@ describe("customer external account statement workspace", () => {
     };
     render(<CustomerExternalAccountStatement statement={partial} />);
     expect(screen.getByRole("status")).toHaveTextContent("أحدث 500 حركة فقط");
+    expect(screen.getByRole("button", { name: "تصدير كشف YER CSV" })).toBeEnabled();
     expect(screen.getByText("JV-500")).toBeInTheDocument();
     expect(screen.getByText(/١٬٠٠٠|1,000|1000/)).toBeInTheDocument();
   });

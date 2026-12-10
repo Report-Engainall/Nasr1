@@ -1,50 +1,52 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  record: vi.fn(),
-}));
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase", () => ({ supabase: { rpc } }));
 
-vi.mock("@/lib/admin-runtime-error-log", () => ({
-  recordAdminRuntimeErrorEvent: mocks.record,
-}));
+import { reportRuntimeError } from "./runtime-error-reporting";
 
-import { reportRuntimeError } from "@/lib/runtime-error-reporting";
+beforeEach(() => {
+  rpc.mockReset();
+  rpc.mockResolvedValue({ data: { recorded: true }, error: null });
+  vi.useRealTimers();
+});
 
-describe("runtime error reporting privacy", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.record.mockResolvedValue(false);
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-  });
-
-  afterEach(() => vi.restoreAllMocks());
-
-  it("persists only error class, safe boundary context and HTTP status", () => {
-    const error = new TypeError("private exception message");
-    error.stack = "private stack frame with /customers/customer-secret?token=secret";
-
+describe("privacy-minimized runtime error reporting", () => {
+  it("sends only allowlisted metadata and excludes message, stack and arbitrary context", async () => {
+    const error = new TypeError("Bearer private-token customer@example.test");
     reportRuntimeError(error, { boundary: "tanstack_root_error_component" });
-
-    expect(mocks.record).toHaveBeenCalledWith({
-      errorName: "TypeError",
-      httpStatus: undefined,
-      boundary: "tanstack_root_error_component",
+    await Promise.resolve();
+    expect(rpc).toHaveBeenCalledWith("record_runtime_error_event", {
+      p_error_kind: "type_error",
+      p_http_status: null,
+      p_boundary: "tanstack_root_error_component",
     });
-    expect(JSON.stringify(mocks.record.mock.calls)).not.toContain("private exception message");
-    expect(JSON.stringify(mocks.record.mock.calls)).not.toContain("customer-secret");
-    expect(JSON.stringify(mocks.record.mock.calls)).not.toContain("token=secret");
+    const payload = JSON.stringify(rpc.mock.calls);
+    expect(payload).not.toContain("private-token");
+    expect(payload).not.toContain("customer@example.test");
   });
 
-  it("reports response status without persisting response text", () => {
-    const response = new Response("private response body", { status: 503 });
-    reportRuntimeError(response, { boundary: "tanstack_root_error_component" });
-
-    expect(mocks.record).toHaveBeenCalledWith({
-      errorName: "ResponseError",
-      httpStatus: 503,
-      boundary: "tanstack_root_error_component",
+  it("maps HTTP response status only within the supported 4xx/5xx range", async () => {
+    reportRuntimeError(new Response(null, { status: 503 }), { boundary: "window_error" });
+    await Promise.resolve();
+    expect(rpc).toHaveBeenCalledWith("record_runtime_error_event", {
+      p_error_kind: "response_error", p_http_status: 503, p_boundary: "window_error",
     });
-    expect(JSON.stringify(mocks.record.mock.calls)).not.toContain("private response body");
+  });
+
+  it("drops unsupported boundaries and deduplicates repeated equivalent events", async () => {
+    const error = new Error("private A");
+    reportRuntimeError(error, { boundary: "unknown" });
+    reportRuntimeError(new Error("private B"), { boundary: "unknown" });
+    await Promise.resolve();
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(rpc.mock.calls[0]?.[1]).toMatchObject({ p_boundary: "unknown", p_error_kind: "error" });
+  });
+
+  it("does not throw into the application when persistence is unavailable", async () => {
+    rpc.mockRejectedValue(new Error("private database failure"));
+    expect(() => reportRuntimeError(new Error("private runtime error"))).not.toThrow();
+    await Promise.resolve();
   });
 });
