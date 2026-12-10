@@ -195,17 +195,31 @@ function Workspace(){
   const id=++requestId.current,cursor=cursorStack.current[page]??null;
   if(page>0&&!cursor){setError("مؤشر صفحة حالات الخدمة غير متاح؛ أعد إلى الصفحة الأولى.");setLoading(false);return;}
   setLoading(true);setError("");
+  let contextReady=false;
   try{
    const ctx=await fetchMyCustomerServicePortalContext();
-   if(!ctx.canRead)throw new Error("لا تملك صلاحية الاطلاع على حالات خدمة هذه الشركة.");
-   const result=await fetchMyCustomerServiceCasesPage({limit:50,cursor,search:appliedSearch,status:appliedStatus,caseType:appliedType});
    if(id!==requestId.current)return;
+   if(!ctx.canRead)throw new Error("لا تملك صلاحية الاطلاع على حالات خدمة هذه الشركة.");
+   contextReady=true;
    setCompany(ctx.companyName);setCanCreate(ctx.canCreate);setCanReply(ctx.canReply);
-   setCases(result.cases);setTotalCount(result.totalCount);setHasMore(result.hasMore);
-   cursorStack.current=cursorStack.current.slice(0,page+1);
-   if(result.hasMore&&result.nextCursor)cursorStack.current[page+1]=result.nextCursor;
-  }catch(cause){if(id===requestId.current){setCases([]);setTotalCount(0);setHasMore(false);setError(cause instanceof Error?cause.message:"تعذر تحميل بوابة خدمة العملاء.");}}
-  finally{if(id===requestId.current)setLoading(false);}
+   try{
+    const result=await fetchMyCustomerServiceCasesPage({limit:50,cursor,search:appliedSearch,status:appliedStatus,caseType:appliedType});
+    if(id!==requestId.current)return;
+    setCases(result.cases);setTotalCount(result.totalCount);setHasMore(result.hasMore);
+    cursorStack.current=cursorStack.current.slice(0,page+1);
+    if(result.hasMore&&result.nextCursor)cursorStack.current[page+1]=result.nextCursor;
+   }catch(cause){
+    if(id!==requestId.current)return;
+    setCases([]);setTotalCount(0);setHasMore(false);
+    setError("تعذر تحميل قائمة حالات الخدمة حاليًا. يمكنك إرسال حالة جديدة حسب صلاحيات حسابك، ثم إعادة المحاولة لعرض الحالات السابقة.");
+   }
+  }catch(cause){
+   if(id===requestId.current){
+    if(!contextReady){setCompany("");setCanCreate(false);setCanReply(false);}
+    setCases([]);setTotalCount(0);setHasMore(false);
+    setError(cause instanceof Error?cause.message:"تعذر تحميل بوابة خدمة العملاء.");
+   }
+  }finally{if(id===requestId.current)setLoading(false);}
  },[page,appliedSearch,appliedStatus,appliedType]);
  useEffect(()=>{void load();return()=>{requestId.current++;};},[load]);
  function change<K extends keyof typeof initialDraft>(key:K,value:(typeof initialDraft)[K]){setDraft(d=>({...d,[key]:value}));setRequestKey(newCustomerServicePortalRequestKey());}
