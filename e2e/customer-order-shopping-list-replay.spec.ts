@@ -183,10 +183,9 @@ test("customer saves an order as one source-linked shopping list with lost-respo
     const visibleLists = await listResponse.json() as Array<{ id?: unknown; name?: unknown }>;
     expect(Array.isArray(visibleLists)).toBe(true);
     expect(visibleLists.some((list) => list.id === committedListId && list.name === listName)).toBe(true);
-    await expect(pageA.getByText(
-      "تم حفظ قائمة المشتريات المرتبطة بالطلب " + fixture.sourceOrderNumber,
-      { exact: true },
-    )).toBeVisible();
+    await expect(pageA.locator('[role="status"]').filter({
+      hasText: "تم حفظ قائمة المشتريات المرتبطة بالطلب " + fixture.sourceOrderNumber,
+    })).toBeVisible();
     await pageA.getByRole("link", { name: "فتح قوائم المشتريات" }).click();
     await expect(pageA).toHaveURL(/\/shopping-lists$/);
     await expect(pageA.getByRole("heading", { name: "قوائم المشتريات والطلبات الدورية" })).toBeVisible();
