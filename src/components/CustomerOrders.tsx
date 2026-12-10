@@ -11,6 +11,10 @@ import { projectCustomerOrderPrintDocument } from '@/lib/customer-order-print';
 import { downloadCustomerOrderWorkbookXlsx } from '@/lib/customer-order-xlsx';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { getOrCreateBoundIdempotencyKey, type BoundIdempotencyKey } from '@/lib/bound-idempotency-key';
+import { fetchProductUnitOptions } from '@/lib/product-unit-conversions';
+import { saveCustomerShoppingList } from '@/lib/customer-shopping-lists';
+import { buildCustomerOrderShoppingListLines } from '@/lib/customer-order-shopping-list';
+import { buildCustomerOrdersPageCsv } from '@/lib/customer-orders-page-export';
 
 const CUSTOMER_ORDERS_PAGE_SIZE = 25;
 const CUSTOMER_ORDER_STATUS_POLL_INTERVAL_MS = 45_000;
@@ -368,9 +372,35 @@ function MyOrdersResults({
   if (loading) return <p role="status">جارٍ تحميل الطلبات...</p>;
   if (error) return <MyOrdersErrorState error={error} onRetry={onRetry} />;
 
+  function exportCurrentPage() {
+    if (!data || data.length < 1 || data.length > CUSTOMER_ORDERS_PAGE_SIZE) return;
+    const csv = buildCustomerOrdersPageCsv(data.map((order) => ({
+      order_number: order.order_number ?? '',
+      created_at: order.created_at,
+      total_items: order.total_items,
+      status_label: STATUS_LABELS[order.status] ?? order.status,
+      quantity_review_required: order.quantity_review_required === true,
+      payment_update_requested: Boolean(order.customer_payment_requested_at) && order.payment_request_status === 'requested',
+    })));
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = window.URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'aghbari-my-orders-page-' + String(page).padStart(3, '0') + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+  }
+
   return (
     <>
-      {totalCount !== null ? <MyOrdersCountNotice count={totalCount} status={statusFilter} searchActive={searchActive} /> : null}
+      {totalCount !== null ? (
+        <div className="no-print" style={{ marginBottom: 12 }}>
+          <MyOrdersCountNotice count={totalCount} status={statusFilter} searchActive={searchActive} />
+        </div>
+      ) : null}
       {data && data.length === 0 && totalCount === 0 ? <MyOrdersEmptyState status={statusFilter} searchActive={searchActive} /> : null}
       {data && data.length > 0 ? (
         <MyOrdersTable
@@ -381,6 +411,16 @@ function MyOrdersResults({
           loading={loading}
           onPageChange={onPageChange}
         />
+      ) : null}
+      {data && data.length > 0 ? (
+        <section className="no-print" aria-label="تصدير قائمة الطلبات" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 12 }}>
+          <p style={{ margin: 0, color: '#71878c', fontSize: 12 }}>
+            التصدير يقتصر على الطلبات المعروضة في الصفحة الحالية (25 طلبًا كحد أقصى) ويطبق البحث والحالة الحاليين.
+          </p>
+          <button type="button" className="sf-btn-secondary" onClick={exportCurrentPage}>
+            <Download size={15} /> تصدير الصفحة الحالية CSV
+          </button>
+        </section>
       ) : null}
     </>
   );
@@ -504,6 +544,10 @@ function OrderInvoiceInner({ id }: { id: string }) {
   const { user } = useAuth();
   const [templateSaving, setTemplateSaving] = useState(false);
   const [templateSaved, setTemplateSaved] = useState(false);
+  const [shoppingListSaving, setShoppingListSaving] = useState(false);
+  const [shoppingListSaved, setShoppingListSaved] = useState(false);
+  const [shoppingListFeedback, setShoppingListFeedback] = useState<{ kind: 'error' | 'success'; message: string } | null>(null);
+  const shoppingListSaveInFlightRef = useRef(false);
   const [amendmentQuantities, setAmendmentQuantities] = useState<Record<string, string>>({});
   const [amendmentNote, setAmendmentNote] = useState('');
   const [amendmentBusy, setAmendmentBusy] = useState(false);
@@ -812,6 +856,71 @@ function OrderInvoiceInner({ id }: { id: string }) {
     }
   }
 
+  async function saveAsCustomerShoppingList() {
+    if (shoppingListSaveInFlightRef.current || shoppingListSaving || shoppingListSaved) return;
+    shoppingListSaveInFlightRef.current = true;
+    setShoppingListSaving(true);
+    setShoppingListFeedback(null);
+    try {
+      if (items.length < 1 || items.length > 100) {
+        throw new Error('لا يمكن تحويل طلب فارغ أو يتجاوز 100 صنف إلى قائمة مشتريات.');
+      }
+
+      const productIds = Array.from(new Set(items.map((item) => {
+        if (typeof item.product_id !== 'string' || !CUSTOMER_REORDER_PRODUCT_ID_PATTERN.test(item.product_id)) {
+          throw new Error('يتضمن الطلب صنفًا لم يعد مرتبطًا بمنتج صالح؛ لم تُنشأ قائمة.');
+        }
+        return item.product_id.toLowerCase();
+      })));
+
+      // Limit concurrent RPC reads. The order stores the unit label, but not a
+      // historical conversion factor, so only an unchanged current base unit
+      // can be copied without reinterpreting the old quantity.
+      const currentBaseUnits: Record<string, string> = {};
+      let cursor = 0;
+      const worker = async () => {
+        while (true) {
+          const index = cursor++;
+          if (index >= productIds.length) return;
+          const productId = productIds[index];
+          const options = await fetchProductUnitOptions(productId);
+          currentBaseUnits[productId] = options.base_unit;
+        }
+      };
+      await Promise.all(
+        Array.from({ length: Math.min(5, productIds.length) }, () => worker()),
+      );
+
+      const lines = buildCustomerOrderShoppingListLines(items, currentBaseUnits);
+      const orderReference = String(order.order_number ?? '').trim() || 'السابق';
+      const listId = await saveCustomerShoppingList({
+        name: ('مشتريات من الطلب ' + orderReference).slice(0, 100),
+        category: 'custom',
+        isDraft: false,
+        recurrence: 'none',
+        nextRunOn: null,
+        items: lines,
+      });
+      if (!CUSTOMER_REORDER_PRODUCT_ID_PATTERN.test(listId)) {
+        throw new Error('لم يؤكد الخادم معرّف قائمة مشتريات صالحًا؛ لم نعرض نجاحًا غير مؤكد.');
+      }
+
+      setShoppingListSaved(true);
+      setShoppingListFeedback({
+        kind: 'success',
+        message: 'تم حفظ قائمة المشتريات المرتبطة بالطلب ' + orderReference + '. حُفظت الكميات بوحدة الصنف الأساسية الحالية المطابقة لوحدة الطلب، ولم يُنشأ طلب جديد أو تتغير الأسعار أو المخزون.',
+      });
+    } catch (cause) {
+      setShoppingListFeedback({
+        kind: 'error',
+        message: cause instanceof Error ? cause.message : 'تعذر تحويل الطلب السابق إلى قائمة مشتريات؛ لم يتم إنشاء طلب أو تعديل المخزون.',
+      });
+    } finally {
+      shoppingListSaveInFlightRef.current = false;
+      setShoppingListSaving(false);
+    }
+  }
+
   async function saveAsReorderTemplate() {
     if (templateSaveInFlightRef.current || templateSaving || templateSaved) return;
     templateSaveInFlightRef.current = true;
@@ -911,6 +1020,15 @@ function OrderInvoiceInner({ id }: { id: string }) {
           onClick={() => void saveAsReorderTemplate()}
         >
           {templateSaving ? 'جارٍ حفظ قالب إعادة الطلب...' : templateSaved ? 'تم حفظ قالب إعادة الطلب' : 'حفظ كقالب إعادة الطلب'}
+        </button>
+        <button
+          type="button"
+          className="sf-btn-secondary"
+          aria-label="حفظ الطلب كقائمة مشتريات"
+          disabled={shoppingListSaving || shoppingListSaved}
+          onClick={() => void saveAsCustomerShoppingList()}
+        >
+          {shoppingListSaving ? 'جارٍ حفظ قائمة المشتريات...' : shoppingListSaved ? 'تم حفظ قائمة المشتريات' : 'حفظ كقائمة مشتريات'}
         </button>
         <button type="button" className="sf-btn-secondary" aria-label="تنزيل كشف الطلب بصيغة Excel" onClick={exportOrderWorkbook}><Download size={16} /> تنزيل Excel</button>
         <button className="sf-btn-primary" onClick={() => window.print()}><Printer size={16} /> طباعة / حفظ PDF</button>
@@ -1051,6 +1169,19 @@ function OrderInvoiceInner({ id }: { id: string }) {
           )}
         </div>
       )}
+      {shoppingListFeedback ? (
+        <div
+          className="no-print"
+          role={shoppingListFeedback.kind === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+          style={{ ...card, marginBottom: 16, borderColor: shoppingListFeedback.kind === 'error' ? '#dfb5ad' : '#b7d9ce' }}
+        >
+          <p style={{ margin: 0 }}>{shoppingListFeedback.message}</p>
+          {shoppingListFeedback.kind === 'success' && (
+            <Link to="/reorder" className="sf-link" style={{ display: 'inline-flex', marginTop: 8 }}>فتح قوائم المشتريات</Link>
+          )}
+        </div>
+      ) : null}
       <article style={card} className="print-area" data-testid="customer-order-print-document" dir="rtl">
         <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #0b97a5', paddingBottom: 14 }}>
           <div><h1 style={{ margin: 0, color: '#0b7b89', fontSize: 24 }}>الأغبري</h1><small>شركة الأغبري للمواد الغذائية — صنعاء، اليمن</small></div>
