@@ -4428,7 +4428,7 @@ export function StaffQuotesPage() {
     const r = await supabase
       .from("sales_quote_items")
       .select(
-        "id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,quoted_unit_price",
+        "id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price",
       )
       .eq("quote_id", q.id)
       .order("created_at");
