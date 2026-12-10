@@ -46,7 +46,7 @@ const AsyncExportCenter = lazy(async () => ({ default: (await import('@/componen
 
 import {
   Field, Loading, ErrorBox, Empty, Button,
-  TableWrap, Modal, Notifications, OrderDetail, SettingsPage, Suppliers,
+  TableWrap, Modal, Notifications, OrderDetail, SettingsPage,
 } from '@/components/AdminPages';
 const OperationsCenter = lazy(async () => ({ default: (await import('@/components/OperationsCenter')).OperationsCenter }));
 import { buildBusinessSignals, buildBusinessStatusBreakdown } from '@/lib/business-intelligence';
@@ -83,6 +83,7 @@ const StaffQuotesPage = lazy(async () => ({ default: (await import('@/components
 const StaffFinancePage = lazy(async () => ({ default: (await import('@/components/CustomerWorkflows')).StaffFinancePage }));
 const GeneralLedgerWorkspace = lazy(async () => ({ default: (await import('@/components/GeneralLedgerWorkspace')).GeneralLedgerWorkspace }));
 const SupplierFinancialWorkspaceHub = lazy(async () => ({ default: (await import('@/components/SupplierFinancialWorkspaceHub')).SupplierFinancialWorkspaceHub }));
+const AdminSuppliersWorkspace = lazy(async () => ({ default: (await import('@/components/AdminSuppliersWorkspace')).AdminSuppliersWorkspace }));
 const SupplierInvoiceWorkspace = lazy(async () => ({ default: (await import('@/components/SupplierInvoiceWorkspace')).SupplierInvoiceWorkspace }));
 import {
   CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
@@ -252,7 +253,11 @@ function AdminWorkspaceContent({
     case "offers":
       return <Offers onNotice={onNotice} />;
     case "suppliers":
-      return <Suppliers onNotice={onNotice} initialSearch={recordContext?.kind === "supplier" ? recordContext.title : undefined} initialSupplierInvoiceId={recordContext?.kind === "supplier_invoice" ? recordContext.id : undefined} />;
+      return <AdminSuppliersWorkspace
+        onNotice={onNotice}
+        initialSearch={recordContext?.kind === "supplier" ? recordContext.title : undefined}
+        initialSupplierInvoiceId={recordContext?.kind === "supplier_invoice" ? recordContext.id : undefined}
+      />;
     case "purchase-orders":
       return <PurchaseOrdersPage
         initialPurchaseOrderId={recordContext?.kind === "purchase_order" ? recordContext.id : undefined}
