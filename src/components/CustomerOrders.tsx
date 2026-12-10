@@ -1046,6 +1046,54 @@ function OrderInvoiceInner({ id }: { id: string }) {
         </div>
       )}
 
+      <section
+        className="no-print"
+        data-testid="customer-order-status-history"
+        aria-labelledby="customer-order-status-history-title"
+        style={{ ...card, marginBottom: 16 }}
+      >
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <h2 id="customer-order-status-history-title" style={{ margin: 0, fontSize: 17 }}>سجل تحديثات الطلب</h2>
+            <p style={{ margin: '5px 0 0', color: '#647b80', fontSize: 13 }}>
+              تحديثات الحالة التي سجلها النظام لهذا الطلب.
+            </p>
+          </div>
+          <span style={{ fontSize: 12, color: '#647b80' }}>{history.length} تحديثات مسجلة</span>
+        </header>
+        {history.length > 0 ? (
+          <ol
+            aria-label="التحديثات المسجلة لحالة الطلب"
+            style={{ display: 'grid', gap: 10, margin: '14px 0 0', paddingInlineStart: 22 }}
+          >
+            {history.map((entry, index) => {
+              const label = ORDER_STATUS_LABELS[entry.to_status] ?? 'تحديث حالة الطلب';
+              const latest = index === history.length - 1;
+              return (
+                <li key={entry.id} style={{ paddingInlineStart: 5 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ color: latest ? '#087f8d' : '#344e55' }}>{label}</strong>
+                    {latest ? <span style={{ fontSize: 11, fontWeight: 800, color: '#087f8d' }}>آخر تحديث</span> : null}
+                  </div>
+                  <time dateTime={entry.created_at} style={{ display: 'block', marginTop: 3, color: '#647b80', fontSize: 12 }}>
+                    {formatDate(entry.created_at)}
+                  </time>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p role="status" style={{ margin: '14px 0 0', color: '#647b80', fontSize: 13, lineHeight: 1.8 }}>
+            لم تُسجل تحديثات انتقال الحالة لهذا الطلب بعد. الحالة الحالية من سجل الطلب:
+            {' '}
+            <strong>{ORDER_STATUS_LABELS[order.status] ?? 'حالة غير معروفة'}</strong>.
+          </p>
+        )}
+        <p style={{ margin: '12px 0 0', color: '#647b80', fontSize: 11, lineHeight: 1.7 }}>
+          يعرض هذا السجل تغييرات الحالة المحفوظة فقط، ولا يمثل تتبعًا مباشرًا لمركبة التوصيل.
+        </p>
+      </section>
+
       {(
         (['returned','needs_customer_amendment','returned_for_adjustment'].includes(order.status)
           || (order.status==='pending' && (!order.quantity_review_required || amendment?.status==='pending_review')))
