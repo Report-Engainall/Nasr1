@@ -934,7 +934,6 @@ jobs:
           assert.equal(theme.noProductionWrites, true);
           assert.deepEqual(theme.browserRuntimeErrors, []);
 
-
           const category = await readProof(process.env.E2E_CATEGORY_PROOF_PATH, "Admin category-tree Chromium");
           assert.equal(category.result, "PASS");
           assert.equal(category.browserResult, "BROWSER_PROVEN");
@@ -971,7 +970,7 @@ jobs:
 
           storage.postgresVersion = postgresVersion;
           await writeFile(storagePath, JSON.stringify(storage, null, 2) + "\n", "utf8");
-          console.log("EXACT_SHA_P2_PROOFS_PASS " + expectedSha + ": PostgreSQL 17, Storage, product-image admin UI, four-tier price editor and authenticated category-tree Chromium acceptance.");
+          console.log("EXACT_SHA_P2_PROOFS_PASS " + expectedSha + ": PostgreSQL 17, Storage, price editor, product-image UI, organization-theme browser journey and category-tree Chromium acceptance.");
           NODE
 
       - name: Record proof boundary
