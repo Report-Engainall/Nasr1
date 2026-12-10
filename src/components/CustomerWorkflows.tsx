@@ -2377,36 +2377,35 @@ function Quotes() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const tenantScope = await getCurrentTenantScope().catch((cause) => {
-      setError(cause instanceof Error ? cause.message : "تعذر تحديد المؤسسة الحالية.");
-      setLoading(false);
-      return null;
-    });
-    if (!tenantScope) return;
-    const { organizationId: orgId } = tenantScope;
-    const [p, q] = await Promise.all([
-      supabase
-        .from("products")
-        .select("id,name,item_code,barcode,unit,status")
-        .eq("organization_id", orgId)
-        .eq("status", "active")
-        .order("name")
-        .order("id")
-        .range(0, CUSTOMER_QUOTE_PRODUCT_PAGE_SIZE - 1),
-      supabase
-        .from("sales_quotes")
-        .select("id,quote_number,status,notes,response_note,created_at,quoted_at,valid_until")
-        .eq("organization_id", orgId)
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(50),
-    ]);
-    if (p.error || q.error) {
-      setHasMoreProducts(false);
-      setNextProductsOffset(0);
-      setProducts([]);
-      setError("تعذر تحميل المنتجات أو عروض الأسعار. تحقق من نشر ترحيل قاعدة البيانات.");
-    } else {
+    try {
+      const tenantScope = await getCurrentTenantScope();
+      const { organizationId: orgId } = tenantScope;
+      const [p, q] = await Promise.all([
+        supabase
+          .from("products")
+          .select("id,name,item_code,barcode,unit,status")
+          .eq("organization_id", orgId)
+          .eq("status", "active")
+          .order("name")
+          .order("id")
+          .range(0, CUSTOMER_QUOTE_PRODUCT_PAGE_SIZE - 1),
+        supabase
+          .from("sales_quotes")
+          .select("id,quote_number,status,notes,response_note,created_at,quoted_at,valid_until")
+          .eq("organization_id", orgId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(50),
+      ]);
+      if (p.error || q.error) {
+        setHasMoreProducts(false);
+        setNextProductsOffset(0);
+        setProducts([]);
+        setQuotes([]);
+        setQuoteItems({});
+        throw new Error("تعذر تحميل المنتجات أو عروض الأسعار. تحقق من الاتصال وصلاحيات المؤسسة.");
+      }
+
       try {
         const rows = (p.data ?? []) as Array<{ id: string; [key: string]: unknown }>;
         const priceMap = await fetchResolvedProductPrices(rows.map((row) => row.id));
@@ -2417,8 +2416,9 @@ function Quotes() {
         setProducts([]);
         setHasMoreProducts(false);
         setNextProductsOffset(0);
-        setError(priceError instanceof Error ? priceError.message : "تعذر تحميل سعر فئة حسابك.");
+        throw priceError instanceof Error ? priceError : new Error("تعذر تحميل سعر فئة حسابك.");
       }
+
       const quoteRows = (q.data ?? []) as Quote[];
       setQuotes(quoteRows);
       setQuoteItems({});
@@ -2429,24 +2429,25 @@ function Quotes() {
           .select(
             "id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price",
           )
-          .in(
-            "quote_id",
-            quoteRows.map((x) => x.id),
-          )
+          .in("quote_id", quoteRows.map((quote) => quote.id))
           .order("created_at");
-        if (lineRows.error) setError("تعذر قراءة أسعار العروض.");
-        else {
-          const grouped: Record<string, QuoteLine[]> = {};
-          for (const row of (lineRows.data ?? []) as QuoteLine[]) {
-            const key = row.quote_id ?? "";
-            if (key) (grouped[key] ??= []).push(row);
-          }
-          setQuoteItems(grouped);
+        if (lineRows.error) {
+          setQuotes([]);
+          throw new Error("تعذر تحميل تفاصيل عروض الأسعار. لم نعرض عروضًا بلا بنود مؤكدة.");
         }
-      } else setQuoteItems({});
+        const grouped: Record<string, QuoteLine[]> = {};
+        for (const row of (lineRows.data ?? []) as QuoteLine[]) {
+          const key = row.quote_id ?? "";
+          if (key) (grouped[key] ??= []).push(row);
+        }
+        setQuoteItems(grouped);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تحميل عروض الأسعار. تحقق من الاتصال ثم أعد المحاولة.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  }, []);
+  }, []);;
   useEffect(() => {
     void load();
   }, [load]);
