@@ -25,5 +25,49 @@ export async function acceptCompanyInvitation(token:string):Promise<{company_nam
  const {data,error}=await supabase.rpc("accept_customer_company_invitation",{p_token:token});if(error)throw new Error("تعذر قبول الدعوة: "+error.message);
  const row=obj(data);if(row.status==="expired")throw new Error(typeof row.error==="string"&&row.error.trim()?row.error:"انتهت صلاحية الدعوة؛ اطلب رابطًا جديدًا.");if(typeof row.company_name!=="string"||row.status!=="active")throw new Error("لم يؤكد الخادم تفعيل عضوية الشركة.");return {company_name:row.company_name,member_role:role(row.member_role),status:"active"};
 }
+export type UpdatedCompanyMemberRole = {
+ membership_id:string;
+ member_profile_id:string;
+ previous_role:CompanyMemberRole;
+ member_role:CompanyMemberRole;
+ status:"active";
+ changed:boolean;
+ updated_at:string;
+};
+
+export async function updateCompanyMemberRole(
+ profileId:string,
+ memberRole:CompanyMemberRole,
+):Promise<UpdatedCompanyMemberRole>{
+ if(!uuid.test(profileId))throw new Error("معرّف العضو غير صالح.");
+ role(memberRole);
+ const {data,error}=await supabase.rpc("update_customer_company_member_role",{
+  p_profile_id:profileId,
+  p_member_role:memberRole,
+ });
+ if(error)throw new Error("تعذر تحديث دور عضو الشركة: "+error.message);
+ const row=obj(data);
+ const updatedAt=typeof row.updated_at==="string"?Date.parse(row.updated_at):NaN;
+ const previousRole=role(row.previous_role);
+ const confirmedRole=role(row.member_role);
+ if(typeof row.membership_id!=="string"||!uuid.test(row.membership_id)||
+    row.member_profile_id!==profileId||confirmedRole!==memberRole||
+    row.status!=="active"||typeof row.changed!=="boolean"||
+    !Number.isFinite(updatedAt)||
+    (row.changed&&previousRole===confirmedRole)||
+    (!row.changed&&previousRole!==confirmedRole)){
+  throw new Error("لم يؤكد الخادم تحديث دور العضو بالحالة المتوقعة.");
+ }
+ return {
+  membership_id:row.membership_id,
+  member_profile_id:profileId,
+  previous_role:previousRole,
+  member_role:confirmedRole,
+  status:"active",
+  changed:row.changed,
+  updated_at:row.updated_at as string,
+ };
+}
+
 export async function revokeCompanyMember(profileId:string):Promise<void>{if(!uuid.test(profileId))throw new Error("معرّف العضو غير صالح.");const {data,error}=await supabase.rpc("revoke_customer_company_member",{p_profile_id:profileId});if(error)throw new Error("تعذر إلغاء عضوية العضو: "+error.message);if(data!==true)throw new Error("لم يؤكد الخادم إلغاء العضوية.");}
 export async function revokeCompanyInvitation(invitationId:string):Promise<void>{if(!uuid.test(invitationId))throw new Error("معرّف الدعوة غير صالح.");const {data,error}=await supabase.rpc("revoke_customer_company_invitation",{p_invitation_id:invitationId});if(error)throw new Error("تعذر إلغاء الدعوة: "+error.message);if(data!==true)throw new Error("لم يؤكد الخادم إلغاء الدعوة.");}

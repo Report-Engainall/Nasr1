@@ -12956,6 +12956,10 @@ export type Database = {
         Args: { p_profile_id: string }
         Returns: boolean
       }
+      update_customer_company_member_role: {
+        Args: { p_member_role: string; p_profile_id: string }
+        Returns: Json
+      }
       revoke_my_personalization_channel_consent: {
         Args: { p_consent_id: string; p_expected_granted_at: string }
         Returns: Json

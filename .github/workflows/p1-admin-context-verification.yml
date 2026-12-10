@@ -17,6 +17,13 @@ on:
       - "supabase/functions/_shared/**"
       - "supabase/functions/product-image-upload/index.ts"
       - "supabase/migrations/**"
+      - "src/components/CustomerCompanyMembers.tsx"
+      - "src/components/CustomerCompanyMembers.role-update.test.tsx"
+      - "src/lib/customer-company-members.ts"
+      - "src/lib/customer-company-members.role-update.test.ts"
+      - "src/lib/customer-company-members-export.ts"
+      - "src/lib/customer-company-members-export.test.ts"
+      - "supabase/tests/customer_company_member_role_update_acceptance.sql"
       - "supabase/tests/inventory_balance_adjustment.sql"
       - ".github/workflows/inventory-balance-adjustment-pg17.yml"
       - "supabase/tests/organization_role_assignment_revision_guard.sql"
@@ -627,6 +634,13 @@ on:
       - "supabase/functions/_shared/**"
       - "supabase/functions/product-image-upload/index.ts"
       - "supabase/migrations/**"
+      - "src/components/CustomerCompanyMembers.tsx"
+      - "src/components/CustomerCompanyMembers.role-update.test.tsx"
+      - "src/lib/customer-company-members.ts"
+      - "src/lib/customer-company-members.role-update.test.ts"
+      - "src/lib/customer-company-members-export.ts"
+      - "src/lib/customer-company-members-export.test.ts"
+      - "supabase/tests/customer_company_member_role_update_acceptance.sql"
       - "supabase/tests/inventory_balance_adjustment.sql"
       - ".github/workflows/inventory-balance-adjustment-pg17.yml"
       - "supabase/tests/organization_role_assignment_revision_guard.sql"
@@ -1149,3 +1163,35 @@ jobs:
       - name: Build production application bundle (even if an acceptance test fails)
         if: always() && steps.install.outcome == 'success'
         run: bun run build
+
+  customer-company-member-role-pg17:
+    name: PostgreSQL 17 customer company member role acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout exact triggering commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+      - name: Run owner, tenant, role and audit acceptance on PostgreSQL 17
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          psql "$DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 --file supabase/tests/customer_company_member_role_update_acceptance.sql

@@ -10,8 +10,10 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowRight,
   Copy,
+  Download,
   Link2,
   RefreshCw,
+  Search,
   ShieldCheck,
   UserPlus,
   Users,
@@ -19,12 +21,14 @@ import {
 } from "lucide-react";
 import { Login } from "@/components/Login";
 import { useAuth } from "@/lib/auth";
+import { buildCustomerCompanyMembersCsv } from "@/lib/customer-company-members-export";
 import {
   acceptCompanyInvitation,
   createCompanyInvitation,
   fetchCompanyMembershipWorkspace,
   revokeCompanyInvitation,
   revokeCompanyMember,
+  updateCompanyMemberRole,
   type CompanyInvitation,
   type CompanyMember,
   type CompanyMemberRole,
@@ -357,11 +361,13 @@ function MemberCard({
   busyId,
   disabled,
   onRevoke,
+  onRoleChange,
 }: {
   member: CompanyMember;
   busyId: string | null;
   disabled: boolean;
   onRevoke: (member: CompanyMember) => void;
+  onRoleChange: (member: CompanyMember, nextRole: CompanyMemberRole) => void;
 }) {
   const isActive = member.status === "active";
   const isBusy = busyId === member.profile_id;
@@ -378,8 +384,28 @@ function MemberCard({
       >
         {member.email ?? "لا يوجد بريد"}
       </p>
-      <p>{roleLabel(member.member_role)}</p>
-      <small style={{ color: "#526b70" }}>
+      {isActive ? (
+        <label style={{ display: "grid", gap: 6, marginTop: 10, fontWeight: 750 }}>
+          <span>الدور التجاري للعضو</span>
+          <select
+            aria-label={"تغيير دور " + member.full_name}
+            value={member.member_role}
+            disabled={disabled || isBusy}
+            onChange={(event) => onRoleChange(member, event.target.value as CompanyMemberRole)}
+            style={{
+              display: "block", width: "100%", boxSizing: "border-box", padding: 10,
+              border: "1px solid #cbdad9", borderRadius: 9, background: "#fff", font: "inherit",
+            }}
+          >
+            {roleOptions.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <p style={{ margin: "10px 0 0" }}>{roleLabel(member.member_role)} · عضوية ملغاة؛ لا يمكن تغيير دورها</p>
+      )}
+      <small style={{ display: "block", marginTop: 8, color: "#526b70" }}>
         قُبلت الدعوة: {localDate(member.accepted_at)}
       </small>
       {isActive ? (
@@ -391,7 +417,7 @@ function MemberCard({
             color: "#952a2a",
             marginTop: 12,
           }}
-          disabled={disabled}
+          disabled={disabled || isBusy}
           onClick={() => onRevoke(member)}
         >
           <UserX size={15} />
@@ -443,16 +469,20 @@ function InvitationHistoryDisclosure() {
 
 function MembersSection({
   members,
+  searching,
   loading,
   busyId,
   disabled,
   onRevoke,
+  onRoleChange,
 }: {
   members: CompanyMember[];
+  searching: boolean;
   loading: boolean;
   busyId: string | null;
   disabled: boolean;
   onRevoke: (member: CompanyMember) => void;
+  onRoleChange: (member: CompanyMember, nextRole: CompanyMemberRole) => void;
 }) {
   if (loading) {
     return (
@@ -467,7 +497,7 @@ function MembersSection({
     return (
       <section style={{ ...panel, marginBottom: 18 }}>
         <MembersSectionHeading />
-        <p>لا توجد عضويات إضافية حتى الآن.</p>
+        <p>{searching ? "لا توجد عضويات تطابق البحث الحالي." : "لا توجد عضويات إضافية حتى الآن."}</p>
       </section>
     );
   }
@@ -489,6 +519,7 @@ function MembersSection({
             busyId={busyId}
             disabled={disabled}
             onRevoke={onRevoke}
+            onRoleChange={onRoleChange}
           />
         ))}
       </div>
@@ -547,12 +578,14 @@ function InvitationRow({
 
 function InvitationsSection({
   invitations,
+  searching,
   loading,
   busyId,
   disabled,
   onRevoke,
 }: {
   invitations: CompanyInvitation[];
+  searching: boolean;
   loading: boolean;
   busyId: string | null;
   disabled: boolean;
@@ -573,7 +606,7 @@ function InvitationsSection({
       <section style={panel}>
         <InvitationsSectionHeading />
         <InvitationHistoryDisclosure />
-        <p>لا توجد دعوات محفوظة.</p>
+        <p>{searching ? "لا توجد دعوات تطابق البحث الحالي." : "لا توجد دعوات محفوظة."}</p>
       </section>
     );
   }
@@ -650,6 +683,8 @@ function CompanyMembersWorkspace() {
   const [data, setData] = useState<CompanyMembershipWorkspace | null>(null);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<CompanyMemberRole>("buyer");
+  const [search, setSearch] = useState("");
+  const [exportError, setExportError] = useState("");
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
   const createInFlightRef = useRef(false);
@@ -758,6 +793,34 @@ function CompanyMembersWorkspace() {
     }
   }
 
+  async function changeMemberRole(member: CompanyMember, nextRole: CompanyMemberRole) {
+    if (loading || !data || Boolean(error) || busyId || member.status !== "active" || nextRole === member.member_role) return;
+    const previousLabel = roleLabel(member.member_role);
+    const nextLabel = roleLabel(nextRole);
+    if (!window.confirm(
+      "تغيير دور " + member.full_name + " من «" + previousLabel + "» إلى «" + nextLabel +
+      "»؟ قد يغيّر ذلك الصلاحيات المتاحة له داخل حساب الشركة.",
+    )) return;
+
+    setBusyId(member.profile_id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await updateCompanyMemberRole(member.profile_id, nextRole);
+      if (result.member_profile_id !== member.profile_id || result.member_role !== nextRole || result.status !== "active") {
+        throw new Error("لم يؤكد الخادم الدور الجديد للعضو؛ بقي الدور السابق كما هو.");
+      }
+      setNotice(result.changed
+        ? "أكد الخادم تحديث دور " + member.full_name + " إلى «" + nextLabel + "»."
+        : "الدور «" + nextLabel + "» مسجل بالفعل؛ لم يتغير شيء.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تحديث دور عضو الشركة؛ بقي الدور السابق.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function revokeInvite(invitation: CompanyInvitation) {
     if (loading || !data || Boolean(error) || busyId) return;
     if (
@@ -785,6 +848,52 @@ function CompanyMembersWorkspace() {
 
   const canCreate = Boolean(data) && !error;
   const revokeDisabled = loading || !data || Boolean(error) || Boolean(busyId);
+  const normalizedSearch = search.trim().toLocaleLowerCase("ar");
+  const filteredMembers = (data?.members ?? []).filter((member) => {
+    if (!normalizedSearch) return true;
+    const haystack = [
+      member.full_name,
+      member.email ?? "",
+      roleLabel(member.member_role),
+      member.status === "active" ? "نشط" : "ملغى",
+    ].join(" ").toLocaleLowerCase("ar");
+    return haystack.includes(normalizedSearch);
+  });
+  const filteredInvitations = (data?.invitations ?? []).filter((invitation) => {
+    if (!normalizedSearch) return true;
+    const haystack = [
+      invitation.invited_email,
+      roleLabel(invitation.member_role),
+      statusNames[invitation.status],
+    ].join(" ").toLocaleLowerCase("ar");
+    return haystack.includes(normalizedSearch);
+  });
+
+  function exportVisibleRecords() {
+    if (!data || loading || Boolean(error)) return;
+    setExportError("");
+    try {
+      const csv = buildCustomerCompanyMembersCsv({
+        companyName: data.company_name,
+        members: filteredMembers,
+        invitations: filteredInvitations,
+      });
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "aghbari-company-members-" + new Date().toISOString().slice(0, 10) + ".csv";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+      setError("");
+      setNotice("تم تصدير النتائج المعروضة فقط. يتضمن الملف العضويات والدعوات المحملة، وآخر 100 دعوة كحد أقصى؛ ولا يتضمن رموز الدعوة أو المعرّفات الداخلية.");
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير سجل أعضاء الشركة.");
+    }
+  }
 
   return (
     <main
@@ -800,6 +909,45 @@ function CompanyMembersWorkspace() {
         onRefresh={() => void load()}
       />
       <WorkspaceFeedback error={error} notice={notice} />
+      <section
+        aria-label="بحث وتصدير أعضاء الشركة"
+        style={{
+          ...panel,
+          marginBottom: 18,
+          display: "grid",
+          gridTemplateColumns: "minmax(220px,1fr) auto",
+          alignItems: "end",
+          gap: 12,
+        }}
+      >
+        <label style={{ display: "grid", gap: 6, fontWeight: 700 }}>
+          <span>ابحث في العضويات والدعوات</span>
+          <span style={{ position: "relative", display: "block" }}>
+            <Search size={16} aria-hidden="true" style={{ position: "absolute", right: 11, top: 13, color: "#687f82" }} />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value.slice(0, 120))}
+              maxLength={120}
+              placeholder="الاسم أو البريد أو الدور أو الحالة"
+              aria-label="البحث في أعضاء الشركة والدعوات"
+              style={{ width: "100%", boxSizing: "border-box", padding: "10px 36px 10px 11px", border: "1px solid #cbdad9", borderRadius: 9, font: "inherit" }}
+            />
+          </span>
+          <small style={{ color: "#526b70", fontWeight: 400 }}>
+            {filteredMembers.length.toLocaleString("ar-YE")} عضويات و{filteredInvitations.length.toLocaleString("ar-YE")} دعوات مطابقة
+          </small>
+        </label>
+        <button
+          type="button"
+          style={{ ...button, background: "#eef7f7", color: "#165d62", justifyContent: "center" }}
+          disabled={!data || loading || Boolean(error) || (filteredMembers.length === 0 && filteredInvitations.length === 0)}
+          onClick={exportVisibleRecords}
+        >
+          <Download size={16} /> تصدير النتائج CSV
+        </button>
+        {exportError ? <p role="alert" style={{ gridColumn: "1 / -1", margin: 0, color: "#912727" }}>{exportError}</p> : null}
+      </section>
       <InvitationFormSection
         email={email}
         role={role}
@@ -813,14 +961,17 @@ function CompanyMembersWorkspace() {
         onCopy={() => void copyLink()}
       />
       <MembersSection
-        members={data?.members ?? []}
+        members={filteredMembers}
+        searching={Boolean(normalizedSearch)}
         loading={loading}
         busyId={busyId}
         disabled={revokeDisabled}
         onRevoke={(member) => void revokeMember(member)}
+        onRoleChange={(member, nextRole) => void changeMemberRole(member, nextRole)}
       />
       <InvitationsSection
-        invitations={data?.invitations ?? []}
+        invitations={filteredInvitations}
+        searching={Boolean(normalizedSearch)}
         loading={loading}
         busyId={busyId}
         disabled={revokeDisabled}
