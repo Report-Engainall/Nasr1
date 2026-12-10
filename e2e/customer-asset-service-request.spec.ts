@@ -89,7 +89,10 @@ test("customer opens an asset service case, recovers a lost acknowledgement idem
       await expect(page.getByRole("heading", { name: ASSET_NAME_A })).toBeVisible();
       await expect(page.getByText("الرقم التسلسلي: " + ASSET_SERIAL_A)).toBeVisible();
       await expect(page.getByText("المرجع: " + ASSET_WARRANTY_REFERENCE_A)).toBeVisible();
-      const link = page.getByRole("link", { name: "فتح طلب خدمة لهذا الجهاز" });
+      const assetCard = page.locator("article").filter({
+        has: page.getByRole("heading", { name: ASSET_NAME_A, exact: true }),
+      });
+      const link = assetCard.getByRole("link", { name: "فتح طلب خدمة لهذا الجهاز" });
       await expect(link).toHaveCount(1);
       await expect(link).toHaveAttribute("href", "/service-cases?request=asset_service&asset_id=" + ASSET_ID_A);
       await link.click();
