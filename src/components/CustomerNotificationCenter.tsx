@@ -218,7 +218,7 @@ function CustomerNotificationWorkspace() {
               <Check size={14} /> تعليم الكل كمقروء
             </button>
           )}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void refetch(); }} disabled={loading}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void refetch(); }} disabled={loading || busyId !== null}>
             <RefreshCw size={15} /> تحديث
           </button>
         </div>
@@ -296,7 +296,7 @@ function CustomerNotificationWorkspace() {
       )}
       {notifications.length > 0 && hasMoreOlder ? (
         <div className="mt-4 flex justify-center">
-          <button type="button" className="btn btn-secondary" onClick={() => { void loadOlder(); }} disabled={loadingOlder}>
+          <button type="button" className="btn btn-secondary" onClick={() => { void loadOlder(); }} disabled={loadingOlder || busyId !== null}>
             <RefreshCw size={15} className={loadingOlder ? 'animate-spin' : ''} />
             {loadingOlder ? 'جار تحميل التنبيهات الأقدم...' : 'تحميل التنبيهات الأقدم'}
           </button>
