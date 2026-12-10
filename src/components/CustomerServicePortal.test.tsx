@@ -203,7 +203,7 @@ describe("CustomerServicePortal financial service requests", () => {
     expect(mocks.fetchAssetService).toHaveBeenCalledWith(assetId);
     expect(screen.getByLabelText("موضوع الحالة")).toHaveValue("طلب خدمة للجهاز ثلاجة العرض الأولى");
     const description = screen.getByLabelText("التفاصيل");
-    expect(description).toHaveValue(expect.stringContaining("الرقم التسلسلي: SER-001"));
+    expect((description as HTMLTextAreaElement).value).toContain("الرقم التسلسلي: SER-001");
     fireEvent.change(description, { target: { value: "أرجو فحص الجهاز؛ توجد مشكلة في التبريد." } });
     fireEvent.click(screen.getByRole("button", { name: "إرسال طلب خدمة الجهاز" }));
 
