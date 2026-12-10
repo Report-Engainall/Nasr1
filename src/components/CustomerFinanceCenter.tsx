@@ -146,6 +146,9 @@ function CustomerFinanceLinks({ sourceMode }: { sourceMode: CustomerFinancialSou
         { to: "/assistant" as const, label: "المساعد الذكي" },
       ]
     : [
+        { to: "/statement" as const, label: "كشف الحساب" },
+        { to: "/invoices" as const, label: "فواتيري" },
+        { to: "/payments" as const, label: "دفعاتي" },
         { to: "/orders" as const, label: "طلباتي" },
         { to: "/quotes" as const, label: "عروض الأسعار" },
         { to: "/reorder" as const, label: "إعادة الطلب" },
