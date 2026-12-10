@@ -283,6 +283,53 @@ describe("customer order-list real route acceptance", () => {
     expect(host?.querySelector('a.sf-btn-primary[href="/"]')?.textContent).toContain("ابدأ التسوق");
   });
 
+  it("exports only the current customer order page without internal ids or financial values", async () => {
+    mocks.user = CUSTOMER;
+    mocks.rows = [makeOrder(1)];
+
+    const originalCreateDescriptor = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevokeDescriptor = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const createdBlobs: Blob[] = [];
+    const createObjectURL = vi.fn((blob: Blob) => {
+      createdBlobs.push(blob);
+      return "blob:customer-orders-export";
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+
+    try {
+      await mountOrdersRoute();
+      const exportButton = Array.from(host?.querySelectorAll<HTMLButtonElement>("button") ?? [])
+        .find((button) => button.textContent?.includes("تصدير الصفحة الحالية CSV"));
+      expect(exportButton).toBeDefined();
+
+      await act(async () => {
+        exportButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createdBlobs[0]).toBeInstanceOf(Blob);
+      const contents = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(createdBlobs[0], "utf-8");
+      });
+      expect(contents).toContain("PO-TEST-001");
+      expect(contents).toContain("بانتظار المراجعة");
+      expect(contents).not.toContain(CUSTOMER.id);
+      expect(contents).not.toContain("777777");
+      expect(contents).not.toMatch(/total_amount|unit_price|margin|cost|رصيد|تكلفة|هامش|مبلغ/);
+    } finally {
+      if (originalCreateDescriptor) Object.defineProperty(URL, "createObjectURL", originalCreateDescriptor);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevokeDescriptor) Object.defineProperty(URL, "revokeObjectURL", originalRevokeDescriptor);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
   it("uses exact counts, stable ranged pagination, and never renders financial fields", async () => {
     mocks.user = CUSTOMER;
     mocks.rows = Array.from({ length: 26 }, (_, index) => makeOrder(index + 1));
