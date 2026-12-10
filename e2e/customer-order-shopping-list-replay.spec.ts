@@ -98,7 +98,7 @@ function localOnlyGuard() {
   return values;
 }
 
-test("customer saves an order as one source-linked shopping list with lost-response replay, conflict rejection and tenant denial", async ({ browser }) => {
+test("customer saves an order as one source-linked shopping list with lost-response replay, conflict rejection and tenant denial", async ({ browser }, testInfo) => {
   test.setTimeout(6 * 60 * 1000);
   const fixture = localOnlyGuard();
   const orderId = fixture.sourceOrderId;
@@ -192,6 +192,11 @@ test("customer saves an order as one source-linked shopping list with lost-respo
     await expect(pageA.getByText(listName, { exact: true })).toBeVisible();
 
     // A different payload for the same source order must fail closed, not create a second list.
+    const beforeConflict = await pageA.screenshot({ fullPage: true });
+    await testInfo.attach("customer-a-list-before-conflicting-replay.png", {
+      body: beforeConflict,
+      contentType: "image/png",
+    });
     const conflict = await invokeSaveRpc(
       pageA,
       fixture.supabaseUrl,
@@ -202,9 +207,21 @@ test("customer saves an order as one source-linked shopping list with lost-respo
     expect((conflict.body as Record<string, unknown> | null)?.code).toBe("23505");
     expect(String((conflict.body as Record<string, unknown> | null)?.message ?? ""))
       .toContain("different request");
+    await expect(pageA.getByText(listName, { exact: true })).toBeVisible();
+    await testInfo.attach("customer-a-list-after-conflicting-replay.png", {
+      body: await pageA.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
 
     // The same source order is not addressable from a different approved customer tenant.
     await signIn(pageB, fixture.foreignEmail, fixture.foreignPassword);
+    await pageB.goto("/shopping-lists");
+    await expect(pageB.getByRole("heading", { name: "قوائم المشتريات والطلبات الدورية" })).toBeVisible();
+    await expect(pageB.getByText(listName, { exact: true })).toHaveCount(0);
+    await testInfo.attach("customer-b-before-foreign-order-denial.png", {
+      body: await pageB.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
     const foreignAttempt = await invokeSaveRpc(
       pageB,
       fixture.supabaseUrl,
@@ -213,9 +230,13 @@ test("customer saves an order as one source-linked shopping list with lost-respo
     );
     expect(foreignAttempt.status).toBe(403);
     expect((foreignAttempt.body as Record<string, unknown> | null)?.code).toBe("42501");
-    await pageB.goto("/shopping-lists");
+    await pageB.reload();
     await expect(pageB.getByRole("heading", { name: "قوائم المشتريات والطلبات الدورية" })).toBeVisible();
     await expect(pageB.getByText(listName, { exact: true })).toHaveCount(0);
+    await testInfo.attach("customer-b-after-foreign-order-denial.png", {
+      body: await pageB.screenshot({ fullPage: true }),
+      contentType: "image/png",
+    });
 
     const finalRows = await sql.unsafe(
       "select id::text, organization_id::text, customer_id::text, source_order_id::text " +
