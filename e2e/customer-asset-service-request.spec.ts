@@ -159,7 +159,7 @@ test("customer opens an asset service case, recovers a lost acknowledgement idem
       expect(secondRequest?.p_subject).toBe(firstRequest?.p_subject);
       expect(secondRequest?.p_description).toBe(firstRequest?.p_description);
       expect(secondRequest?.p_idempotency_key).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
-      await expect(page.getByText(/تم فتح طلب الخدمة CASE-/)).toBeVisible();
+      await expect(page.locator(".customer-service-portal-notice[role='status']").filter({ hasText: "تم فتح طلب الخدمة" })).toBeVisible();
     });
 
     await test.step("database confirms one service case, one opening event, one audit row and an unchanged asset", async () => {
