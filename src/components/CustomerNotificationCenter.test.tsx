@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { CustomerNotificationCenter } from "./CustomerNotificationCenter";
@@ -25,7 +26,7 @@ vi.mock("@/lib/api", () => ({
   markNotificationRead: mocks.markRead,
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, ...props }: { to: string; children: React.ReactNode; [key: string]: unknown }) =>
+  Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) =>
     <a href={to} {...props}>{children}</a>,
   useNavigate: () => mocks.navigate,
 }));
