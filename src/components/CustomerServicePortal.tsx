@@ -1,4 +1,4 @@
-import { useCallback,useEffect,useRef,useState,type FormEvent } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState,type FormEvent } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { AlertCircle,CheckCircle2,Clock3,Headphones,MessageCircle,Plus,RefreshCw,Send,ShieldCheck } from "lucide-react";
 import { Login } from "@/components/Login";
@@ -118,7 +118,7 @@ function PortalCaseCard({item,canReply,onReply}:{item:CustomerServicePortalCase;
 
 function Workspace(){
  const location=useLocation();
- const assetServiceRequest=readCustomerAssetServiceRequestSearch(location.searchStr);
+ const assetServiceRequest=useMemo(()=>readCustomerAssetServiceRequestSearch(location.searchStr),[location.searchStr]);
  const linkedCaseCode=getCustomerServiceCaseCodeFromSearch(location.searchStr);
  const requestedDocumentReview=readCustomerDocumentReviewContext(location.searchStr);
  const documentReviewLinkRequested=new URLSearchParams(location.searchStr.startsWith("?")?location.searchStr.slice(1):location.searchStr).getAll("request").includes("document_review");
@@ -190,7 +190,7 @@ function Workspace(){
    }
   }).finally(()=>{if(active)setAssetServiceLoading(false);});
   return ()=>{active=false;};
- },[location.searchStr]);
+ },[assetServiceRequest,location.searchStr]);
  const load=useCallback(async()=>{
   const id=++requestId.current,cursor=cursorStack.current[page]??null;
   if(page>0&&!cursor){setError("مؤشر صفحة حالات الخدمة غير متاح؛ أعد إلى الصفحة الأولى.");setLoading(false);return;}
