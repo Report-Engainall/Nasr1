@@ -13052,6 +13052,10 @@ export type Database = {
         }
         Returns: string
       }
+      save_customer_order_shopping_list: {
+        Args: { p_items: Json; p_name: string; p_source_order_id: string }
+        Returns: string
+      }
       save_reorder_template: {
         Args: { p_lines: Json; p_name: string; p_source_order_id?: string }
         Returns: string
