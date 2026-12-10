@@ -66,6 +66,7 @@ CREATE TABLE public.customer_shopping_lists(
   organization_id uuid NOT NULL REFERENCES public.organizations(id),
   customer_id uuid NOT NULL REFERENCES public.customers(id),
   owner_profile_id uuid NOT NULL REFERENCES public.profiles(id),
+  created_by_profile_id uuid NOT NULL REFERENCES public.profiles(id),
   name text NOT NULL,
   items jsonb NOT NULL
 );
@@ -172,6 +173,7 @@ AS $function$
      WHERE l.id=p_list_id
        AND l.customer_id=public.current_customer_id()
        AND l.organization_id=public.current_organization_id()
+       AND (l.owner_profile_id=public.current_profile_id() OR l.created_by_profile_id=public.current_profile_id())
        AND (NOT p_require_edit OR public.current_customer_can('reorder.manage'))
   )
 $function$;
@@ -201,11 +203,12 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='22023', MESSAGE='invalid shopping list payload';
   END IF;
   INSERT INTO public.customer_shopping_lists(
-    id,organization_id,customer_id,owner_profile_id,name,items
+    id,organization_id,customer_id,owner_profile_id,created_by_profile_id,name,items
   ) VALUES (
     (pg_catalog.md5(pg_catalog.random()::text || pg_catalog.clock_timestamp()::text))::uuid,
     public.current_organization_id(),
     public.current_customer_id(),
+    (SELECT c.profile_id FROM public.customers c WHERE c.id=public.current_customer_id() AND c.organization_id=public.current_organization_id()),
     public.current_profile_id(),
     pg_catalog.btrim(p_name),
     p_items
@@ -240,7 +243,8 @@ INSERT INTO public.customer_company_memberships(id,organization_id,customer_id,p
 INSERT INTO public.orders(id,customer_id) VALUES
   ('60000000-0000-4000-8000-000000000001','50000000-0000-4000-8000-000000000001'),
   ('60000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002'),
-  ('60000000-0000-4000-8000-000000000003','50000000-0000-4000-8000-000000000003');
+  ('60000000-0000-4000-8000-000000000003','50000000-0000-4000-8000-000000000003'),
+  ('60000000-0000-4000-8000-000000000004','50000000-0000-4000-8000-000000000001');
 
 \ir ../migrations/20261210150000_customer_order_shopping_list_replay_idempotency.sql
 
@@ -248,6 +252,8 @@ DO $contract$
 DECLARE
   v_list_id uuid;
   v_replay_id uuid;
+  v_buyer_list_id uuid;
+  v_buyer_replay_id uuid;
   v_rejected boolean;
   v_count integer;
   v_old_auth text;
@@ -299,16 +305,45 @@ BEGIN
      AND entity_id=v_list_id;
   IF v_count<>1 THEN RAISE EXCEPTION 'idempotent replay must write exactly one source-link audit'; END IF;
 
-  -- An authorized buyer in the same company can replay the same committed result.
+  -- A buyer who created a company list can replay it; an unrelated buyer cannot.
   PERFORM pg_catalog.set_config('app.profile_id','30000000-0000-4000-8000-000000000002',false);
   PERFORM pg_catalog.set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000002',false);
-  v_replay_id:=public.save_customer_order_shopping_list(
-    '60000000-0000-4000-8000-000000000001',
-    'مشتريات من الطلب 001',
+  v_buyer_list_id:=public.save_customer_order_shopping_list(
+    '60000000-0000-4000-8000-000000000004',
+    'مشتريات من الطلب 004',
     '[{"product_id":"70000000-0000-4000-8000-000000000001","quantity":2}]'::jsonb
   );
-  IF v_replay_id IS DISTINCT FROM v_list_id THEN
-    RAISE EXCEPTION 'authorized buyer retry must resolve to the same company list';
+  v_buyer_replay_id:=public.save_customer_order_shopping_list(
+    '60000000-0000-4000-8000-000000000004',
+    'مشتريات من الطلب 004',
+    '[{"product_id":"70000000-0000-4000-8000-000000000001","quantity":2}]'::jsonb
+  );
+  IF v_buyer_list_id IS DISTINCT FROM v_buyer_replay_id THEN
+    RAISE EXCEPTION 'buyer retry must resolve to the original list created by that buyer';
+  END IF;
+  v_rejected:=false;
+  BEGIN
+    PERFORM public.save_customer_order_shopping_list(
+      '60000000-0000-4000-8000-000000000001',
+      'مشتريات من الطلب 001',
+      '[{"product_id":"70000000-0000-4000-8000-000000000001","quantity":2}]'::jsonb
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_rejected:=true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'buyer without a share cannot replay an owner-created list';
+  END IF;
+
+  -- The company owner can still access and replay the buyer-created company list.
+  PERFORM pg_catalog.set_config('app.profile_id','30000000-0000-4000-8000-000000000001',false);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000001',false);
+  v_replay_id:=public.save_customer_order_shopping_list(
+    '60000000-0000-4000-8000-000000000004',
+    'مشتريات من الطلب 004',
+    '[{"product_id":"70000000-0000-4000-8000-000000000001","quantity":2}]'::jsonb
+  );
+  IF v_replay_id IS DISTINCT FROM v_buyer_list_id THEN
+    RAISE EXCEPTION 'company owner must replay the existing buyer-created list';
   END IF;
 
   -- Same source order with different contents is a conflict, not a second list.
@@ -376,9 +411,9 @@ BEGIN
   IF NOT v_rejected THEN RAISE EXCEPTION 'revoked member must not convert orders'; END IF;
 
   SELECT count(*) INTO v_count FROM public.customer_shopping_lists;
-  IF v_count<>1 THEN RAISE EXCEPTION 'rejected requests or retries created duplicate lists'; END IF;
+  IF v_count<>2 THEN RAISE EXCEPTION 'rejected requests or retries created duplicate lists'; END IF;
   SELECT count(*) INTO v_count FROM public.audit_logs WHERE action='customer.shopping_list.source_order_linked';
-  IF v_count<>1 THEN RAISE EXCEPTION 'rejected requests unexpectedly wrote source-link audit records'; END IF;
+  IF v_count<>2 THEN RAISE EXCEPTION 'rejected requests unexpectedly wrote source-link audit records'; END IF;
 END
 $contract$;
 
