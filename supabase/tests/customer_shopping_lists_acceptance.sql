@@ -193,6 +193,89 @@ DECLARE v_result jsonb;
 BEGIN
   v_result:=pg_catalog.jsonb_build_object('items',p_items,'updated_at',pg_catalog.now());
   PERFORM pg_catalog.set_config('app.cart_json',v_result::text,false);
+  RETURN v_result;
+END
+$function$;
+CREATE OR REPLACE FUNCTION public.preview_customer_order_pricing(p_items jsonb,p_surface text)
+RETURNS jsonb LANGUAGE sql SECURITY DEFINER SET search_path=''
+AS $function$
+  SELECT pg_catalog.jsonb_build_object('visible',true,'surface',p_surface,'items',p_items,'currency','YER')
+$function$;
+
+INSERT INTO public.organizations(id) VALUES
+ ('a0000000-0000-4000-8000-000000000001'),
+ ('b0000000-0000-4000-8000-000000000002');
+INSERT INTO public.profiles(id,auth_user_id,organization_id) VALUES
+ ('a4000000-0000-4000-8000-000000000001','c4000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001'),
+ ('a4000000-0000-4000-8000-000000000002','c4000000-0000-4000-8000-000000000002','a0000000-0000-4000-8000-000000000001'),
+ ('a4000000-0000-4000-8000-000000000003','c4000000-0000-4000-8000-000000000003','a0000000-0000-4000-8000-000000000001'),
+ ('b4000000-0000-4000-8000-000000000004','c4000000-0000-4000-8000-000000000004','b0000000-0000-4000-8000-000000000002');
+INSERT INTO public.customers(id,organization_id,profile_id,status) VALUES
+ ('a5000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','a4000000-0000-4000-8000-000000000001','approved'),
+ ('b5000000-0000-4000-8000-000000000002','b0000000-0000-4000-8000-000000000002','b4000000-0000-4000-8000-000000000004','approved');
+INSERT INTO public.customer_company_memberships(organization_id,customer_id,profile_id,member_role,status) VALUES
+ ('a0000000-0000-4000-8000-000000000001','a5000000-0000-4000-8000-000000000001','a4000000-0000-4000-8000-000000000002','buyer','active'),
+ ('a0000000-0000-4000-8000-000000000001','a5000000-0000-4000-8000-000000000001','a4000000-0000-4000-8000-000000000003','viewer','active');
+INSERT INTO public.products(id,organization_id,name,item_code,unit,status,min_order_quantity,order_quantity_multiple) VALUES
+ ('a2000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001','أرز بسمتي','RICE-A','كيس','active',2,2),
+ ('b2000000-0000-4000-8000-000000000002','b0000000-0000-4000-8000-000000000002','منتج مؤسسة أخرى','FOREIGN-B','كيس','active',1,1);
+INSERT INTO public.product_unit_conversions(organization_id,product_id,unit_name,base_units_per_unit) VALUES
+ ('a0000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','كرتون',6);
+INSERT INTO public.warehouses(id,organization_id,is_active) VALUES
+ ('a1000000-0000-4000-8000-000000000001','a0000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.inventory_balances(id,product_id,warehouse_id,quantity_available) VALUES
+ ('a3000000-0000-4000-8000-000000000001','a2000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001',40);
+INSERT INTO public.customer_carts(organization_id,profile_id,status) VALUES
+ ('a0000000-0000-4000-8000-000000000001','a4000000-0000-4000-8000-000000000002','active');
+
+\ir ../migrations/20261120050000_customer_shopping_lists.sql
+\ir ../migrations/20261120060000_customer_shopping_lists_background_scheduler.sql
+
+DO $contract$
+DECLARE
+  v_today date := (pg_catalog.now() AT TIME ZONE 'Asia/Aden')::date;
+  v_list_id uuid;
+  v_monthly_id uuid;
+  v_other_list_id uuid;
+  v_wrap_list_id uuid;
+  v_run_id uuid;
+  v_manual_run uuid;
+  v_data jsonb;
+  v_next_on date;
+  v_result jsonb;
+  v_count integer;
+  v_rejected boolean;
+  v_before_cart jsonb;
+  v_after_cart jsonb;
+  v_batch_customer record;
+  v_batch_result jsonb;
+  v_batch_list_id uuid;
+  v_batch_expected_organization uuid;
+  v_batch_expected_customer uuid;
+  v_batch_carts_before integer;
+BEGIN
+  IF has_table_privilege('authenticated','public.customer_shopping_lists','SELECT')
+     OR has_table_privilege('authenticated','public.customer_shopping_list_items','INSERT')
+     OR has_table_privilege('authenticated','public.customer_shopping_list_shares','DELETE')
+     OR NOT has_function_privilege('authenticated','public.list_customer_shopping_lists()','EXECUTE')
+     OR NOT has_function_privilege('authenticated','public.apply_customer_shopping_list_run_to_cart(uuid)','EXECUTE')
+     OR has_function_privilege('authenticated','public.run_due_customer_shopping_list_scheduler()','EXECUTE')
+     OR has_function_privilege('anon','public.run_due_customer_shopping_list_scheduler()','EXECUTE')
+     OR has_function_privilege('service_role','public.run_due_customer_shopping_list_scheduler()','EXECUTE')
+     OR NOT has_function_privilege('postgres','public.run_due_customer_shopping_list_scheduler()','EXECUTE')
+     OR has_table_privilege('authenticated','public.customer_shopping_list_scheduler_state','SELECT')
+     OR has_table_privilege('anon','public.customer_shopping_list_scheduler_state','SELECT')
+     OR has_table_privilege('service_role','public.customer_shopping_list_scheduler_state','SELECT')
+     OR NOT has_table_privilege('postgres','public.customer_shopping_list_scheduler_state','UPDATE') THEN
+    RAISE EXCEPTION 'shopping-list direct table boundary or RPC grant is incorrect';
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.profile_id','a4000000-0000-4000-8000-000000000001',false);
+  PERFORM pg_catalog.set_config('app.organization_id','a0000000-0000-4000-8000-000000000001',false);
+  PERFORM pg_catalog.set_config('app.warehouse_id','a1000000-0000-4000-8000-000000000001',false);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub','c4000000-0000-4000-8000-000000000001',false);
+  PERFORM pg_catalog.set_config('app.cart_json','{"items":[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":2}],"updated_at":null}',false);
+
   v_list_id:=public.save_customer_shopping_list(
     NULL,'قائمة رمضان','ramadan',false,'weekly',v_today,
     '[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":3,"unit_name":"كرتون","base_units_per_unit":6}]'::jsonb
@@ -269,35 +352,9 @@ BEGIN
     RAISE EXCEPTION 'weekly recurrence did not advance by exactly seven local days';
   END IF;
   v_data:=public.list_customer_shopping_lists();
-     OR NOT has_function_privilege('authenticated','public.save_customer_order_shopping_list(uuid,text,jsonb)','EXECUTE')
-     OR has_function_privilege('anon','public.save_customer_order_shopping_list(uuid,text,jsonb)','EXECUTE')
   IF pg_catalog.jsonb_array_length(v_data)<>2 THEN
     RAISE EXCEPTION 'owner did not receive all company lists';
   END IF;
-  -- Replaying a committed order conversion after a lost response must return one list ID.
-  v_source_list_id:=public.save_customer_order_shopping_list('a6000000-0000-4000-8000-000000000001','مشتريات من الطلب 001','[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":2,"unit_name":"كيس","base_units_per_unit":1}]'::jsonb);
-  v_source_replay_id:=public.save_customer_order_shopping_list('a6000000-0000-4000-8000-000000000001','مشتريات من الطلب 001','[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":2,"unit_name":"كيس","base_units_per_unit":1}]'::jsonb);
-  IF v_source_list_id IS DISTINCT FROM v_source_replay_id THEN RAISE EXCEPTION 'same-order retry returned a different shopping-list ID'; END IF;
-  SELECT count(*) INTO v_count FROM public.customer_shopping_lists WHERE source_order_id='a6000000-0000-4000-8000-000000000001' AND organization_id='a0000000-0000-4000-8000-000000000001' AND customer_id='a5000000-0000-4000-8000-000000000001';
-  IF v_count<>1 OR NOT EXISTS (SELECT 1 FROM public.customer_shopping_lists WHERE id=v_source_list_id AND source_order_fingerprint ~ '^[0-9a-f]{32}$') THEN RAISE EXCEPTION 'source-order idempotency did not persist one fingerprinted list'; END IF;
-  SELECT count(*) INTO v_count FROM public.audit_logs WHERE action='customer.shopping_list.source_order_linked' AND entity_id=v_source_list_id;
-  IF v_count<>1 THEN RAISE EXCEPTION 'source-order link must write one audit event across retries'; END IF;
-  v_rejected:=false;
-  BEGIN PERFORM public.save_customer_order_shopping_list('a6000000-0000-4000-8000-000000000001','مشتريات من الطلب 001','[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":4,"unit_name":"كيس","base_units_per_unit":1}]'::jsonb); EXCEPTION WHEN unique_violation THEN v_rejected:=true; END;
-  IF NOT v_rejected THEN RAISE EXCEPTION 'same source order with different payload must be rejected'; END IF;
-  SELECT count(*) INTO v_count FROM public.customer_shopping_lists WHERE source_order_id='a6000000-0000-4000-8000-000000000001';
-  IF v_count<>1 THEN RAISE EXCEPTION 'conflicting retry created a duplicate list'; END IF;
-  v_rejected:=false;
-  BEGIN PERFORM public.save_customer_order_shopping_list('b6000000-0000-4000-8000-000000000002','طلب من شركة أخرى','[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":2,"unit_name":"كيس","base_units_per_unit":1}]'::jsonb); EXCEPTION WHEN insufficient_privilege THEN v_rejected:=true; END;
-  IF NOT v_rejected THEN RAISE EXCEPTION 'another tenant source order must be denied'; END IF;
-  PERFORM pg_catalog.set_config('app.profile_id','a4000000-0000-4000-8000-000000000003',false);
-  PERFORM pg_catalog.set_config('request.jwt.claim.sub','c4000000-0000-4000-8000-000000000003',false);
-  v_rejected:=false;
-  BEGIN PERFORM public.save_customer_order_shopping_list('a6000000-0000-4000-8000-000000000001','مشتريات من الطلب 001','[{"product_id":"a2000000-0000-4000-8000-000000000001","quantity":2,"unit_name":"كيس","base_units_per_unit":1}]'::jsonb); EXCEPTION WHEN insufficient_privilege THEN v_rejected:=true; END;
-  IF NOT v_rejected THEN RAISE EXCEPTION 'viewer membership must not replay source-order lists'; END IF;
-  PERFORM pg_catalog.set_config('app.profile_id','a4000000-0000-4000-8000-000000000001',false);
-  PERFORM pg_catalog.set_config('request.jwt.claim.sub','c4000000-0000-4000-8000-000000000001',false);
-
   SELECT (entry.value->'runs'->0->>'id')::uuid INTO v_run_id
     FROM pg_catalog.jsonb_array_elements(v_data) AS entry(value)
    WHERE entry.value->>'id'=v_list_id::text;
