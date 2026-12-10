@@ -536,6 +536,7 @@ on:
       - "src/lib/intelligence/task-prioritization.test.ts"
       - "src/lib/intelligence/daily-decisions.test.ts"
       - "e2e/finance-task-print.spec.ts"
+      - "e2e/admin-organization-theme.spec.ts"
       - "scripts/test-authorization-bootstrap.mjs"
       - "src/components/AdvancedStorefrontSearchPage.tsx"
       - "src/components/store/StorefrontProductFacts.test.tsx"
@@ -1038,6 +1039,7 @@ on:
       - "src/components/CustomerServiceDeskPrintSheet.test.tsx"
       - "src/routes/help.tsx"
       - "e2e/finance-task-print.spec.ts"
+      - "e2e/admin-organization-theme.spec.ts"
 
 
       - "src/lib/unified-import-quality.test.ts"
