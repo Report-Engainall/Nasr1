@@ -47,6 +47,11 @@ export function CustomerItemReservationAction({
   const identityKey = user ? user.id + ":" + user.profileId + ":" + sessionRevision : "anonymous";
 
   useEffect(() => {
+    setResult(null);
+    setSubmitError("");
+  }, [productId, quantity, unitName, selectedBranchId]);
+
+  useEffect(() => {
     if (!isCustomer || !user?.profileId) {
       setBranches(null);
       setLoadingBranches(false);
