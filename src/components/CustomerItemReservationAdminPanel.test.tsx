@@ -225,7 +225,7 @@ describe("CustomerItemReservationAdminPanel", () => {
 
     render(<CustomerItemReservationAdminPanel customerId={customerId} />);
     await screen.findByText("فرع صنعاء");
-    fireEvent.click(screen.getByRole("button", { name: "عرض سجل الحجوزات" }));
+    fireEvent.click(screen.getByRole("button", { name: "عرض سجل حجوزات العميل" }));
 
     expect(await screen.findByText("منتج اختبار الحجز")).toBeInTheDocument();
     expect(screen.getByText("مرتبط بطلب")).toBeInTheDocument();
@@ -273,7 +273,7 @@ describe("CustomerItemReservationAdminPanel", () => {
 
     render(<CustomerItemReservationAdminPanel customerId={customerId} />);
     await screen.findByText("فرع صنعاء");
-    fireEvent.click(screen.getByRole("button", { name: "عرض سجل الحجوزات" }));
+    fireEvent.click(screen.getByRole("button", { name: "عرض سجل حجوزات العميل" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("لا تخص العميل الحالي");
     expect(screen.queryByText("منتج اختبار الحجز")).not.toBeInTheDocument();
