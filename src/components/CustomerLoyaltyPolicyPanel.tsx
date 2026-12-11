@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   configureCustomerLoyaltyPolicy,
   disableCustomerLoyaltyPolicy,
@@ -19,6 +19,8 @@ export function CustomerLoyaltyPolicyPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const pendingConfigureRequest = useRef<{ signature: string; idempotencyKey: string } | null>(null);
+  const pendingDisableRequests = useRef(new Map<string, string>());
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -46,11 +48,20 @@ export function CustomerLoyaltyPolicyPanel() {
     setError("");
     setNotice("");
     try {
+      const signature = JSON.stringify({ currency, pointsPerCurrencyUnit: amount });
+      const pending = pendingConfigureRequest.current;
+      const request = pending?.signature === signature
+        ? pending
+        : { signature, idempotencyKey: newRequestKey() };
+      pendingConfigureRequest.current = request;
       const result = await configureCustomerLoyaltyPolicy({
         currency,
         pointsPerCurrencyUnit: amount,
-        idempotencyKey: newRequestKey(),
+        idempotencyKey: request.idempotencyKey,
       });
+      if (pendingConfigureRequest.current?.idempotencyKey === request.idempotencyKey) {
+        pendingConfigureRequest.current = null;
+      }
       setNotice("تم تفعيل سياسة " + result.currency + " بالمعدل المحدد. لا يطبق البرنامج بأثر رجعي على الفواتير السابقة.");
       await reload();
     } catch (cause) {
@@ -66,7 +77,12 @@ export function CustomerLoyaltyPolicyPanel() {
     setError("");
     setNotice("");
     try {
-      await disableCustomerLoyaltyPolicy({ currency: policy.currency, idempotencyKey: newRequestKey() });
+      const idempotencyKey = pendingDisableRequests.current.get(policy.currency) ?? newRequestKey();
+      pendingDisableRequests.current.set(policy.currency, idempotencyKey);
+      await disableCustomerLoyaltyPolicy({ currency: policy.currency, idempotencyKey });
+      if (pendingDisableRequests.current.get(policy.currency) === idempotencyKey) {
+        pendingDisableRequests.current.delete(policy.currency);
+      }
       setNotice("تم إيقاف سياسة " + policy.currency + ". حُفظ سجل النقاط التاريخي دون تعديل.");
       await reload();
     } catch (cause) {
