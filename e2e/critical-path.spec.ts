@@ -640,7 +640,7 @@ test("customer product detail returns to the exact filtered catalog context", as
     await productDetails.click();
 
     await expect(page).toHaveURL((url) =>
-      /^\\/product\\/[0-9a-f-]{36}$/i.test(url.pathname) &&
+      url.pathname.startsWith("/product/") && /^[0-9a-f-]{36}$/i.test(url.pathname.slice("/product/".length)) &&
       url.searchParams.get("from") === "/catalog?available=1",
     );
     const back = page.getByRole("button", { name: "العودة للكتالوج", exact: true });
