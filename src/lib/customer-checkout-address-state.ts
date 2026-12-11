@@ -101,6 +101,11 @@ function readSavedAddressId(
     }
     return typeof row.addressId === "string" ? row.addressId : "";
   } catch {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Malformed or inaccessible recovery data is never trusted.
+    }
     return null;
   }
 }
