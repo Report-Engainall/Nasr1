@@ -65,6 +65,7 @@ import { StorefrontRecentlyViewed } from '@/components/StorefrontRecentlyViewed'
 import { StorefrontBackInStock, StorefrontBottomNav, StorefrontHeaderAccountActions, StorefrontSideNav } from '@/components/StorefrontCustomerNav';
 import { readStorefrontCompareIds, storefrontCompareStorageKey, writeStorefrontCompareIds } from '@/lib/storefront-compare';
 import { applyStorefrontProductHeadMetadata, buildStorefrontProductHeadMetadata, buildStorefrontProductStructuredData, serializeStorefrontProductStructuredData } from '@/lib/storefront-product-structured-data';
+import { buildStorefrontReturnPath, resolveStorefrontReturnTarget, type StorefrontReturnTarget } from '@/lib/storefront-return-path';
 
 const PUBLIC_CATALOG_CACHE_KEY = 'aghbari:catalog:public:v2';
 
@@ -136,6 +137,7 @@ type StorefrontProps = {
   initialBrandId?: string;
   initialUnit?: string;
   initialPriceDisplayableOnly?: boolean;
+  initialReturnPath?: string;
 };
 
 /**
@@ -167,7 +169,7 @@ function describeCustomerCartSyncState(state: string, isOnline: boolean): string
   return 'سلة الحساب تُزامن تلقائيًا عند فتحها أو تعديلها.';
 }
 
-function StorefrontSession({ onExit, initialView = 'shop', initialProductId, initialQuery, initialCategoryId, initialAvailableOnly, initialBrandId, initialUnit, initialPriceDisplayableOnly }: StorefrontProps) {
+function StorefrontSession({ onExit, initialView = 'shop', initialProductId, initialQuery, initialCategoryId, initialAvailableOnly, initialBrandId, initialUnit, initialPriceDisplayableOnly, initialReturnPath = '/' }: StorefrontProps) {
   const { user, ready: authReady } = useAuth();
   const effectiveRoles = Array.isArray(user?.roles) ? [...user.roles].sort() : [];
   const isVerifiedCustomer = shouldShowCustomerHomeHub(user);
@@ -197,6 +199,18 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     return () => { active = false; };
   }, [authReady, isVerifiedCustomer, user?.id, user?.profileId, user?.isStaff, effectiveRoles.join('|')]);
   const navigate = useNavigate();
+  const initialReturnTarget = useMemo(() => resolveStorefrontReturnTarget(initialReturnPath), [initialReturnPath]);
+  function navigateToReturnTarget(target: StorefrontReturnTarget) {
+    if (target.pathname === '/catalog') {
+      void navigate({ to: '/catalog', search: target.search });
+    } else if (target.pathname === '/products') {
+      void navigate({ to: '/products', search: target.search });
+    } else if (target.pathname === '/store') {
+      void navigate({ to: '/store' });
+    } else {
+      void navigate({ to: '/' });
+    }
+  }
   const [view, setView] = useState<StoreView>(initialView);
   const [query, setQuery] = useState(() => normalizeCatalogSearchQuery(initialQuery ?? ''));
   const [activeCat, setActiveCat] = useState<string>(initialCategoryId ?? '');
@@ -1100,8 +1114,14 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     setCompare((prev) => normalizeSavedProductIds([...prev, productId], 3));
     setSavedListNotice('');
   }
+  function openProductId(productId: string) {
+    const returnPath = typeof window === 'undefined'
+      ? '/'
+      : buildStorefrontReturnPath(window.location.pathname, window.location.search);
+    void navigate({ to: '/product/$id', params: { id: productId }, search: { from: returnPath } });
+  }
   function openProduct(product: ProductWithInventory) {
-    void navigate({ to: '/product/$id', params: { id: product.id } });
+    openProductId(product.id);
   }
 
   function submitPredictiveSearch(searchText: string, categoryId: string | null = activeCat || null) {
@@ -1496,7 +1516,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               initialQuantity={cart.find((item) => item.product.id === selectedProduct.id)?.quantity ?? null}
               canBuyNow={canBuyNow}
               buyNowDisabledMessage={buyNowDisabledMessage}
-              onBack={() => void navigate({ to: '/' })}
+              onBack={() => navigateToReturnTarget(initialReturnTarget)}
               onAdd={(quantity, unitSelection) => addToCart(selectedProduct, quantity, unitSelection)}
               onBuyNow={(quantity, unitSelection) => {
                 if (addToCart(selectedProduct, quantity, unitSelection)) setView('checkout');
@@ -1504,11 +1524,11 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               onWishlist={() => toggleWishlist(selectedProduct.id)}
               onCompare={() => toggleCompare(selectedProduct.id)}
               onOpenRelated={openProduct}
-              onOpenRecommendation={(productId) => void navigate({ to: '/product/$id', params: { id: productId } })}
+              onOpenRecommendation={openProductId}
             />
           : productsLoading ? <div className="sf-empty" role="status">جار تحميل تفاصيل المنتج...</div>
             : productsError ? <div className="sf-empty" role="alert"><strong>تعذر تحميل تفاصيل المنتج</strong><small>{productsError}</small><button type="button" onClick={() => void refetchProducts()}>إعادة المحاولة</button></div>
-              : <div className="sf-empty" role="alert"><strong>المنتج غير متاح</strong><small>تعذر العثور على المنتج ضمن الكتالوج الحالي.</small><button type="button" onClick={() => void navigate({ to: '/' })}>العودة للمتجر</button></div>)}
+              : <div className="sf-empty" role="alert"><strong>المنتج غير متاح</strong><small>تعذر العثور على المنتج ضمن الكتالوج الحالي.</small><button type="button" onClick={() => navigateToReturnTarget(initialReturnTarget)}>العودة للكتالوج</button></div>)}
         {view === 'product' && selectedProduct && (
           <StorefrontRecentlyViewed
             products={products}
