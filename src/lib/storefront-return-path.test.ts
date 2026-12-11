@@ -56,4 +56,26 @@ describe("safe storefront return navigation", () => {
       "",
     )).toBe("/");
   });
+
+  it("preserves in-page search and filters when the customer starts from the store home route", () => {
+    expect(buildStorefrontReturnPath("/", "", {
+      query: "rice",
+      categoryId,
+      availableOnly: true,
+      brandId,
+      unit: "carton",
+      priceDisplayableOnly: true,
+    })).toBe("/catalog?q=rice&category=" + categoryId + "&available=1&brand=" + brandId + "&unit=carton&priced=1");
+  });
+
+  it("returns to the selected store route when no home-page filters are active", () => {
+    expect(buildStorefrontReturnPath("/", "", {
+      query: "",
+      categoryId: null,
+      availableOnly: false,
+      brandId: null,
+      unit: null,
+      priceDisplayableOnly: false,
+    })).toBe("/");
+  });
 });
