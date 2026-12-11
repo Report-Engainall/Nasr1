@@ -387,6 +387,14 @@ BEGIN
     RAISE EXCEPTION 'Cross-tenant staff shipment mutation must be denied.';
   END IF;
 
+END
+$staff_contract$;
+RESET ROLE;
+
+DO $side_effect_integrity$
+DECLARE
+  v_count integer;
+BEGIN
   SELECT count(*) INTO v_count
     FROM public.customer_order_shipment_events
    WHERE order_id='60000000-0000-4000-8000-000000000001';
@@ -409,8 +417,7 @@ BEGIN
     RAISE EXCEPTION 'Shipment event recording must not mutate order status or trigger inventory/finance transitions.';
   END IF;
 END
-$staff_contract$;
-RESET ROLE;
+$side_effect_integrity$;
 
 -- The timeline cannot be edited or deleted, including by an elevated SQL caller.
 DO $append_only$
