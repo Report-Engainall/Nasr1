@@ -105,11 +105,16 @@ describe("customer order detail retry", () => {
     mocks.orderFailuresRemaining = 1;
     mocks.orderItems = [];
     mocks.rpc.mockReset();
-    mocks.rpc.mockImplementation(async (name: string) =>
-      name === "list_customer_order_amendment_history"
-        ? amendmentHistoryResult()
-        : { data: [], error: null },
-    );
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") {
+        return {
+          data: { order_id: ORDER_ID, order_number: "ORD-RETRY-001", shipments: [] },
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    });
     mocks.from.mockReset();
     mocks.from.mockImplementation((table: string) => makeQuery(table));
     host = document.createElement("div");
