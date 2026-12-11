@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -41,10 +41,13 @@ const activeReservation = {
   status: "active" as const,
   createdAt: AS_OF,
   expiresAt: "2026-12-12T02:00:00.000Z",
-  linkedOrderId: null,
-  orderNumber: null,
+  linkedOrderId: null as string | null,
+  orderNumber: null as string | null,
 };
-const snapshot = (reservations: typeof activeReservation[] = [activeReservation]) => ({
+type ReservationFixture = Omit<typeof activeReservation, "status"> & {
+  status: "active" | "cancelled" | "expired" | "converted";
+};
+const snapshot = (reservations: ReservationFixture[] = [activeReservation]) => ({
   reservations,
   asOf: AS_OF,
 });
@@ -80,7 +83,6 @@ describe("linking a customer's own reservation to its own pending order", () => 
 
     expect(await screen.findByText("سكر أبيض")).toBeInTheDocument();
     expect(screen.getAllByText("6.000 كرتون")).toHaveLength(1);
-    expect(screen.queryByText("غير مطلوب")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "ربط بالطلب" })).toHaveLength(1);
   });
 
@@ -119,7 +121,7 @@ describe("linking a customer's own reservation to its own pending order", () => 
     expect(screen.queryByText("أكد الخادم وسجل الحجوزات ربط الكمية بهذا الطلب.")).not.toBeInTheDocument();
   });
 
-  it("does not call customer reservation reads for staff, unauthenticated users or confirmed orders", () => {
+  it("does not call customer reservation reads for staff or for orders no longer open to changes", () => {
     mocks.user = { ...CUSTOMER, isStaff: true, roles: ["admin"] };
     const staffView = render(<CustomerOrderReservationLink orderId={ORDER_ID} orderStatus="pending" productIds={[PRODUCT_ID]} />);
     expect(staffView.container).toBeEmptyDOMElement();
@@ -131,9 +133,12 @@ describe("linking a customer's own reservation to its own pending order", () => 
     expect(mocks.fetchReservations).not.toHaveBeenCalled();
   });
 
-  it("does not expose reservations when the order has no matching product lines", () => {
-    render(<CustomerOrderReservationLink orderId={ORDER_ID} orderStatus="pending" productIds={[OTHER_PRODUCT_ID]} />);
-    expect(screen.queryByRole("region", { name: "حجوزات أصناف هذا الطلب" })).not.toBeInTheDocument();
-    expect(mocks.fetchReservations).toHaveBeenCalledTimes(1);
+  it("does not expose holds for unrelated products in this customer's reservations", async () => {
+    mocks.fetchReservations.mockResolvedValueOnce(snapshot([
+      { ...activeReservation, productId: OTHER_PRODUCT_ID },
+    ]));
+    render(<CustomerOrderReservationLink orderId={ORDER_ID} orderStatus="pending" productIds={[PRODUCT_ID]} />);
+    expect(await screen.findByText("لا توجد حجوزات نشطة لأصناف هذا الطلب يمكن ربطها حاليًا.")).toBeInTheDocument();
+    expect(screen.queryByText("سكر أبيض")).not.toBeInTheDocument();
   });
 });

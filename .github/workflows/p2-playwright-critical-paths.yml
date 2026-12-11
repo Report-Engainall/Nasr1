@@ -177,7 +177,7 @@ jobs:
             sleep "$delay"
           done
       - name: Run customer portal, loyalty and reservation focused Vitest acceptance
-        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts src/components/CustomerLoyaltyWalletPage.test.tsx src/lib/customer-loyalty-wallet-export.test.ts src/components/CustomerItemReservations.test.tsx src/lib/customer-item-reservations.test.ts src/components/StorefrontCustomerNav.test.tsx src/components/StorefrontCustomerHub.test.tsx src/components/CustomerRouteShell.test.tsx
+        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts src/components/CustomerLoyaltyWalletPage.test.tsx src/lib/customer-loyalty-wallet-export.test.ts src/components/CustomerItemReservations.test.tsx src/components/CustomerOrderReservationLink.test.tsx src/lib/customer-item-reservations.test.ts src/components/StorefrontCustomerNav.test.tsx src/components/StorefrontCustomerHub.test.tsx src/components/CustomerRouteShell.test.tsx
       - name: Install pinned Playwright runner outside the project lockfile
         shell: bash
         run: |
