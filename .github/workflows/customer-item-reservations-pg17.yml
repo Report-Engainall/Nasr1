@@ -6,12 +6,14 @@ on:
     paths:
       - "supabase/migrations/20261211150000_customer_item_reservations.sql"
       - "supabase/tests/customer_item_reservations_acceptance.sql"
+      - "supabase/tests/customer_item_reservations_concurrency.sh"
       - ".github/workflows/customer-item-reservations-pg17.yml"
   push:
     branches: [main]
     paths:
       - "supabase/migrations/20261211150000_customer_item_reservations.sql"
       - "supabase/tests/customer_item_reservations_acceptance.sql"
+      - "supabase/tests/customer_item_reservations_concurrency.sh"
       - ".github/workflows/customer-item-reservations-pg17.yml"
   workflow_dispatch:
 
@@ -57,3 +59,10 @@ jobs:
           set -euo pipefail
           psql "$DATABASE_URL" --no-psqlrc --set ON_ERROR_STOP=1 \
             --file supabase/tests/customer_item_reservations_acceptance.sql
+
+      - name: Prove concurrent idempotency and no overselling
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+        run: |
+          set -euo pipefail
+          bash supabase/tests/customer_item_reservations_concurrency.sh
