@@ -82,11 +82,27 @@ SELECT set_config('app.profile_id','30000000-0000-4000-8000-000000000001',true);
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',true);
 SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000001',true);
 SELECT public.configure_customer_loyalty_policy('YER',1.500000,'60000000-0000-4000-8000-000000000001');
+DO $admin_policy_list$
+DECLARE v_result jsonb;
+BEGIN
+ v_result:=public.list_customer_loyalty_policies_for_admin();
+ IF v_result->>'redemption_enabled'<>'false'
+    OR jsonb_array_length(v_result->'policies')<>1
+    OR v_result->'policies'->0->>'currency'<>'YER'
+    OR v_result->'policies'->0->>'enabled'<>'true' THEN
+  RAISE EXCEPTION 'admin policy list must return the explicit server policy without redemption: %',v_result;
+ END IF;
+END
+$admin_policy_list$;
 DO $deny$
 DECLARE v_denied boolean:=false;
 BEGIN
  PERFORM set_config('app.profile_id','30000000-0000-4000-8000-000000000004',true);
  PERFORM set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000004',true);
+ BEGIN PERFORM public.list_customer_loyalty_policies_for_admin();
+ EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true; END;
+ IF NOT v_denied THEN RAISE EXCEPTION 'manager without loyalty capability was allowed to read settings'; END IF;
+ v_denied:=false;
  BEGIN PERFORM public.configure_customer_loyalty_policy('USD',2,'60000000-0000-4000-8000-000000000002');
  EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true; END;
  IF NOT v_denied THEN RAISE EXCEPTION 'manager without loyalty capability was allowed to configure'; END IF;
