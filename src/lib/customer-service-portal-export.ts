@@ -22,8 +22,8 @@ const STATUS_LABELS: Record<CustomerServicePortalCase["status"], string> = {
 };
 
 function csvCell(value: string): string {
-  const formulaCandidate = value.replace(/^[\\s\\u200B\\uFEFF]+/u, "");
-  const safeValue = /^[=+\\-@\\t\\r]/u.test(formulaCandidate) ? "'" + value : value;
+  const formulaCandidate = value.replace(/^[\s\u200B\uFEFF]+/u, "");
+  const safeValue = /^[=+\-@\t\r]/u.test(formulaCandidate) ? "'" + value : value;
   return '"' + safeValue.replace(/"/g, '""') + '"';
 }
 
@@ -60,8 +60,8 @@ export function buildCustomerServicePortalCasesCsv(cases: readonly CustomerServi
         throw new Error("تحتوي إحدى الحالات على رسالة عامة غير صالحة؛ لم يُنشأ الملف.");
       }
       const author = message.authorSide === "staff" ? "فريق الأغبري" : message.authorName;
-      return author + " — " + message.createdAt + "\\n" + message.message;
-    }).join("\\n\\n");
+      return author + " — " + message.createdAt + "\n" + message.message;
+    }).join("\n\n");
     rows.push([
       item.caseCode,
       TYPE_LABELS[item.caseType],
@@ -80,5 +80,5 @@ export function buildCustomerServicePortalCasesCsv(cases: readonly CustomerServi
     ]);
   }
 
-  return "\\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\\r\\n") + "\\r\\n";
+  return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
 }
