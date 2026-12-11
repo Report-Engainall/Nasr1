@@ -594,11 +594,6 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='active product is not available in the current organization';
   END IF;
-  IF p_quantity<v_product.min_order_quantity
-     OR mod(p_quantity,v_product.order_quantity_multiple)<>0 THEN
-    RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='requested sale quantity does not satisfy the product minimum or order multiple';
-  END IF;
-
   IF v_unit=v_product.unit THEN
     v_factor:=1;
   ELSE
@@ -615,6 +610,10 @@ BEGIN
   END IF;
   IF v_base_quantity<=0 OR v_base_quantity::text IN ('NaN','Infinity','-Infinity') THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='converted base quantity is invalid';
+  END IF;
+  IF v_base_quantity<v_product.min_order_quantity
+     OR mod(v_base_quantity,v_product.order_quantity_multiple)<>0 THEN
+    RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='converted base quantity does not satisfy the product minimum or order multiple';
   END IF;
 
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
