@@ -311,16 +311,68 @@ export async function createMyCustomerServiceCase(input: {
   return { id, caseCode: text(row.case_code, "رقم الحالة") };
 }
 
+const pendingCustomerCaseReplyKeys = new Map<string, string>();
+const CUSTOMER_CASE_REPLY_STORAGE_PREFIX = "injaz.customer-service.reply.v1:";
+
+async function customerCaseReplyStorageKey(identity: string): Promise<string | null> {
+  try {
+    if (typeof TextEncoder === "undefined" || !globalThis.crypto?.subtle) return null;
+    const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
+    const hex = Array.from(new Uint8Array(digest), (value) => value.toString(16).padStart(2, "0")).join("");
+    return CUSTOMER_CASE_REPLY_STORAGE_PREFIX + hex;
+  } catch {
+    return null;
+  }
+}
+
 export async function addMyCustomerServiceCaseMessage(caseId: string, message: string): Promise<void> {
   const body = message.trim();
   if (!uuidPattern.test(caseId) || !body || body.length > 2000) {
     throw new Error("معرف الحالة أو نص الرد غير صالح.");
   }
+
+  const identity = caseId + "\u0000" + body;
+  // Reserve the key synchronously before awaiting storage hashing so duplicate clicks
+  // in the same tab cannot race and allocate different keys for the same payload.
+  let idempotencyKey = pendingCustomerCaseReplyKeys.get(identity);
+  if (!idempotencyKey) {
+    idempotencyKey = newCustomerServicePortalRequestKey();
+    pendingCustomerCaseReplyKeys.set(identity, idempotencyKey);
+  }
+
+  let storageKey: string | null = null;
+  let sessionStore: Storage | null = null;
+  try {
+    sessionStore = globalThis.sessionStorage ?? null;
+    storageKey = await customerCaseReplyStorageKey(identity);
+    if (sessionStore && storageKey) {
+      const savedKey = sessionStore.getItem(storageKey);
+      if (savedKey && /^[A-Za-z0-9_-]{16,128}$/.test(savedKey)) {
+        idempotencyKey = savedKey;
+        pendingCustomerCaseReplyKeys.set(identity, savedKey);
+      } else {
+        sessionStore.setItem(storageKey, idempotencyKey);
+      }
+    }
+  } catch {
+    // Private browsing/storage restrictions fall back to the in-memory retry key.
+    sessionStore = null;
+    storageKey = null;
+  }
+
   const { error } = await supabase.rpc("add_my_customer_service_case_message", {
     p_case_id: caseId,
     p_message: body,
+    p_idempotency_key: idempotencyKey,
   });
   if (error) throw error;
+
+  // A confirmed reply consumes its key. Re-sending the same text intentionally
+  // after success is a new message with a fresh key.
+  pendingCustomerCaseReplyKeys.delete(identity);
+  if (sessionStore && storageKey) {
+    try { sessionStore.removeItem(storageKey); } catch { /* The confirmed server result remains authoritative. */ }
+  }
 }
 
 export async function fetchCustomerServiceCaseMessages(caseId: string): Promise<CustomerServicePortalMessage[]> {
