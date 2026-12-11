@@ -100,6 +100,7 @@ function OfferIncludedProductItem({
       <Link
         to="/product/$id"
         params={{ id: product.id }}
+        search={{ from: "/" }}
         aria-label={"عرض المنتج " + product.name}
         style={{
           display: "flex",

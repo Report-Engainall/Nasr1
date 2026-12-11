@@ -56,6 +56,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchCustomerAddresses, type CustomerAddress } from '@/lib/customer-addresses';
+import { getCustomerAddressListState } from '@/lib/customer-checkout-address-state';
 import { readPendingSavedProductChanges, setStorefrontSavedProduct, storefrontWishlistStorageKey, syncStorefrontSavedProducts } from '@/lib/saved-products';
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '@/lib/product-unit-conversions';
 import { canRecordRecentlyViewedProducts, recordRecentlyViewedProduct } from '@/lib/recently-viewed-products';
@@ -64,6 +65,7 @@ import { StorefrontRecentlyViewed } from '@/components/StorefrontRecentlyViewed'
 import { StorefrontBackInStock, StorefrontBottomNav, StorefrontHeaderAccountActions, StorefrontSideNav } from '@/components/StorefrontCustomerNav';
 import { readStorefrontCompareIds, storefrontCompareStorageKey, writeStorefrontCompareIds } from '@/lib/storefront-compare';
 import { applyStorefrontProductHeadMetadata, buildStorefrontProductHeadMetadata, buildStorefrontProductStructuredData, serializeStorefrontProductStructuredData } from '@/lib/storefront-product-structured-data';
+import { buildStorefrontReturnPath, resolveStorefrontReturnTarget, type StorefrontReturnTarget } from '@/lib/storefront-return-path';
 
 const PUBLIC_CATALOG_CACHE_KEY = 'aghbari:catalog:public:v2';
 
@@ -135,6 +137,7 @@ type StorefrontProps = {
   initialBrandId?: string;
   initialUnit?: string;
   initialPriceDisplayableOnly?: boolean;
+  initialReturnPath?: string;
 };
 
 /**
@@ -166,7 +169,7 @@ function describeCustomerCartSyncState(state: string, isOnline: boolean): string
   return 'سلة الحساب تُزامن تلقائيًا عند فتحها أو تعديلها.';
 }
 
-function StorefrontSession({ onExit, initialView = 'shop', initialProductId, initialQuery, initialCategoryId, initialAvailableOnly, initialBrandId, initialUnit, initialPriceDisplayableOnly }: StorefrontProps) {
+function StorefrontSession({ onExit, initialView = 'shop', initialProductId, initialQuery, initialCategoryId, initialAvailableOnly, initialBrandId, initialUnit, initialPriceDisplayableOnly, initialReturnPath = '/' }: StorefrontProps) {
   const { user, ready: authReady } = useAuth();
   const effectiveRoles = Array.isArray(user?.roles) ? [...user.roles].sort() : [];
   const isVerifiedCustomer = shouldShowCustomerHomeHub(user);
@@ -196,6 +199,18 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     return () => { active = false; };
   }, [authReady, isVerifiedCustomer, user?.id, user?.profileId, user?.isStaff, effectiveRoles.join('|')]);
   const navigate = useNavigate();
+  const initialReturnTarget = useMemo(() => resolveStorefrontReturnTarget(initialReturnPath), [initialReturnPath]);
+  function navigateToReturnTarget(target: StorefrontReturnTarget) {
+    if (target.pathname === '/catalog') {
+      void navigate({ to: '/catalog', search: target.search });
+    } else if (target.pathname === '/products') {
+      void navigate({ to: '/products', search: target.search });
+    } else if (target.pathname === '/store') {
+      void navigate({ to: '/store' });
+    } else {
+      void navigate({ to: '/' });
+    }
+  }
   const [view, setView] = useState<StoreView>(initialView);
   const [query, setQuery] = useState(() => normalizeCatalogSearchQuery(initialQuery ?? ''));
   const [activeCat, setActiveCat] = useState<string>(initialCategoryId ?? '');
@@ -268,6 +283,31 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
         return { mode: 'paged', identityKey: storefrontIdentityKey, search: debouncedQuery, categoryId: activeCat || null, availableOnly, brandId: brandId || null, unit: unit || null, priceDisplayableOnly, ...page };
       }
 
+      if (view === 'product' && initialProductId) {
+        // Product routes must use the same authenticated, tenant-scoped RPC projection
+        // as the catalogue. The legacy full-table fetch can fail under customer RLS and
+        // must never be a reason to show a product that was visible in the catalogue.
+        const productPage = await fetchStorefrontCatalogPage({
+          search: '',
+          categoryId: null,
+          page: 1,
+          pageSize: 1,
+          availableOnly: false,
+          productId: initialProductId,
+        });
+        if (productPage.items.length !== 1 || productPage.items[0]?.id !== initialProductId) {
+          throw new Error('المنتج غير منشور أو غير متاح ضمن مؤسسة المتجر الحالية.');
+        }
+        let sessionUserAfter: string | null;
+        try {
+          sessionUserAfter = await readSessionUserId();
+        } catch {
+          throw new Error('تعذر إعادة التحقق من جلسة المستخدم بعد تحميل تفاصيل المنتج.');
+        }
+        assertLiveIdentity(sessionUserAfter, 'after');
+        return { mode: 'full', items: productPage.items, identityKey: storefrontIdentityKey, publicCacheable: false };
+      }
+
       const items = await fetchProducts();
       let sessionUserAfter: string | null;
       try {
@@ -277,7 +317,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
       }
       assertLiveIdentity(sessionUserAfter, 'after');
       return { mode: 'full', items, identityKey: storefrontIdentityKey, publicCacheable: anonymousContext };
-    }, [view, catalogPage, debouncedQuery, activeCat, availableOnly, brandId, unit, priceDisplayableOnly, initialView, storefrontIdentityKey]);
+    }, [view, catalogPage, debouncedQuery, activeCat, availableOnly, brandId, unit, priceDisplayableOnly, initialView, initialProductId, storefrontIdentityKey]);
   // useFetch retains its previous result while a new request is pending or fails.
   // Only use data produced under the current session/role identity.
   const snapshotMatchesIdentity = productSnapshot?.identityKey === storefrontIdentityKey;
@@ -1099,8 +1139,21 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
     setCompare((prev) => normalizeSavedProductIds([...prev, productId], 3));
     setSavedListNotice('');
   }
+  function openProductId(productId: string) {
+    const returnPath = typeof window === 'undefined'
+      ? '/'
+      : buildStorefrontReturnPath(window.location.pathname, window.location.search, {
+          query,
+          categoryId: activeCat || null,
+          availableOnly,
+          brandId: brandId || null,
+          unit: unit || null,
+          priceDisplayableOnly,
+        });
+    void navigate({ to: '/product/$id', params: { id: productId }, search: { from: returnPath } });
+  }
   function openProduct(product: ProductWithInventory) {
-    void navigate({ to: '/product/$id', params: { id: product.id } });
+    openProductId(product.id);
   }
 
   function submitPredictiveSearch(searchText: string, categoryId: string | null = activeCat || null) {
@@ -1495,7 +1548,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               initialQuantity={cart.find((item) => item.product.id === selectedProduct.id)?.quantity ?? null}
               canBuyNow={canBuyNow}
               buyNowDisabledMessage={buyNowDisabledMessage}
-              onBack={() => void navigate({ to: '/' })}
+              onBack={() => navigateToReturnTarget(initialReturnTarget)}
               onAdd={(quantity, unitSelection) => addToCart(selectedProduct, quantity, unitSelection)}
               onBuyNow={(quantity, unitSelection) => {
                 if (addToCart(selectedProduct, quantity, unitSelection)) setView('checkout');
@@ -1503,11 +1556,11 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               onWishlist={() => toggleWishlist(selectedProduct.id)}
               onCompare={() => toggleCompare(selectedProduct.id)}
               onOpenRelated={openProduct}
-              onOpenRecommendation={(productId) => void navigate({ to: '/product/$id', params: { id: productId } })}
+              onOpenRecommendation={openProductId}
             />
           : productsLoading ? <div className="sf-empty" role="status">جار تحميل تفاصيل المنتج...</div>
             : productsError ? <div className="sf-empty" role="alert"><strong>تعذر تحميل تفاصيل المنتج</strong><small>{productsError}</small><button type="button" onClick={() => void refetchProducts()}>إعادة المحاولة</button></div>
-              : <div className="sf-empty" role="alert"><strong>المنتج غير متاح</strong><small>تعذر العثور على المنتج ضمن الكتالوج الحالي.</small><button type="button" onClick={() => void navigate({ to: '/' })}>العودة للمتجر</button></div>)}
+              : <div className="sf-empty" role="alert"><strong>المنتج غير متاح</strong><small>تعذر العثور على المنتج ضمن الكتالوج الحالي.</small><button type="button" onClick={() => navigateToReturnTarget(initialReturnTarget)}>العودة للكتالوج</button></div>)}
         {view === 'product' && selectedProduct && (
           <StorefrontRecentlyViewed
             products={products}
@@ -2484,12 +2537,20 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
   const [deliveryAddresses, setDeliveryAddresses] = useState<CustomerAddress[]>([]);
   const [deliveryAddressId, setDeliveryAddressId] = useState('');
   const [deliveryAddressesLoading, setDeliveryAddressesLoading] = useState(false);
+  const [deliveryAddressesLoaded, setDeliveryAddressesLoaded] = useState(false);
   const [deliveryAddressesError, setDeliveryAddressesError] = useState('');
   const [deliveryAddressRetry, setDeliveryAddressRetry] = useState(0);
   const selectedDeliveryAddress = useMemo(
     () => deliveryAddresses.find((address) => address.id === deliveryAddressId) ?? null,
     [deliveryAddresses, deliveryAddressId],
   );
+  const deliveryAddressListState = getCustomerAddressListState({
+    available: Boolean(user?.profileId) && !isStaffOnly,
+    loading: deliveryAddressesLoading,
+    loaded: deliveryAddressesLoaded,
+    error: deliveryAddressesError,
+    count: deliveryAddresses.length,
+  });
   const [cartValidation, setCartValidation] = useState<CheckoutValidation | null>(null);
   const [previewLoading, setPreviewLoading] = useState(true);
   const [previewError, setPreviewError] = useState('');
@@ -2541,11 +2602,13 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       setDeliveryAddresses([]);
       setDeliveryAddressId('');
       setDeliveryAddressesLoading(false);
+      setDeliveryAddressesLoaded(false);
       setDeliveryAddressesError('');
       return () => { active = false; };
     }
 
     setDeliveryAddressesLoading(true);
+    setDeliveryAddressesLoaded(false);
     setDeliveryAddressesError('');
     void fetchCustomerAddresses().then((addresses) => {
       if (!active) return;
@@ -2555,10 +2618,12 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
           ? current
           : addresses.find((address) => address.is_default)?.id ?? addresses[0]?.id ?? '',
       );
+      setDeliveryAddressesLoaded(true);
     }).catch((cause) => {
       if (!active) return;
       setDeliveryAddresses([]);
       setDeliveryAddressId('');
+      setDeliveryAddressesLoaded(false);
       setDeliveryAddressesError(cause instanceof Error ? cause.message : 'تعذر تحميل عناوين التوصيل.');
     }).finally(() => {
       if (active) setDeliveryAddressesLoading(false);
@@ -2809,8 +2874,16 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       setError('أدخل الاسم الكامل ورقم هاتف صالحًا قبل مراجعة الطلب.');
       return;
     }
-    if (deliveryAddressesLoading) {
+    if (deliveryAddressListState === 'loading') {
       setError('انتظر اكتمال تحميل عناوين التوصيل قبل مراجعة الطلب.');
+      return;
+    }
+    if (deliveryAddressListState === 'unavailable') {
+      setError('يلزم حساب عميل مرتبط بمنشأة لقراءة عناوين التوصيل قبل مراجعة الطلب.');
+      return;
+    }
+    if (deliveryAddressListState === 'error') {
+      setError('تعذر التحقق من عناوين التوصيل المحفوظة. أعد تحميلها قبل متابعة الطلب؛ لم نفترض أن قائمة عناوينك فارغة.');
       return;
     }
     if (previewLoading || !cartValidation || !cartValidation.valid || !cartValidation.pricing_verified) {
@@ -2886,9 +2959,26 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                     className="sf-checkout-select"
                     value={deliveryAddressId}
                     onChange={(event) => setDeliveryAddressId(event.target.value)}
-                    disabled={deliveryAddressesLoading || submitting || ambiguousSubmit}
+                    disabled={
+                      deliveryAddressListState === 'loading' ||
+                      deliveryAddressListState === 'error' ||
+                      deliveryAddressListState === 'unavailable' ||
+                      submitting ||
+                      ambiguousSubmit
+                    }
                   >
-                    <option value="">بدون عنوان محفوظ — سأؤكد تفاصيل التوصيل لاحقًا</option>
+                    <option
+                      value=""
+                      disabled={deliveryAddressListState !== 'empty' && deliveryAddressListState !== 'ready'}
+                    >
+                      {deliveryAddressListState === 'loading'
+                        ? 'جار التحقق من عناوين التوصيل...'
+                        : deliveryAddressListState === 'error'
+                          ? 'تعذر التحقق من العناوين — أعد التحميل'
+                          : deliveryAddressListState === 'unavailable'
+                            ? 'سجّل الدخول بحساب عميل لاختيار عنوان محفوظ'
+                            : 'بدون عنوان محفوظ — سأؤكد تفاصيل التوصيل لاحقًا'}
+                    </option>
                     {deliveryAddresses.map((address) => (
                       <option key={address.id} value={address.id}>
                         {address.label} — {address.city} — {address.address_line1}
@@ -2902,7 +2992,7 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                       <button className="sf-link" type="button" onClick={() => setDeliveryAddressRetry((n) => n + 1)}>إعادة تحميل العناوين</button>
                     </div>
                   )}
-                  {!deliveryAddressesLoading && deliveryAddresses.length === 0 && (
+                  {deliveryAddressListState === 'empty' && (
                     <p className="sf-checkout-hint">لا يوجد عنوان محفوظ. يمكنك المتابعة دون عنوان، أو <Link to="/addresses" className="sf-link">إضافة عنوان توصيل</Link>.</p>
                   )}
                   {selectedDeliveryAddress && (

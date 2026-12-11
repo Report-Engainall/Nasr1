@@ -291,6 +291,7 @@ function RecentlyViewedProductsPanel({ profileId }: { profileId: string }) {
               <Link
                 to="/product/$id"
                 params={{ id: item.id }}
+                search={{ from: "/" }}
                 className="flex min-w-0 items-center gap-3 rounded-lg outline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
                 {item.imageUrl ? (

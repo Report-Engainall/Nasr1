@@ -10,9 +10,10 @@ import { ORDER_STATUS_LABELS, type Order, type OrderItem } from '@/lib/types';
 import { projectCustomerOrderPrintDocument } from '@/lib/customer-order-print';
 import { downloadCustomerOrderWorkbookXlsx } from '@/lib/customer-order-xlsx';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
+import { CustomerOrderShipments } from '@/components/CustomerOrderShipments';
 import { getOrCreateBoundIdempotencyKey, type BoundIdempotencyKey } from '@/lib/bound-idempotency-key';
 import { fetchProductUnitOptions } from '@/lib/product-unit-conversions';
-import { saveCustomerShoppingList } from '@/lib/customer-shopping-lists';
+import { saveCustomerOrderShoppingList } from '@/lib/customer-order-shopping-list-rpc';
 import { buildCustomerOrderShoppingListLines } from '@/lib/customer-order-shopping-list';
 import { buildCustomerOrdersPageCsv } from '@/lib/customer-orders-page-export';
 
@@ -566,7 +567,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
     const [o, i, h] = await Promise.all([
       supabase.from('orders').select('id,order_number,customer_id,status,total_items,notes,created_at,quantity_review_required,customer_adjustment_note,customer_payment_requested_at,customer_confirmed_at,payment_request_status,delivery_address_snapshot').eq('id', id).maybeSingle(),
       supabase.from('order_items').select('id,product_id,item_code,product_name_snapshot,unit_snapshot,quantity,requested_quantity,approved_quantity').eq('order_id', id),
-      supabase.from('order_status_history').select('id,to_status,created_at,notes').eq('order_id', id).order('created_at'),
+      supabase.from('order_status_history').select('id,to_status,created_at').eq('order_id', id).order('created_at'),
     ]);
     if (o.error || i.error || h.error) throw new Error('تعذر تحميل الطلب');
     const amendmentResult = await supabase
@@ -583,13 +584,13 @@ function OrderInvoiceInner({ id }: { id: string }) {
       .eq('order_id', id)
       .maybeSingle();
     const cancellation = cancellationResult.error ? null : cancellationResult.data as CustomerOrderCancellationSummary | null;
-    if (!o.data) return { order: null, items: [] as CustomerOrderLine[], history: [] as { id: string; to_status: string; created_at: string; notes: string | null }[], customer: null as { customer_code: string; business_name: string; contact_name: string | null } | null, amendment: null as CustomerOrderAmendmentSummary | null, cancellation: null as CustomerOrderCancellationSummary | null };
+    if (!o.data) return { order: null, items: [] as CustomerOrderLine[], history: [] as { id: string; to_status: string; created_at: string }[], customer: null as { customer_code: string; business_name: string; contact_name: string | null } | null, amendment: null as CustomerOrderAmendmentSummary | null, cancellation: null as CustomerOrderCancellationSummary | null };
     const customer = await supabase.from('customers').select('customer_code,business_name,contact_name').eq('id', o.data.customer_id).maybeSingle();
     if (customer.error) throw new Error('تعذر تحميل بيانات العميل');
     return {
       order: o.data as CustomerOrderDocument,
       items: (i.data ?? []) as CustomerOrderLine[],
-      history: (h.data ?? []) as { id: string; to_status: string; created_at: string; notes: string | null }[],
+      history: (h.data ?? []) as { id: string; to_status: string; created_at: string }[],
       customer: customer.data as { customer_code: string; business_name: string; contact_name: string | null } | null,
       amendment,
       cancellation,
@@ -893,17 +894,11 @@ function OrderInvoiceInner({ id }: { id: string }) {
 
       const lines = buildCustomerOrderShoppingListLines(items, currentBaseUnits);
       const orderReference = String(order.order_number ?? '').trim() || 'السابق';
-      const listId = await saveCustomerShoppingList({
+      await saveCustomerOrderShoppingList({
+        sourceOrderId: order.id,
         name: ('مشتريات من الطلب ' + orderReference).slice(0, 100),
-        category: 'custom',
-        isDraft: false,
-        recurrence: 'none',
-        nextRunOn: null,
         items: lines,
       });
-      if (!CUSTOMER_REORDER_PRODUCT_ID_PATTERN.test(listId)) {
-        throw new Error('لم يؤكد الخادم معرّف قائمة مشتريات صالحًا؛ لم نعرض نجاحًا غير مؤكد.');
-      }
 
       setShoppingListSaved(true);
       setShoppingListFeedback({
@@ -913,7 +908,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
     } catch (cause) {
       setShoppingListFeedback({
         kind: 'error',
-        message: cause instanceof Error ? cause.message : 'تعذر تحويل الطلب السابق إلى قائمة مشتريات؛ لم يتم إنشاء طلب أو تعديل المخزون.',
+        message: cause instanceof Error ? cause.message : 'تعذر تأكيد قائمة المشتريات. أعد المحاولة من الطلب نفسه؛ لا نعرض نجاحًا قبل التحقق من القائمة على الخادم.',
       });
     } finally {
       shoppingListSaveInFlightRef.current = false;
@@ -1045,6 +1040,58 @@ function OrderInvoiceInner({ id }: { id: string }) {
           <p style={{ margin: 0 }}>{exportFeedback.message}</p>
         </div>
       )}
+
+      <section
+        className="no-print"
+        data-testid="customer-order-status-history"
+        aria-labelledby="customer-order-status-history-title"
+        style={{ ...card, marginBottom: 16 }}
+      >
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div>
+            <h2 id="customer-order-status-history-title" style={{ margin: 0, fontSize: 17 }}>سجل تحديثات الطلب</h2>
+            <p style={{ margin: '5px 0 0', color: '#647b80', fontSize: 13 }}>
+              تحديثات الحالة التي سجلها النظام لهذا الطلب.
+            </p>
+          </div>
+          <span style={{ fontSize: 12, color: '#647b80' }}>{history.length} تحديثات مسجلة</span>
+        </header>
+        {history.length > 0 ? (
+          <ol
+            aria-label="التحديثات المسجلة لحالة الطلب"
+            style={{ display: 'grid', gap: 10, margin: '14px 0 0', paddingInlineStart: 22 }}
+          >
+            {history.map((entry, index) => {
+              const label = ORDER_STATUS_LABELS[entry.to_status] ?? 'تحديث حالة الطلب';
+              const latest = index === history.length - 1;
+              return (
+                <li key={entry.id} style={{ paddingInlineStart: 5 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ color: latest ? '#087f8d' : '#344e55' }}>تم تحديث الطلب إلى: {label}</strong>
+                    {latest ? <span style={{ fontSize: 11, fontWeight: 800, color: '#087f8d' }}>آخر تحديث</span> : null}
+                  </div>
+                  <time dateTime={entry.created_at} style={{ display: 'block', marginTop: 3, color: '#647b80', fontSize: 12 }}>
+                    {formatDate(entry.created_at)}
+                  </time>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p role="status" style={{ margin: '14px 0 0', color: '#647b80', fontSize: 13, lineHeight: 1.8 }}>
+            لم تُسجل تحديثات انتقال الحالة لهذا الطلب بعد. الحالة الحالية من سجل الطلب:
+            {' '}
+            <strong>{ORDER_STATUS_LABELS[order.status] ?? 'حالة غير معروفة'}</strong>.
+          </p>
+        )}
+        <p style={{ margin: '12px 0 0', color: '#647b80', fontSize: 11, lineHeight: 1.7 }}>
+          يعرض هذا السجل تغييرات الحالة المحفوظة فقط، ولا يمثل تتبعًا مباشرًا لمركبة التوصيل.
+        </p>
+      </section>
+
+      <div className="no-print">
+        <CustomerOrderShipments orderId={order.id} />
+      </div>
 
       {(
         (['returned','needs_customer_amendment','returned_for_adjustment'].includes(order.status)
@@ -1178,7 +1225,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
         >
           <p style={{ margin: 0 }}>{shoppingListFeedback.message}</p>
           {shoppingListFeedback.kind === 'success' && (
-            <Link to="/reorder" className="sf-link" style={{ display: 'inline-flex', marginTop: 8 }}>فتح قوائم المشتريات</Link>
+            <Link to="/shopping-lists" className="sf-link" style={{ display: 'inline-flex', marginTop: 8 }}>فتح قوائم المشتريات</Link>
           )}
         </div>
       ) : null}

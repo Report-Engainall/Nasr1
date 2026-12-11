@@ -105,11 +105,16 @@ describe("customer order detail retry", () => {
     mocks.orderFailuresRemaining = 1;
     mocks.orderItems = [];
     mocks.rpc.mockReset();
-    mocks.rpc.mockImplementation(async (name: string) =>
-      name === "list_customer_order_amendment_history"
-        ? amendmentHistoryResult()
-        : { data: [], error: null },
-    );
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") {
+        return {
+          data: { order_id: ORDER_ID, order_number: "ORD-RETRY-001", shipments: [] },
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    });
     mocks.from.mockReset();
     mocks.from.mockImplementation((table: string) => makeQuery(table));
     host = document.createElement("div");
@@ -160,6 +165,10 @@ describe("customer order detail retry", () => {
     }];
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") return {
+        data: { order_id: ORDER_ID, order_number: "ORD-RETRY-001", shipments: [] },
+        error: null,
+      };
       if (name === "save_reorder_template") return { data: templateId, error: null };
       return { data: [], error: null };
     });
@@ -226,6 +235,10 @@ describe("customer order detail retry", () => {
     }];
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") return {
+        data: { order_id: ORDER_ID, order_number: "ORD-RETRY-001", shipments: [] },
+        error: null,
+      };
       if (name === "save_reorder_template") return { data: null, error: new Error("permission denied") };
       return { data: [], error: null };
     });
@@ -246,5 +259,50 @@ describe("customer order detail retry", () => {
     expect(host?.textContent).not.toContain("تم حفظ قالب مرتبط بالطلب");
     expect(host?.querySelector<HTMLButtonElement>('button[aria-label="حفظ كقالب إعادة الطلب"]')?.disabled).toBe(false);
   });
+
+  it("keeps order actions usable when the independent shipment projection is unavailable", async () => {
+    const productId = "33333333-3333-4333-8333-333333333333";
+    const templateId = "55555555-5555-4555-8555-555555555555";
+    mocks.orderFailuresRemaining = 0;
+    mocks.orderItems = [{
+      product_id: productId,
+      quantity: 2,
+      requested_quantity: 2,
+      approved_quantity: 2,
+    }];
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") {
+        return { data: null, error: new Error("temporary shipment reader failure") };
+      }
+      if (name === "save_reorder_template") return { data: templateId, error: null };
+      return { data: [], error: null };
+    });
+
+    await act(async () => {
+      root?.render(<OrderInvoice id={ORDER_ID} />);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(host?.textContent).toContain("ORD-RETRY-001");
+    expect(host?.querySelector('[role="alert"]')?.textContent).toContain("تعذر تحميل بيانات الشحن من الخادم");
+    const saveButton = host?.querySelector<HTMLButtonElement>('button[aria-label="حفظ كقالب إعادة الطلب"]');
+    expect(saveButton).not.toBeNull();
+    expect(saveButton?.disabled).toBe(false);
+
+    await act(async () => {
+      saveButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith("save_reorder_template", expect.objectContaining({
+      p_source_order_id: ORDER_ID,
+      p_lines: [{ product_id: productId, quantity: 2 }],
+    }));
+    expect(host?.textContent).toContain("تم حفظ قالب مرتبط بالطلب ORD-RETRY-001");
+  });
+
 
 });

@@ -236,6 +236,7 @@ export function StorefrontBackInStock({ products }: { products: ProductWithInven
             key={product.id}
             to="/product/$id"
             params={{ id: product.id }}
+            search={{ from: "/" }}
             role="listitem"
             style={{
               display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px',
