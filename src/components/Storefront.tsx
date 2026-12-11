@@ -56,6 +56,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchCustomerAddresses, type CustomerAddress } from '@/lib/customer-addresses';
+import { isCustomerCheckoutAddressAllowed, persistCustomerCheckoutAddressId, readPendingCheckoutAddressId, restoreCustomerCheckoutAddressId } from '@/lib/customer-checkout-address-state';
 import { readPendingSavedProductChanges, setStorefrontSavedProduct, storefrontWishlistStorageKey, syncStorefrontSavedProducts } from '@/lib/saved-products';
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '@/lib/product-unit-conversions';
 import { canRecordRecentlyViewedProducts, recordRecentlyViewedProduct } from '@/lib/recently-viewed-products';
@@ -2549,12 +2550,24 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
     setDeliveryAddressesError('');
     void fetchCustomerAddresses().then((addresses) => {
       if (!active) return;
-      setDeliveryAddresses(addresses);
-      setDeliveryAddressId((current) =>
-        addresses.some((address) => address.id === current)
-          ? current
-          : addresses.find((address) => address.is_default)?.id ?? addresses[0]?.id ?? '',
+      const pendingAttempt = readStoredCheckoutAttempt(user.profileId);
+      const restored = restoreCustomerCheckoutAddressId(
+        window.sessionStorage,
+        user.profileId,
+        addresses,
+        pendingAttempt?.signature,
       );
+      setDeliveryAddresses(addresses);
+      setDeliveryAddressId(restored.addressId);
+      if (restored.status === 'pending-address-unavailable') {
+        setDeliveryAddressesError('عنوان محاولة الطلب السابقة لم يعد ضمن العناوين المتاحة. احتفظنا بمعرفه لإعادة المحاولة بنفس المفتاح؛ لا تغيّر تفاصيل الطلب قبل حسم المحاولة السابقة.');
+      } else if (restored.status === 'stale') {
+        setDeliveryAddressesError('العنوان الذي اخترته سابقًا لم يعد متاحًا لحسابك؛ اختر عنوانًا حاليًا من القائمة قبل إرسال طلب جديد.');
+      } else if (!persistCustomerCheckoutAddressId(window.sessionStorage, user.profileId, restored.addressId)) {
+        setDeliveryAddressesError('تعذر حفظ اختيار عنوان التوصيل في جلسة المتصفح؛ لم نؤكد استعادة العنوان. اسمح بتخزين الجلسة ثم أعد تحميل العناوين.');
+      } else {
+        setDeliveryAddressesError('');
+      }
     }).catch((cause) => {
       if (!active) return;
       setDeliveryAddresses([]);
@@ -2712,6 +2725,14 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       return;
     }
     if (hasConflictingPendingAttempt()) return;
+    if (!isCustomerCheckoutAddressAllowed(deliveryAddressId, deliveryAddresses)) {
+      const pendingAttempt = readStoredCheckoutAttempt(user?.profileId);
+      const pendingAddressId = readPendingCheckoutAddressId(pendingAttempt?.signature, user?.profileId ?? '');
+      if (!pendingAttempt || pendingAddressId !== deliveryAddressId) {
+        setError('عنوان التوصيل لم يعد موجودًا ضمن العناوين المعتمدة لهذا الحساب. حدّث العناوين قبل إرسال طلب جديد.');
+        return;
+      }
+    }
     submitInFlightRef.current = true;
     setSubmitting(true); setError('');
     let requestWasSent = false;
@@ -2885,10 +2906,25 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                     id="checkout-delivery-address"
                     className="sf-checkout-select"
                     value={deliveryAddressId}
-                    onChange={(event) => setDeliveryAddressId(event.target.value)}
-                    disabled={deliveryAddressesLoading || submitting || ambiguousSubmit}
+                    onChange={(event) => {
+                      const nextAddressId = event.target.value;
+                      if (!isCustomerCheckoutAddressAllowed(nextAddressId, deliveryAddresses)) {
+                        setDeliveryAddressesError('العنوان المختار غير موجود ضمن العناوين التي أعادها الخادم؛ لم يتم اعتماد تغييره.');
+                        return;
+                      }
+                      if (!user?.profileId || !persistCustomerCheckoutAddressId(window.sessionStorage, user.profileId, nextAddressId)) {
+                        setDeliveryAddressesError('تعذر حفظ اختيار العنوان في جلسة الطلب؛ لم يتم اعتماد التغيير.');
+                        return;
+                      }
+                      setDeliveryAddressId(nextAddressId);
+                      setDeliveryAddressesError('');
+                    }}
+                    disabled={deliveryAddressesLoading || submitting || ambiguousSubmit || recoveringAttempt}
                   >
                     <option value="">بدون عنوان محفوظ — سأؤكد تفاصيل التوصيل لاحقًا</option>
+                    {deliveryAddressId && !deliveryAddresses.some((address) => address.id === deliveryAddressId) ? (
+                      <option value={deliveryAddressId}>عنوان المحاولة السابقة (غير متاح حاليًا)</option>
+                    ) : null}
                     {deliveryAddresses.map((address) => (
                       <option key={address.id} value={address.id}>
                         {address.label} — {address.city} — {address.address_line1}
