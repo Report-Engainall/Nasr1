@@ -117,7 +117,7 @@ function parseAdminReservationHistory(value: unknown, expectedCustomerId: string
     const finishedAt = item.finished_at;
     const orderNumber = item.order_number;
     if ((itemCode !== null && typeof itemCode !== "string")
-      || (finishedAt !== null && (typeof finishedAt !== "string" || Number.isNaN(Date.parse(finishedAt)))
+      || (finishedAt !== null && (typeof finishedAt !== "string" || Number.isNaN(Date.parse(finishedAt))))
       || (orderNumber !== null && typeof orderNumber !== "string")) {
       throw new Error("أعاد الخادم بيانات مرجعية غير صالحة لسجل الحجز.");
     }
