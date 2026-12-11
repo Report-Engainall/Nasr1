@@ -33,7 +33,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("CustomerLoyaltyPolicyPanel", () => {
   it("loads the server policy and submits a new explicit currency policy", async () => {
-    mocks.configure.mockResolvedValue({ currency: "YER", policyRevision: 1, enabled: true, redemptionEnabled: false });
+    mocks.configure.mockResolvedValue({ currency: "USD", policyRevision: 1, enabled: true, redemptionEnabled: false });
     render(<CustomerLoyaltyPolicyPanel />);
     await screen.findByText("1.500000");
     fireEvent.change(screen.getByLabelText("عملة برنامج الولاء"), { target: { value: "USD" } });
