@@ -124,8 +124,9 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
 
   async function savePolicy(row: ReservationBranchRow) {
     const duration = row.holdDurationMinutes;
-    if (row.policyEnabled && (!Number.isSafeInteger(duration) || duration === null || duration <= 0)) {
-      setError("أدخل مدة حجز صحيحة بالدقائق قبل تفعيل سياسة الفرع.");
+    if ((duration !== null && (!Number.isSafeInteger(duration) || duration <= 0))
+      || (row.policyEnabled && duration === null)) {
+      setError("أدخل مدة حجز صحيحة بالدقائق؛ المدة مطلوبة عند تفعيل سياسة الفرع.");
       return;
     }
 
@@ -237,8 +238,9 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
           {rows.map((row) => {
             const policyBusy = savingKey === row.branchId + ":policy";
             const accessBusy = savingKey === row.branchId + ":access";
-            const policyValid = !row.policyEnabled
-              || (Number.isSafeInteger(row.holdDurationMinutes) && row.holdDurationMinutes !== null && row.holdDurationMinutes > 0);
+            const policyValid = row.holdDurationMinutes === null
+              ? !row.policyEnabled
+              : Number.isSafeInteger(row.holdDurationMinutes) && row.holdDurationMinutes > 0;
             return (
               <article key={row.branchId} style={{ border: "1px solid var(--border, #d7e1e0)", borderRadius: 10, padding: 12, display: "grid", gap: 12 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
