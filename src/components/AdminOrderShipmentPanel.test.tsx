@@ -79,7 +79,8 @@ describe("AdminOrderShipmentPanel", () => {
       p_idempotency_key: "staff-shipment-ui-idempotency-key-0001",
     }));
     expect((await screen.findAllByText(/TRK-001/)).length).toBeGreaterThan(0);
-    expect(screen.getByText("تم تجهيز الشحنة")).toBeInTheDocument();
+    expect(screen.getByText("تم تجهيز الشحنة", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("تم تجهيز الشحنة", { selector: "p" })).toBeInTheDocument();
     expect(reads).toBe(2);
   });
 
