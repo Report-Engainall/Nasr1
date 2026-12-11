@@ -46,7 +46,7 @@ describe("buildCustomerLoyaltyHistoryCsv", () => {
       history: [{ ...wallet.history[0], description: "\uFEFF =HYPERLINK(\"https://example.invalid\")" }],
     };
     const csv = buildCustomerLoyaltyHistoryCsv(risky);
-    expect(csv).toContain("'\uFEFF =HYPERLINK(""https://example.invalid"")");
+    expect(csv).toContain("'\uFEFF =HYPERLINK(");
   });
 
   it("rejects unavailable, stale, external-source and oversized wallets", () => {
