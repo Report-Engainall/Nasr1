@@ -56,6 +56,23 @@ CREATE TABLE public.user_roles(
   role text NOT NULL,
   UNIQUE(profile_id,role)
 );
+CREATE TABLE public.authorization_capabilities(
+  capability_key text PRIMARY KEY,
+  is_active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE public.authorization_role_capabilities(
+  role text NOT NULL,
+  capability_key text NOT NULL REFERENCES public.authorization_capabilities(capability_key),
+  grant_source text NOT NULL,
+  PRIMARY KEY(role,capability_key)
+);
+CREATE TABLE public.authorization_profile_denials(
+  organization_id uuid NOT NULL,
+  profile_id uuid NOT NULL,
+  capability_key text NOT NULL,
+  is_active boolean NOT NULL DEFAULT true,
+  PRIMARY KEY(organization_id,profile_id,capability_key)
+);
 CREATE TABLE public.customers(
   id uuid PRIMARY KEY,
   organization_id uuid NOT NULL REFERENCES public.organizations(id),
@@ -127,6 +144,37 @@ AS $function$
      AND public.current_customer_id() IS NOT NULL
 $function$;
 
+CREATE OR REPLACE FUNCTION public.current_actor_has_capability(p_capability_key text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path=''
+AS $function$
+  SELECT auth.uid() IS NOT NULL
+     AND EXISTS (
+       SELECT 1
+         FROM public.profiles p
+         JOIN public.user_roles r ON r.profile_id=p.id
+         JOIN public.authorization_role_capabilities rc
+           ON rc.role=r.role AND rc.capability_key=p_capability_key
+         JOIN public.authorization_capabilities c
+           ON c.capability_key=rc.capability_key AND c.is_active
+        WHERE p.id=public.current_profile_id()
+          AND p.auth_user_id=auth.uid()
+          AND p.organization_id=public.current_organization_id()
+          AND p.is_active
+          AND NOT EXISTS (
+            SELECT 1 FROM public.authorization_profile_denials d
+             WHERE d.organization_id=p.organization_id
+               AND d.profile_id=p.id
+               AND d.capability_key=p_capability_key
+               AND d.is_active
+          )
+     )
+$function$;
+GRANT EXECUTE ON FUNCTION public.current_actor_has_capability(text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.is_staff()
 RETURNS boolean
 LANGUAGE sql
@@ -152,13 +200,19 @@ INSERT INTO public.profiles(id,auth_user_id,organization_id,is_active) VALUES
  ('30000000-0000-4000-8000-000000000001','40000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001',true),
  ('30000000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002',true),
  ('30000000-0000-4000-8000-000000000003','40000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000001',true),
- ('30000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000002',true);
+ ('30000000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000002',true),
+ ('30000000-0000-4000-8000-000000000005','40000000-0000-4000-8000-000000000005','20000000-0000-4000-8000-000000000001',true),
+ ('30000000-0000-4000-8000-000000000006','40000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000001',true),
+ ('30000000-0000-4000-8000-000000000007','40000000-0000-4000-8000-000000000007','20000000-0000-4000-8000-000000000001',true);
 
 INSERT INTO public.user_roles(profile_id,role) VALUES
  ('30000000-0000-4000-8000-000000000001','admin'),
  ('30000000-0000-4000-8000-000000000002','admin'),
  ('30000000-0000-4000-8000-000000000003','customer'),
- ('30000000-0000-4000-8000-000000000004','customer');
+ ('30000000-0000-4000-8000-000000000004','customer'),
+ ('30000000-0000-4000-8000-000000000005','manager'),
+ ('30000000-0000-4000-8000-000000000006','staff'),
+ ('30000000-0000-4000-8000-000000000007','accountant');
 
 INSERT INTO public.customers(id,organization_id,profile_id,status) VALUES
  ('50000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000003','approved'),
@@ -170,6 +224,34 @@ INSERT INTO public.orders(id,organization_id,customer_id,order_number,status) VA
  ('60000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','ORD-B-001','confirmed');
 
 \ir ../migrations/20261211110000_customer_order_shipment_tracking.sql
+
+DO $capability_catalog$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.authorization_capabilities
+     WHERE capability_key='orders.shipment.manage' AND is_active
+  ) THEN
+    RAISE EXCEPTION 'Shipment management capability must be active.';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.authorization_role_capabilities WHERE role='admin' AND capability_key='orders.shipment.manage')
+     OR NOT EXISTS (SELECT 1 FROM public.authorization_role_capabilities WHERE role='manager' AND capability_key='orders.shipment.manage')
+     OR NOT EXISTS (SELECT 1 FROM public.authorization_role_capabilities WHERE role='staff' AND capability_key='orders.shipment.manage') THEN
+    RAISE EXCEPTION 'Admin, manager and staff must receive the shipment capability.';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.authorization_role_capabilities
+     WHERE capability_key='orders.shipment.manage'
+       AND role NOT IN ('admin','manager','staff')
+  ) THEN
+    RAISE EXCEPTION 'Customer, customer-manager and accountant must not receive shipment capability.';
+  END IF;
+END
+$capability_catalog$;
+
+INSERT INTO public.authorization_profile_denials(organization_id,profile_id,capability_key,is_active)
+VALUES('20000000-0000-4000-8000-000000000001',
+       '30000000-0000-4000-8000-000000000005',
+       'orders.shipment.manage',true);
 
 SET ROLE authenticated;
 DO $staff_contract$
@@ -418,6 +500,47 @@ BEGIN
   END IF;
 END
 $side_effect_integrity$;
+
+-- An explicit profile-level denial overrides the default manager role grant.
+SET ROLE authenticated;
+DO $profile_capability_deny$
+DECLARE
+  v_rejected boolean:=false;
+BEGIN
+  PERFORM pg_catalog.set_config('app.profile_id','30000000-0000-4000-8000-000000000005',false);
+  PERFORM pg_catalog.set_config('app.organization_id','20000000-0000-4000-8000-000000000001',false);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000005',false);
+  BEGIN
+    PERFORM public.record_customer_order_shipment_event(
+      '60000000-0000-4000-8000-000000000002',
+      'prepared',
+      'manager-shipment-denied-key-001',
+      NULL,NULL,NULL,NULL,NULL,NULL
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_rejected:=true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Explicit profile denial must override the manager shipment grant.';
+  END IF;
+
+  PERFORM pg_catalog.set_config('app.profile_id','30000000-0000-4000-8000-000000000007',false);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000007',false);
+  v_rejected:=false;
+  BEGIN
+    PERFORM public.record_customer_order_shipment_event(
+      '60000000-0000-4000-8000-000000000002',
+      'prepared',
+      'accountant-shipment-no-grant-01',
+      NULL,NULL,NULL,NULL,NULL,NULL
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_rejected:=true;
+  END;
+  IF NOT v_rejected THEN
+    RAISE EXCEPTION 'Accountant role must not inherit shipment management.';
+  END IF;
+END
+$profile_capability_deny$;
+RESET ROLE;
 
 -- The timeline cannot be edited or deleted, including by an elevated SQL caller.
 DO $append_only$
