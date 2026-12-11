@@ -176,8 +176,8 @@ jobs:
             echo "::warning::Package cache returned HTTP 429; retrying after ${delay}s (attempt ${attempt}/3)."
             sleep "$delay"
           done
-      - name: Run customer device export focused Vitest acceptance
-        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx
+      - name: Run customer device and service-case focused Vitest acceptance
+        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts
       - name: Install pinned Playwright runner outside the project lockfile
         shell: bash
         run: |
@@ -756,6 +756,12 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/profile-session-isolation.spec.ts"
+      - name: Prove customer asset service request, lost-ack idempotency and foreign-tenant RLS denial in Chromium
+        timeout-minutes: 8
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/customer-asset-service-request.spec.ts"
       - name: Run finance document and operational-task print acceptance in Chromium
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
