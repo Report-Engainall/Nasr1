@@ -266,7 +266,7 @@ INSERT INTO public.warehouses(id,organization_id,branch_id,name) VALUES
  ('61000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000002','60000000-0000-4000-8000-000000000003','مستودع مؤسسة أخرى');
 
 INSERT INTO public.products(id,organization_id,name,item_code,unit,status,min_order_quantity,order_quantity_multiple) VALUES
- ('70000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','منتج اختبار الحجز','RES-001','كرتون','active',1,1),
+ ('70000000-0000-4000-8000-000000000001','20000000-0000-4000-8000-000000000001','منتج اختبار الحجز','RES-001','كرتون','active',2,2),
  ('70000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','منتج مؤسسة أخرى','RES-X','كرتون','active',1,1);
 INSERT INTO public.product_unit_conversions(organization_id,product_id,unit_name,base_units_per_unit) VALUES
  ('20000000-0000-4000-8000-000000000001','70000000-0000-4000-8000-000000000001','حبة',2);
@@ -406,6 +406,15 @@ BEGIN
   IF EXISTS(SELECT 1 FROM public.customer_item_reservations WHERE idempotency_key='customer-overstock-key-0001') THEN
     RAISE EXCEPTION 'failed overstock request left a partial reservation record';
   END IF;
+
+  v_denied:=false;
+  BEGIN
+    PERFORM public.create_customer_item_reservation(
+      '70000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',
+      1.5,'حبة','customer-multiple-key-0001'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN v_denied:=true; END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'converted base quantity bypassed product order multiple'; END IF;
 
   v_denied:=false;
   BEGIN
