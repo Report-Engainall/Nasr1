@@ -132,6 +132,8 @@
     "src/lib/customer-interaction-filter.test.ts",
     "src/lib/customer-interaction-filter.ts",
     "src/lib/customer-service-cases.ts",
+    "src/lib/customer-service-portal.ts",
+    "src/lib/customer-service-portal.reply-idempotency.test.ts",
     "src/lib/customer-service-notification-link.test.ts",
     "src/lib/customer-service-notification-link.ts",
     "src/lib/customer-shopping-lists-schedule.test.ts",
