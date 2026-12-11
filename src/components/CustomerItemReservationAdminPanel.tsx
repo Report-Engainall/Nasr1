@@ -477,7 +477,7 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
           variant="secondary"
           onClick={toggleHistory}
           disabled={historyLoading}
-          aria-expanded={historyOpen}
+          ariaLabel={historyOpen ? "إخفاء سجل حجوزات العميل" : "عرض سجل حجوزات العميل"}
         >
           <History size={15} /> {historyOpen ? "إخفاء سجل الحجوزات" : "عرض سجل الحجوزات"}
         </Button>
