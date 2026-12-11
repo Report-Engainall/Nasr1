@@ -165,6 +165,10 @@ describe("customer order detail retry", () => {
     }];
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") return {
+        data: { order_id: ORDER_ID, order_number: "ORD-RETRY-001", shipments: [] },
+        error: null,
+      };
       if (name === "save_reorder_template") return { data: templateId, error: null };
       return { data: [], error: null };
     });
@@ -231,6 +235,10 @@ describe("customer order detail retry", () => {
     }];
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "list_customer_order_amendment_history") return amendmentHistoryResult();
+      if (name === "get_customer_order_shipments") return {
+        data: { order_id: ORDER_ID, order_number: "ORD-RETRY-001", shipments: [] },
+        error: null,
+      };
       if (name === "save_reorder_template") return { data: null, error: new Error("permission denied") };
       return { data: [], error: null };
     });
