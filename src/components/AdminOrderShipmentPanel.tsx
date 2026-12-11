@@ -75,7 +75,7 @@ export function AdminOrderShipmentPanel({orderId,disabled=false}:{orderId:string
   const selected=projection?.shipments.find(s=>s.id===shipmentId)??null;
   const last=selected?.events.at(-1);
   const allowed:EventType[]=last?transitions[last.event_type]:["prepared","dispatched"];
-  useEffect(()=>{if(allowed.length&&!allowed.includes(eventType))setEventType(allowed[0]);},[allowed.join("|"),eventType]);
+  useEffect(()=>{if(allowed.length&&!allowed.includes(eventType))setEventType(allowed[0]!);},[allowed.join("|"),eventType]);
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
