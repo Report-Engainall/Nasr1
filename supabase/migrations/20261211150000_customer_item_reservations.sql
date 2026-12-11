@@ -231,6 +231,7 @@ DECLARE
   v_wh record;
   v_after numeric(15,3);
   v_override jsonb;
+  v_updated boolean;
 BEGIN
   IF p_terminal_status NOT IN ('cancelled','expired') THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='unsupported reservation release status';
@@ -261,8 +262,9 @@ BEGIN
      WHERE ib.product_id=v_res.product_id AND ib.warehouse_id=v_wh.warehouse_id
        AND ib.quantity_reserved>=v_wh.quantity
      RETURNING ib.quantity_available INTO v_after;
+    v_updated:=FOUND;
     PERFORM pg_catalog.set_config('app.customer_item_reservation_batch_override','',true);
-    IF NOT FOUND THEN
+    IF NOT v_updated THEN
       RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='customer reservation release no longer matches aggregate stock';
     END IF;
 
@@ -538,6 +540,7 @@ DECLARE
   v_wh record;
   v_allocations jsonb;
   v_after numeric(15,3);
+  v_updated boolean;
   v_result jsonb;
 BEGIN
   IF auth.uid() IS NULL OR v_profile IS NULL OR v_org IS NULL OR v_customer IS NULL
