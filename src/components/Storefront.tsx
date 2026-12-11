@@ -47,6 +47,7 @@ import { CUSTOMER_CART_SYNCED_EVENT, fetchCustomerCart, saveCustomerCart } from 
 import type { ProductWithInventory, Category, Promotion } from '@/lib/types';
 import { StorefrontAnnouncementSlider } from '@/components/StorefrontAnnouncementSlider';
 import { shouldShowCustomerHomeHub, StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
+import { CustomerItemReservationAction } from '@/components/CustomerItemReservationAction';
 import { StorefrontPromotionHighlights } from '@/components/StorefrontPromotionHighlights';
 import { selectCampaignCustomerProducts, selectFeaturedCustomerProducts, selectLatestCustomerProducts } from '@/lib/storefront-customer-discovery';
 import { StorefrontPredictiveSearch } from '@/components/StorefrontPredictiveSearch';
@@ -2279,6 +2280,12 @@ export function ProductDetail({
             </button>
             <button type="button" className={`sf-icon-action ${inCompare ? 'active' : ''}`} aria-pressed={inCompare} onClick={onCompare}><GitCompare size={18} /> {inCompare ? 'في المقارنة' : 'مقارنة'}</button>
           </div>
+          <CustomerItemReservationAction
+            productId={product.id}
+            quantity={requestedUnitQuantity}
+            unitName={selectedUnit.unit_name}
+            disabled={!requestedQuantityValid || !quantityKnown || belowMinimum}
+          />
           <div className="sf-detail-facts">
             <div><strong>الوحدة الأساسية</strong><span>{product.unit}</span></div>
             <div><strong>الحد الأدنى</strong><span>{formatNumber(product.min_order_quantity ?? 1)} {product.unit}</span></div>

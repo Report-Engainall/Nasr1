@@ -22,6 +22,7 @@ import { Route as CollectionsRouteImport } from './routes/collections'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as FinanceRouteImport } from './routes/finance'
 import { Route as LoyaltyRouteImport } from './routes/loyalty'
+import { Route as ReservationsRouteImport } from './routes/reservations'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as InvoicesRouteImport } from './routes/invoices'
@@ -152,6 +153,11 @@ const FinanceRoute = FinanceRouteImport.update({
 const LoyaltyRoute = LoyaltyRouteImport.update({
   id: '/loyalty',
   path: '/loyalty',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReservationsRoute = ReservationsRouteImport.update({
+  id: '/reservations',
+  path: '/reservations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
@@ -500,6 +506,7 @@ export interface FileRoutesByFullPath {
   '/compare': typeof CompareRoute
   '/finance': typeof FinanceRoute
   '/loyalty': typeof LoyaltyRoute
+  '/reservations': typeof ReservationsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/help': typeof HelpRoute
   '/invoices': typeof InvoicesRoute
@@ -581,6 +588,7 @@ export interface FileRoutesByTo {
   '/compare': typeof CompareRoute
   '/finance': typeof FinanceRoute
   '/loyalty': typeof LoyaltyRoute
+  '/reservations': typeof ReservationsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/help': typeof HelpRoute
   '/invoices': typeof InvoicesRoute
@@ -662,6 +670,7 @@ export interface FileRoutesById {
   '/compare': typeof CompareRoute
   '/finance': typeof FinanceRoute
   '/loyalty': typeof LoyaltyRoute
+  '/reservations': typeof ReservationsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/help': typeof HelpRoute
   '/invoices': typeof InvoicesRoute
@@ -985,6 +994,7 @@ export interface RootRouteChildren {
   CompareRoute: typeof CompareRoute
   FinanceRoute: typeof FinanceRoute
   LoyaltyRoute: typeof LoyaltyRoute
+  ReservationsRoute: typeof ReservationsRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HelpRoute: typeof HelpRoute
   InvoicesRoute: typeof InvoicesRoute
@@ -1140,6 +1150,13 @@ declare module '@tanstack/react-router' {
       path: '/loyalty'
       fullPath: '/loyalty'
       preLoaderRoute: typeof LoyaltyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reservations': {
+      id: '/reservations'
+      path: '/reservations'
+      fullPath: '/reservations'
+      preLoaderRoute: typeof ReservationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -1658,6 +1675,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompareRoute: CompareRoute,
   FinanceRoute: FinanceRoute,
   LoyaltyRoute: LoyaltyRoute,
+  ReservationsRoute: ReservationsRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HelpRoute: HelpRoute,
   InvoicesRoute: InvoicesRoute,
