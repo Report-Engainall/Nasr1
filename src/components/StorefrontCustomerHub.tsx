@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
+  Award,
   Building2,
   ClipboardList,
   PackageCheck,
@@ -151,6 +152,7 @@ const quickActions: readonly CustomerShortcut[] = [
   { to: "/orders", title: "طلباتي", description: "تابع الاعتماد والتجهيز والتسليم", icon: PackageCheck },
   { to: "/reorder", title: "إعادة الطلب", description: "قوائمك الدورية وقوالب مشترياتك", icon: ClipboardList },
   { to: "/finance", title: "مركزي المالي", description: "المصدر المالي والبيانات المصرح بها", icon: Wallet },
+  { to: "/loyalty", title: "محفظة نقاط الولاء", description: "رصيد النقاط والحركات المعتمدة لكل عملة", icon: Award },
   { to: "/company/members", title: "مستخدمو المنشأة", description: "إدارة الأعضاء وفق صلاحيات حسابك", icon: Building2 },
 ];
 
