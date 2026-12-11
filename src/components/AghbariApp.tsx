@@ -58,6 +58,7 @@ const ProductUnitConversionsEditor = lazy(async () => ({ default: (await import(
 const AdminAuditLog = lazy(async () => ({ default: (await import('@/components/AdminAuditLog')).AdminAuditLog }));
 const AdminCatalogChangeHistory = lazy(async () => ({ default: (await import('@/components/AdminCatalogChangeHistory')).AdminCatalogChangeHistory }));
 const AdminCustomer360 = lazy(async () => ({ default: (await import('@/components/AdminCustomer360')).AdminCustomer360 }));
+const CustomerLoyaltyPolicyPanel = lazy(async () => ({ default: (await import('@/components/CustomerLoyaltyPolicyPanel')).CustomerLoyaltyPolicyPanel }));
 const CustomerServiceDesk = lazy(async () => ({ default: (await import('@/components/CustomerServiceDesk')).CustomerServiceDesk }));
 const CustomerActivationInvitationDialog = lazy(async () => ({ default: (await import('@/components/CustomerActivationInvitationDialog')).CustomerActivationInvitationDialog }));
 import type { CustomerActivationCandidate } from '@/components/CustomerActivationInvitationDialog';
@@ -226,7 +227,14 @@ function AdminWorkspaceContent({
         }}
       />;
     case "customers":
-      return <Customers onNotice={onNotice} initialSearch={recordContext?.kind === "customer" ? recordContext.query : undefined} />;
+      return <>
+        <Customers onNotice={onNotice} initialSearch={recordContext?.kind === "customer" ? recordContext.query : undefined} />
+        {user.roles.includes("admin") && (
+          <Suspense fallback={<section className="panel" role="status" style={{ padding: 16 }}>جار تحميل برنامج الولاء...</section>}>
+            <CustomerLoyaltyPolicyPanel />
+          </Suspense>
+        )}
+      </>;
     case "service-desk":
       return <CustomerServiceDesk onNotice={onNotice} onOpenTask={(taskId) => {
         setNotificationTaskId(taskId);
