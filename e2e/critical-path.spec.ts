@@ -647,9 +647,18 @@ test("customer product detail returns to the exact filtered catalog context", as
     await expect(back).toBeVisible();
     await back.click();
 
-    await expect(page).toHaveURL((url) =>
-      url.pathname === "/catalog" && url.searchParams.get("available") === "1",
-    );
+    await expect(page).toHaveURL((url) => {
+      const encodedAvailable = url.searchParams.get("available");
+      let available: unknown = encodedAvailable;
+      if (encodedAvailable !== null) {
+        try {
+          available = JSON.parse(encodedAvailable) as unknown;
+        } catch {
+          // Older/plain query strings remain valid alongside TanStack's JSON string encoding.
+        }
+      }
+      return url.pathname === "/catalog" && available === "1";
+    });
     await expect(page.getByRole("checkbox", { name: "الأصناف المتاحة فقط" })).toBeChecked();
     await expect(page.getByRole("button", { name: /^عرض تفاصيل / }).first()).toBeVisible();
     expect(diagnostics.pageErrors, "Product detail navigation must not produce uncaught browser errors.").toEqual([]);
