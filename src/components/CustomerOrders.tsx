@@ -77,6 +77,7 @@ function buildCustomerReorderTemplateLines(items: CustomerOrderLine[]): Array<{ 
 import { useRefreshWhileActive } from '@/lib/use-refresh-while-active';
 import { Login } from '@/components/Login';
 import { CustomerReturnRequest } from '@/components/CustomerReturnRequest';
+import { CustomerOrderReservationLink } from '@/components/CustomerOrderReservationLink';
 
 export const STATUS_LABELS: Record<string, string> = {
   ...ORDER_STATUS_LABELS,
@@ -1182,6 +1183,11 @@ function OrderInvoiceInner({ id }: { id: string }) {
           )}
         </div>
       ) : null}
+      <CustomerOrderReservationLink
+        orderId={order.id}
+        orderStatus={order.status}
+        productIds={items.map((item) => item.product_id)}
+      />
       <article style={card} className="print-area" data-testid="customer-order-print-document" dir="rtl">
         <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #0b97a5', paddingBottom: 14 }}>
           <div><h1 style={{ margin: 0, color: '#0b7b89', fontSize: 24 }}>الأغبري</h1><small>شركة الأغبري للمواد الغذائية — صنعاء، اليمن</small></div>
