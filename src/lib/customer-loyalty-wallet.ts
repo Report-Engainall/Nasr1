@@ -132,6 +132,42 @@ export function parseCustomerLoyaltyWallet(value: unknown): CustomerLoyaltyWalle
   };
 }
 
+export interface CustomerLoyaltyPolicy {
+  currency: string;
+  pointsPerCurrencyUnit: string;
+  enabled: boolean;
+  policyRevision: number;
+  effectiveFrom: string;
+  updatedAt: string;
+}
+
+export async function fetchCustomerLoyaltyPoliciesForAdmin(): Promise<CustomerLoyaltyPolicy[]> {
+  const { data, error } = await supabase.rpc("list_customer_loyalty_policies_for_admin");
+  if (error) throw error;
+  const row = object(data, "سياسات برنامج الولاء");
+  if (row.redemption_enabled !== false || !Array.isArray(row.policies)) {
+    throw new Error("أعاد الخادم قائمة سياسات ولاء غير صالحة.");
+  }
+  return row.policies.map((value, index) => {
+    const policy = object(value, "سياسة الولاء " + (index + 1));
+    const currency = requiredText(policy.currency, "عملة السياسة");
+    const rate = pointText(policy.points_per_currency_unit, "معدل النقاط");
+    const revision = policy.policy_revision;
+    if (!CURRENCY.test(currency) || !Number.isSafeInteger(revision) || (revision as number) < 1 ||
+        typeof policy.enabled !== "boolean") {
+      throw new Error("حقول سياسة الولاء غير صالحة.");
+    }
+    return {
+      currency,
+      pointsPerCurrencyUnit: rate,
+      enabled: policy.enabled,
+      policyRevision: revision as number,
+      effectiveFrom: timestamp(policy.effective_from, "تاريخ تفعيل السياسة"),
+      updatedAt: timestamp(policy.updated_at, "آخر تحديث للسياسة"),
+    };
+  });
+}
+
 export async function fetchMyCustomerLoyaltyWallet(): Promise<CustomerLoyaltyWallet> {
   const { data, error } = await supabase.rpc("get_my_customer_loyalty_wallet");
   if (error) throw error;
