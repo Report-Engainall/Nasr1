@@ -484,7 +484,18 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
         {historyOpen ? (
           <div style={{ display: "grid", gap: 10, marginTop: 12 }} aria-label="سجل حجوزات العميل">
             {historyLoading && historyRows.length === 0 ? <Loading /> : null}
-            {historyError ? <ErrorBox message={historyError} /> : null}
+            {historyError ? (
+              <>
+                <ErrorBox message={historyError} />
+                <Button
+                  variant="outline"
+                  disabled={historyLoading}
+                  onClick={() => { void loadReservationHistory(historyRows.length === 0); }}
+                >
+                  إعادة محاولة تحميل السجل
+                </Button>
+              </>
+            ) : null}
             {!historyLoading && !historyError && historyRows.length === 0
               ? <Empty text="لا توجد حجوزات مسجلة لهذا العميل." />
               : null}
