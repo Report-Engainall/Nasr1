@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+
+const field: CSSProperties = {
+  width: "100%",
+  padding: "8px 10px",
+  borderRadius: 8,
+  border: "1px solid var(--border, #cbd5e1)",
+  background: "var(--background, #fff)",
+  font: "inherit",
+};
 import { RefreshCw, Send, Truck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
