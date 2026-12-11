@@ -14,11 +14,11 @@ import { CustomerRouteShell } from "./CustomerRouteShell";
 afterEach(() => cleanup());
 
 describe("customer route shell", () => {
-  it("exposes all 24 customer destinations and five mobile essentials on standalone pages", () => {
+  it("exposes all 25 customer destinations and five mobile essentials on standalone pages", () => {
     render(<CustomerRouteShell><div>محتوى صفحة العميل</div></CustomerRouteShell>);
 
     const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
-    expect(within(sidebar).getAllByRole("link")).toHaveLength(24);
+    expect(within(sidebar).getAllByRole("link")).toHaveLength(25);
     for (const path of [
       "/",
       "/catalog",
@@ -28,6 +28,7 @@ describe("customer route shell", () => {
       "/wishlist",
       "/compare",
       "/orders",
+      "/reservations",
       "/quotes",
       "/invoices",
       "/payments",
