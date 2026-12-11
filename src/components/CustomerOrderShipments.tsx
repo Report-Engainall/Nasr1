@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Clock3, PackageCheck, RefreshCw, Truck } from "lucide-react";
 import {
   fetchCustomerOrderShipments,
@@ -113,20 +113,6 @@ export function CustomerOrderShipments({ orderId }: { orderId: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await fetchCustomerOrderShipments(orderId);
-      setData(result);
-    } catch (cause) {
-      setData(null);
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل بيانات الشحن من الخادم.");
-    } finally {
-      setLoading(false);
-    }
-  }, [orderId]);
 
   useEffect(() => {
     let active = true;
