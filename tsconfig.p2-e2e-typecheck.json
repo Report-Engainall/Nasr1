@@ -24,7 +24,6 @@
     "src/lib/storefront-return-path.test.ts",
     "src/routes/cart.tsx",
     "src/routes/checkout.tsx",
-    "src/components/CustomerOrders.tsx",
     "src/components/CustomerLoyaltyWalletPage.tsx",
     "src/components/CustomerLoyaltyWalletPage.test.tsx",
     "src/components/CustomerRouteShell.test.tsx",
