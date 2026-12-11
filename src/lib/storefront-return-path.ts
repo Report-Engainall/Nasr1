@@ -25,7 +25,7 @@ export type StorefrontReturnFilters = {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RETURN_ORIGIN = "https://storefront-return.invalid";
 const MAX_SEARCH_LENGTH = 120;
-const CONTROL_CHARACTERS = /[\\u0000-\\u001f\\u007f]/;
+const CONTROL_CHARACTERS = /[\x00-\x1f\x7f]/;
 
 function singleParameter(params: URLSearchParams, key: string): string | null {
   const values = params.getAll(key);
