@@ -33,7 +33,7 @@ describe("buildCustomerLoyaltyHistoryCsv", () => {
     expect(csv).toContain('"2026-12-11T00:00:00.000Z"');
     expect(csv).toContain('"أحدث 2 حركة أعادها الخادم؛ ليس كشفاً كاملاً للدفتر"');
     expect(csv).toContain('"2026-12-10T12:00:00.000Z","YER","نقاط مقابل فاتورة مسددة","150.5000"');
-    expect(csv).toContain('"2026-12-10T13:00:00.000Z","YER","تسوية نقاط بسبب مرتجع معتمد","-25.0000"');
+    expect(csv).toContain('"2026-12-10T13:00:00.000Z","YER","تسوية نقاط بسبب مرتجع معتمد","\'-25.0000"');
     expect(csv).toContain("\r\n");
     expect(csv).not.toContain("customer_id");
     expect(csv).not.toContain("organization_id");
