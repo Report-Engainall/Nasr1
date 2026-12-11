@@ -378,15 +378,6 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
     v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
   ));
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-    v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
-  ));
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-    v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
-  ));
-  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
-    v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
-  ));
   SELECT * INTO v_event FROM public.customer_item_reservation_events
    WHERE organization_id=v_org AND actor_profile_id=v_profile AND idempotency_key=p_idempotency_key;
   IF FOUND THEN
@@ -463,6 +454,9 @@ BEGIN
   v_fingerprint:=pg_catalog.encode(extensions.digest(pg_catalog.jsonb_build_object(
     'customer_id',p_customer_id,'branch_id',p_branch_id,'enabled',p_enabled
   )::text,'sha256'),'hex');
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
+  ));
   SELECT * INTO v_event FROM public.customer_item_reservation_events
    WHERE organization_id=v_org AND actor_profile_id=v_profile AND idempotency_key=p_idempotency_key;
   IF FOUND THEN
@@ -747,6 +741,9 @@ BEGIN
   v_fingerprint:=pg_catalog.encode(extensions.digest(pg_catalog.jsonb_build_object(
     'reservation_id',p_reservation_id,'operation','cancel'
   )::text,'sha256'),'hex');
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
+  ));
   SELECT * INTO v_event FROM public.customer_item_reservation_events
    WHERE organization_id=v_org AND actor_profile_id=v_profile AND idempotency_key=p_idempotency_key;
   IF FOUND THEN
@@ -806,6 +803,9 @@ BEGIN
   v_fingerprint:=pg_catalog.encode(extensions.digest(pg_catalog.jsonb_build_object(
     'reservation_id',p_reservation_id,'order_id',p_order_id,'operation','link'
   )::text,'sha256'),'hex');
+  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(
+    v_org::text||':customer-item-reservation-idempotency:'||v_profile::text||':'||p_idempotency_key,0
+  ));
   SELECT * INTO v_event FROM public.customer_item_reservation_events
    WHERE organization_id=v_org AND actor_profile_id=v_profile AND idempotency_key=p_idempotency_key;
   IF FOUND THEN
