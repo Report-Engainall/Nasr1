@@ -468,7 +468,7 @@ BEGIN
 
   v_rejected:=false;
   BEGIN
-    PERFORM public.get_customer_order_shipments('60000000-0000-4000-8000-000000000002');
+    PERFORM public.get_customer_order_shipments('60000000-0000-4000-8000-000000000003');
   EXCEPTION WHEN SQLSTATE '42501' THEN v_rejected:=true;
   END;
   IF NOT v_rejected THEN
