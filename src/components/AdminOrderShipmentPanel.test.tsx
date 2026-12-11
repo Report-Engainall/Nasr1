@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { AdminOrderShipmentPanel } from "@/components/AdminOrderShipmentPanel";
 
 const { mockRpc } = vi.hoisted(() => ({ mockRpc: vi.fn() }));
@@ -106,5 +106,13 @@ describe("AdminOrderShipmentPanel", () => {
     const writeCalls = mockRpc.mock.calls.filter((call) => call[0] === "record_customer_order_shipment_event");
     expect(writeCalls).toHaveLength(2);
     expect(writeCalls[0]?.[1]).toEqual(writeCalls[1]?.[1]);
+  });
+
+  it("keeps carrier, tracking and ETA absent for an order with no source shipment", async () => {
+    mockRpc.mockResolvedValue({ data: EMPTY, error: null });
+    render(<AdminOrderShipmentPanel orderId={ORDER_ID} />);
+    await screen.findByText("لا توجد شحنات مسجلة لهذا الطلب بعد.");
+    expect(screen.queryByText(/TRK-/)).not.toBeInTheDocument();
+    expect(screen.queryByText("تم التسليم")).not.toBeInTheDocument();
   });
 });
