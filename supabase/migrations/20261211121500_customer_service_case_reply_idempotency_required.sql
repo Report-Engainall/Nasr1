@@ -1,13 +1,59 @@
--- Customer replies must always carry a client-generated idempotency key.
--- Existing legacy rows are preserved; the NOT VALID constraint blocks all new unkeyed customer writes.
+-- Customer case replies: idempotent retries after uncertain/lost RPC responses.
+-- The client key is scoped to tenant + author; the fingerprint binds it to case + customer + canonical message.
 BEGIN;
 
+ALTER TABLE public.customer_service_case_messages
+  ADD COLUMN IF NOT EXISTS idempotency_key text,
+  ADD COLUMN IF NOT EXISTS request_fingerprint text;
+
+-- Preserve historical rows, but fail closed for every newly inserted customer reply.
 ALTER TABLE public.customer_service_case_messages
   ADD CONSTRAINT customer_service_case_messages_customer_reply_key_required_check
   CHECK (
     author_side <> 'customer'
     OR (idempotency_key IS NOT NULL AND request_fingerprint IS NOT NULL)
   ) NOT VALID;
+
+DO $constraints$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+     WHERE conrelid='public.customer_service_case_messages'::regclass
+       AND conname='customer_service_case_messages_idempotency_key_check'
+  ) THEN
+    ALTER TABLE public.customer_service_case_messages
+      ADD CONSTRAINT customer_service_case_messages_idempotency_key_check
+      CHECK (idempotency_key IS NULL OR idempotency_key ~ '^[A-Za-z0-9_-]{16,128}$');
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+     WHERE conrelid='public.customer_service_case_messages'::regclass
+       AND conname='customer_service_case_messages_request_fingerprint_check'
+  ) THEN
+    ALTER TABLE public.customer_service_case_messages
+      ADD CONSTRAINT customer_service_case_messages_request_fingerprint_check
+      CHECK (
+        (idempotency_key IS NULL AND request_fingerprint IS NULL)
+        OR (
+          idempotency_key IS NOT NULL
+          AND request_fingerprint IS NOT NULL
+          AND request_fingerprint ~ '^[0-9a-f]{64}$'
+        )
+      );
+  END IF;
+END
+$constraints$;
+
+-- One idempotency key per author in a tenant, even when a caller mistakenly
+-- reuses the key for a different case. Different tenants have independent key spaces.
+CREATE UNIQUE INDEX IF NOT EXISTS customer_service_case_messages_reply_key_uidx
+  ON public.customer_service_case_messages(organization_id,author_profile_id,idempotency_key)
+  WHERE author_side='customer' AND idempotency_key IS NOT NULL;
+
+-- Replace the two-argument implementation with a backward-compatible defaulted
+-- third argument. Existing clients may omit it during rollout; updated clients
+-- must send a fresh client-generated key for retry safety.
+DROP FUNCTION IF EXISTS public.add_my_customer_service_case_message(uuid,text);
 
 CREATE OR REPLACE FUNCTION public.add_my_customer_service_case_message(
   p_case_id uuid,
@@ -190,7 +236,16 @@ BEGIN
     'replayed',false
   );
 END;
-$function$; THEN
+$function$;
+
+REVOKE ALL ON FUNCTION public.add_my_customer_service_case_message(uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.add_my_customer_service_case_message(uuid,text,text) TO authenticated;
+
+COMMENT ON FUNCTION public.add_my_customer_service_case_message(uuid,text,text) IS
+  'Tenant/customer-scoped customer reply. A mandatory client-generated idempotency key and SHA-256 payload fingerprint protect retries; unkeyed writes fail closed.';
+
+COMMIT;
+ THEN
     RAISE EXCEPTION USING ERRCODE='22023',
       MESSAGE='case message or idempotency key is invalid';
   END IF;
@@ -336,7 +391,10 @@ $function$; THEN
 END;
 $function$;
 
+REVOKE ALL ON FUNCTION public.add_my_customer_service_case_message(uuid,text,text) FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.add_my_customer_service_case_message(uuid,text,text) TO authenticated;
+
 COMMENT ON FUNCTION public.add_my_customer_service_case_message(uuid,text,text) IS
-  'Tenant/customer-scoped customer reply. A mandatory client-generated idempotency key and SHA-256 payload fingerprint protect retries; unkeyed writes fail closed.';
+  'Tenant/customer-scoped customer reply. A client-generated idempotency key replays the original message ID; key reuse with another case or message fails closed.';
 
 COMMIT;
