@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   user: null as null | { id: string; profileId: string; isStaff: boolean; roles: string[] },
@@ -51,7 +51,11 @@ const AVAILABLE_WALLET = {
   redemptionEnabled: false as const,
   asOf: "2026-12-11T01:00:00.000Z",
 };
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("customer loyalty wallet page", () => {
   beforeEach(() => {
@@ -154,6 +158,56 @@ describe("customer loyalty wallet page", () => {
     render(<CustomerLoyaltyWalletPage />);
     expect(await screen.findByText(/لم تُفعّل المنشأة برنامج نقاط/)).toBeInTheDocument();
     expect(screen.queryByText("٠")).not.toBeInTheDocument();
+  });
+
+
+  it("downloads only the recent server-returned history with its honest scope disclosure", async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:customer-loyalty-history");
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    try {
+      render(<CustomerLoyaltyWalletPage />);
+      const exportButton = await screen.findByRole("button", { name: "تصدير أحدث 50 حركة CSV" });
+      expect(exportButton).toBeEnabled();
+      fireEvent.click(exportButton);
+
+      await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+      expect(click).toHaveBeenCalledTimes(1);
+      const blob = createObjectURL.mock.calls[0][0];
+      expect(blob).toBeInstanceOf(Blob);
+      expect(blob.type).toContain("text/csv");
+      const csv = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(blob, "utf-8");
+      });
+      expect(csv.startsWith("\uFEFF")).toBe(true);
+      expect(csv).toContain('"دفتر متجر الأغبري"');
+      expect(csv).toContain('"نقاط مقابل فاتورة مسددة"');
+      expect(csv).toContain('"تسوية نقاط بسبب مرتجع معتمد"');
+      expect(csv).toContain("ليس كشفاً كاملاً للدفتر");
+      expect(csv).not.toContain("invoice_id");
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-loyalty-history"));
+      expect(await screen.findByText(/تم تصدير أحدث ٢ حركة/)).toBeInTheDocument();
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
+  it("keeps the recent-history download disabled when the server returns no movements", async () => {
+    mocks.fetchWallet.mockResolvedValue({ ...AVAILABLE_WALLET, history: [] });
+    render(<CustomerLoyaltyWalletPage />);
+    const exportButton = await screen.findByRole("button", { name: "تصدير أحدث 50 حركة CSV" });
+    expect(exportButton).toBeDisabled();
   });
 
 });
