@@ -214,6 +214,50 @@ BEGIN
 END;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.list_customer_loyalty_policies_for_admin()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path=''
+AS $function$
+DECLARE
+  v_actor uuid:=public.current_profile_id();
+  v_org uuid;
+  v_policies jsonb;
+BEGIN
+  IF auth.uid() IS NULL OR v_actor IS NULL
+     OR NOT public.current_actor_has_capability('loyalty.program.manage') THEN
+    RAISE EXCEPTION USING ERRCODE='42501',
+      MESSAGE='loyalty.program.manage capability is required';
+  END IF;
+  SELECT p.organization_id INTO v_org
+    FROM public.profiles p
+   WHERE p.id=v_actor AND p.auth_user_id=auth.uid() AND p.is_active;
+  IF v_org IS NULL THEN
+    RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='active organization profile is required';
+  END IF;
+  SELECT COALESCE(jsonb_agg(jsonb_build_object(
+    'currency',p.currency,
+    'points_per_currency_unit',p.points_per_currency_unit::text,
+    'enabled',p.enabled,
+    'policy_revision',p.policy_revision,
+    'effective_from',p.effective_from,
+    'updated_at',p.updated_at
+  ) ORDER BY p.currency),'[]'::jsonb)
+    INTO v_policies
+    FROM public.customer_loyalty_program_policies p
+   WHERE p.organization_id=v_org;
+  RETURN jsonb_build_object(
+    'policies',v_policies,
+    'redemption_enabled',false,
+    'as_of',statement_timestamp()
+  );
+END;
+$function$;
+REVOKE ALL ON FUNCTION public.list_customer_loyalty_policies_for_admin() FROM PUBLIC,anon;
+GRANT EXECUTE ON FUNCTION public.list_customer_loyalty_policies_for_admin() TO authenticated;
+
 CREATE OR REPLACE FUNCTION public.sync_customer_loyalty_invoice(
   p_invoice_id uuid,p_source_event_type text,p_source_event_id uuid,p_actor_profile_id uuid DEFAULT NULL
 )
