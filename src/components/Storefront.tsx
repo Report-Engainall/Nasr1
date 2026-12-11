@@ -2546,14 +2546,27 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       return () => { active = false; };
     }
 
+    const profileId = user.profileId;
     setDeliveryAddressesLoading(true);
     setDeliveryAddressesError('');
     void fetchCustomerAddresses().then((addresses) => {
       if (!active) return;
-      const pendingAttempt = readStoredCheckoutAttempt(user.profileId);
+      let sessionStorage: Storage | null = null;
+      try {
+        sessionStorage = window.sessionStorage;
+      } catch {
+        // Checkout submission already fails closed when its idempotency storage is unavailable.
+      }
+      if (!sessionStorage) {
+        setDeliveryAddresses(addresses);
+        setDeliveryAddressId(addresses.find((address) => address.is_default)?.id ?? addresses[0]?.id ?? '');
+        setDeliveryAddressesError('تخزين جلسة المتصفح غير متاح؛ لا يمكن ضمان استعادة عنوان الطلب أو منع تكراره. لم نسمح بإرسال الطلب.');
+        return;
+      }
+      const pendingAttempt = readStoredCheckoutAttempt(profileId);
       const restored = restoreCustomerCheckoutAddressId(
-        window.sessionStorage,
-        user.profileId,
+        sessionStorage,
+        profileId,
         addresses,
         pendingAttempt?.signature,
       );
@@ -2563,7 +2576,7 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
         setDeliveryAddressesError('عنوان محاولة الطلب السابقة لم يعد ضمن العناوين المتاحة. احتفظنا بمعرفه لإعادة المحاولة بنفس المفتاح؛ لا تغيّر تفاصيل الطلب قبل حسم المحاولة السابقة.');
       } else if (restored.status === 'stale') {
         setDeliveryAddressesError('العنوان الذي اخترته سابقًا لم يعد متاحًا لحسابك؛ اختر عنوانًا حاليًا من القائمة قبل إرسال طلب جديد.');
-      } else if (!persistCustomerCheckoutAddressId(window.sessionStorage, user.profileId, restored.addressId)) {
+      } else if (!persistCustomerCheckoutAddressId(sessionStorage, profileId, restored.addressId)) {
         setDeliveryAddressesError('تعذر حفظ اختيار عنوان التوصيل في جلسة المتصفح؛ لم نؤكد استعادة العنوان. اسمح بتخزين الجلسة ثم أعد تحميل العناوين.');
       } else {
         setDeliveryAddressesError('');
@@ -2912,7 +2925,14 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                         setDeliveryAddressesError('العنوان المختار غير موجود ضمن العناوين التي أعادها الخادم؛ لم يتم اعتماد تغييره.');
                         return;
                       }
-                      if (!user?.profileId || !persistCustomerCheckoutAddressId(window.sessionStorage, user.profileId, nextAddressId)) {
+                      let sessionStorage: Storage | null = null;
+                      try {
+                        sessionStorage = window.sessionStorage;
+                      } catch {
+                        sessionStorage = null;
+                      }
+                      if (!user?.profileId || !sessionStorage ||
+                          !persistCustomerCheckoutAddressId(sessionStorage, user.profileId, nextAddressId)) {
                         setDeliveryAddressesError('تعذر حفظ اختيار العنوان في جلسة الطلب؛ لم يتم اعتماد التغيير.');
                         return;
                       }
