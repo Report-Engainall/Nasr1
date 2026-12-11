@@ -92,7 +92,7 @@ describe("customer service export paging", () => {
         nextCursor: null,
         cases: [first, first],
       }),
-    })).rejects.toThrow(/مكرر/);
+    })).rejects.toThrow(/تكرر سجل حالة/);
 
     const repeatedCursor = { created_at: "2026-12-10T00:00:00.000Z", id: first.id };
     await expect(collectCustomerServiceExportPages({
