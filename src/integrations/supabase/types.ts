@@ -12675,15 +12675,15 @@ export type Database = {
       }
       record_customer_order_shipment_event: {
         Args: {
-          p_customer_message?: string
-          p_carrier_name?: string
-          p_estimated_delivery_at?: string
+          p_customer_message?: string | null
+          p_carrier_name?: string | null
+          p_estimated_delivery_at?: string | null
           p_event_type: string
           p_idempotency_key: string
-          p_occurred_at?: string
+          p_occurred_at?: string | null
           p_order_id: string
-          p_shipment_id?: string
-          p_tracking_reference?: string
+          p_shipment_id?: string | null
+          p_tracking_reference?: string | null
         }
         Returns: Json
       }
