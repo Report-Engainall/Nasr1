@@ -17,6 +17,7 @@
     "src/components/CustomerOrderShipments.tsx",
     "src/components/CustomerOrderShipments.test.tsx",
     "src/components/CustomerOrders.tsx",
+    "src/components/CustomerOrders.tsx",
     "src/components/CustomerLoyaltyWalletPage.tsx",
     "src/components/CustomerLoyaltyWalletPage.test.tsx",
     "src/components/CustomerRouteShell.test.tsx",
