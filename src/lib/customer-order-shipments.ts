@@ -125,19 +125,21 @@ export function parseCustomerOrderShipments(
 
 export async function fetchCustomerOrderShipments(orderId: string): Promise<CustomerOrderShipments> {
   if (!UUID.test(orderId)) throw new Error("معرّف الطلب غير صالح.");
-  let result: RpcResult;
+  let response: unknown;
   try {
-    result = await (supabase as unknown as { rpc: RpcInvoker }).rpc("get_customer_order_shipments", {
+    response = await (supabase as unknown as { rpc: RpcInvoker }).rpc("get_customer_order_shipments", {
       p_order_id: orderId,
     });
   } catch {
     throw new Error("تعذر تحميل بيانات الشحن من الخادم.");
   }
-  if (result.error) {
-    if (result.error.code === "42501") {
+  if (!isRecord(response)) throw new Error("تعذر تحميل بيانات الشحن من الخادم.");
+  const error = isRecord(response.error) ? response.error : null;
+  if (error) {
+    if (error.code === "42501") {
       throw new Error("لا تملك صلاحية عرض شحنات هذا الطلب.");
     }
     throw new Error("تعذر تحميل بيانات الشحن من الخادم.");
   }
-  return parseCustomerOrderShipments(result.data, orderId);
+  return parseCustomerOrderShipments(response.data, orderId);
 }
