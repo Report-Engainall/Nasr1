@@ -386,7 +386,7 @@ BEGIN
   );
   v_id:=(v_result->>'reservation_id')::uuid;
   IF v_result->>'status'<>'active' OR v_result->>'idempotent_replay'<>'false'
-     OR v_result->>'quantity'<>'3' OR v_result->>'unit_name'<>'حبة' THEN
+     OR (v_result->>'quantity')::numeric<>3 OR v_result->>'unit_name'<>'حبة' THEN
     RAISE EXCEPTION 'reservation response is incorrect: %',v_result;
   END IF;
   v_replay:=public.create_customer_item_reservation(
