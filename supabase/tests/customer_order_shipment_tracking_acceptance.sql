@@ -538,6 +538,17 @@ BEGIN
   IF NOT v_rejected THEN
     RAISE EXCEPTION 'Accountant role must not inherit shipment management.';
   END IF;
+
+  PERFORM pg_catalog.set_config('app.profile_id','30000000-0000-4000-8000-000000000006',false);
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000006',false);
+  IF (public.record_customer_order_shipment_event(
+    '60000000-0000-4000-8000-000000000002',
+    'prepared',
+    'staff-shipment-role-grant-key-001',
+    NULL,NULL,NULL,NULL,'تم تجهيز شحنة الطلب الثاني',NULL
+  )->>'replayed')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'A staff profile with the shipment capability must be allowed to record the shipment event.';
+  END IF;
 END
 $profile_capability_deny$;
 RESET ROLE;
