@@ -863,4 +863,4 @@ END
 $admin_reservation_history$;
 COMMIT;
 
-\echo 'PASS customer item reservations: explicit branch policy and assignment, exact sale-unit conversion, FEFO batch allocation, idempotent retry, cancel/expiry release, order-hold transfer, no double reservation, tenant isolation, explicit denial, RLS and no direct ledger access.'
+\echo 'PASS customer item reservations: explicit branch policy and assignment, admin Customer 360 keyset history, paging and tenant isolation, exact sale-unit conversion, FEFO allocation, idempotent retries, cancel/expiry release, order transfer, RLS and restricted RPC access.'
