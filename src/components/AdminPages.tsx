@@ -39,7 +39,6 @@ import { OrganizationStaffInvitations } from '@/components/OrganizationStaffInvi
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { AdminOrderShipmentPanel } from '@/components/AdminOrderShipmentPanel';
-import { AdminOrderShipmentPanel } from '@/components/AdminOrderShipmentPanel';
 import { AiGatewayOperationsPanel } from '@/components/intelligence';
 import { OnyxIntegrationSettingsPanel, WhatsAppIntegrationSettingsPanel } from '@/components/IntegrationSettingsPanels';
 
@@ -1259,10 +1258,6 @@ export function OrderDetail({ orderId, onBack, onNotice, onBlockedChange }: { or
       <p style={{ margin: '0 0 4px', color: '#536b70' }}>{[order.delivery_address_snapshot.city, order.delivery_address_snapshot.region, order.delivery_address_snapshot.postal_code].filter(Boolean).join('، ')} — {order.delivery_address_snapshot.country}</p>
       {order.delivery_address_snapshot.delivery_instructions && <p style={{ margin: '7px 0 0', color: '#536b70' }}>تعليمات المندوب: {order.delivery_address_snapshot.delivery_instructions}</p>}
     </section>}
-
-    {order && user?.roles.some((role) => ['admin','manager','staff'].includes(role)) && (
-      <AdminOrderShipmentPanel orderId={orderId} disabled={busy || blocked} />
-    )}
 
     {order && user?.roles.some((role) => ['admin','manager','staff'].includes(role)) && (
       <AdminOrderShipmentPanel orderId={orderId} disabled={busy || blocked} />
