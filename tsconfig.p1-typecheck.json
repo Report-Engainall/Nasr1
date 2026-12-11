@@ -23,6 +23,7 @@
     "src/components/AdminPages.tsx",
     "src/components/AdminOrderShipmentPanel.tsx",
     "src/components/AdminOrderShipmentPanel.test.tsx",
+    "src/integrations/supabase/types.ts",
     "src/test/admin-notifications-screen-acceptance.test.tsx",
     "src/components/AghbariApp.tsx",
     "src/components/AdminSuppliersWorkspace.tsx",
