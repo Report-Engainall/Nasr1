@@ -12,6 +12,11 @@ const mocks = vi.hoisted(() => ({
     roles: ["customer"],
   },
   tables: {} as Record<string, unknown[]>,
+  assetRangeCalls: [] as Array<[number, number]>,
+  failAssetOffset: null as number | null,
+  sessionUserId: "auth-customer",
+  sessionCalls: 0,
+  sessionSwitchAfter: 0,
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -23,12 +28,42 @@ vi.mock("@/components/CustomerDeviceChangeRequests", () => ({
 }));
 vi.mock("@/lib/supabase", () => ({
   supabase: {
+    auth: {
+      getSession: async () => {
+        mocks.sessionCalls += 1;
+        const userId = mocks.sessionSwitchAfter > 0 && mocks.sessionCalls >= mocks.sessionSwitchAfter
+          ? "other-customer"
+          : mocks.sessionUserId;
+        return { data: { session: { user: { id: userId } } }, error: null };
+      },
+    },
     from: (table: string) => {
+      let selectedColumn = "id";
       const query: Record<string, (...args: unknown[]) => unknown> = {};
       query.select = () => query;
       query.order = () => query;
-      query.range = () => Promise.resolve({ data: mocks.tables[table] ?? [], error: null });
-      query.in = () => Promise.resolve({ data: mocks.tables[table] ?? [], error: null });
+      query.range = (start = 0, end = 0) => {
+        const offset = Number(start);
+        const last = Number(end);
+        if (table === "customer_assets") mocks.assetRangeCalls.push([offset, last]);
+        if (table === "customer_assets" && mocks.failAssetOffset === offset) {
+          return Promise.resolve({ data: null, error: new Error("simulated customer asset page failure"), count: (mocks.tables[table] ?? []).length });
+        }
+        const rows = mocks.tables[table] ?? [];
+        return Promise.resolve({
+          data: rows.slice(offset, last + 1),
+          error: null,
+          count: table === "customer_assets" ? rows.length : rows.length,
+        });
+      };
+      query.in = (column, ids) => {
+        selectedColumn = String(column);
+        const allowed = new Set(Array.isArray(ids) ? ids.map(String) : []);
+        return Promise.resolve({
+          data: (mocks.tables[table] ?? []).filter((row) => allowed.has(String((row as Record<string, unknown>)[selectedColumn]))),
+          error: null,
+        });
+      };
       return query;
     },
   },
@@ -68,6 +103,11 @@ function asset(id: string, name: string, serial: string, orderId: string, invoic
 }
 
 beforeEach(() => {
+  mocks.assetRangeCalls = [];
+  mocks.failAssetOffset = null;
+  mocks.sessionUserId = "auth-customer";
+  mocks.sessionCalls = 0;
+  mocks.sessionSwitchAfter = 0;
   mocks.tables = {
     customer_assets: [
       asset(assetOneId, "ثلاجة العرض الأولى", "SER-001", orderOneId, invoiceOneId),
@@ -130,7 +170,7 @@ describe("CustomerMyDevicesPage CSV export", () => {
 
       expect(screen.getByText("ثلاجة العرض الثانية")).toBeInTheDocument();
       expect(screen.queryByText("ثلاجة العرض الأولى")).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "تصدير الأجهزة المعروضة CSV" }));
+      fireEvent.click(screen.getByRole("button", { name: "تصدير سجل الأجهزة الكامل CSV" }));
 
       await waitFor(() => expect(blobs).toHaveLength(1));
       const csv = await new Promise<string>((resolve, reject) => {
@@ -161,4 +201,91 @@ describe("CustomerMyDevicesPage CSV export", () => {
       else Reflect.deleteProperty(URL, "revokeObjectURL");
     }
   });
+
+  it("exports matching devices across every RLS page instead of only the first 50", async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const blobs: Blob[] = [];
+    const createObjectURL = vi.fn((blob: Blob) => {
+      blobs.push(blob);
+      return "blob:customer-devices-all-pages";
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: revokeObjectURL });
+
+    const ids = Array.from({ length: 52 }, (_, index) =>
+      "77777777-7777-4777-8777-" + String(index + 1).padStart(12, "0"));
+    mocks.tables.customer_assets = ids.map((id, index) =>
+      asset(id, "جهاز " + (index + 1), "SER-" + String(index + 1).padStart(3, "0"),
+        "88888888-8888-4888-8888-" + String(index + 1).padStart(12, "0"),
+        "99999999-9999-4999-8999-" + String(index + 1).padStart(12, "0")));
+    mocks.tables.products = ids.map((id, index) => ({ id, name: "صنف " + (index + 1), item_code: "ITEM-" + (index + 1) }));
+    mocks.tables.orders = ids.map((_, index) => ({
+      id: "88888888-8888-4888-8888-" + String(index + 1).padStart(12, "0"),
+      order_number: "SO-" + String(index + 1).padStart(3, "0"),
+    }));
+    mocks.tables.customer_invoices = ids.map((_, index) => ({
+      id: "99999999-9999-4999-8999-" + String(index + 1).padStart(12, "0"),
+      invoice_number: "INV-" + String(index + 1).padStart(3, "0"),
+    }));
+
+    try {
+      render(<CustomerMyDevicesPage />);
+      await screen.findByRole("heading", { name: "أجهزتي وأصولي" });
+      await waitFor(() => expect(screen.getByRole("button", { name: "تصدير سجل الأجهزة الكامل CSV" })).toBeEnabled());
+      fireEvent.click(screen.getByRole("button", { name: "تصدير سجل الأجهزة الكامل CSV" }));
+      await waitFor(() => expect(blobs).toHaveLength(1));
+      expect(mocks.assetRangeCalls).toContainEqual([50, 51]);
+
+      const csv = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(blobs[0], "utf-8");
+      });
+      expect(csv).toContain('"SER-052"');
+      expect(csv).toContain('"SO-052"');
+      expect(csv).toContain('"INV-052"');
+      expect(csv).toContain('"ITEM-52"');
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
+  it("does not download partial assets when a later RLS page fails or the session changes", async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const createObjectURL = vi.fn(() => "blob:must-not-download");
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+
+    try {
+      const ids = Array.from({ length: 52 }, (_, index) =>
+        "77777777-7777-4777-8777-" + String(index + 1).padStart(12, "0"));
+      mocks.tables.customer_assets = ids.map((id, index) =>
+        asset(id, "جهاز " + (index + 1), "SER-" + (index + 1),
+          "88888888-8888-4888-8888-" + String(index + 1).padStart(12, "0"),
+          "99999999-9999-4999-8999-" + String(index + 1).padStart(12, "0")));
+      mocks.tables.products = [];
+      mocks.tables.orders = [];
+      mocks.tables.customer_invoices = [];
+      render(<CustomerMyDevicesPage />);
+      await screen.findByRole("heading", { name: "أجهزتي وأصولي" });
+      await waitFor(() => expect(mocks.assetRangeCalls.length).toBeGreaterThan(0));
+      mocks.failAssetOffset = 50;
+      fireEvent.click(screen.getByRole("button", { name: "تصدير سجل الأجهزة الكامل CSV" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(/تعذر تحميل صفحة كاملة|simulated customer asset page failure/);
+      expect(createObjectURL).not.toHaveBeenCalled();
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
 });
