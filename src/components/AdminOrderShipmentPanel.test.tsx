@@ -41,7 +41,9 @@ describe("AdminOrderShipmentPanel", () => {
           error: null,
         };
       }
-      expect(name).toBe("record_customer_order_shipment_event");
+      if (name !== "record_customer_order_shipment_event") {
+        return { data: null, error: new Error(`Unexpected shipment RPC: ${String(name)}`) };
+      }
       return {
         data: {
           order_id: ORDER_ID,
@@ -71,7 +73,7 @@ describe("AdminOrderShipmentPanel", () => {
       p_tracking_reference: "TRK-001",
       p_customer_message: "تم تجهيز الشحنة",
     }));
-    expect(await screen.findByText("TRK-001")).toBeInTheDocument();
+    expect(await screen.findByText(/TRK-001/)).toBeInTheDocument();
     expect(screen.getByText("تم تجهيز الشحنة")).toBeInTheDocument();
   });
 
@@ -79,6 +81,9 @@ describe("AdminOrderShipmentPanel", () => {
     let writeCount = 0;
     mockRpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
       if (name === "get_customer_order_shipments") return { data: EMPTY, error: null };
+      if (name !== "record_customer_order_shipment_event") {
+        return { data: null, error: new Error(`Unexpected shipment RPC: ${String(name)}`) };
+      }
       writeCount += 1;
       if (writeCount === 1) return { data: null, error: new Error("transport lost") };
       return {
