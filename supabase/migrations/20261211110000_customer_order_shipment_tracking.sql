@@ -272,7 +272,7 @@ BEGIN
     IF NOT (
       (v_last_event_type='prepared' AND v_event_type='dispatched')
       OR (v_last_event_type='dispatched' AND v_event_type IN ('in_transit','out_for_delivery','delivered','delivery_failed'))
-      OR (v_last_event_type='in_transit' AND v_event_type IN ('in_transit','out_for_delivery','delivery_failed','returned_to_sender'))
+      OR (v_last_event_type='in_transit' AND v_event_type IN ('in_transit','out_for_delivery','delivered','delivery_failed','returned_to_sender'))
       OR (v_last_event_type='out_for_delivery' AND v_event_type IN ('delivery_attempted','delivered','delivery_failed'))
       OR (v_last_event_type='delivery_attempted' AND v_event_type IN ('out_for_delivery','delivered','delivery_failed','returned_to_sender'))
       OR (v_last_event_type='delivery_failed' AND v_event_type IN ('out_for_delivery','returned_to_sender'))
