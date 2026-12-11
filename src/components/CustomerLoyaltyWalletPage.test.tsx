@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -15,7 +16,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/components/Login", () => ({ Login: () => <div>تسجيل الدخول</div> }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ to, children, ...props }: { to: string; children: React.ReactNode; [key: string]: unknown }) =>
+  Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) =>
     <a href={to} {...props}>{children}</a>,
 }));
 vi.mock("@/lib/customer-loyalty-wallet", () => ({
@@ -70,7 +71,7 @@ describe("customer loyalty wallet page", () => {
     expect(screen.getByText("نقاط مقابل فاتورة مسددة")).toBeInTheDocument();
     expect(screen.getByText("تسوية نقاط بسبب مرتجع معتمد")).toBeInTheDocument();
     expect(screen.getByText("−١٠٠")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent("لا يوجد استبدال نقاط");
+    expect(screen.getByText(/استبدال النقاط غير متاح حالياً/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /استبدال|استخدام النقاط/ })).not.toBeInTheDocument();
     expect(mocks.fetchWallet).toHaveBeenCalledTimes(1);
   });
@@ -117,4 +118,42 @@ describe("customer loyalty wallet page", () => {
     expect(formatCustomerLoyaltyPoints("0.0001")).toBe("٠٫٠٠٠١");
     expect(formatCustomerLoyaltyPoints("-100.0000")).toBe("−١٠٠");
   });
+
+  it("clears the previous customer's wallet and reloads on an authenticated profile switch", async () => {
+    const first = { ...AVAILABLE_WALLET, wallets: [AVAILABLE_WALLET.wallets[0]], history: [] };
+    const second = { ...AVAILABLE_WALLET, wallets: [AVAILABLE_WALLET.wallets[1]], history: [] };
+    mocks.fetchWallet.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const { rerender } = render(<CustomerLoyaltyWalletPage />);
+    expect(await screen.findByText("محفظة YER")).toBeInTheDocument();
+    expect(screen.queryByText("محفظة USD")).not.toBeInTheDocument();
+
+    mocks.user = { ...CUSTOMER, id: "auth-customer-b", profileId: "profile-customer-b" };
+    mocks.sessionRevision = 2;
+    rerender(<CustomerLoyaltyWalletPage />);
+
+    expect(await screen.findByText("محفظة USD")).toBeInTheDocument();
+    expect(screen.queryByText("محفظة YER")).not.toBeInTheDocument();
+    expect(mocks.fetchWallet).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not call the wallet RPC while authentication is unresolved", () => {
+    mocks.ready = false;
+    render(<CustomerLoyaltyWalletPage />);
+    expect(screen.getByRole("status")).toHaveTextContent("جار التحقق من الحساب");
+    expect(mocks.fetchWallet).not.toHaveBeenCalled();
+  });
+
+  it("shows a policy-not-configured state without fabricating a zero balance", async () => {
+    mocks.fetchWallet.mockResolvedValue({
+      ...AVAILABLE_WALLET,
+      status: "UNAVAILABLE",
+      reason: "LOYALTY_POLICY_NOT_CONFIGURED",
+      wallets: [],
+      history: [],
+    });
+    render(<CustomerLoyaltyWalletPage />);
+    expect(await screen.findByRole("status")).toHaveTextContent("لم تُفعّل المنشأة برنامج نقاط");
+    expect(screen.queryByText("٠")).not.toBeInTheDocument();
+  });
+
 });
