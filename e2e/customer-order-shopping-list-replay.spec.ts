@@ -145,8 +145,10 @@ test("customer saves an order as one source-linked shopping list with lost-respo
     });
 
     await saveButton.click();
-    await expect(pageA.getByRole("alert"))
-      .toContainText(/تعذر حفظ قائمة المشتريات المرتبطة بالطلب|تعذر تأكيد قائمة المشتريات/, { timeout: 30_000 });
+    const saveFailure = pageA.getByRole("alert").filter({
+      hasText: /تعذر حفظ قائمة المشتريات المرتبطة بالطلب|تعذر تأكيد قائمة المشتريات/,
+    });
+    await expect(saveFailure).toContainText(/تعذر حفظ قائمة المشتريات المرتبطة بالطلب|تعذر تأكيد قائمة المشتريات/, { timeout: 30_000 });
     expect(saveCalls).toBe(1);
 
     const committedRows = await sql.unsafe(
