@@ -157,6 +157,128 @@ describe("CustomerItemReservationAdminPanel", () => {
     ).not.toBeInTheDocument());
   });
 
+  it("shows paged, server-backed reservation history with the exact customer cursor", async () => {
+    const firstCursor = {
+      created_at: "2026-12-11T10:00:00.000Z",
+      id: "90000000-0000-4000-8000-000000000011",
+    };
+    let pageCalls = 0;
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "get_admin_customer_item_reservation_settings") {
+        return { data: workspace, error: null };
+      }
+      if (name === "get_admin_customer_item_reservations") {
+        pageCalls += 1;
+        if (pageCalls === 1) {
+          return {
+            data: {
+              customer_id: customerId,
+              reservations: [{
+                reservation_id: "90000000-0000-4000-8000-000000000010",
+                product_id: "70000000-0000-4000-8000-000000000001",
+                product_name: "منتج اختبار الحجز",
+                item_code: "RES-001",
+                branch_id: branchId,
+                branch_name: "فرع صنعاء",
+                quantity: 3,
+                unit_name: "حبة",
+                status: "converted",
+                created_at: "2026-12-11T10:01:00.000Z",
+                expires_at: "2026-12-11T10:31:00.000Z",
+                finished_at: "2026-12-11T10:02:00.000Z",
+                linked_order_id: "91000000-0000-4000-8000-000000000010",
+                order_number: "RES-ORDER-10",
+              }],
+              has_more: true,
+              next_cursor: firstCursor,
+            },
+            error: null,
+          };
+        }
+        return {
+          data: {
+            customer_id: customerId,
+            reservations: [{
+              reservation_id: "90000000-0000-4000-8000-000000000009",
+              product_id: "70000000-0000-4000-8000-000000000001",
+              product_name: "منتج اختبار الحجز",
+              item_code: "RES-001",
+              branch_id: branchId,
+              branch_name: "فرع صنعاء",
+              quantity: 1,
+              unit_name: "حبة",
+              status: "expired",
+              created_at: "2026-12-11T09:00:00.000Z",
+              expires_at: "2026-12-11T09:30:00.000Z",
+              finished_at: "2026-12-11T09:30:00.000Z",
+              linked_order_id: null,
+              order_number: null,
+            }],
+            has_more: false,
+            next_cursor: null,
+          },
+          error: null,
+        };
+      }
+      throw new Error("Unexpected RPC: " + name + " " + JSON.stringify(args));
+    });
+
+    render(<CustomerItemReservationAdminPanel customerId={customerId} />);
+    await screen.findByText("فرع صنعاء");
+    fireEvent.click(screen.getByRole("button", { name: "عرض سجل الحجوزات" }));
+
+    expect(await screen.findByText("منتج اختبار الحجز")).toBeInTheDocument();
+    expect(screen.getByText("مرتبط بطلب")).toBeInTheDocument();
+    expect(screen.getByText("RES-ORDER-10")).toBeInTheDocument();
+
+    const loadMore = await screen.findByRole("button", { name: "تحميل المزيد من الحجوزات" });
+    fireEvent.click(loadMore);
+    expect(await screen.findByText("منتهي")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "تحميل المزيد من الحجوزات" })).not.toBeInTheDocument();
+
+    const calls = mocks.rpc.mock.calls.filter((call) => call[0] === "get_admin_customer_item_reservations");
+    expect(pageCalls).toBe(2);
+    expect(calls[0][1]).toEqual({
+      p_customer_id: customerId,
+      p_limit: 25,
+      p_before_created_at: null,
+      p_before_id: null,
+    });
+    expect(calls[1][1]).toEqual({
+      p_customer_id: customerId,
+      p_limit: 25,
+      p_before_created_at: firstCursor.created_at,
+      p_before_id: firstCursor.id,
+    });
+  });
+
+  it("rejects reservation history returned for a different customer", async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "get_admin_customer_item_reservation_settings") {
+        return { data: workspace, error: null };
+      }
+      if (name === "get_admin_customer_item_reservations") {
+        return {
+          data: {
+            customer_id: "50000000-0000-4000-8000-000000000099",
+            reservations: [],
+            has_more: false,
+            next_cursor: null,
+          },
+          error: null,
+        };
+      }
+      throw new Error("Unexpected RPC: " + name);
+    });
+
+    render(<CustomerItemReservationAdminPanel customerId={customerId} />);
+    await screen.findByText("فرع صنعاء");
+    fireEvent.click(screen.getByRole("button", { name: "عرض سجل الحجوزات" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("لا تخص العميل الحالي");
+    expect(screen.queryByText("منتج اختبار الحجز")).not.toBeInTheDocument();
+  });
+
   it("rejects a readback for a different customer instead of rendering foreign branch data", async () => {
     mocks.rpc.mockResolvedValue({
       data: { ...workspace, customer_id: "50000000-0000-4000-8000-000000000099" },
