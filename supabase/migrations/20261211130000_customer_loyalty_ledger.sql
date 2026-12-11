@@ -223,7 +223,7 @@ DECLARE
   v_invoice public.customer_invoices%ROWTYPE;
   v_binding public.customer_financial_source_bindings%ROWTYPE;
   v_policy public.customer_loyalty_program_policies%ROWTYPE;
-  v_paid numeric(15,2);v_credits numeric(15,2);v_eligible numeric(15,2);
+  v_paid numeric(15,2);v_credits numeric(15,2);v_eligible numeric(15,2);v_last_paid_at timestamptz;
   v_target numeric(18,4):=0;v_existing numeric(18,4):=0;v_delta numeric(18,4);
 BEGIN
   IF p_invoice_id IS NULL OR p_source_event_id IS NULL
@@ -242,7 +242,7 @@ BEGIN
    WHERE p.organization_id=v_invoice.organization_id AND p.currency=v_invoice.currency AND p.enabled;
   IF NOT FOUND THEN RETURN; END IF;
 
-  SELECT COALESCE(sum(cp.amount),0)::numeric(15,2) INTO v_paid
+  SELECT COALESCE(sum(cp.amount),0)::numeric(15,2),max(cp.paid_at) INTO v_paid,v_last_paid_at
     FROM public.customer_payments cp
    WHERE cp.organization_id=v_invoice.organization_id AND cp.customer_id=v_invoice.customer_id AND cp.invoice_id=v_invoice.id;
   SELECT COALESCE(sum(cm.total_amount),0)::numeric(15,2) INTO v_credits
@@ -256,6 +256,9 @@ BEGIN
   SELECT COALESCE(sum(l.points_delta),0)::numeric(18,4) INTO v_existing
     FROM public.customer_loyalty_ledger l
    WHERE l.organization_id=v_invoice.organization_id AND l.customer_id=v_invoice.customer_id AND l.invoice_id=v_invoice.id;
+  -- The active policy is not retroactive: an already-settled invoice earns nothing
+  -- until a new post-policy payment event occurs. Existing earned points remain adjustable.
+  IF v_existing=0 AND (v_last_paid_at IS NULL OR v_last_paid_at<v_policy.effective_from) THEN RETURN; END IF;
   v_delta:=v_target-v_existing;
   IF v_delta=0 THEN RETURN; END IF;
   INSERT INTO public.customer_loyalty_ledger(
