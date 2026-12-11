@@ -179,6 +179,8 @@ function CustomerMyDevicesWorkspace() {
     setLoading(true);
     setError("");
     setWarning("");
+    setExportError("");
+    setExportNotice("");
 
     try {
       // RLS derives the active customer and organization from the verified server session.
@@ -471,7 +473,7 @@ function CustomerMyDevicesWorkspace() {
               type="search"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="ابحث في الأجهزة المحمّلة بالاسم أو الشركة أو الموديل أو الرقم التسلسلي أو رقم المصدر"
+              placeholder="ابحث في أجهزتك بالاسم أو الشركة أو الموديل أو الرقم التسلسلي أو رقم المصدر"
               className="w-full rounded-lg border bg-background py-2.5 pr-10 pl-3 text-sm"
               maxLength={120}
             />
