@@ -322,12 +322,13 @@ describe("CustomerServicePortal financial service requests", () => {
     });
     expect(click).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-service-cases");
-    expect(await screen.findByText(/تم تصدير 1 حالة/)).toBeInTheDocument();
+    expect(await screen.findByText(/تم تصدير/)).toHaveTextContent("تم تصدير ١ حالة");
   });
 
   it("does not download a partial service export when a cursor page fails", async () => {
     const createObjectURL = vi.fn(() => "blob:must-not-download");
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    mocks.fetchPage.mockResolvedValue({ ...emptyPage, totalCount: 1, cases: [{ id: "a0000000-0000-4000-8000-000000000203", caseCode: "SRV-2026-0017", caseType: "inquiry", subject: "استفسار", description: "تفاصيل", priority: "medium", status: "open", createdAt: "2026-11-20T08:00:00.000Z", updatedAt: "2026-11-20T08:00:00.000Z", responseDueAt: "2026-11-20T12:00:00.000Z", resolutionDueAt: "2026-11-23T08:00:00.000Z", firstResponseAt: null, resolvedAt: null, closedAt: null, canReply: true, messages: [] }] });
     mocks.fetchAllForExport.mockRejectedValue(new Error("لم تكتمل صفحات سجل الحالات"));
     render(<CustomerServicePortal />);
     const exportButton = await screen.findByRole("button", { name: "تصدير السجل الكامل CSV" });
