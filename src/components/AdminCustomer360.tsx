@@ -16,6 +16,7 @@ import { fetchCustomerRetentionReport } from '@/lib/customer-retention-client';
 import type { CustomerRetentionReport } from '@/lib/intelligence/customer-retention';
 import { CustomerServiceCases } from '@/components/CustomerServiceCases';
 import { CustomerAssetsPanel } from '@/components/CustomerAssetsPanel';
+import { CustomerItemReservationAdminPanel } from '@/components/CustomerItemReservationAdminPanel';
 import { CustomerFinancialSourceNotice } from '@/components/CustomerFinancialSourceNotice';
 import { canReadCustomerAppLedger, fetchCustomerFinancialSourceChangeHistoryPage, fetchStaffCustomerFinancialSource, isSameCustomerFinancialSourceVersion, requestCustomerFinancialSourceChange, reviewCustomerFinancialSourceChange, type CustomerFinancialSource, type CustomerFinancialSourceMode, type CustomerFinancialSourceChangeHistoryItem, type CustomerFinancialSourceChangeHistoryCursor, type CustomerFinancialSourceReviewDecision } from '@/lib/customer-financial-source';
 
@@ -1440,6 +1441,7 @@ export function AdminCustomer360({ customer, onClose }: { customer: Pick<Custome
         onPrint={printCustomer360}
       />
       <CustomerFinancialSourceNotice source={currentFinancialSource} loading={currentCustomerLoading} error={currentFinancialSourceError} />
+      {!currentCustomerLoading && !error ? <CustomerItemReservationAdminPanel customerId={customer.id} /> : null}
       {currentFinancialSource && currentFinancialSource.source_status === 'active' && !currentCustomerLoading ? (
         <CustomerFinancialSourceChangeRequestPanel
           key={customer.id}
