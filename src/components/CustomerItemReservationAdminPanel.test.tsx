@@ -104,6 +104,47 @@ describe("CustomerItemReservationAdminPanel", () => {
     expect(await screen.findByRole("status")).toHaveTextContent("تم إسناد الفرع فرع صنعاء إلى العميل.");
   });
 
+  it("replays a policy change after a lost response with the same idempotency key", async () => {
+    let attempts = 0;
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "get_admin_customer_item_reservation_settings") {
+        return { data: workspace, error: null };
+      }
+      if (name === "set_customer_item_reservation_policy") {
+        attempts += 1;
+        if (attempts === 1) return { data: null, error: { message: "network lost" } };
+        return {
+          data: {
+            branch_id: branchId,
+            enabled: true,
+            hold_duration_minutes: 45,
+            policy_revision: 2,
+          },
+          error: null,
+        };
+      }
+      throw new Error("Unexpected RPC: " + name);
+    });
+
+    render(<CustomerItemReservationAdminPanel customerId={customerId} />);
+    await screen.findByText("فرع صنعاء");
+    fireEvent.click(screen.getByRole("checkbox", { name: "تفعيل سياسة حجز الأصناف في هذا الفرع" }));
+    fireEvent.change(screen.getByLabelText("مدة الحجز بالدقائق — فرع صنعاء"), {
+      target: { value: "45" },
+    });
+    const save = screen.getByRole("button", { name: "حفظ سياسة الفرع" });
+    fireEvent.click(save);
+    expect(await screen.findByRole("alert")).toHaveTextContent("network lost");
+    fireEvent.click(save);
+
+    await waitFor(() => expect(attempts).toBe(2));
+    const policyCalls = mocks.rpc.mock.calls.filter((call) =>
+      call[0] === "set_customer_item_reservation_policy");
+    expect(policyCalls).toHaveLength(2);
+    expect(policyCalls[0][1].p_idempotency_key).toBe(policyCalls[1][1].p_idempotency_key);
+    expect(await screen.findByRole("status")).toHaveTextContent("تم حفظ سياسة الحجز للفرع فرع صنعاء");
+  });
+
   it("hides the admin panel when the server denies the reservation capability", async () => {
     mocks.rpc.mockResolvedValue({
       data: null,
