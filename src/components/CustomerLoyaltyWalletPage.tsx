@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Award, Clock3, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
+import { Award, Clock3, Download, RefreshCw, ShieldCheck, Wallet } from "lucide-react";
+import { buildCustomerLoyaltyHistoryCsv } from "@/lib/customer-loyalty-wallet-export";
 import { Login } from "@/components/Login";
 import { useAuth } from "@/lib/auth";
 import {
@@ -58,6 +59,30 @@ function CustomerLoyaltyWalletWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+  const [exportError, setExportError] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
+
+  function exportRecentHistory() {
+    if (!wallet || wallet.status !== "AVAILABLE" || wallet.history.length === 0) return;
+    setExportError("");
+    setExportNotice("");
+    try {
+      const csv = buildCustomerLoyaltyHistoryCsv(wallet);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = window.URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "aghbari-loyalty-recent-history-" + new Date().toISOString().slice(0, 10) + ".csv";
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+      setExportNotice("تم تصدير أحدث " + wallet.history.length.toLocaleString("ar-YE") + " حركة أعادها الخادم؛ الملف لا يمثل كشفاً كاملاً للدفتر.");
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير الحركات؛ لم يُنشأ ملف.");
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -174,8 +199,20 @@ function CustomerLoyaltyWalletWorkspace() {
                 <h2 id="customer-loyalty-history-heading" className="m-0 text-lg font-bold">سجل حركات النقاط</h2>
                 <p className="mb-0 mt-1 text-sm text-muted-foreground">أحدث 50 حركة معتمدة، كما أعادها دفتر الولاء.</p>
               </div>
-              <span className="text-xs text-muted-foreground">لقطة: {formatTimestamp(wallet.asOf)} UTC</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-xs text-muted-foreground">لقطة: {formatTimestamp(wallet.asOf)} UTC</span>
+                <button
+                  type="button"
+                  className="btn secondary inline-flex items-center gap-2"
+                  disabled={wallet.history.length === 0}
+                  onClick={exportRecentHistory}
+                >
+                  <Download size={15} /> تصدير أحدث 50 حركة CSV
+                </button>
+              </div>
             </div>
+            {exportError ? <p role="alert" className="mt-3 text-sm text-destructive">{exportError}</p> : null}
+            {exportNotice ? <p role="status" className="mt-3 text-sm text-muted-foreground">{exportNotice}</p> : null}
             {wallet.history.length === 0 ? (
               <p className="mb-0 mt-5 text-center text-sm text-muted-foreground" role="status">
                 لا توجد حركات نقاط مسجلة بعد.
