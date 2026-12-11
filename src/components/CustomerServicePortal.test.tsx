@@ -7,6 +7,7 @@ import { CustomerServicePortal } from "./CustomerServicePortal";
 const mocks = vi.hoisted(() => ({
   fetchContext: vi.fn(),
   fetchPage: vi.fn(),
+  fetchAllForExport: vi.fn(),
   createCase: vi.fn(),
   addMessage: vi.fn(),
   newRequestKey: vi.fn(),
@@ -28,6 +29,7 @@ vi.mock("@/lib/customer-service-portal", () => ({
   addMyCustomerServiceCaseMessage: mocks.addMessage,
   createMyCustomerServiceCase: mocks.createCase,
   fetchMyCustomerServiceCasesPage: mocks.fetchPage,
+  fetchAllMyCustomerServiceCasesForExport: mocks.fetchAllForExport,
   fetchMyCustomerServicePortalContext: mocks.fetchContext,
   newCustomerServicePortalRequestKey: mocks.newRequestKey,
   fetchMyCustomerAssetServiceContext: mocks.fetchAssetService,
@@ -53,6 +55,7 @@ beforeEach(() => {
   window.history.replaceState({}, "", "/service-cases");
   mocks.fetchContext.mockResolvedValue(customerContext);
   mocks.fetchPage.mockResolvedValue(emptyPage);
+  mocks.fetchAllForExport.mockResolvedValue({ asOf: "2026-11-28T00:00:00.000Z", cases: [] });
   mocks.createCase.mockResolvedValue({
     id: "a0000000-0000-4000-8000-000000000102",
     caseCode: "SRV-2026-0001",
@@ -71,6 +74,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   window.history.replaceState({}, "", "/");
 });
@@ -271,4 +276,65 @@ describe("CustomerServicePortal financial service requests", () => {
     expect(screen.queryByRole("button", { name: "طلب كشف حساب لفترة" })).not.toBeInTheDocument();
     expect(mocks.createCase).not.toHaveBeenCalled();
   });
+
+  it("exports the complete server-filtered service history through the visible CSV action", async () => {
+    const item = {
+      id: "a0000000-0000-4000-8000-000000000201",
+      caseCode: "SRV-2026-0015",
+      caseType: "delivery_issue" as const,
+      subject: "تأخر التوصيل",
+      description: "لم تصل الشحنة",
+      priority: "high" as const,
+      status: "waiting_customer" as const,
+      createdAt: "2026-11-20T08:00:00.000Z",
+      updatedAt: "2026-11-21T08:00:00.000Z",
+      responseDueAt: "2026-11-20T12:00:00.000Z",
+      resolutionDueAt: "2026-11-23T08:00:00.000Z",
+      firstResponseAt: "2026-11-20T09:00:00.000Z",
+      resolvedAt: null,
+      closedAt: null,
+      canReply: true,
+      messages: [{
+        id: "a0000000-0000-4000-8000-000000000202",
+        message: "أرسل صورة الشحنة",
+        authorSide: "staff" as const,
+        authorName: "فريق الأغبري",
+        createdAt: "2026-11-20T09:00:00.000Z",
+      }],
+    };
+    mocks.fetchPage.mockResolvedValue({ ...emptyPage, totalCount: 1, cases: [item] });
+    mocks.fetchAllForExport.mockResolvedValue({ asOf: "2026-11-28T00:00:00.000Z", cases: [item] });
+    const createObjectURL = vi.fn(() => "blob:customer-service-cases");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+
+    render(<CustomerServicePortal />);
+    const exportButton = await screen.findByRole("button", { name: "تصدير السجل الكامل CSV" });
+    expect(exportButton).toBeEnabled();
+    fireEvent.click(exportButton);
+
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledTimes(1));
+    expect(mocks.fetchAllForExport).toHaveBeenCalledWith({
+      search: "",
+      status: null,
+      caseType: null,
+    });
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-service-cases");
+    expect(await screen.findByText(/تم تصدير/)).toHaveTextContent("تم تصدير ١ حالة");
+  });
+
+  it("does not download a partial service export when a cursor page fails", async () => {
+    const createObjectURL = vi.fn(() => "blob:must-not-download");
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    mocks.fetchPage.mockResolvedValue({ ...emptyPage, totalCount: 1, cases: [{ id: "a0000000-0000-4000-8000-000000000203", caseCode: "SRV-2026-0017", caseType: "inquiry", subject: "استفسار", description: "تفاصيل", priority: "medium", status: "open", createdAt: "2026-11-20T08:00:00.000Z", updatedAt: "2026-11-20T08:00:00.000Z", responseDueAt: "2026-11-20T12:00:00.000Z", resolutionDueAt: "2026-11-23T08:00:00.000Z", firstResponseAt: null, resolvedAt: null, closedAt: null, canReply: true, messages: [] }] });
+    mocks.fetchAllForExport.mockRejectedValue(new Error("لم تكتمل صفحات سجل الحالات"));
+    render(<CustomerServicePortal />);
+    const exportButton = await screen.findByRole("button", { name: "تصدير السجل الكامل CSV" });
+    fireEvent.click(exportButton);
+    expect(await screen.findByRole("alert")).toHaveTextContent("لم تكتمل صفحات سجل الحالات");
+    expect(createObjectURL).not.toHaveBeenCalled();
+  });
+
 });
