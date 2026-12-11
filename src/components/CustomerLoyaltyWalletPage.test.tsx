@@ -181,7 +181,16 @@ describe("customer loyalty wallet page", () => {
       const blob = createObjectURL.mock.calls[0][0];
       expect(blob).toBeInstanceOf(Blob);
       expect(blob.type).toContain("text/csv");
-      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (reader.result instanceof ArrayBuffer) resolve(reader.result);
+          else reject(new Error("تعذر قراءة بايتات ملف CSV."));
+        };
+        reader.onerror = () => reject(reader.error ?? new Error("تعذر قراءة ملف CSV."));
+        reader.readAsArrayBuffer(blob);
+      });
+      const bytes = new Uint8Array(buffer);
       expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
       const csv = new TextDecoder("utf-8").decode(bytes.slice(3));
       expect(csv).toContain('"دفتر متجر الأغبري"');
