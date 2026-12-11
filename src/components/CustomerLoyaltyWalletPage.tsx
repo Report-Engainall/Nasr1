@@ -34,9 +34,10 @@ export function formatCustomerLoyaltyPoints(value: string): string {
   const unsigned = negative ? value.slice(1) : value;
   const [integer, fraction = ""] = unsigned.split(".");
   const grouped = new Intl.NumberFormat("ar-YE").format(BigInt(integer));
-  const localizedFraction = fraction.replace(/[0-9]/g, (digit) =>
+  const normalizedFraction = fraction.replace(/0+$/u, "");
+  const localizedFraction = normalizedFraction.replace(/[0-9]/g, (digit) =>
     new Intl.NumberFormat("ar-YE", { useGrouping: false }).format(Number(digit)),
-  ).replace(/0+$/u, "");
+  );
   return (negative ? "−" : "") + grouped + (localizedFraction ? "٫" + localizedFraction : "");
 }
 
