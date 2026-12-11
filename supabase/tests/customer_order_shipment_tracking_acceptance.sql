@@ -58,6 +58,15 @@ CREATE TABLE public.user_roles(
 );
 CREATE TABLE public.authorization_capabilities(
   capability_key text PRIMARY KEY,
+  domain text NOT NULL,
+  resource text NOT NULL,
+  action text NOT NULL,
+  sensitivity text NOT NULL,
+  scope_kind text NOT NULL,
+  approval_mode text NOT NULL DEFAULT 'none',
+  separation_of_duties boolean NOT NULL DEFAULT false,
+  state_requirements jsonb NOT NULL DEFAULT '{}'::jsonb,
+  legacy_operation_id text UNIQUE,
   is_active boolean NOT NULL DEFAULT true
 );
 CREATE TABLE public.authorization_role_capabilities(
