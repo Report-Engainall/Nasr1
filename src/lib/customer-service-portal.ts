@@ -241,6 +241,74 @@ export async function fetchMyCustomerServiceCasesPage(input: {
   return readCustomerServicePortalPage(data);
 }
 
+export async function fetchAllMyCustomerServiceCasesForExport(input: {
+  search?: string | null;
+  status?: CustomerServiceCaseStatus | null;
+  caseType?: CustomerServiceCaseType | null;
+} = {}): Promise<{ asOf: string; cases: CustomerServicePortalCase[] }> {
+  const initialContext = await fetchMyCustomerServicePortalContext();
+  if (!initialContext.canRead) throw new Error("لا تملك صلاحية تصدير سجل حالات خدمة هذه الشركة.");
+
+  const filters = {
+    search: (input.search ?? "").trim().slice(0, 120),
+    status: input.status ?? null,
+    caseType: input.caseType ?? null,
+  };
+  const exported: CustomerServicePortalCase[] = [];
+  const seen = new Set<string>();
+  let cursor: CustomerServicePortalCursor | null = null;
+  let expectedCount: number | null = null;
+  let asOf = "";
+  let pages = 0;
+
+  do {
+    const page = await fetchMyCustomerServiceCasesPage({
+      limit: 50,
+      cursor,
+      ...filters,
+    });
+    if (expectedCount === null) {
+      expectedCount = page.totalCount;
+      asOf = page.asOf;
+      if (expectedCount > 5000) {
+        throw new Error("يتجاوز سجل الحالات حد التصدير الآمن البالغ 5000 حالة؛ استخدم مرشحًا أضيق.");
+      }
+    } else if (page.totalCount !== expectedCount) {
+      throw new Error("تغير عدد الحالات أثناء التصدير؛ لم يُنشأ ملف جزئي. حدّث السجل وأعد المحاولة.");
+    }
+
+    for (const item of page.cases) {
+      if (seen.has(item.id)) throw new Error("تكرر سجل حالة أثناء التصدير؛ لم يُنشأ ملف غير مكتمل.");
+      seen.add(item.id);
+      exported.push(item);
+    }
+
+    if (exported.length > 5000) {
+      throw new Error("يتجاوز سجل الحالات حد التصدير الآمن البالغ 5000 حالة.");
+    }
+    if (!page.hasMore) break;
+    if (!page.nextCursor) throw new Error("تعذر متابعة صفحات سجل الحالات؛ لم يُنشأ ملف جزئي.");
+
+    const nextKey = page.nextCursor.created_at + "|" + page.nextCursor.id;
+    const currentKey = cursor ? cursor.created_at + "|" + cursor.id : null;
+    if (nextKey === currentKey) throw new Error("لم يتقدم مؤشر سجل الحالات؛ أوقفنا التصدير لمنع التكرار.");
+    cursor = page.nextCursor;
+    pages += 1;
+    if (pages > 100) throw new Error("تجاوز تصدير سجل الحالات عدد الصفحات المسموح.");
+  } while (true);
+
+  if (exported.length !== (expectedCount ?? 0)) {
+    throw new Error("لم تكتمل صفحات سجل الحالات؛ لم يُنشأ ملف ناقص.");
+  }
+
+  const finalContext = await fetchMyCustomerServicePortalContext();
+  if (!finalContext.canRead || finalContext.customerId !== initialContext.customerId) {
+    throw new Error("تغير حساب العميل أو صلاحياته أثناء التصدير؛ أوقفنا إنشاء الملف.");
+  }
+
+  return { asOf, cases: exported };
+}
+
 export async function fetchMyCustomerServiceCases(limit = 50): Promise<CustomerServicePortalCase[]> {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new Error("حجم قائمة حالات العميل غير صالح.");
