@@ -283,6 +283,31 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
         return { mode: 'paged', identityKey: storefrontIdentityKey, search: debouncedQuery, categoryId: activeCat || null, availableOnly, brandId: brandId || null, unit: unit || null, priceDisplayableOnly, ...page };
       }
 
+      if (view === 'product' && initialProductId) {
+        // Product routes must use the same authenticated, tenant-scoped RPC projection
+        // as the catalogue. The legacy full-table fetch can fail under customer RLS and
+        // must never be a reason to show a product that was visible in the catalogue.
+        const productPage = await fetchStorefrontCatalogPage({
+          search: '',
+          categoryId: null,
+          page: 1,
+          pageSize: 1,
+          availableOnly: false,
+          productId: initialProductId,
+        });
+        if (productPage.items.length !== 1 || productPage.items[0]?.id !== initialProductId) {
+          throw new Error('المنتج غير منشور أو غير متاح ضمن مؤسسة المتجر الحالية.');
+        }
+        let sessionUserAfter: string | null;
+        try {
+          sessionUserAfter = await readSessionUserId();
+        } catch {
+          throw new Error('تعذر إعادة التحقق من جلسة المستخدم بعد تحميل تفاصيل المنتج.');
+        }
+        assertLiveIdentity(sessionUserAfter, 'after');
+        return { mode: 'full', items: productPage.items, identityKey: storefrontIdentityKey, publicCacheable: false };
+      }
+
       const items = await fetchProducts();
       let sessionUserAfter: string | null;
       try {
@@ -292,7 +317,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
       }
       assertLiveIdentity(sessionUserAfter, 'after');
       return { mode: 'full', items, identityKey: storefrontIdentityKey, publicCacheable: anonymousContext };
-    }, [view, catalogPage, debouncedQuery, activeCat, availableOnly, brandId, unit, priceDisplayableOnly, initialView, storefrontIdentityKey]);
+    }, [view, catalogPage, debouncedQuery, activeCat, availableOnly, brandId, unit, priceDisplayableOnly, initialView, initialProductId, storefrontIdentityKey]);
   // useFetch retains its previous result while a new request is pending or fails.
   // Only use data produced under the current session/role identity.
   const snapshotMatchesIdentity = productSnapshot?.identityKey === storefrontIdentityKey;
