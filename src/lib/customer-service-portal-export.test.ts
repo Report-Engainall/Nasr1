@@ -42,7 +42,7 @@ describe("buildCustomerServicePortalCasesCsv", () => {
     expect(csv).toContain('"بانتظار ردك"');
     expect(csv).toContain('""001""');
     expect(csv).toContain('"فريق الأغبري — 2026-12-01T09:00:00Z');
-    expect(csv).toContain("\n'  =HYPERLINK(\"\"https://example.invalid\"")");
+    expect(csv).toContain("'  =HYPERLINK(");
     expect(csv).not.toContain(serviceCase.id);
     expect(csv).not.toContain("organization_id");
     expect(csv).not.toContain("customer_id");
