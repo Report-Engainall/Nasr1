@@ -17,8 +17,6 @@ DECLARE
   v_reservations jsonb;
   v_has_more boolean;
   v_next_cursor jsonb;
-  v_before_events integer;
-  v_after_events integer;
 BEGIN
   IF auth.uid() IS NULL OR v_profile IS NULL OR v_org IS NULL
      OR NOT public.current_actor_has_capability('inventory.customer_reservation.manage') THEN
@@ -46,11 +44,6 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='42501',
       MESSAGE='customer is outside the current organization';
   END IF;
-
-  SELECT count(*)::integer INTO v_before_events
-    FROM public.customer_item_reservation_events
-   WHERE organization_id=v_org
-     AND customer_id=p_customer_id;
 
   WITH candidates AS MATERIALIZED (
     SELECT
@@ -123,15 +116,6 @@ BEGIN
        LIMIT 1
     )
     INTO v_reservations,v_has_more,v_next_cursor;
-
-  SELECT count(*)::integer INTO v_after_events
-    FROM public.customer_item_reservation_events
-   WHERE organization_id=v_org
-     AND customer_id=p_customer_id;
-
-  IF v_after_events<>v_before_events THEN
-    RAISE EXCEPTION 'reservation history read unexpectedly wrote audit events';
-  END IF;
 
   RETURN pg_catalog.jsonb_build_object(
     'customer_id',p_customer_id,
