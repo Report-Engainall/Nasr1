@@ -104,7 +104,18 @@ describe("customer order detail real route acceptance", () => {
     mocks.user = null;
     mocks.selectCalls.length = 0;
     mocks.results = {};
-    mocks.rpc.mockReset();
+    mocks.rpc.mockReset().mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "get_customer_order_shipments") {
+        const orderId = typeof args.p_order_id === "string"
+          ? args.p_order_id
+          : "33333333-3333-4333-8333-333333333333";
+        return {
+          data: { order_id: orderId, order_number: "ORDER-DETAIL-TEST", shipments: [] },
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    });
     mocks.from.mockReset().mockImplementation((table: string) => makeQuery(table));
   });
 
