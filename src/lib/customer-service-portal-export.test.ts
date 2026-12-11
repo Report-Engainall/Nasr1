@@ -36,7 +36,7 @@ const serviceCase: CustomerServicePortalCase = {
 describe("buildCustomerServicePortalCasesCsv", () => {
   it("exports all customer-visible case fields and public conversation without internal identifiers", () => {
     const csv = buildCustomerServicePortalCasesCsv([serviceCase]);
-    expect(csv.startsWith("\\uFEFF\"رقم الحالة\"")).toBe(true);
+    expect(csv.startsWith("\uFEFF\"رقم الحالة\"")).toBe(true);
     expect(csv).toContain('"SRV-2026-0012"');
     expect(csv).toContain('"مشكلة تسليم"');
     expect(csv).toContain('"بانتظار ردك"');
@@ -48,23 +48,23 @@ describe("buildCustomerServicePortalCasesCsv", () => {
     expect(csv).not.toContain("customer_id");
     expect(csv).not.toContain("profile_id");
     expect(csv).not.toContain("ملاحظة داخلية");
-    expect(csv).toContain("\\r\\n");
+    expect(csv).toContain("\r\n");
   });
 
   it("neutralizes spreadsheet formulas after spaces, BOM and zero-width characters", () => {
     const risky = {
       ...serviceCase,
-      subject: "\\uFEFF+SUM(1,1)",
-      description: "\\u200B@external",
+      subject: "\uFEFF+SUM(1,1)",
+      description: "\u200B@external",
     };
     const csv = buildCustomerServicePortalCasesCsv([risky]);
-    expect(csv).toContain("'\\uFEFF+SUM(1,1)");
-    expect(csv).toContain("'\\u200B@external");
+    expect(csv).toContain("'\uFEFF+SUM(1,1)");
+    expect(csv).toContain("'\u200B@external");
   });
 
   it("supports an empty filtered result with headers only", () => {
     const csv = buildCustomerServicePortalCasesCsv([]);
-    expect(csv.split("\\r\\n")).toHaveLength(2);
+    expect(csv.split("\r\n")).toHaveLength(2);
   });
 
   it("rejects malformed customer-visible messages and unreasonable output size", () => {
