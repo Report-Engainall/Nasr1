@@ -185,7 +185,7 @@ describe("customer reservations page", () => {
     await waitFor(() => expect(mocks.cancelReservation).toHaveBeenCalledTimes(2));
     expect(mocks.cancelReservation.mock.calls[0][1]).toBe(mocks.cancelReservation.mock.calls[1][1]);
     expect(await screen.findByText("أكد الخادم إلغاء الحجز وتحرير الكمية.")).toBeInTheDocument();
-    expect(screen.getByText("ملغى")).toBeInTheDocument();
+    expect(await screen.findByText("ملغى")).toBeInTheDocument();
   });
 
   it("denies staff accounts and does not fetch another customer's reservation history", () => {
