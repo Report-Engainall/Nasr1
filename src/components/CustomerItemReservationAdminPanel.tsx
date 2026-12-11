@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CalendarClock, History, RefreshCw, ShieldCheck } from "lucide-react";
 import { Button, Empty, ErrorBox, Loading } from "@/components/AdminPages";
 import { supabase } from "@/lib/supabase";
@@ -180,6 +180,7 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
   const [historyRows, setHistoryRows] = useState<ReservationHistoryRow[]>([]);
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyCursor, setHistoryCursor] = useState<ReservationHistoryCursor | null>(null);
+  const historyScope = useRef(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -212,6 +213,7 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
 
   const loadReservationHistory = useCallback(async (reset: boolean) => {
     if (!reset && !historyCursor) return;
+    const requestScope = historyScope.current;
     setHistoryLoading(true);
     setHistoryError("");
     try {
@@ -226,17 +228,29 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
       );
       if (rpcError) throw new Error(rpcError.message || "تعذر تحميل سجل حجوزات العميل.");
       const page = parseAdminReservationHistory(data, customerId);
+      if (requestScope !== historyScope.current) return;
       setHistoryRows((current) => reset ? page.rows : [...current, ...page.rows]);
       setHistoryHasMore(page.hasMore);
       setHistoryCursor(page.nextCursor);
     } catch (cause) {
-      setHistoryError(cause instanceof Error ? cause.message : "تعذر تحميل سجل حجوزات العميل.");
+      if (requestScope === historyScope.current) {
+        setHistoryError(cause instanceof Error ? cause.message : "تعذر تحميل سجل حجوزات العميل.");
+      }
     } finally {
-      setHistoryLoading(false);
+      if (requestScope === historyScope.current) setHistoryLoading(false);
     }
   }, [customerId, historyCursor]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    historyScope.current += 1;
+    setHistoryOpen(false);
+    setHistoryRows([]);
+    setHistoryHasMore(false);
+    setHistoryCursor(null);
+    setHistoryError("");
+    setHistoryLoading(false);
+    void load();
+  }, [load]);
 
   function toggleHistory() {
     const next = !historyOpen;
