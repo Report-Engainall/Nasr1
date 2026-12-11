@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { CalendarClock, RefreshCw, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { CalendarClock, History, RefreshCw, ShieldCheck } from "lucide-react";
 import { Button, Empty, ErrorBox, Loading } from "@/components/AdminPages";
 import { supabase } from "@/lib/supabase";
 
@@ -15,6 +15,28 @@ type ReservationBranchRow = {
 };
 
 type JsonRecord = Record<string, unknown>;
+
+type ReservationHistoryRow = {
+  reservationId: string;
+  productName: string;
+  itemCode: string | null;
+  branchName: string;
+  quantity: number;
+  unitName: string;
+  status: "active" | "cancelled" | "expired" | "converted";
+  createdAt: string;
+  expiresAt: string;
+  finishedAt: string | null;
+  orderNumber: string | null;
+};
+
+type ReservationHistoryCursor = { createdAt: string; id: string };
+
+type ReservationHistoryPage = {
+  rows: ReservationHistoryRow[];
+  hasMore: boolean;
+  nextCursor: ReservationHistoryCursor | null;
+};
 
 function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -67,6 +89,84 @@ function readJsonRecord(value: unknown, errorMessage: string): JsonRecord {
   return payload;
 }
 
+function parseAdminReservationHistory(value: unknown, expectedCustomerId: string): ReservationHistoryPage {
+  const payload = readJsonRecord(value, "أعاد الخادم سجل حجوزات غير صالح.");
+  if (payload.customer_id !== expectedCustomerId || !Array.isArray(payload.reservations)
+    || typeof payload.has_more !== "boolean") {
+    throw new Error("أعاد الخادم حجوزات لا تخص العميل الحالي أو صفحة غير مكتملة.");
+  }
+
+  const rows = payload.reservations.map((item): ReservationHistoryRow => {
+    if (!isRecord(item)
+      || typeof item.reservation_id !== "string"
+      || typeof item.product_name !== "string"
+      || typeof item.branch_name !== "string"
+      || typeof item.unit_name !== "string"
+      || typeof item.quantity !== "number"
+      || !Number.isFinite(item.quantity)
+      || item.quantity <= 0
+      || !["active", "cancelled", "expired", "converted"].includes(String(item.status))
+      || typeof item.created_at !== "string"
+      || Number.isNaN(Date.parse(item.created_at))
+      || typeof item.expires_at !== "string"
+      || Number.isNaN(Date.parse(item.expires_at))) {
+      throw new Error("تعذر التحقق من أحد سجلات الحجز المعروضة.");
+    }
+
+    const itemCode = item.item_code;
+    const finishedAt = item.finished_at;
+    const orderNumber = item.order_number;
+    if ((itemCode !== null && typeof itemCode !== "string")
+      || (finishedAt !== null && (typeof finishedAt !== "string" || Number.isNaN(Date.parse(finishedAt))))
+      || (orderNumber !== null && typeof orderNumber !== "string")) {
+      throw new Error("أعاد الخادم بيانات مرجعية غير صالحة لسجل الحجز.");
+    }
+
+    return {
+      reservationId: item.reservation_id,
+      productName: item.product_name,
+      itemCode: typeof itemCode === "string" ? itemCode : null,
+      branchName: item.branch_name,
+      quantity: item.quantity,
+      unitName: item.unit_name,
+      status: item.status as ReservationHistoryRow["status"],
+      createdAt: item.created_at,
+      expiresAt: item.expires_at,
+      finishedAt: typeof finishedAt === "string" ? finishedAt : null,
+      orderNumber: typeof orderNumber === "string" ? orderNumber : null,
+    };
+  });
+
+  let nextCursor: ReservationHistoryCursor | null = null;
+  if (payload.has_more) {
+    if (!isRecord(payload.next_cursor)
+      || typeof payload.next_cursor.created_at !== "string"
+      || Number.isNaN(Date.parse(payload.next_cursor.created_at))
+      || typeof payload.next_cursor.id !== "string") {
+      throw new Error("أعاد الخادم مؤشر متابعة غير صالح لسجل الحجوزات.");
+    }
+    nextCursor = { createdAt: payload.next_cursor.created_at, id: payload.next_cursor.id };
+  } else if (payload.next_cursor !== null) {
+    throw new Error("أعاد الخادم مؤشر متابعة غير متوقع لسجل الحجوزات.");
+  }
+
+  return { rows, hasMore: payload.has_more, nextCursor };
+}
+
+const reservationStatusLabels: Record<ReservationHistoryRow["status"], string> = {
+  active: "نشط",
+  cancelled: "ملغى",
+  expired: "منتهي",
+  converted: "مرتبط بطلب",
+};
+
+function formatReservationDate(value: string): string {
+  return new Intl.DateTimeFormat("ar-YE", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
 export function CustomerItemReservationAdminPanel({ customerId }: { customerId: string }) {
   const [rows, setRows] = useState<ReservationBranchRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -74,6 +174,13 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const [historyRows, setHistoryRows] = useState<ReservationHistoryRow[]>([]);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
+  const [historyCursor, setHistoryCursor] = useState<ReservationHistoryCursor | null>(null);
+  const historyScope = useRef(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,7 +211,62 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
     }
   }, [customerId]);
 
-  useEffect(() => { void load(); }, [load]);
+  const loadReservationHistory = useCallback(async (reset: boolean) => {
+    if (!reset && !historyCursor) return;
+    const requestScope = historyScope.current;
+    setHistoryLoading(true);
+    setHistoryError("");
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        "get_admin_customer_item_reservations",
+        {
+          p_customer_id: customerId,
+          p_limit: 25,
+          p_before_created_at: reset ? null : historyCursor?.createdAt ?? null,
+          p_before_id: reset ? null : historyCursor?.id ?? null,
+        },
+      );
+      if (rpcError) throw new Error(rpcError.message || "تعذر تحميل سجل حجوزات العميل.");
+      const page = parseAdminReservationHistory(data, customerId);
+      if (requestScope !== historyScope.current) return;
+      setHistoryRows((current) => reset ? page.rows : [...current, ...page.rows]);
+      setHistoryHasMore(page.hasMore);
+      setHistoryCursor(page.nextCursor);
+    } catch (cause) {
+      if (requestScope === historyScope.current) {
+        setHistoryError(cause instanceof Error ? cause.message : "تعذر تحميل سجل حجوزات العميل.");
+      }
+    } finally {
+      if (requestScope === historyScope.current) setHistoryLoading(false);
+    }
+  }, [customerId, historyCursor]);
+
+  useEffect(() => {
+    historyScope.current += 1;
+    setRows([]);
+    setHidden(false);
+    setLoading(true);
+    setError("");
+    setNotice("");
+    setHistoryOpen(false);
+    setHistoryRows([]);
+    setHistoryHasMore(false);
+    setHistoryCursor(null);
+    setHistoryError("");
+    setHistoryLoading(false);
+    void load();
+  }, [load]);
+
+  function toggleHistory() {
+    const next = !historyOpen;
+    setHistoryOpen(next);
+    if (next) {
+      setHistoryRows([]);
+      setHistoryCursor(null);
+      setHistoryHasMore(false);
+      void loadReservationHistory(true);
+    }
+  }
 
   function updateRow(
     branchId: string,
@@ -315,6 +477,71 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
           })}
         </div>
       )}
+      <div style={{ borderTop: "1px solid var(--border, #d7e1e0)", paddingTop: 14, marginTop: 14 }}>
+        <Button
+          variant="secondary"
+          onClick={toggleHistory}
+          disabled={historyLoading}
+          ariaLabel={historyOpen ? "إخفاء سجل حجوزات العميل" : "عرض سجل حجوزات العميل"}
+        >
+          <History size={15} /> {historyOpen ? "إخفاء سجل الحجوزات" : "عرض سجل الحجوزات"}
+        </Button>
+        {historyOpen ? (
+          <div style={{ display: "grid", gap: 10, marginTop: 12 }} aria-label="سجل حجوزات العميل">
+            {historyLoading && historyRows.length === 0 ? <Loading /> : null}
+            {historyError ? (
+              <>
+                <ErrorBox message={historyError} />
+                <Button
+                  variant="outline"
+                  disabled={historyLoading}
+                  onClick={() => { void loadReservationHistory(historyRows.length === 0); }}
+                >
+                  إعادة محاولة تحميل السجل
+                </Button>
+              </>
+            ) : null}
+            {!historyLoading && !historyError && historyRows.length === 0
+              ? <Empty text="لا توجد حجوزات مسجلة لهذا العميل." />
+              : null}
+            {historyRows.map((reservation) => (
+              <article
+                key={reservation.reservationId}
+                style={{
+                  border: "1px solid var(--border, #d7e1e0)",
+                  borderRadius: 10,
+                  padding: 12,
+                  display: "grid",
+                  gap: 7,
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <strong>{reservation.productName}</strong>
+                  <small className="badge">{reservationStatusLabels[reservation.status]}</small>
+                </div>
+                <div className="report-note" style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px" }}>
+                  {reservation.itemCode ? <span>رمز الصنف: {reservation.itemCode}</span> : null}
+                  <span>الفرع: {reservation.branchName}</span>
+                  <span>الكمية: {new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 3 }).format(reservation.quantity)} {reservation.unitName}</span>
+                  <span>تاريخ الطلب: {formatReservationDate(reservation.createdAt)}</span>
+                  <span>ينتهي: {formatReservationDate(reservation.expiresAt)}</span>
+                  {reservation.orderNumber ? <span>رقم الطلب: {reservation.orderNumber}</span> : null}
+                  {reservation.finishedAt ? <span>انتهى في: {formatReservationDate(reservation.finishedAt)}</span> : null}
+                </div>
+              </article>
+            ))}
+            {historyHasMore ? (
+              <Button
+                variant="outline"
+                disabled={historyLoading || !historyCursor}
+                onClick={() => { void loadReservationHistory(false); }}
+              >
+                {historyLoading ? "جارٍ التحميل…" : "تحميل المزيد من الحجوزات"}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
       {error && rows.length > 0 ? <ErrorBox message={error} /> : null}
       {notice ? <p role="status" className="report-note">{notice}</p> : null}
     </section>
