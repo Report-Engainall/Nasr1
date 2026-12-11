@@ -78,4 +78,17 @@ describe("safe storefront return navigation", () => {
       priceDisplayableOnly: false,
     })).toBe("/");
   });
+
+  it("removes search values containing decoded control characters", () => {
+    expect(resolveStorefrontReturnTarget("/catalog?q=rice%00stale&unit=carton")).toEqual({
+      pathname: "/catalog",
+      search: { unit: "carton" },
+    });
+  });
+
+  it("does not reuse a duplicated or administrative from parameter on a product route", () => {
+    const productPath = "/product/33333333-3333-4333-8333-333333333333";
+    expect(buildStorefrontReturnPath(productPath, "?from=%2Fadmin")).toBe("/");
+    expect(buildStorefrontReturnPath(productPath, "?from=%2Fstore&from=%2Fadmin")).toBe("/");
+  });
 });
