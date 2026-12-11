@@ -555,9 +555,17 @@ function CustomerMyDevicesWorkspace() {
                     الرقم التسلسلي: {asset.serial_number || "غير مسجل"}
                   </p>
                 </div>
-                <span className="rounded-full border px-3 py-1.5 text-xs font-semibold">
-                  {STATUS_LABELS[asset.status] ?? "حالة غير معروفة"}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full border px-3 py-1.5 text-xs font-semibold">
+                    {STATUS_LABELS[asset.status] ?? "حالة غير معروفة"}
+                  </span>
+                  <a
+                    href={"/service-cases?request=asset_service&asset_id=" + encodeURIComponent(asset.id)}
+                    className="btn secondary inline-flex items-center gap-2"
+                  >
+                    <Wrench size={15} /> فتح طلب خدمة لهذا الجهاز
+                  </a>
+                </div>
               </div>
 
               <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5">

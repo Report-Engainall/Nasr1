@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   createCase: vi.fn(),
   addMessage: vi.fn(),
   newRequestKey: vi.fn(),
+  fetchAssetService: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -29,6 +30,7 @@ vi.mock("@/lib/customer-service-portal", () => ({
   fetchMyCustomerServiceCasesPage: mocks.fetchPage,
   fetchMyCustomerServicePortalContext: mocks.fetchContext,
   newCustomerServicePortalRequestKey: mocks.newRequestKey,
+  fetchMyCustomerAssetServiceContext: mocks.fetchAssetService,
 }));
 
 const customerContext = {
@@ -56,6 +58,16 @@ beforeEach(() => {
     caseCode: "SRV-2026-0001",
   });
   mocks.newRequestKey.mockReturnValue("customer-request-key-0001");
+  mocks.fetchAssetService.mockResolvedValue({
+    assetName: "ثلاجة العرض الأولى",
+    manufacturer: "شركة الأجهزة",
+    model: "M-100",
+    serialNumber: "SER-001",
+    warrantyProvider: "المورد",
+    warrantyReference: "WR-001",
+    warrantyStartDate: "2026-11-01",
+    warrantyEndDate: "2027-11-01",
+  });
 });
 afterEach(() => {
   cleanup();
@@ -64,6 +76,27 @@ afterEach(() => {
 });
 
 describe("CustomerServicePortal financial service requests", () => {
+  it("keeps server-granted case creation available when the case-list read RPC fails", async () => {
+    mocks.fetchPage.mockRejectedValueOnce(new Error("case page read temporarily failed"));
+    render(<CustomerServicePortal />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "تعذر تحميل قائمة حالات الخدمة حاليًا",
+    );
+    expect(screen.getByRole("button", { name: "طلب مراجعة الرصيد" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "طلب مراجعة الرصيد" }));
+    fireEvent.click(screen.getByRole("button", { name: "إرسال الطلب المالي" }));
+
+    await waitFor(() => expect(mocks.createCase).toHaveBeenCalledTimes(1));
+    expect(mocks.createCase).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: "customer-request-key-0001",
+      caseType: "service_request",
+      subject: "طلب مراجعة رصيد الحساب",
+    }));
+    expect(screen.getByText(/تم فتح الحالة SRV-2026-0001/)).toBeInTheDocument();
+    expect(mocks.fetchContext).toHaveBeenCalledTimes(2);
+  });
+
   it("creates a balance-review case through the customer-scoped service request RPC", async () => {
     render(<CustomerServicePortal />);
     await screen.findByRole("button", { name: "طلب مراجعة الرصيد" });
@@ -178,6 +211,54 @@ describe("CustomerServicePortal financial service requests", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("رابط مراجعة المستند غير صالح أو ناقص");
     expect(screen.getByLabelText("موضوع الحالة")).toHaveValue("");
+    expect(mocks.createCase).not.toHaveBeenCalled();
+  });
+
+
+  it("creates a service case from an asset link only after the RLS-scoped asset read succeeds", async () => {
+    const assetId = "11111111-1111-4111-8111-111111111111";
+    window.history.replaceState({}, "", "/service-cases?request=asset_service&asset_id=" + assetId);
+    render(<CustomerServicePortal />);
+
+    expect(await screen.findByText(/تم التحقق من «ثلاجة العرض الأولى»/)).toBeInTheDocument();
+    expect(mocks.fetchAssetService).toHaveBeenCalledWith(assetId);
+    expect(screen.getByLabelText("موضوع الحالة")).toHaveValue("طلب خدمة للجهاز ثلاجة العرض الأولى");
+    const description = screen.getByLabelText("التفاصيل");
+    expect((description as HTMLTextAreaElement).value).toContain("الرقم التسلسلي: SER-001");
+    fireEvent.change(description, { target: { value: "أرجو فحص الجهاز؛ توجد مشكلة في التبريد." } });
+    fireEvent.click(screen.getByRole("button", { name: "إرسال طلب خدمة الجهاز" }));
+
+    await waitFor(() => expect(mocks.createCase).toHaveBeenCalledTimes(1));
+    expect(mocks.createCase).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: "customer-request-key-0001",
+      caseType: "service_request",
+      priority: "medium",
+      subject: "طلب خدمة للجهاز ثلاجة العرض الأولى",
+      description: "أرجو فحص الجهاز؛ توجد مشكلة في التبريد.",
+    }));
+    expect(screen.getByText(/تم فتح طلب الخدمة SRV-2026-0001/)).toBeInTheDocument();
+  });
+
+  it("fails closed and blocks case creation when the linked asset is not visible to this customer", async () => {
+    const assetId = "22222222-2222-4222-8222-222222222222";
+    mocks.fetchAssetService.mockRejectedValue(new Error("لم يُعثر على جهاز مطابق ضمن الأصول المسموح بها لحسابك."));
+    window.history.replaceState({}, "", "/service-cases?request=asset_service&asset_id=" + assetId);
+    render(<CustomerServicePortal />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("لم يُعثر على جهاز مطابق");
+    expect(mocks.fetchAssetService).toHaveBeenCalledWith(assetId);
+    expect(screen.getByRole("button", { name: "إرسال طلب خدمة الجهاز" })).toBeDisabled();
+    expect(mocks.createCase).not.toHaveBeenCalled();
+  });
+
+  it("rejects duplicate or malformed asset-service parameters before querying or creating", async () => {
+    const assetId = "11111111-1111-4111-8111-111111111111";
+    window.history.replaceState({}, "", "/service-cases?request=asset_service&request=asset_service&asset_id=" + assetId);
+    render(<CustomerServicePortal />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("رابط طلب خدمة الجهاز غير صالح");
+    expect(mocks.fetchAssetService).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "فتح الحالة" })).toBeDisabled();
     expect(mocks.createCase).not.toHaveBeenCalled();
   });
 

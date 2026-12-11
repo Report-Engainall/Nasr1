@@ -1,9 +1,10 @@
-import { useCallback,useEffect,useRef,useState,type FormEvent } from "react";
+import { useCallback,useEffect,useMemo,useRef,useState,type FormEvent } from "react";
 import { useLocation } from "@tanstack/react-router";
 import { AlertCircle,CheckCircle2,Clock3,Headphones,MessageCircle,Plus,RefreshCw,Send,ShieldCheck } from "lucide-react";
 import { Login } from "@/components/Login";
 import { useAuth } from "@/lib/auth";
-import { addMyCustomerServiceCaseMessage,createMyCustomerServiceCase,fetchMyCustomerServiceCasesPage,fetchMyCustomerServicePortalContext,newCustomerServicePortalRequestKey,type CustomerServicePortalCase,type CustomerServicePortalMessage,type CustomerServicePortalCursor } from "@/lib/customer-service-portal";
+import { addMyCustomerServiceCaseMessage,createMyCustomerServiceCase,fetchMyCustomerAssetServiceContext,fetchMyCustomerServiceCasesPage,fetchMyCustomerServicePortalContext,newCustomerServicePortalRequestKey,type CustomerServicePortalCase,type CustomerServicePortalMessage,type CustomerServicePortalCursor } from "@/lib/customer-service-portal";
+import { buildCustomerAssetServiceRequestDraft,readCustomerAssetServiceRequestSearch,type CustomerAssetServiceContext } from "@/lib/customer-asset-service-request";
 import type { CustomerServiceCasePriority,CustomerServiceCaseStatus,CustomerServiceCaseType } from "@/lib/customer-service-cases";
 import { getCustomerServiceCaseCodeFromSearch } from "@/lib/customer-service-notification-link";
 import { isSameCustomerExternalStatementSourceAsOf } from "@/lib/customer-external-statement";
@@ -117,6 +118,7 @@ function PortalCaseCard({item,canReply,onReply}:{item:CustomerServicePortalCase;
 
 function Workspace(){
  const location=useLocation();
+ const assetServiceRequest=useMemo(()=>readCustomerAssetServiceRequestSearch(location.searchStr),[location.searchStr]);
  const linkedCaseCode=getCustomerServiceCaseCodeFromSearch(location.searchStr);
  const requestedDocumentReview=readCustomerDocumentReviewContext(location.searchStr);
  const documentReviewLinkRequested=new URLSearchParams(location.searchStr.startsWith("?")?location.searchStr.slice(1):location.searchStr).getAll("request").includes("document_review");
@@ -129,6 +131,10 @@ function Workspace(){
  const[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const[draft,setDraft]=useState(initialDraft),[requestKey,setRequestKey]=useState(()=>newCustomerServicePortalRequestKey());
  const[financialRequestIntent,setFinancialRequestIntent]=useState<CustomerFinancialRequestIntent|null>(()=>requestedFinancialIntent);
+ const[assetServiceContext,setAssetServiceContext]=useState<CustomerAssetServiceContext|null>(null);
+ const[assetServiceLoading,setAssetServiceLoading]=useState(false);
+ const[assetServiceError,setAssetServiceError]=useState("");
+ const[assetServiceSubmitted,setAssetServiceSubmitted]=useState(false);
  const[documentReviewContext,setDocumentReviewContext]=useState<CustomerDocumentReviewContext|null>(()=>requestedDocumentReview);
  const[invalidDocumentReviewLink,setInvalidDocumentReviewLink]=useState(()=>documentReviewLinkRequested&&!requestedDocumentReview);
  const[statementPeriodFrom,setStatementPeriodFrom]=useState("");
@@ -158,21 +164,62 @@ function Workspace(){
   setRequestKey(newCustomerServicePortalRequestKey());
   setError("");
  },[location.searchStr]);
+ useEffect(()=>{
+  let active=true;
+  setAssetServiceContext(null);
+  setAssetServiceSubmitted(false);
+  setAssetServiceError(assetServiceRequest.kind==="invalid"?assetServiceRequest.message:"");
+  if(assetServiceRequest.kind!=="valid"){
+   setAssetServiceLoading(false);
+   return ()=>{active=false;};
+  }
+  setAssetServiceLoading(true);
+  void fetchMyCustomerAssetServiceContext(assetServiceRequest.assetId).then(asset=>{
+   if(!active)return;
+   const prefilled=buildCustomerAssetServiceRequestDraft(asset);
+   setAssetServiceContext(asset);
+   setFinancialRequestIntent(null);
+   setDocumentReviewContext(null);
+   setInvalidDocumentReviewLink(false);
+   setDraft({caseType:"service_request",priority:"medium",...prefilled});
+   setRequestKey(newCustomerServicePortalRequestKey());
+  }).catch(cause=>{
+   if(active){
+    setAssetServiceContext(null);
+    setAssetServiceError(cause instanceof Error?cause.message:"تعذر التحقق من الجهاز ضمن أصول حسابك.");
+   }
+  }).finally(()=>{if(active)setAssetServiceLoading(false);});
+  return ()=>{active=false;};
+ },[assetServiceRequest,location.searchStr]);
  const load=useCallback(async()=>{
   const id=++requestId.current,cursor=cursorStack.current[page]??null;
   if(page>0&&!cursor){setError("مؤشر صفحة حالات الخدمة غير متاح؛ أعد إلى الصفحة الأولى.");setLoading(false);return;}
   setLoading(true);setError("");
+  let contextReady=false;
   try{
    const ctx=await fetchMyCustomerServicePortalContext();
-   if(!ctx.canRead)throw new Error("لا تملك صلاحية الاطلاع على حالات خدمة هذه الشركة.");
-   const result=await fetchMyCustomerServiceCasesPage({limit:50,cursor,search:appliedSearch,status:appliedStatus,caseType:appliedType});
    if(id!==requestId.current)return;
+   if(!ctx.canRead)throw new Error("لا تملك صلاحية الاطلاع على حالات خدمة هذه الشركة.");
+   contextReady=true;
    setCompany(ctx.companyName);setCanCreate(ctx.canCreate);setCanReply(ctx.canReply);
-   setCases(result.cases);setTotalCount(result.totalCount);setHasMore(result.hasMore);
-   cursorStack.current=cursorStack.current.slice(0,page+1);
-   if(result.hasMore&&result.nextCursor)cursorStack.current[page+1]=result.nextCursor;
-  }catch(cause){if(id===requestId.current){setCases([]);setTotalCount(0);setHasMore(false);setError(cause instanceof Error?cause.message:"تعذر تحميل بوابة خدمة العملاء.");}}
-  finally{if(id===requestId.current)setLoading(false);}
+   try{
+    const result=await fetchMyCustomerServiceCasesPage({limit:50,cursor,search:appliedSearch,status:appliedStatus,caseType:appliedType});
+    if(id!==requestId.current)return;
+    setCases(result.cases);setTotalCount(result.totalCount);setHasMore(result.hasMore);
+    cursorStack.current=cursorStack.current.slice(0,page+1);
+    if(result.hasMore&&result.nextCursor)cursorStack.current[page+1]=result.nextCursor;
+   }catch(cause){
+    if(id!==requestId.current)return;
+    setCases([]);setTotalCount(0);setHasMore(false);
+    setError("تعذر تحميل قائمة حالات الخدمة حاليًا. يمكنك إرسال حالة جديدة حسب صلاحيات حسابك، ثم إعادة المحاولة لعرض الحالات السابقة.");
+   }
+  }catch(cause){
+   if(id===requestId.current){
+    if(!contextReady){setCompany("");setCanCreate(false);setCanReply(false);}
+    setCases([]);setTotalCount(0);setHasMore(false);
+    setError(cause instanceof Error?cause.message:"تعذر تحميل بوابة خدمة العملاء.");
+   }
+  }finally{if(id===requestId.current)setLoading(false);}
  },[page,appliedSearch,appliedStatus,appliedType]);
  useEffect(()=>{void load();return()=>{requestId.current++;};},[load]);
  function change<K extends keyof typeof initialDraft>(key:K,value:(typeof initialDraft)[K]){setDraft(d=>({...d,[key]:value}));setRequestKey(newCustomerServicePortalRequestKey());}
@@ -191,6 +238,14 @@ function Workspace(){
  async function create(event:FormEvent<HTMLFormElement>){
   event.preventDefault();
   if(!canCreate||!draft.subject.trim()||!draft.description.trim())return;
+  if(assetServiceRequest.kind==="invalid"){
+   setError(assetServiceRequest.message);
+   return;
+  }
+  if(assetServiceRequest.kind==="valid"&&(assetServiceLoading||!assetServiceContext||assetServiceError||assetServiceSubmitted)){
+   setError(assetServiceSubmitted?"تم إرسال طلب الخدمة لهذا الجهاز بالفعل.":"لا يمكن إرسال البلاغ قبل التحقق من الجهاز من سجل حسابك.");
+   return;
+  }
   if(!statementPeriodValid){setError("حدد تاريخ بداية ونهاية صحيحين، على أن تكون البداية قبل النهاية أو مساوية لها.");return;}
   if(financialRequestIntent==="document_review"&&!documentReviewContext){
    setError("رابط مراجعة المستند غير مكتمل؛ ارجع إلى كشف الحساب وافتح رابط المراجعة من الحركة المطلوبة.");
@@ -213,14 +268,15 @@ function Workspace(){
   try{
    const result=await createMyCustomerServiceCase({
     idempotencyKey:requestKey,
-    caseType:financialRequestIntent?"service_request":draft.caseType,
+    caseType:assetServiceRequest.kind==="valid"||financialRequestIntent?"service_request":draft.caseType,
     priority:draft.priority,
     subject:draft.subject.trim(),
     description,
    });
    setDraft(initialDraft);setRequestKey(newCustomerServicePortalRequestKey());
    setFinancialRequestIntent(null);setDocumentReviewContext(null);setInvalidDocumentReviewLink(false);setStatementPeriodFrom("");setStatementPeriodThrough("");
-   setNotice("تم فتح الحالة "+result.caseCode+". سيظهر رد الفريق في محادثتها.");
+   if(assetServiceRequest.kind==="valid")setAssetServiceSubmitted(true);
+   setNotice((assetServiceRequest.kind==="valid"?"تم فتح طلب الخدمة ":"تم فتح الحالة ")+result.caseCode+". سيظهر رد الفريق في محادثتها.");
    if(page===0){await load();}else{cursorStack.current=[null];setPage(0);}
   }catch(cause){setError(cause instanceof Error?cause.message:"تعذر فتح الحالة.");}
   finally{setSaving(false);}
@@ -234,18 +290,22 @@ function Workspace(){
   {linkedCaseCode&&<p className="customer-service-portal-notice" role="status">تم فتح الحالة {linkedCaseCode} من التنبيهات. يمكنك مسح البحث للعودة إلى بقية الحالات.</p>}
   {notice&&<p className="customer-service-portal-notice" role="status"><CheckCircle2 size={15}/>{notice}</p>}{error&&<div className="customer-service-portal-error" role="alert"><AlertCircle size={16}/>{error}</div>}
   {invalidDocumentReviewLink&&<p className="customer-service-portal-error" role="alert">رابط مراجعة المستند غير صالح أو ناقص؛ لم نُنشئ طلبًا ماليًا. افتح رابط المراجعة من حركة صحيحة في كشف الحساب.</p>}
-  {canCreate&&<section className="customer-service-portal-create"><div className="customer-service-portal-section-heading"><div><h2><Plus size={17}/> طلب حساب مالي أو حالة خدمة</h2><p>يمكنك إرسال طلب مراجعة الرصيد أو فترة كشف أو مستند محدد؛ تُسجل الطلبات كحالات خدمة ولا تنفذ أي ترحيل مالي.</p></div><ShieldCheck size={21}/></div>
-   <div role="group" aria-label="طلبات الحساب المالي" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
+  {assetServiceRequest.kind==="invalid"&&<p className="customer-service-portal-error" role="alert">{assetServiceRequest.message}</p>}
+  {assetServiceRequest.kind==="valid"&&assetServiceLoading&&<p className="customer-service-portal-muted" role="status">جار التحقق من الجهاز ضمن أصول حسابك...</p>}
+  {assetServiceRequest.kind==="valid"&&assetServiceError&&<p className="customer-service-portal-error" role="alert">{assetServiceError} لم نفتح بلاغًا ولم نعرض بيانات جهاز غير مصرح بها.</p>}
+  {assetServiceRequest.kind==="valid"&&assetServiceContext&&<p className="customer-service-portal-notice" role="status">تم التحقق من «{assetServiceContext.assetName}» عبر سجل أصول حسابك. ستُذكر بيانات الجهاز داخل وصف البلاغ فقط؛ لا يغيّر الطلب حالة الأصل أو ملكيته ولا ينشئ مطالبة ضمان تلقائية.</p>}
+  {canCreate&&<section className="customer-service-portal-create"><div className="customer-service-portal-section-heading"><div><h2><Plus size={17}/> {assetServiceRequest.kind==="valid"?"طلب خدمة للجهاز":"طلب حساب مالي أو حالة خدمة"}</h2><p>{assetServiceRequest.kind==="valid"?"راجع بيانات الجهاز ووصف البلاغ ثم أرسله إلى فريق خدمة العملاء؛ لن يُعدّل هذا البلاغ سجل الأصل.":"يمكنك إرسال طلب مراجعة الرصيد أو فترة كشف أو مستند محدد؛ تُسجل الطلبات كحالات خدمة ولا تنفذ أي ترحيل مالي."}</p></div><ShieldCheck size={21}/></div>
+  {assetServiceRequest.kind==="none"&&<div role="group" aria-label="طلبات الحساب المالي" style={{display:"flex",gap:8,flexWrap:"wrap",marginBottom:12}}>
     <button type="button" className={financialRequestIntent==="balance_review"?"btn primary":"btn secondary"} aria-pressed={financialRequestIntent==="balance_review"} disabled={saving} onClick={()=>chooseFinancialRequest("balance_review")}>طلب مراجعة الرصيد</button>
     <button type="button" className={financialRequestIntent==="statement_period"?"btn primary":"btn secondary"} aria-pressed={financialRequestIntent==="statement_period"} disabled={saving} onClick={()=>chooseFinancialRequest("statement_period")}>طلب كشف حساب لفترة</button>
     {financialRequestIntent==="document_review"&&documentReviewContext&&<span role="status" className="customer-service-portal-notice">طلب مراجعة المستند المحدد: {documentReviewContext.documentNumber} · {documentReviewContext.currencyCode} · الظاهر: {statementSourceLabels[documentReviewContext.sourceMode]} · {documentReviewContext.sourceAsOf}</span>}
     {financialRequestIntent&&<button type="button" className="btn secondary" disabled={saving} onClick={clearFinancialRequest}>طلب خدمة عام</button>}
-   </div>
+   </div>}
    <form onSubmit={e=>{void create(e);}}><div className="customer-service-portal-form-grid">
-    <label>نوع الحالة<select value={draft.caseType} disabled={saving||financialRequestIntent!==null} onChange={e=>change("caseType",e.target.value as CustomerServiceCaseType)}>{Object.entries(types).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-    <label>الأولوية<select value={draft.priority} disabled={saving} onChange={e=>change("priority",e.target.value as CustomerServiceCasePriority)}>{Object.entries(priorities).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-    <label className="wide">موضوع الحالة<input value={draft.subject} maxLength={200} required disabled={saving} onChange={e=>change("subject",e.target.value)} placeholder="مثال: استفسار عن طلب أو مشكلة في التسليم"/></label>
-    <label className="wide">التفاصيل<textarea value={draft.description} maxLength={financialRequestIntent?3600:4000} required rows={4} disabled={saving} onChange={e=>change("description",e.target.value)} placeholder="اشرح المشكلة أو الخدمة المطلوبة..."/></label>
+    <label>نوع الحالة<select value={draft.caseType} disabled={saving||assetServiceLoading||financialRequestIntent!==null||assetServiceRequest.kind!=="none"} onChange={e=>change("caseType",e.target.value as CustomerServiceCaseType)}>{Object.entries(types).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+    <label>الأولوية<select value={draft.priority} disabled={saving||assetServiceLoading} onChange={e=>change("priority",e.target.value as CustomerServiceCasePriority)}>{Object.entries(priorities).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+    <label className="wide">موضوع الحالة<input value={draft.subject} maxLength={200} required disabled={saving||assetServiceLoading} onChange={e=>change("subject",e.target.value)} placeholder="مثال: استفسار عن طلب أو مشكلة في التسليم"/></label>
+    <label className="wide">التفاصيل<textarea value={draft.description} maxLength={financialRequestIntent||assetServiceRequest.kind==="valid"?3600:4000} required rows={4} disabled={saving||assetServiceLoading} onChange={e=>change("description",e.target.value)} placeholder="اشرح المشكلة أو الخدمة المطلوبة..."/></label>
    </div>
    {financialRequestIntent==="statement_period"&&<div className="wide" role="group" aria-label="الفترة المطلوبة لكشف الحساب" style={{display:"grid",gap:8,marginTop:10}}>
     <p className="customer-service-portal-muted">حدد الفترة المطلوبة. سيُرسل التاريخان لفريق الحسابات فقط؛ لا تُعرض هنا أرصدة أو قيود من مصدر غير مصرح به.</p>
@@ -257,7 +317,7 @@ function Workspace(){
    </div>}
    {financialRequestIntent==="balance_review"&&<p className="customer-service-portal-muted" role="note" style={{marginTop:10}}>طلب المراجعة لا يغيّر الرصيد ولا ينشئ دفعة أو قيدًا محاسبيًا. سيُراجع الفريق المستندات المسجلة ويجيب ضمن هذه الحالة.</p>}
    {financialRequestIntent==="document_review"&&documentReviewContext&&<p className="customer-service-portal-muted" role="note" style={{marginTop:10}}>سيُرسل رقم المستند ومرجع الحركة والعملة إلى فريق الحسابات لطلب المراجعة فقط؛ لا يتيح هذا الرابط قراءة مستندات إضافية أو تعديل أي قيد.</p>}
-   <div className="customer-service-portal-form-footer"><small>رقم مستقل للحالة ومسار متابعة واحد لدى فريق الخدمة.</small><button type="submit" className="btn primary" disabled={saving||!draft.subject.trim()||!draft.description.trim()||(financialRequestIntent==="statement_period"&&!statementPeriodValid)||(financialRequestIntent==="document_review"&&!documentReviewContext)}><Plus size={15}/>{saving?"جار الإرسال...":financialRequestIntent?"إرسال الطلب المالي":"فتح الحالة"}</button></div></form>
+   <div className="customer-service-portal-form-footer"><small>رقم مستقل للحالة ومسار متابعة واحد لدى فريق الخدمة.</small><button type="submit" className="btn primary" disabled={saving||assetServiceRequest.kind==="invalid"||(assetServiceRequest.kind==="valid"&&(assetServiceLoading||!assetServiceContext||Boolean(assetServiceError)||assetServiceSubmitted))||!draft.subject.trim()||!draft.description.trim()||(financialRequestIntent==="statement_period"&&!statementPeriodValid)||(financialRequestIntent==="document_review"&&!documentReviewContext)}><Plus size={15}/>{saving?"جار الإرسال...":assetServiceRequest.kind==="valid"?"إرسال طلب خدمة الجهاز":financialRequestIntent?"إرسال الطلب المالي":"فتح الحالة"}</button></div></form>
   </section>}
   {!canCreate&&canReply&&<p className="customer-service-portal-readonly">يمكنك متابعة الحالات والرد عليها؛ فتح حالة جديدة متاح لمسؤول المشتريات المخول.</p>}
   {!canReply&&!canCreate&&<p className="customer-service-portal-readonly">حسابك يملك صلاحية الاطلاع فقط؛ يمكن للمشتري المخول فتح الحالات والرد عليها.</p>}
