@@ -32,6 +32,7 @@ export function CustomerOrderReservationLink({
   );
   const canLink = orderStatus === "draft" || orderStatus === "pending";
   const allowedProductIds = new Set(productIds.filter((id): id is string => typeof id === "string"));
+  const productIdsKey = [...allowedProductIds].sort().join(":");
   const identityKey = user ? user.id + ":" + user.profileId + ":" + sessionRevision : "anonymous";
   const [reservations, setReservations] = useState<CustomerItemReservation[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,10 +47,14 @@ export function CustomerOrderReservationLink({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     setError("");
     setReservations([]);
     requestKeys.current.clear();
+    if (!isCustomer || !canLink || !productIdsKey) {
+      setLoading(false);
+      return () => { active = false; };
+    }
+    setLoading(true);
     void fetchMyCustomerItemReservations()
       .then((snapshot) => {
         if (active) setReservations(snapshot.reservations);
@@ -61,7 +66,7 @@ export function CustomerOrderReservationLink({
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [identityKey, revision]);
+  }, [identityKey, isCustomer, canLink, productIdsKey, revision]);
 
   if (!isCustomer || !canLink || allowedProductIds.size === 0) return null;
 
