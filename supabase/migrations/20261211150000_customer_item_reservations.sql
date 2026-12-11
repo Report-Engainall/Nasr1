@@ -364,7 +364,7 @@ BEGIN
      OR NOT public.current_actor_has_capability('inventory.customer_reservation.manage') THEN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='customer reservation policy management capability is required';
   END IF;
-  IF p_branch_id IS NULL OR p_enabled IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}
+  IF p_branch_id IS NULL OR p_enabled IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}$'
      OR (p_enabled AND (p_hold_duration_minutes IS NULL OR p_hold_duration_minutes<=0)) THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='branch, enabled state, explicit positive hold duration and idempotency key are required';
   END IF;
@@ -444,7 +444,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='customer reservation branch assignment capability is required';
   END IF;
   IF p_customer_id IS NULL OR p_branch_id IS NULL OR p_enabled IS NULL OR p_idempotency_key IS NULL
-     OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128} THEN THEN
+     OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}$' THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='customer, branch, enabled state and idempotency key are required';
   END IF;
   IF NOT EXISTS(SELECT 1 FROM public.customers c WHERE c.id=p_customer_id AND c.organization_id=v_org)
@@ -735,7 +735,7 @@ DECLARE
   v_result jsonb;
 BEGIN
   IF auth.uid() IS NULL OR v_profile IS NULL OR v_org IS NULL OR v_customer IS NULL
-     OR p_reservation_id IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}
+     OR p_reservation_id IS NULL OR p_idempotency_key IS NULL OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}$' THEN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='an authenticated customer and valid cancellation key are required';
   END IF;
   v_fingerprint:=pg_catalog.encode(extensions.digest(pg_catalog.jsonb_build_object(
@@ -797,7 +797,7 @@ BEGIN
   IF auth.uid() IS NULL OR v_profile IS NULL OR v_org IS NULL OR v_customer IS NULL
      OR NOT public.current_customer_can('orders.create')
      OR p_reservation_id IS NULL OR p_order_id IS NULL OR p_idempotency_key IS NULL
-     OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}
+     OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128}$' THEN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='an approved customer and valid order-link request are required';
   END IF;
   v_fingerprint:=pg_catalog.encode(extensions.digest(pg_catalog.jsonb_build_object(
