@@ -18,12 +18,12 @@ import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontHeaderAccountAc
 afterEach(() => cleanup());
 
 describe("customer primary navigation", () => {
-  it("exposes all 24 customer destinations without staff workspaces", () => {
+  it("exposes all 25 customer destinations without staff workspaces", () => {
     render(<StorefrontSideNav open />);
     const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
     const links = within(navigation).getAllByRole("link");
-    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(24);
-    expect(links).toHaveLength(24);
+    expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(25);
+    expect(links).toHaveLength(25);
 
     const expected = [
       ["/", "الرئيسية"],
@@ -34,6 +34,7 @@ describe("customer primary navigation", () => {
       ["/wishlist", "المفضلة"],
       ["/compare", "مقارنة المنتجات"],
       ["/orders", "طلباتي"],
+      ["/reservations", "حجوزاتي"],
       ["/quotes", "عروض الأسعار"],
       ["/invoices", "فواتيري"],
       ["/payments", "دفعاتي"],
