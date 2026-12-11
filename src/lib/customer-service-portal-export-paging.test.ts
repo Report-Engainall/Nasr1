@@ -104,7 +104,7 @@ describe("customer service export paging", () => {
         nextCursor: repeatedCursor,
         cases: [first],
       }),
-    })).rejects.toThrow(/لم يُنشأ ملف ناقص|مكرر|مؤشر/);
+    })).rejects.toThrow(/تكرر سجل حالة|لم يُنشأ ملف ناقص|مؤشر/);
 
     await expect(collectCustomerServiceExportPages({
       fetchPage: async () => ({
