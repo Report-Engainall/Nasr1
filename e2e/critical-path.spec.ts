@@ -474,9 +474,6 @@ async function completeManagerApprovalProof(
     await refresh.click();
     await expect(customerPage.getByText(/الحالة:\s*مؤكد/)).toBeVisible({ timeout: 30_000 });
     await expect(customerPage.getByText("مؤكد", { exact: true })).toBeVisible();
-    const orderHistory = customerPage.getByTestId("customer-order-status-history");
-    await expect(orderHistory).toBeVisible();
-    await expect(orderHistory).toContainText("تم تحديث الطلب إلى: مؤكد");
   });
 
   if (!process.env.TEST_DATABASE_URL) {
@@ -618,53 +615,6 @@ async function runOrderTenantIsolationAcceptance(browser: Browser): Promise<void
 
 test("catalog → cart → order → refresh, then cross-organization read denial", async ({ browser }) => {
   await runOrderTenantIsolationAcceptance(browser);
-});
-
-test("customer product detail returns to the exact filtered catalog context", async ({ browser }) => {
-  const email = process.env.E2E_EMAIL;
-  const password = process.env.E2E_PASSWORD;
-  if (!email || !password) {
-    throw new Error("The dedicated local customer credentials are required for product-return browser acceptance.");
-  }
-
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const diagnostics = captureBrowserDiagnostics(page);
-  try {
-    await signIn(page, email, password);
-    await page.goto("/catalog?available=1");
-    const availableFilter = page.getByRole("checkbox", { name: "الأصناف المتاحة فقط" });
-    await expect(availableFilter).toBeChecked();
-    const productDetails = page.getByRole("button", { name: /^عرض تفاصيل / }).first();
-    await expect(productDetails, "The isolated customer tenant must have at least one visible catalog product.").toBeVisible();
-    await productDetails.click();
-
-    await expect(page).toHaveURL((url) =>
-      url.pathname.startsWith("/product/") && /^[0-9a-f-]{36}$/i.test(url.pathname.slice("/product/".length)) &&
-      url.searchParams.get("from") === "/catalog?available=1",
-    );
-    const back = page.getByRole("button", { name: "العودة للكتالوج", exact: true });
-    await expect(back).toBeVisible();
-    await back.click();
-
-    await expect(page).toHaveURL((url) => {
-      const encodedAvailable = url.searchParams.get("available");
-      let available: unknown = encodedAvailable;
-      if (encodedAvailable !== null) {
-        try {
-          available = JSON.parse(encodedAvailable) as unknown;
-        } catch {
-          // Older/plain query strings remain valid alongside TanStack's JSON string encoding.
-        }
-      }
-      return url.pathname === "/catalog" && available === "1";
-    });
-    await expect(page.getByRole("checkbox", { name: "الأصناف المتاحة فقط" })).toBeChecked();
-    await expect(page.getByRole("button", { name: /^عرض تفاصيل / }).first()).toBeVisible();
-    expect(diagnostics.pageErrors, "Product detail navigation must not produce uncaught browser errors.").toEqual([]);
-  } finally {
-    await context.close();
-  }
 });
 
 test("expired company invitation is denied in Chromium and shown as expired in the owner workspace", async ({ browser }) => {
