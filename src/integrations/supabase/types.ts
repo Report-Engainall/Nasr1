@@ -12190,6 +12190,7 @@ export type Database = {
         Returns: Json
       }
       get_my_customer_loyalty_wallet: { Args: never; Returns: Json }
+      list_customer_loyalty_policies_for_admin: { Args: never; Returns: Json }
       get_onyx_live_sync_attempt_evidence: {
         Args: { p_snapshot_id: string }
         Returns: Json
