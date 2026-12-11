@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/20261211150000_customer_item_reservations.sql"
+      - "supabase/migrations/20261211170000_customer_item_reservation_admin_settings.sql"
       - "supabase/tests/customer_item_reservations_acceptance.sql"
       - "supabase/tests/customer_item_reservations_concurrency.sh"
       - ".github/workflows/customer-item-reservations-pg17.yml"
@@ -12,6 +13,7 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/20261211150000_customer_item_reservations.sql"
+      - "supabase/migrations/20261211170000_customer_item_reservation_admin_settings.sql"
       - "supabase/tests/customer_item_reservations_acceptance.sql"
       - "supabase/tests/customer_item_reservations_concurrency.sh"
       - ".github/workflows/customer-item-reservations-pg17.yml"

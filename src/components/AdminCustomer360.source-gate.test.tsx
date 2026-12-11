@@ -32,6 +32,10 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/supabase", () => ({
   getCurrentTenantScope: mocks.getTenantScope,
   supabase: {
+    rpc: vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: "42501", message: "reservation settings are outside this financial-source test" },
+    }),
     from: () => ({
       select: () => ({
         eq: () => ({
@@ -135,7 +139,7 @@ describe("AdminCustomer360 financial source gate", () => {
 
     await waitFor(() => expect(mocks.fetchFinancialSource).toHaveBeenCalledTimes(2));
     expect(screen.queryByText(/مصدر الحساب المحدد: Onyx Pro/)).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("تغير مصدر الحساب المالي أثناء تحميل ملخص Customer 360");
+    expect(screen.getByText("تغير مصدر الحساب المالي أثناء تحميل ملخص Customer 360؛ أسقطنا البيانات القديمة وأوقفنا العرض.")).toHaveAttribute("role", "alert");
     expect(screen.queryByText("التحليل الكامل لملف العميل")).not.toBeInTheDocument();
     expect(screen.queryByText("ملخص الفواتير والتحصيل الكامل حسب العملة")).not.toBeInTheDocument();
     expect(mocks.fetchSummary).toHaveBeenCalledTimes(1);
