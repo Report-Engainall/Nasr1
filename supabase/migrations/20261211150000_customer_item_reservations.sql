@@ -444,7 +444,7 @@ BEGIN
     RAISE EXCEPTION USING ERRCODE='42501',MESSAGE='customer reservation branch assignment capability is required';
   END IF;
   IF p_customer_id IS NULL OR p_branch_id IS NULL OR p_enabled IS NULL OR p_idempotency_key IS NULL
-     OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128} THEN
+     OR p_idempotency_key !~ '^[A-Za-z0-9_-]{16,128} THEN THEN
     RAISE EXCEPTION USING ERRCODE='22023',MESSAGE='customer, branch, enabled state and idempotency key are required';
   END IF;
   IF NOT EXISTS(SELECT 1 FROM public.customers c WHERE c.id=p_customer_id AND c.organization_id=v_org)
