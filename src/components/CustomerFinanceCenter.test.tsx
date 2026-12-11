@@ -95,7 +95,30 @@ describe("CustomerFinanceCenterPage", () => {
     expect(screen.getByText("الرصيد الختامي")).toBeInTheDocument();
     expect(mocks.rpc).toHaveBeenCalledWith("get_customer_account_statement");
     expect(mocks.revalidate).toHaveBeenCalledWith(source);
-    expect(screen.queryByRole("link", { name: "فواتيري" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "كشف الحساب" })).toHaveAttribute("href", "/statement");
+    expect(screen.getByRole("link", { name: "فواتيري" })).toHaveAttribute("href", "/invoices");
+    expect(screen.getByRole("link", { name: "دفعاتي" })).toHaveAttribute("href", "/payments");
+    expect(screen.getByRole("link", { name: "طلباتي" })).toHaveAttribute("href", "/orders");
+  });
+
+  it("exposes the same read-only finance workspaces for MUTAKAMEL only after source confirmation", async () => {
+    const { source, statement } = externalFixtures();
+    const mutakamelSource = { ...source, source_mode: "MUTAKAMEL" as const };
+    const mutakamelStatement = { ...statement, source_mode: "MUTAKAMEL" as const };
+    mocks.source.mockResolvedValue(mutakamelSource);
+    mocks.rpc.mockResolvedValue({
+      data: { source_mode: "MUTAKAMEL", external_statement: mutakamelStatement },
+      error: null,
+    });
+    mocks.revalidate.mockResolvedValue({ source: mutakamelSource, unchanged: true });
+
+    render(<CustomerFinanceCenterPage />);
+
+    expect(await screen.findByRole("heading", { name: /كشف الحساب المعتمد — المتكامل/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "كشف الحساب" })).toHaveAttribute("href", "/statement");
+    expect(screen.getByRole("link", { name: "فواتيري" })).toHaveAttribute("href", "/invoices");
+    expect(screen.getByRole("link", { name: "دفعاتي" })).toHaveAttribute("href", "/payments");
+    expect(mocks.revalidate).toHaveBeenCalledWith(mutakamelSource);
   });
 
   it("does not read an external statement when the source is stale", async () => {
@@ -105,6 +128,9 @@ describe("CustomerFinanceCenterPage", () => {
     expect(await screen.findByText(/بيانات المصدر قديمة/)).toBeInTheDocument();
     expect(mocks.rpc).not.toHaveBeenCalled();
     expect(screen.queryByText("الرصيد الختامي")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "كشف الحساب" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "فواتيري" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "دفعاتي" })).not.toBeInTheDocument();
   });
 
   it("hides financial details when the source revision changes during the read", async () => {
@@ -115,6 +141,7 @@ describe("CustomerFinanceCenterPage", () => {
     render(<CustomerFinanceCenterPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/تغير مصدر الحساب أو توقيت مزامنته/);
     expect(screen.queryByText("سداد جزئي")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "كشف الحساب" })).not.toBeInTheDocument();
   });
 
   it("fails closed on external statement read errors without APP_ONLY fallback", async () => {
@@ -124,6 +151,8 @@ describe("CustomerFinanceCenterPage", () => {
     render(<CustomerFinanceCenterPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent(/تعذر عرض كشف المصدر الخارجي/);
     expect(screen.queryByRole("link", { name: "فواتيري" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "كشف الحساب" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "دفعاتي" })).not.toBeInTheDocument();
     expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 });
