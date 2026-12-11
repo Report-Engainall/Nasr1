@@ -10990,7 +10990,7 @@ export type Database = {
         Returns: Json
       }
       add_my_customer_service_case_message: {
-        Args: { p_case_id: string; p_message: string }
+        Args: { p_case_id: string; p_idempotency_key: string; p_message: string }
         Returns: Json
       }
       apply_onyx_inventory_reconciliation: {
