@@ -1117,7 +1117,14 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
   function openProductId(productId: string) {
     const returnPath = typeof window === 'undefined'
       ? '/'
-      : buildStorefrontReturnPath(window.location.pathname, window.location.search);
+      : buildStorefrontReturnPath(window.location.pathname, window.location.search, {
+          query,
+          categoryId: activeCat || null,
+          availableOnly,
+          brandId: brandId || null,
+          unit: unit || null,
+          priceDisplayableOnly,
+        });
     void navigate({ to: '/product/$id', params: { id: productId }, search: { from: returnPath } });
   }
   function openProduct(product: ProductWithInventory) {
