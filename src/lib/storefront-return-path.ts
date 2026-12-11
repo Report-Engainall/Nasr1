@@ -13,6 +13,15 @@ export type StorefrontReturnTarget =
   | { pathname: "/products"; search: { q?: string } }
   | { pathname: "/catalog"; search: StorefrontCatalogReturnSearch };
 
+export type StorefrontReturnFilters = {
+  query?: string | null;
+  categoryId?: string | null;
+  availableOnly?: boolean;
+  brandId?: string | null;
+  unit?: string | null;
+  priceDisplayableOnly?: boolean;
+};
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RETURN_ORIGIN = "https://storefront-return.invalid";
 const MAX_SEARCH_LENGTH = 120;
@@ -93,10 +102,42 @@ export function serializeStorefrontReturnTarget(target: StorefrontReturnTarget):
   return target.pathname + (query ? "?" + query : "");
 }
 
-export function buildStorefrontReturnPath(pathname: string, search: string): string {
+export function buildStorefrontReturnPath(
+  pathname: string,
+  search: string,
+  filters?: StorefrontReturnFilters,
+): string {
   if (pathname.startsWith("/product/")) {
     const current = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
     return serializeStorefrontReturnTarget(resolveStorefrontReturnTarget(singleParameter(current, "from")));
   }
+
+  if (filters && ["/", "/store", "/catalog", "/products"].includes(pathname)) {
+    const query = safeText(filters.query ?? null, MAX_SEARCH_LENGTH);
+    if (pathname === "/products") {
+      return serializeStorefrontReturnTarget({
+        pathname: "/products",
+        search: query ? { q: query } : {},
+      });
+    }
+
+    const catalogSearch: StorefrontCatalogReturnSearch = {};
+    const category = filters.categoryId?.trim() ?? "";
+    const brand = filters.brandId?.trim() ?? "";
+    const unit = safeText(filters.unit ?? null, 40);
+    if (query) catalogSearch.q = query;
+    if (category && UUID.test(category)) catalogSearch.category = category.toLowerCase();
+    if (brand && UUID.test(brand)) catalogSearch.brand = brand.toLowerCase();
+    if (unit) catalogSearch.unit = unit;
+    if (filters.availableOnly === true) catalogSearch.available = "1";
+    if (filters.priceDisplayableOnly === true) catalogSearch.priced = "1";
+
+    const hasCatalogContext = Object.keys(catalogSearch).length > 0;
+    if (pathname === "/catalog" || hasCatalogContext) {
+      return serializeStorefrontReturnTarget({ pathname: "/catalog", search: catalogSearch });
+    }
+    return serializeStorefrontReturnTarget(resolveStorefrontReturnTarget(pathname));
+  }
+
   return serializeStorefrontReturnTarget(resolveStorefrontReturnTarget(pathname + search));
 }
