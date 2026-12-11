@@ -21,8 +21,8 @@ function csvCell(value: string): string {
 /** Exports only the server-returned recent history; it never implies this is the full ledger. */
 export function buildCustomerLoyaltyHistoryCsv(wallet: CustomerLoyaltyWallet): string {
   if (wallet.status !== "AVAILABLE" || wallet.redemptionEnabled !== false ||
-      wallet.sourceMode !== "APP_ONLY" || !wallet.sourceAsOf ||
-      !Number.isFinite(Date.parse(wallet.sourceAsOf)) ||
+      wallet.sourceMode !== "APP_ONLY" ||
+      (wallet.sourceAsOf !== null && !Number.isFinite(Date.parse(wallet.sourceAsOf))) ||
       !Number.isFinite(Date.parse(wallet.asOf)) ||
       wallet.history.length > 50) {
     throw new Error("لا يمكن تصدير سجل نقاط غير متاح أو غير مكتمل من المصدر المعتمد.");
@@ -31,7 +31,7 @@ export function buildCustomerLoyaltyHistoryCsv(wallet: CustomerLoyaltyWallet): s
   const rows: string[][] = [
     ["تقرير محفظة نقاط الولاء", "أحدث الحركات المعتمدة فقط"],
     ["مصدر الحساب", SOURCE_LABELS[wallet.sourceMode]],
-    ["وقت لقطة المصدر (UTC)", wallet.sourceAsOf],
+    ["وقت لقطة المصدر (UTC)", wallet.sourceAsOf ?? "غير محدد من مصدر الحساب"],
     ["وقت قراءة المحفظة (UTC)", wallet.asOf],
     ["نطاق التقرير", "أحدث " + wallet.history.length + " حركة أعادها الخادم؛ ليس كشفاً كاملاً للدفتر"],
     [],
