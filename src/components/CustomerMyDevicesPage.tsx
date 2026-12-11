@@ -15,7 +15,7 @@ import { Login } from "@/components/Login";
 import { CustomerDeviceChangeRequestsPanel } from "@/components/CustomerDeviceChangeRequests";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
-import { buildCustomerMyDevicesCsv } from "@/lib/customer-my-devices-export";
+import { exportAllCustomerMyDevices } from "@/lib/customer-my-devices-export-data";
 
 type AssetStatus =
   | "active"
@@ -154,6 +154,7 @@ export function CustomerMyDevicesPage() {
 }
 
 function CustomerMyDevicesWorkspace() {
+  const { user } = useAuth();
   const [assets, setAssets] = useState<CustomerAsset[]>([]);
   const [products, setProducts] = useState<Record<string, ProductReference>>({});
   const [orders, setOrders] = useState<Record<string, OrderReference>>({});
@@ -163,6 +164,8 @@ function CustomerMyDevicesWorkspace() {
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
   const [exportError, setExportError] = useState("");
+  const [exporting, setExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<AssetStatus | "all">("all");
   const [assetOffset, setAssetOffset] = useState(0);
@@ -405,30 +408,19 @@ function CustomerMyDevicesWorkspace() {
     [events, visibleAssetIds],
   );
 
-  function exportVisibleDevices() {
-    if (loading || error || filteredAssets.length === 0) return;
+  async function exportAllDevices() {
+    if (loading || error || exporting || !user?.id) return;
+    setExporting(true);
     setExportError("");
+    setExportNotice("");
+
     try {
-      const csv = buildCustomerMyDevicesCsv(filteredAssets.map((asset) => ({
-        asset_name: asset.asset_name,
-        manufacturer: asset.manufacturer ?? "",
-        model: asset.model ?? "",
-        serial_number: asset.serial_number ?? "",
-        status_label: STATUS_LABELS[asset.status] ?? "حالة غير معروفة",
-        product_name: asset.product_id ? products[asset.product_id]?.name ?? "غير مرتبط بصنف ظاهر" : "غير مرتبط بصنف",
-        item_code: asset.product_id ? products[asset.product_id]?.item_code ?? "" : "",
-        order_number: asset.source_order_id ? orders[asset.source_order_id]?.order_number ?? "طلب مرتبط؛ مرجعه غير متاح" : "",
-        invoice_number: asset.source_invoice_id ? invoices[asset.source_invoice_id]?.invoice_number ?? "فاتورة مرتبطة؛ مرجعها غير متاح" : "",
-        purchase_date: asset.purchase_date ?? "",
-        warranty_provider: asset.warranty_provider ?? "",
-        warranty_reference: asset.warranty_reference ?? "",
-        warranty_start_date: asset.warranty_start_date ?? "",
-        warranty_end_date: asset.warranty_end_date ?? "",
-        coverage_reference: asset.coverage_reference ?? "",
-        coverage_start_date: asset.coverage_start_date ?? "",
-        coverage_end_date: asset.coverage_end_date ?? "",
-      })));
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const result = await exportAllCustomerMyDevices({
+        expectedUserId: user.id,
+        search,
+        status: statusFilter,
+      });
+      const blob = new Blob([result.csv], { type: "text/csv;charset=utf-8;" });
       const url = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -438,8 +430,15 @@ function CustomerMyDevicesWorkspace() {
       anchor.click();
       anchor.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
+      setExportNotice(
+        "تم تصدير " + result.exportedCount.toLocaleString("ar-YE") +
+        " جهاز من أصل " + result.totalCount.toLocaleString("ar-YE") +
+        " جهاز متاح لحسابك، بعد تطبيق البحث والحالة على السجل الكامل.",
+      );
     } catch (cause) {
-      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير الأجهزة المحمّلة.");
+      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير سجل الأجهزة الكامل؛ لم يُنشأ ملف جزئي.");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -495,18 +494,19 @@ function CustomerMyDevicesWorkspace() {
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t pt-3">
           <p className="m-0 text-xs leading-5 text-muted-foreground">
-            التصدير يشمل الأجهزة المطابقة للبحث والحالة من الأجهزة المحمّلة حالياً فقط؛ حمّل المزيد قبل تصدير سجل أوسع.
+            يُجمع سجل الأصول الكامل المسموح لحسابك من الخادم، ثم يُطبّق البحث والحالة على جميع الأجهزة؛ لا يقتصر التصدير على الصفحات المعروضة.
           </p>
           <button
             type="button"
             className="btn secondary inline-flex items-center gap-2"
-            disabled={loading || Boolean(error) || filteredAssets.length === 0}
-            onClick={exportVisibleDevices}
+            disabled={loading || Boolean(error) || exporting || (assets.length === 0 && !hasMoreAssets)}
+            onClick={() => void exportAllDevices()}
           >
-            <Download size={15} /> تصدير الأجهزة المعروضة CSV
+            <Download size={15} /> {exporting ? "جار تصدير سجل الأجهزة الكامل..." : "تصدير سجل الأجهزة الكامل CSV"}
           </button>
         </div>
         {exportError ? <p role="alert" className="mt-2 text-sm text-destructive">{exportError}</p> : null}
+        {exportNotice ? <p role="status" className="mt-2 text-sm text-muted-foreground">{exportNotice}</p> : null}
       </header>
 
       {error ? (
