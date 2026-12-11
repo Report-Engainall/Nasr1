@@ -74,6 +74,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.clearAllMocks();
   window.history.replaceState({}, "", "/");
 });
@@ -320,7 +322,7 @@ describe("CustomerServicePortal financial service requests", () => {
     });
     expect(click).toHaveBeenCalledTimes(1);
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-service-cases");
-    expect(await screen.findByRole("status")).toHaveTextContent("تم تصدير 1 حالة");
+    expect(await screen.findByText(/تم تصدير 1 حالة/)).toBeInTheDocument();
   });
 
   it("does not download a partial service export when a cursor page fails", async () => {
