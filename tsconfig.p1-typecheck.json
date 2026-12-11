@@ -42,6 +42,8 @@
     "src/components/CustomerServicePortal.tsx",
     "src/components/CustomerServiceSlaPolicyPanel.test.tsx",
     "src/components/CustomerServiceSlaPolicyPanel.tsx",
+    "src/components/CustomerLoyaltyPolicyPanel.tsx",
+    "src/components/CustomerLoyaltyPolicyPanel.test.tsx",
     "src/components/CustomerShoppingListsWorkspace.tsx",
     "src/components/CustomerWorkflows.tsx",
     "src/components/intelligence/CashAccountReconciliationWorkspace.tsx",
