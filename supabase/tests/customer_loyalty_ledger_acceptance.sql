@@ -28,6 +28,10 @@ CREATE TABLE public.organizations(id uuid PRIMARY KEY,is_active boolean NOT NULL
 CREATE TABLE public.profiles(id uuid PRIMARY KEY,auth_user_id uuid NOT NULL UNIQUE,organization_id uuid NOT NULL REFERENCES public.organizations(id),is_active boolean NOT NULL DEFAULT true);
 CREATE TABLE public.user_roles(profile_id uuid NOT NULL REFERENCES public.profiles(id),role text NOT NULL);
 CREATE TABLE public.customers(id uuid PRIMARY KEY,organization_id uuid NOT NULL,profile_id uuid NOT NULL,status text NOT NULL DEFAULT 'approved',UNIQUE(organization_id,id));
+CREATE TABLE public.customer_company_memberships(
+ id uuid PRIMARY KEY,organization_id uuid NOT NULL,customer_id uuid NOT NULL,profile_id uuid NOT NULL,
+ member_role text NOT NULL,status text NOT NULL
+);
 CREATE TABLE public.authorization_capabilities(capability_key text PRIMARY KEY,domain text NOT NULL,resource text NOT NULL,action text NOT NULL,sensitivity text NOT NULL,scope_kind text NOT NULL,approval_mode text NOT NULL,separation_of_duties boolean NOT NULL,state_requirements jsonb NOT NULL,legacy_operation_id text UNIQUE,is_active boolean NOT NULL DEFAULT true);
 CREATE TABLE public.authorization_role_capabilities(role text NOT NULL,capability_key text NOT NULL REFERENCES public.authorization_capabilities(capability_key),grant_source text NOT NULL,PRIMARY KEY(role,capability_key));
 CREATE TABLE public.authorization_profile_denials(organization_id uuid NOT NULL,profile_id uuid NOT NULL,capability_key text NOT NULL,is_active boolean NOT NULL DEFAULT true);
