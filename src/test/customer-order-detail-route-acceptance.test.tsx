@@ -21,6 +21,7 @@ type QueryResult = { data: unknown[]; error: { message: string } | null };
 const mocks = vi.hoisted(() => ({
   user: null as TestUser | null,
   from: vi.fn(),
+  selectCalls: [] as Array<{ table: string; columns: string }>,
   results: {} as Record<string, QueryResult>,
   rpc: vi.fn(),
   signOut: vi.fn(),
@@ -60,7 +61,10 @@ const CUSTOMER: TestUser = {
 
 function makeQuery(table: string) {
   const query = {
-    select: vi.fn(() => query),
+    select: vi.fn((columns: string) => {
+      mocks.selectCalls.push({ table, columns });
+      return query;
+    }),
     eq: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),
@@ -98,8 +102,20 @@ describe("customer order detail real route acceptance", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.user = null;
+    mocks.selectCalls.length = 0;
     mocks.results = {};
-    mocks.rpc.mockReset();
+    mocks.rpc.mockReset().mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "get_customer_order_shipments") {
+        const orderId = typeof args.p_order_id === "string"
+          ? args.p_order_id
+          : "33333333-3333-4333-8333-333333333333";
+        return {
+          data: { order_id: orderId, order_number: "ORDER-DETAIL-TEST", shipments: [] },
+          error: null,
+        };
+      }
+      return { data: [], error: null };
+    });
     mocks.from.mockReset().mockImplementation((table: string) => makeQuery(table));
   });
 
@@ -178,6 +194,131 @@ describe("customer order detail real route acceptance", () => {
     expect(host?.textContent).not.toContain("0.00");
 
     expect(host?.textContent).not.toContain("تأكيد طلب");
+  });
+
+  it("shows server-recorded order status events in the customer page without exposing internal notes", async () => {
+    mocks.user = CUSTOMER;
+    const orderId = "33333333-3333-4333-8333-333333333333";
+    mocks.results = {
+      orders: { data: [{
+        id: orderId,
+        order_number: "SO-HISTORY-001",
+        customer_id: CUSTOMER.profileId,
+        status: "shipped",
+        total_items: 2,
+        notes: null,
+        admin_notes: "PRIVATE-ADMIN-NOTE",
+        created_at: "2026-12-01T08:00:00.000Z",
+        quantity_review_required: false,
+        customer_adjustment_note: null,
+        customer_payment_requested_at: null,
+        customer_confirmed_at: null,
+        payment_request_status: "none",
+        delivery_address_snapshot: null,
+      }], error: null },
+      order_items: { data: [], error: null },
+      order_status_history: { data: [
+        { id: "history-1", to_status: "pending", created_at: "2026-12-01T08:01:00.000Z", notes: "PRIVATE-OLD-HISTORY-NOTE" },
+        { id: "history-2", to_status: "confirmed", created_at: "2026-12-01T09:00:00.000Z", notes: "PRIVATE-CONFIRMATION-NOTE" },
+        { id: "history-3", to_status: "shipped", created_at: "2026-12-02T10:30:00.000Z", notes: "PRIVATE-SHIPMENT-NOTE" },
+      ], error: null },
+      customers: { data: [{
+        id: "PRIVATE-CUSTOMER-ROW-ID",
+        customer_code: "C-HISTORY-001",
+        business_name: "شركة العميل",
+        contact_name: null,
+      }], error: null },
+    };
+    mocks.rpc.mockResolvedValue({
+      data: {
+        order_id: orderId,
+        order_number: "SO-HISTORY-001",
+        shipments: [{
+          id: "77777777-7777-4777-8777-777777777777",
+          carrier_name: "ناقل موثق",
+          tracking_reference: "TRK-SO-HISTORY-001",
+          estimated_delivery_at: "2026-12-15T10:00:00Z",
+          created_at: "2026-12-02T11:00:00.000Z",
+          events: [{
+            id: "88888888-8888-4888-8888-888888888888",
+            event_type: "in_transit",
+            customer_message: "غادرت الشحنة مركز التوزيع",
+            occurred_at: "2026-12-02T12:00:00.000Z",
+          }],
+        }],
+      },
+      error: null,
+    });
+
+    await mountOrderRoute();
+
+    const historyRead = mocks.selectCalls.find((entry) => entry.table === "order_status_history");
+    expect(historyRead?.columns).toBe("id,to_status,created_at");
+
+    const history = host?.querySelector<HTMLElement>('[data-testid="customer-order-status-history"]');
+    expect(history).toBeInTheDocument();
+    expect(history?.querySelectorAll("ol > li")).toHaveLength(3);
+    expect(history?.textContent).toContain("سجل تحديثات الطلب");
+    expect(history?.textContent).toContain("بانتظار المراجعة");
+    expect(history?.textContent).toContain("مؤكد");
+    expect(history?.textContent).toContain("تم الشحن");
+    expect(history?.textContent).toContain("آخر تحديث");
+    expect(history?.querySelector('time[datetime="2026-12-02T10:30:00.000Z"]')).toBeInTheDocument();
+    expect(history?.textContent).toContain("يعرض هذا السجل تغييرات الحالة المحفوظة فقط");
+    expect(history?.textContent).not.toContain("PRIVATE");
+    expect(history?.textContent).not.toContain("تتبع مباشر");
+    expect(history?.textContent).not.toContain("رقم الشحنة");
+    expect(host?.textContent).not.toContain("987654");
+    expect(host?.textContent).not.toContain("12345");
+    expect(mocks.from).toHaveBeenCalledWith("order_status_history");
+
+    const shipmentTracking = host?.querySelector<HTMLElement>('[data-testid="customer-order-shipments"]');
+    expect(shipmentTracking).toBeInTheDocument();
+    expect(shipmentTracking?.textContent).toContain("ناقل موثق");
+    expect(shipmentTracking?.textContent).toContain("TRK-SO-HISTORY-001");
+    expect(shipmentTracking?.textContent).toContain("غادرت الشحنة مركز التوزيع");
+    expect(mocks.rpc).toHaveBeenCalledWith("get_customer_order_shipments", { p_order_id: orderId });
+    expect(host?.textContent).not.toContain("actor_profile_id");
+    expect(host?.textContent).not.toContain("organization_id");
+    expect(host?.textContent).not.toContain("PRIVATE");
+  });
+
+  it("does not invent history events when the order has no persisted status transitions", async () => {
+    mocks.user = CUSTOMER;
+    const orderId = "33333333-3333-4333-8333-333333333333";
+    mocks.results = {
+      orders: { data: [{
+        id: orderId,
+        order_number: "SO-HISTORY-EMPTY",
+        customer_id: CUSTOMER.profileId,
+        status: "pending",
+        total_items: 0,
+        notes: null,
+        created_at: "2026-12-01T08:00:00.000Z",
+        quantity_review_required: false,
+        customer_adjustment_note: null,
+        customer_payment_requested_at: null,
+        customer_confirmed_at: null,
+        payment_request_status: "none",
+        delivery_address_snapshot: null,
+      }], error: null },
+      order_items: { data: [], error: null },
+      order_status_history: { data: [], error: null },
+      customers: { data: [{
+        customer_code: "C-HISTORY-EMPTY",
+        business_name: "شركة العميل",
+        contact_name: null,
+      }], error: null },
+    };
+
+    await mountOrderRoute();
+
+    const history = host?.querySelector<HTMLElement>('[data-testid="customer-order-status-history"]');
+    expect(history).toBeInTheDocument();
+    expect(history?.querySelectorAll("ol > li")).toHaveLength(0);
+    expect(history?.textContent).toContain("لم تُسجل تحديثات انتقال الحالة لهذا الطلب بعد");
+    expect(history?.textContent).toContain("بانتظار المراجعة");
+    expect(history?.textContent).not.toContain("آخر تحديث");
   });
 
   it("prints the order through an explicit customer-visible projection", async () => {
