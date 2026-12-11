@@ -32,6 +32,10 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/supabase", () => ({
   getCurrentTenantScope: mocks.getTenantScope,
   supabase: {
+    rpc: vi.fn().mockResolvedValue({
+      data: null,
+      error: { code: "42501", message: "reservation settings are outside this financial-source test" },
+    }),
     from: () => ({
       select: () => ({
         eq: () => ({
