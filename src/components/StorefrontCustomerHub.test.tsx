@@ -130,7 +130,7 @@ describe("storefront customer home hub", () => {
     });
   });
 
-  it("renders a compact six-action merchant dashboard and excludes staff workspaces", async () => {
+  it("renders a compact seven-action merchant dashboard and excludes staff workspaces", async () => {
     render(<StorefrontCustomerHub />);
 
     expect(await screen.findByRole("heading", { name: "مرحباً، شركة الاختبار للتجارة" })).toBeInTheDocument();
@@ -184,9 +184,9 @@ describe("storefront customer home hub", () => {
 
     const navigation = screen.getByRole("navigation", { name: "اختصارات حساب التاجر" });
     const links = within(navigation).getAllByRole("link");
-    expect(links).toHaveLength(6);
+    expect(links).toHaveLength(7);
     expect(CUSTOMER_HOME_SECTIONS).toHaveLength(1);
-    expect(CUSTOMER_HOME_SHORTCUTS).toHaveLength(6);
+    expect(CUSTOMER_HOME_SHORTCUTS).toHaveLength(7);
 
     const expected = [
       ["/catalog", "تصفح الأصناف"],
@@ -194,6 +194,7 @@ describe("storefront customer home hub", () => {
       ["/orders", "طلباتي"],
       ["/reorder", "إعادة الطلب"],
       ["/finance", "مركزي المالي"],
+      ["/loyalty", "محفظة نقاط الولاء"],
       ["/company/members", "مستخدمو المنشأة"],
     ] as const;
 

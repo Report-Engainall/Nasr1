@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  Bell, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
+  Award, Bell, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -130,6 +130,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
       { to: '/invoices', label: 'فواتيري', icon: FileText },
       { to: '/payments', label: 'دفعاتي', icon: CreditCard },
       { to: '/finance', label: 'المركز المالي', icon: Wallet },
+      { to: '/loyalty', label: 'محفظة نقاط الولاء', icon: Award },
       { to: '/statement', label: 'كشف الحساب', icon: FileText },
       { to: '/returns', label: 'المرتجعات', icon: RotateCcw },
     ],
@@ -236,7 +237,6 @@ export function StorefrontBackInStock({ products }: { products: ProductWithInven
             key={product.id}
             to="/product/$id"
             params={{ id: product.id }}
-            search={{ from: "/" }}
             role="listitem"
             style={{
               display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px',

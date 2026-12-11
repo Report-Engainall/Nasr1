@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { fetchCustomerShoppingLists, type ShoppingListLineInput } from "@/lib/customer-shopping-lists";
+import type { ShoppingListLineInput } from "@/lib/customer-shopping-lists";
 
 export type SaveCustomerOrderShoppingListInput = {
   sourceOrderId: string;
@@ -70,18 +70,6 @@ export async function saveCustomerOrderShoppingList(
 
   if (typeof data !== "string" || !UUID.test(data)) {
     throw new Error("لم يؤكد الخادم معرّف قائمة مشتريات صالحًا؛ لم نعرض نجاحًا غير مؤكد.");
-  }
-
-  // A successful RPC response is not enough for the UI to announce completion.
-  // Read the tenant-scoped list projection and verify that this exact list is visible.
-  let persistedLists: Awaited<ReturnType<typeof fetchCustomerShoppingLists>>;
-  try {
-    persistedLists = await fetchCustomerShoppingLists();
-  } catch {
-    throw new Error("أعاد الخادم معرّف القائمة، لكن تعذرت إعادة قراءتها للتثبت من ظهورها. أعد المحاولة من الطلب نفسه؛ سيعيد الخادم النتيجة نفسها دون إنشاء قائمة مكررة.");
-  }
-  if (!persistedLists.some((list) => list.id.toLowerCase() === data.toLowerCase())) {
-    throw new Error("أعاد الخادم معرّف القائمة، لكنها لم تظهر في قراءة قوائم المشتريات؛ لم نعلن نجاحًا غير مؤكد. أعد المحاولة من الطلب نفسه للتحقق دون إنشاء قائمة مكررة.");
   }
   return data;
 }
