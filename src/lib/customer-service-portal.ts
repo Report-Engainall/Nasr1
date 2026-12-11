@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { assertCustomerServiceExportAccess, collectCustomerServiceExportPages } from "./customer-service-portal-export-pagination";
 import { readCustomerAssetServiceContext, type CustomerAssetServiceContext } from "./customer-asset-service-request";
 import {
   randomCaseRequestKey,
@@ -239,6 +240,33 @@ export async function fetchMyCustomerServiceCasesPage(input: {
   });
   if(error)throw error;
   return readCustomerServicePortalPage(data);
+}
+
+export async function fetchAllMyCustomerServiceCasesForExport(input: {
+  search?: string | null;
+  status?: CustomerServiceCaseStatus | null;
+  caseType?: CustomerServiceCaseType | null;
+} = {}): Promise<{ asOf: string; cases: CustomerServicePortalCase[] }> {
+  const initialContext = await fetchMyCustomerServicePortalContext();
+  assertCustomerServiceExportAccess(initialContext);
+
+  const filters = {
+    search: (input.search ?? "").trim().slice(0, 120),
+    status: input.status ?? null,
+    caseType: input.caseType ?? null,
+  };
+  const result = await collectCustomerServiceExportPages({
+    fetchPage: (cursor) => fetchMyCustomerServiceCasesPage({
+      limit: 50,
+      cursor,
+      ...filters,
+    }),
+  });
+
+  const finalContext = await fetchMyCustomerServicePortalContext();
+  assertCustomerServiceExportAccess(initialContext, finalContext);
+
+  return result;
 }
 
 export async function fetchMyCustomerServiceCases(limit = 50): Promise<CustomerServicePortalCase[]> {

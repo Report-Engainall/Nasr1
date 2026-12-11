@@ -1,12 +1,13 @@
 import { useCallback,useEffect,useMemo,useRef,useState,type FormEvent } from "react";
 import { useLocation } from "@tanstack/react-router";
-import { AlertCircle,CheckCircle2,Clock3,Headphones,MessageCircle,Plus,RefreshCw,Send,ShieldCheck } from "lucide-react";
+import { AlertCircle,CheckCircle2,Clock3,Download,Headphones,MessageCircle,Plus,RefreshCw,Send,ShieldCheck } from "lucide-react";
 import { Login } from "@/components/Login";
 import { useAuth } from "@/lib/auth";
-import { addMyCustomerServiceCaseMessage,createMyCustomerServiceCase,fetchMyCustomerAssetServiceContext,fetchMyCustomerServiceCasesPage,fetchMyCustomerServicePortalContext,newCustomerServicePortalRequestKey,type CustomerServicePortalCase,type CustomerServicePortalMessage,type CustomerServicePortalCursor } from "@/lib/customer-service-portal";
+import { addMyCustomerServiceCaseMessage,createMyCustomerServiceCase,fetchAllMyCustomerServiceCasesForExport,fetchMyCustomerAssetServiceContext,fetchMyCustomerServiceCasesPage,fetchMyCustomerServicePortalContext,newCustomerServicePortalRequestKey,type CustomerServicePortalCase,type CustomerServicePortalMessage,type CustomerServicePortalCursor } from "@/lib/customer-service-portal";
 import { buildCustomerAssetServiceRequestDraft,readCustomerAssetServiceRequestSearch,type CustomerAssetServiceContext } from "@/lib/customer-asset-service-request";
 import type { CustomerServiceCasePriority,CustomerServiceCaseStatus,CustomerServiceCaseType } from "@/lib/customer-service-cases";
 import { getCustomerServiceCaseCodeFromSearch } from "@/lib/customer-service-notification-link";
+import { buildCustomerServicePortalCasesCsv } from "@/lib/customer-service-portal-export";
 import { isSameCustomerExternalStatementSourceAsOf } from "@/lib/customer-external-statement";
 
 const types:Record<CustomerServiceCaseType,string>={complaint:"شكوى",inquiry:"استفسار",service_request:"طلب خدمة",delivery_issue:"مشكلة تسليم",other:"أخرى"};
@@ -128,7 +129,7 @@ function Workspace(){
  const[searchDraft,setSearchDraft]=useState(linkedCaseCode),[appliedSearch,setAppliedSearch]=useState(linkedCaseCode);
  const[statusDraft,setStatusDraft]=useState(""),[appliedStatus,setAppliedStatus]=useState<CustomerServiceCaseStatus|null>(null);
  const[typeDraft,setTypeDraft]=useState(""),[appliedType,setAppliedType]=useState<CustomerServiceCaseType|null>(null);
- const[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const[loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[exporting,setExporting]=useState(false),[exportError,setExportError]=useState(""),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const[draft,setDraft]=useState(initialDraft),[requestKey,setRequestKey]=useState(()=>newCustomerServicePortalRequestKey());
  const[financialRequestIntent,setFinancialRequestIntent]=useState<CustomerFinancialRequestIntent|null>(()=>requestedFinancialIntent);
  const[assetServiceContext,setAssetServiceContext]=useState<CustomerAssetServiceContext|null>(null);
@@ -284,6 +285,27 @@ function Workspace(){
  async function reply(id:string,message:string){await addMyCustomerServiceCaseMessage(id,message);setNotice("تم إرسال ردك وإضافته إلى محادثة الحالة.");await load();}
  function applyFilters(event:FormEvent<HTMLFormElement>){event.preventDefault();cursorStack.current=[null];setPage(0);setAppliedSearch(searchDraft.trim().slice(0,120));setAppliedStatus(statusDraft?statusDraft as CustomerServiceCaseStatus:null);setAppliedType(typeDraft?typeDraft as CustomerServiceCaseType:null);}
  function clearFilters(){cursorStack.current=[null];setPage(0);setSearchDraft("");setAppliedSearch("");setStatusDraft("");setAppliedStatus(null);setTypeDraft("");setAppliedType(null);}
+ async function exportCases(){
+  if(exporting||loading||totalCount===0)return;
+  setExporting(true);setExportError("");
+  try{
+   const result=await fetchAllMyCustomerServiceCasesForExport({search:appliedSearch,status:appliedStatus,caseType:appliedType});
+   const csv=buildCustomerServicePortalCasesCsv(result.cases);
+   const blob=new Blob([csv],{type:"text/csv;charset=utf-8"});
+   const url=URL.createObjectURL(blob);
+   const link=document.createElement("a");
+   link.href=url;
+   link.download="aghbari-service-cases-"+new Date().toISOString().slice(0,10)+".csv";
+   link.style.display="none";
+   document.body.appendChild(link);
+   link.click();
+   link.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(url),0);
+   setNotice("تم تصدير "+result.cases.length.toLocaleString("ar-YE")+" حالة من السجل المفلتر، مع المراسلات العامة الظاهرة للعميل.");
+  }catch(cause){
+   setExportError(cause instanceof Error?cause.message:"تعذر تصدير سجل حالات الخدمة؛ لم يُنشأ ملف جزئي.");
+  }finally{setExporting(false);}
+ }
  const pageCount=Math.max(1,Math.ceil(totalCount/50));
  return <main className="customer-service-portal" dir="rtl">
   <header className="customer-service-portal-hero"><div><span><Headphones size={16}/> خدمة العملاء</span><h1>مركز خدمة العملاء</h1><p>{company?"حالات ومراسلات "+company:"تابع حالات الخدمة وتواصل مع فريق الأغبري."}</p></div><button type="button" className="btn secondary" disabled={loading} onClick={()=>{void load();}}><RefreshCw size={15}/> تحديث الحالات</button></header>
@@ -322,7 +344,7 @@ function Workspace(){
   {!canCreate&&canReply&&<p className="customer-service-portal-readonly">يمكنك متابعة الحالات والرد عليها؛ فتح حالة جديدة متاح لمسؤول المشتريات المخول.</p>}
   {!canReply&&!canCreate&&<p className="customer-service-portal-readonly">حسابك يملك صلاحية الاطلاع فقط؛ يمكن للمشتري المخول فتح الحالات والرد عليها.</p>}
   <section className="customer-service-portal-list-section">
-   <div className="customer-service-portal-section-heading"><div><h2><MessageCircle size={17}/> حالات شركتك</h2><p>المراسلات العامة الخاصة بشركتك فقط.</p></div><span>{totalCount.toLocaleString("ar-YE")} نتيجة</span></div>
+   <div className="customer-service-portal-section-heading"><div><h2><MessageCircle size={17}/> حالات شركتك</h2><p>المراسلات العامة الخاصة بشركتك فقط.</p></div><div style={{display:"flex",alignItems:"center",gap:9,flexWrap:"wrap"}}><span>{totalCount.toLocaleString("ar-YE")} نتيجة</span><button type="button" className="btn secondary" disabled={exporting||loading||totalCount===0} onClick={()=>{void exportCases();}}><Download size={15}/>{exporting?"جار تصدير السجل...":"تصدير السجل الكامل CSV"}</button></div></div>
    <form className="customer-service-portal-case-filters" onSubmit={applyFilters} aria-label="البحث وتصفية حالات الخدمة">
     <label>البحث في رقم الحالة أو الموضوع أو تفاصيلها أو الرسائل<input value={searchDraft} maxLength={120} disabled={loading} onChange={e=>setSearchDraft(e.target.value)} placeholder="رقم الحالة أو كلمة من المحادثة..."/></label>
     <label>الحالة<select value={statusDraft} disabled={loading} onChange={e=>setStatusDraft(e.target.value)}><option value="">كل الحالات</option>{Object.entries(statuses).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
@@ -330,6 +352,7 @@ function Workspace(){
     <div className="customer-service-portal-filter-actions"><button type="submit" className="btn primary" disabled={loading}>تطبيق المرشحات</button>{searchDraft||statusDraft||typeDraft||appliedSearch||appliedStatus||appliedType?<button type="button" className="btn secondary" disabled={loading} onClick={clearFilters}>مسح</button>:null}</div>
     <p className="customer-service-portal-muted">البحث والمرشحات تُطبّق على كامل سجل شركتك قبل ترقيم الصفحات.</p>
    </form>
+   {exportError&&<p className="customer-service-portal-error" role="alert">{exportError}</p>}
    {loading?<p className="customer-service-portal-empty" role="status">جار تحميل حالات الخدمة...</p>:error?<p className="customer-service-portal-empty" role="status">تعذر عرض السجل حتى نجاح إعادة التحميل.</p>:cases.length===0?<div className="customer-service-portal-empty">لا توجد حالات مطابقة للبحث والمرشحات الحالية.</div>:<div className="customer-service-portal-cases">{cases.map(item=><PortalCaseCard key={item.id} item={item} canReply={canReply} onReply={reply}/>)}</div>}
    {(page>0||hasMore)?<nav className="customer-service-portal-pagination" aria-label="صفحات حالات الخدمة">
     <span>صفحة {page+1} من {pageCount} · {cases.length.toLocaleString("ar-YE")} حالة في الصفحة · 50 لكل دفعة</span>
