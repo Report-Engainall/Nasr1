@@ -500,7 +500,10 @@ BEGIN
     '70000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',
     1,'حبة','customer-expiry-reservation-001'
   )->>'reservation_id')::uuid;
-  UPDATE public.customer_item_reservations SET expires_at=statement_timestamp()-interval '1 second' WHERE id=v_id;
+  UPDATE public.customer_item_reservations
+     SET created_at=statement_timestamp()-interval '2 seconds',
+         expires_at=statement_timestamp()-interval '1 second'
+   WHERE id=v_id;
 END
 $create_expiring_reservation$;
 SELECT set_config('request.jwt.claim.role','service_role',true);
