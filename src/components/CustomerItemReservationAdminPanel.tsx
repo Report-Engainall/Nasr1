@@ -243,6 +243,11 @@ export function CustomerItemReservationAdminPanel({ customerId }: { customerId: 
 
   useEffect(() => {
     historyScope.current += 1;
+    setRows([]);
+    setHidden(false);
+    setLoading(true);
+    setError("");
+    setNotice("");
     setHistoryOpen(false);
     setHistoryRows([]);
     setHistoryHasMore(false);
