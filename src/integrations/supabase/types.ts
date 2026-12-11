@@ -12669,6 +12669,24 @@ export type Database = {
         }
         Returns: string
       }
+      get_customer_order_shipments: {
+        Args: { p_order_id: string }
+        Returns: Json
+      }
+      record_customer_order_shipment_event: {
+        Args: {
+          p_customer_message?: string | null
+          p_carrier_name?: string | null
+          p_estimated_delivery_at?: string | null
+          p_event_type: string
+          p_idempotency_key: string
+          p_occurred_at?: string | null
+          p_order_id: string
+          p_shipment_id?: string | null
+          p_tracking_reference?: string | null
+        }
+        Returns: Json
+      }
       record_operational_shift_cash_count: {
         Args: {
           p_correction_reason: string
