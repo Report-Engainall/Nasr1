@@ -290,6 +290,7 @@ INSERT INTO public.inventory_balances(product_id,warehouse_id,quantity_on_hand,q
 
 \ir ../migrations/20261211150000_customer_item_reservations.sql
 \ir ../migrations/20261211170000_customer_item_reservation_admin_settings.sql
+\ir ../migrations/20261211180000_customer_item_reservation_admin_history.sql
 
 -- The migration creates no default branch access or enabled reservation policy.
 BEGIN;
@@ -405,7 +406,11 @@ SELECT set_config('app.profile_id','30000000-0000-4000-8000-000000000002',true);
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',true);
 SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000002',true);
 DO $customer_branch_scope$
-DECLARE v_branches jsonb; v_denied boolean:=false; v_admin_read_denied boolean:=false;
+DECLARE
+  v_branches jsonb;
+  v_denied boolean:=false;
+  v_admin_read_denied boolean:=false;
+  v_admin_history_denied boolean:=false;
 BEGIN
   BEGIN
     PERFORM public.get_admin_customer_item_reservation_settings(
@@ -415,6 +420,16 @@ BEGIN
   END;
   IF NOT v_admin_read_denied THEN
     RAISE EXCEPTION 'customer role accessed admin reservation settings';
+  END IF;
+
+  BEGIN
+    PERFORM public.get_admin_customer_item_reservation_history(
+      '50000000-0000-4000-8000-000000000001',25,NULL,NULL
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_admin_history_denied:=true;
+  END;
+  IF NOT v_admin_history_denied THEN
+    RAISE EXCEPTION 'customer role accessed admin reservation history';
   END IF;
 
   v_branches:=public.get_my_customer_reservation_branches();
@@ -738,7 +753,114 @@ BEGIN
   IF has_function_privilege('authenticated','public.expire_customer_item_reservations(integer)','EXECUTE') THEN
     RAISE EXCEPTION 'customer can invoke global reservation expiry';
   END IF;
+  IF NOT has_function_privilege('authenticated',
+       'public.get_admin_customer_item_reservation_history(uuid,integer,timestamp with time zone,uuid)','EXECUTE')
+     OR has_function_privilege('anon',
+       'public.get_admin_customer_item_reservation_history(uuid,integer,timestamp with time zone,uuid)','EXECUTE')
+     OR has_function_privilege('service_role',
+       'public.get_admin_customer_item_reservation_history(uuid,integer,timestamp with time zone,uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'admin reservation history RPC ACL is not restricted to authenticated callers';
+  END IF;
 END
 $acl$;
+
+-- Admin Customer 360 can inspect a customer's real reservation lifecycle without
+-- mutating inventory, expiring holds or adding audit events. Keyset paging must not
+-- duplicate records, and a foreign-tenant customer must remain inaccessible.
+BEGIN;
+SELECT set_config('app.profile_id','30000000-0000-4000-8000-000000000001',true);
+SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',true);
+SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000001',true);
+DO $admin_reservation_history$
+DECLARE
+  v_page jsonb;
+  v_next jsonb;
+  v_before integer;
+  v_after integer;
+  v_foreign_denied boolean:=false;
+  v_limit_denied boolean:=false;
+  v_cursor_denied boolean:=false;
+  v_first_id text;
+BEGIN
+  SELECT count(*)::integer INTO v_before
+    FROM public.customer_item_reservation_events
+   WHERE organization_id='20000000-0000-4000-8000-000000000001'
+     AND customer_id='50000000-0000-4000-8000-000000000001';
+
+  v_page:=public.get_admin_customer_item_reservation_history(
+    '50000000-0000-4000-8000-000000000001',1,NULL,NULL
+  );
+  IF v_page->>'customer_id'<>'50000000-0000-4000-8000-000000000001'
+     OR jsonb_array_length(v_page->'reservations')<>1
+     OR v_page->>'has_more'<>'true'
+     OR jsonb_typeof(v_page->'next_cursor')<>'object' THEN
+    RAISE EXCEPTION 'admin reservation history first page/cursor is invalid: %',v_page;
+  END IF;
+
+  v_first_id:=v_page->'reservations'->0->>'reservation_id';
+  IF v_page->'reservations'->0->>'status'<>'converted'
+     OR v_page->'reservations'->0->>'order_number'<>'RES-ORDER-1'
+     OR v_page->'reservations'->0->>'product_name'<>'منتج الحجز'
+     OR v_page->'reservations'->0->>'branch_name'<>'الفرع الرئيسي' THEN
+    RAISE EXCEPTION 'admin reservation history omitted exact order/product/branch source: %',v_page;
+  END IF;
+
+  v_next:=public.get_admin_customer_item_reservation_history(
+    '50000000-0000-4000-8000-000000000001',25,
+    (v_page->'next_cursor'->>'created_at')::timestamptz,
+    (v_page->'next_cursor'->>'id')::uuid
+  );
+  IF jsonb_array_length(v_next->'reservations')<1
+     OR EXISTS (
+       SELECT 1 FROM jsonb_array_elements(v_next->'reservations') x
+        WHERE x->>'reservation_id'=v_first_id
+     ) THEN
+    RAISE EXCEPTION 'admin reservation history keyset paging duplicated or omitted rows: %',v_next;
+  END IF;
+  IF v_next->>'has_more'<>'false' OR v_next->'next_cursor'<>'null'::jsonb THEN
+    RAISE EXCEPTION 'admin reservation history terminal page has an unexpected cursor: %',v_next;
+  END IF;
+
+  BEGIN
+    PERFORM public.get_admin_customer_item_reservation_history(
+      '50000000-0000-4000-8000-000000000001',101,NULL,NULL
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN v_limit_denied:=true;
+  END;
+  IF NOT v_limit_denied THEN
+    RAISE EXCEPTION 'admin reservation history accepted an oversized page';
+  END IF;
+
+  BEGIN
+    PERFORM public.get_admin_customer_item_reservation_history(
+      '50000000-0000-4000-8000-000000000001',25,NULL,
+      '60000000-0000-4000-8000-000000000001'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN v_cursor_denied:=true;
+  END;
+  IF NOT v_cursor_denied THEN
+    RAISE EXCEPTION 'admin reservation history accepted a partial cursor';
+  END IF;
+
+  BEGIN
+    PERFORM public.get_admin_customer_item_reservation_history(
+      '50000000-0000-4000-8000-000000000002',25,NULL,NULL
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_foreign_denied:=true;
+  END;
+  IF NOT v_foreign_denied THEN
+    RAISE EXCEPTION 'admin reservation history accepted a foreign-tenant customer';
+  END IF;
+
+  SELECT count(*)::integer INTO v_after
+    FROM public.customer_item_reservation_events
+   WHERE organization_id='20000000-0000-4000-8000-000000000001'
+     AND customer_id='50000000-0000-4000-8000-000000000001';
+  IF v_after<>v_before THEN
+    RAISE EXCEPTION 'admin reservation history read changed the audit ledger';
+  END IF;
+END
+$admin_reservation_history$;
+COMMIT;
 
 \echo 'PASS customer item reservations: explicit branch policy and assignment, exact sale-unit conversion, FEFO batch allocation, idempotent retry, cancel/expiry release, order-hold transfer, no double reservation, tenant isolation, explicit denial, RLS and no direct ledger access.'
