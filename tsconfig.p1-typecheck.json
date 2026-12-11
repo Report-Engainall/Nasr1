@@ -24,6 +24,8 @@
     "src/components/AdminOrderShipmentPanel.tsx",
     "src/components/AdminOrderShipmentPanel.test.tsx",
     "src/integrations/supabase/types.ts",
+    "src/lib/customer-loyalty-wallet.ts",
+    "src/lib/customer-loyalty-wallet.test.ts",
     "src/test/admin-notifications-screen-acceptance.test.tsx",
     "src/components/AghbariApp.tsx",
     "src/components/AdminSuppliersWorkspace.tsx",
