@@ -3108,7 +3108,7 @@ function Reorder() {
       const merged = mergeOfflineCartDraft(window.localStorage, actionProfileId, draft);
       if (!merged) throw new Error("تعذر حفظ السلة المعزولة لهذا الحساب على الجهاز.");
       if (activeProfileIdRef.current !== actionProfileId) return;
-      await navigate({ to: "/cart" });
+      window.location.assign("/cart");
     } catch (cause) {
       if (activeProfileIdRef.current === actionProfileId) {
         setError(cause instanceof Error ? cause.message : "تعذر تطبيق قالب إعادة الطلب. لم تتغير السلة.");
@@ -3490,7 +3490,7 @@ function Barcode() {
             >
               <ScanLine size={16} /> مسح صنف آخر
             </button>
-            <button type="button" style={secondary} onClick={() => void navigate({ to: "/cart" })}>
+            <button type="button" style={secondary} onClick={() => window.location.assign("/cart")}>
               <ShoppingCart size={16} /> فتح سلة المشتريات
             </button>
           </div>
@@ -4091,7 +4091,7 @@ function Offline() {
         return;
       }
       setMessage("تم التحقق من وجود الأصناف في كتالوج هذا الحساب. ستُعاد مراجعة الأسعار والمخزون عند فتح السلة.");
-      void navigate({ to: "/cart" });
+      window.location.assign("/cart");
     } catch (error) {
       setMessage(error instanceof Error
         ? "لم تُستعد المسودة: " + error.message + ". بقيت محفوظة ولم يُرسل طلب."

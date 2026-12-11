@@ -53,3 +53,9 @@ export function resolveCheckoutReturnDestination(candidate: unknown): Storefront
 export function resolveCartReturnDestination(candidate: unknown): StorefrontReturnDestination {
   return resolveStorefrontReturnDestination(candidate, { to: "/catalog" });
 }
+
+
+export function storefrontReturnHref(destination: StorefrontReturnDestination): string {
+  if (destination.to === "/product/$id") return "/product/" + encodeURIComponent(destination.params.id);
+  return destination.to;
+}

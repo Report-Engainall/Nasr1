@@ -1201,7 +1201,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               <StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={unreadNotificationCount} />
             </div>
           ) : null}
-          <button className="sf-cart-btn" onClick={() => void navigate({ to: '/cart' })}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
+          <button className="sf-cart-btn" onClick={() => window.location.assign('/cart')}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
           <button className="sf-mobile-toggle" onClick={() => setMobileMenu(!mobileMenu)}><Menu size={22} /></button>
         </div>
       </header>
@@ -1520,7 +1520,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
 
         {view === 'wishlist' && <CollectionView title="المفضلة" priceVisibilityPolicy={settings?.show_price_on_cards} icon={Heart} products={products.filter((p) => wishlist.includes(p.id))} wishlist={wishlist} compare={compare} loading={productsLoading} error={productsError} onRetry={() => void refetchProducts()} onOpen={openProduct} onAdd={(product, quantity) => addToCart(product, quantity)} cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))} onWishlist={toggleWishlist} onCompare={toggleCompare} onBack={() => void navigate({ to: '/' })} empty="لا توجد منتجات محفوظة في المفضلة ضمن الكتالوج الحالي" />}
         {view === 'compare' && <ProductComparison products={products.filter((product) => compare.includes(product.id))} priceVisibilityPolicy={settings?.show_price_on_cards} loading={productsLoading} error={productsError} onRetry={() => void refetchProducts()} onOpen={openProduct} onAdd={addToCart} onRemove={toggleCompare} onBack={() => void navigate({ to: '/' })} />}
-        {view === 'matrix' && <QuickOrderMatrix products={filtered} quantities={matrixQuantities} alreadyInCart={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))} feedback={matrixFeedback} onQuantityChange={(id, value) => { setMatrixQuantities((previous) => ({ ...previous, [id]: value })); setMatrixFeedback(null); }} onAddSelected={addMatrixSelection} onBack={() => setView('shop')} onCart={() => void navigate({ to: '/cart' })} />}
+        {view === 'matrix' && <QuickOrderMatrix products={filtered} quantities={matrixQuantities} alreadyInCart={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))} feedback={matrixFeedback} onQuantityChange={(id, value) => { setMatrixQuantities((previous) => ({ ...previous, [id]: value })); setMatrixFeedback(null); }} onAddSelected={addMatrixSelection} onBack={() => setView('shop')} onCart={() => window.location.assign('/cart')} />}
 
         {view === 'cart' && (!cartRestored ? (
           <section className="sf-cart-page">
@@ -1668,7 +1668,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               {settingsLoading && <p role="status" className="sf-checkout-hint">جار تحميل سياسات عرض الأسعار قبل الانتقال إلى الدفع...</p>}
               <div className="sf-cart-actions">
                 <button className="sf-btn-secondary" onClick={() => void navigate({ to: '/' })}>متابعة التسوق</button>
-                <button className="sf-btn-primary" disabled={!cartProductDetailsReady || settingsLoading || (settings?.show_price_in_cart === true && cartPricingPreviewStatus !== 'ready' && cartPricingPreviewStatus !== 'hidden')} onClick={() => void navigate({ to: '/checkout' })}>إتمام الطلب <ChevronLeft size={16} /></button>
+                <button className="sf-btn-primary" disabled={!cartProductDetailsReady || settingsLoading || (settings?.show_price_in_cart === true && cartPricingPreviewStatus !== 'ready' && cartPricingPreviewStatus !== 'hidden')} onClick={() => window.location.assign('/checkout')}>إتمام الطلب <ChevronLeft size={16} /></button>
               </div>
             </>
             )}
@@ -1679,11 +1679,11 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
           <section className="sf-checkout"><div className="sf-empty" role={cartProductDetailsState.error ? 'alert' : 'status'}>
             <span>{cartProductDetailsState.error ?? (cartProductDetailsState.unresolvedIds.length ? 'توجد أصناف غير متاحة في السلة؛ ارجع إليها واحذفها.' : 'جار استعادة تفاصيل أصناف السلة قبل إتمام الطلب...')}</span>
             {cartProductDetailsState.error && <button type="button" onClick={() => setCartProductRetryCount((current) => current + 1)}>إعادة المحاولة</button>}
-            <button type="button" className="sf-btn-secondary" onClick={() => void navigate({ to: '/cart' })}>مراجعة السلة</button>
+            <button type="button" className="sf-btn-secondary" onClick={() => window.location.assign('/cart')}>مراجعة السلة</button>
           </div></section>
         ) : !cart.length ? (
           <section className="sf-checkout"><h2>لا توجد أصناف لإتمام الطلب</h2><p>أضف الأصناف إلى السلة أولاً. لن يتم إنشاء طلب فارغ.</p><button className="sf-btn-primary" onClick={() => void navigate({ to: '/' })}>العودة إلى المتجر</button></section>
-        ) : <Checkout cart={cart} priceVisibilityPolicy={settings?.show_price_in_orders} availabilityChanges={cartAvailabilityChanges} recentlyRemovedCartItems={recentlyRemovedCartItems} onUndoCartRemoval={undoCartRemoval} onApplyAvailabilityChanges={applyCartAvailabilityChanges} onBack={() => void navigate({ to: '/cart' })} onComplete={(order) => {
+        ) : <Checkout cart={cart} priceVisibilityPolicy={settings?.show_price_in_orders} availabilityChanges={cartAvailabilityChanges} recentlyRemovedCartItems={recentlyRemovedCartItems} onUndoCartRemoval={undoCartRemoval} onApplyAvailabilityChanges={applyCartAvailabilityChanges} onBack={() => window.location.assign('/cart')} onComplete={(order) => {
           // A committed order must become a durable route, not transient checkout component state.
           // Replace checkout so browser Back cannot reopen a completed submission form.
           setCart([]);
