@@ -2575,7 +2575,11 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       if (restored.status === 'pending-address-unavailable') {
         setDeliveryAddressesError('عنوان محاولة الطلب السابقة لم يعد ضمن العناوين المتاحة. احتفظنا بمعرفه لإعادة المحاولة بنفس المفتاح؛ لا تغيّر تفاصيل الطلب قبل حسم المحاولة السابقة.');
       } else if (restored.status === 'stale') {
-        setDeliveryAddressesError('العنوان الذي اخترته سابقًا لم يعد متاحًا لحسابك؛ اختر عنوانًا حاليًا من القائمة قبل إرسال طلب جديد.');
+        if (!persistCustomerCheckoutAddressId(sessionStorage, profileId, restored.addressId)) {
+          setDeliveryAddressesError('العنوان السابق لم يعد متاحًا وتعذر حفظ العنوان البديل في الجلسة؛ لم نسمح بإرسال الطلب.');
+        } else {
+          setDeliveryAddressesError('العنوان الذي اخترته سابقًا لم يعد متاحًا لحسابك؛ اختر عنوانًا حاليًا من القائمة قبل إرسال طلب جديد.');
+        }
       } else if (!persistCustomerCheckoutAddressId(sessionStorage, profileId, restored.addressId)) {
         setDeliveryAddressesError('تعذر حفظ اختيار عنوان التوصيل في جلسة المتصفح؛ لم نؤكد استعادة العنوان. اسمح بتخزين الجلسة ثم أعد تحميل العناوين.');
       } else {
