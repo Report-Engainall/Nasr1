@@ -71,7 +71,7 @@ export function parseCustomerShipmentProjection(
 
   const shipments = value.shipments.map((raw): CustomerShipment => {
     if (!isRecord(raw) || typeof raw.id !== "string" ||
-        !/^[0-9a-f-]{36}$/i.test(raw.id) || !validTime(raw.created_at) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw.id) || !validTime(raw.created_at) ||
         !Array.isArray(raw.events) || raw.events.length > 100) {
       throw new Error("أعاد الخادم سجل شحنة غير صالح.");
     }
