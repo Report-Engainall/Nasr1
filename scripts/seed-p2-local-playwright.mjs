@@ -36,6 +36,12 @@ const staffPassword = randomUUID().replaceAll("-", "") + "St4!";
 const adminPassword = randomUUID().replaceAll("-", "") + "Ad5!";
 const accountantPassword = randomUUID().replaceAll("-", "") + "Ac4!";
 const customerManagerPassword = randomUUID().replaceAll("-", "") + "Cm4!";
+const customerAssetId = randomUUID();
+const foreignCustomerAssetId = randomUUID();
+const customerAssetName = "P2 Local E2E Service Asset " + runKey;
+const customerAssetSerial = "P2-SVC-" + runKey.replaceAll("-", "").slice(-16).toUpperCase();
+const foreignCustomerAssetName = "P2 Local E2E Foreign Service Asset " + runKey;
+const foreignCustomerAssetSerial = "P2-FOR-SVC-" + runKey.replaceAll("-", "").slice(-14).toUpperCase();
 const emailA = "p2.local.e2e.a." + runKey + "@example.test";
 const emailB = "p2.local.e2e.b." + runKey + "@example.test";
 const managerEmail = "p2.local.e2e.manager." + runKey + "@example.test";
@@ -224,6 +230,42 @@ async function main() {
       [organizationId, "P2E2EI" + suffix, customerManagerTargetName, customerManagerTargetName, "771234569", customerManagerTargetEmail],
     );
 
+    const customerAssets = await tx.unsafe(
+      "select id,organization_id,profile_id from public.customers " +
+      "where (organization_id=$1::uuid and profile_id=$2::uuid) " +
+      "or (organization_id=$3::uuid and profile_id=$4::uuid) order by organization_id",
+      [organizationId, profileAId, foreignOrganizationId, profileBId],
+    );
+    if (customerAssets.length !== 2 || !customerAssets.some((row) => row.profile_id === profileAId) ||
+        !customerAssets.some((row) => row.profile_id === profileBId)) {
+      throw new Error("The local customer asset service acceptance requires two verified tenant-owned customers.");
+    }
+    const customerA = customerAssets.find((row) => row.profile_id === profileAId);
+    const customerB = customerAssets.find((row) => row.profile_id === profileBId);
+    await tx.unsafe(
+      "insert into public.customer_assets(" +
+      "id,organization_id,customer_id,asset_name,manufacturer,model,serial_number," +
+      "warranty_provider,warranty_reference,warranty_start_date,warranty_end_date,status,created_by,updated_by" +
+      ") values " +
+      "($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10::date,$11::date,'active',$12::uuid,$12::uuid)," +
+      "($13::uuid,$14::uuid,$15::uuid,$16,$17,$18,$19,$20,$21,$22::date,$23::date,'active',$24::uuid,$24::uuid)",
+      [
+        customerAssetId, organizationId, customerA.id, customerAssetName, "P2 Local Appliance Maker", "Model-SVC-A", customerAssetSerial,
+        "P2 Local Warranty Provider", "P2-WR-" + suffix, "2026-01-01", "2027-01-01", profileAId,
+        foreignCustomerAssetId, foreignOrganizationId, customerB.id, foreignCustomerAssetName, "P2 Foreign Appliance Maker", "Model-SVC-B", foreignCustomerAssetSerial,
+        "P2 Foreign Warranty Provider", "P2-FOR-WR-" + suffix, "2026-01-01", "2027-01-01", profileBId,
+      ],
+    );
+    const seededCustomerAssets = await tx.unsafe(
+      "select id,organization_id,customer_id,asset_name,serial_number,status from public.customer_assets " +
+      "where id=any($1::uuid[]) order by organization_id",
+      [[customerAssetId, foreignCustomerAssetId]],
+    );
+    if (seededCustomerAssets.length !== 2 || seededCustomerAssets.some((asset) => asset.status !== "active") ||
+        seededCustomerAssets[0].organization_id === seededCustomerAssets[1].organization_id) {
+      throw new Error("The local customer asset service fixtures are missing, inactive or not tenant-isolated.");
+    }
+
     const expiredInvitationRows = await tx.unsafe(
       "insert into public.customer_company_invitations(id,organization_id,customer_id,invited_email,member_role,token_hash,status,invited_by,expires_at) " +
       "select $1::uuid,c.organization_id,c.id,$4::text,'viewer',$5::text,'pending',$2::uuid,pg_catalog.now()-interval '1 second' " +
@@ -408,7 +450,6 @@ async function main() {
     if (returnOrderItemRows.length !== 1) {
       throw new Error("The isolated customer return order line could not be created.");
     }
-
     // A separate delivered order with an unchanged current base unit supports
     // the customer order -> shopping-list Chromium replay/conflict/tenant proof.
     const shoppingListOrderRows = await tx.unsafe(
@@ -425,6 +466,7 @@ async function main() {
       throw new Error("The isolated customer shopping-list source-order fixture is incomplete.");
     }
 
+    // This returned, unreserved order isolates the customer amendment replay path.
     // This returned, unreserved order isolates the customer amendment replay path.
     const amendmentOrderRows = await tx.unsafe(
       "insert into public.orders(id,organization_id,customer_id,order_number,status,total_amount,total_items,notes,created_by) " +
@@ -570,6 +612,11 @@ async function main() {
     "E2E_EMAIL_B=" + emailB,
     "E2E_PASSWORD_B=" + passwordB,
     "E2E_PROFILE_SESSION_ISOLATION=1",
+    "E2E_CUSTOMER_ASSET_ID_A=" + customerAssetId,
+    "E2E_CUSTOMER_ASSET_ID_B=" + foreignCustomerAssetId,
+    "E2E_CUSTOMER_ASSET_NAME_A=" + customerAssetName,
+    "E2E_CUSTOMER_ASSET_SERIAL_A=" + customerAssetSerial,
+    "E2E_CUSTOMER_ASSET_WARRANTY_REF_A=P2-WR-" + suffix,
     "E2E_PHONE=771234567",
     "E2E_CUSTOMER_NAME=P2 Local E2E Customer A",
     "E2E_MANAGER_EMAIL=" + managerEmail,
@@ -626,7 +673,7 @@ async function main() {
     "P2_LOCAL_E2E_FIXTURES_READY organizationA=" + organizationId +
     " organizationB=" + foreignOrganizationId +
     " confirmedUsers=7 adminAndManagerSeeded=true accountantSeeded=true customerManagerSeeded=true inviteTargetSeeded=true expiredCompanyInvitationSeeded=true customerReturnOrder=" + returnOrderNumber +
-    " multiInvoiceReceiptInvoices=2 localOnly=true catalogProduct=" + productId + " stock=100 localOnly=true\n",
+    " multiInvoiceReceiptInvoices=2 customerServiceAssets=2 localOnly=true catalogProduct=" + productId + " stock=100 localOnly=true\n",
   );
 }
 

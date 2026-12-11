@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Login } from "@/components/Login";
+import { requestCustomerSalesQuote, respondToCustomerSalesQuote } from "@/lib/customer-quote-actions";
 import { useAuth } from "@/lib/auth";
 import { getCurrentTenantScope, supabase } from "@/lib/supabase";
 import {
@@ -264,7 +265,7 @@ type QuoteLine = {
   product_name_snapshot: string;
   unit_snapshot: string | null;
   requested_quantity: number | string;
-  target_unit_price: number | string | null;
+  target_unit_price?: number | string | null;
   quoted_unit_price: number | string | null;
 };
 type ReorderTemplate = {
@@ -2376,36 +2377,35 @@ function Quotes() {
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
-    const tenantScope = await getCurrentTenantScope().catch((cause) => {
-      setError(cause instanceof Error ? cause.message : "تعذر تحديد المؤسسة الحالية.");
-      setLoading(false);
-      return null;
-    });
-    if (!tenantScope) return;
-    const { organizationId: orgId } = tenantScope;
-    const [p, q] = await Promise.all([
-      supabase
-        .from("products")
-        .select("id,name,item_code,barcode,unit,status")
-        .eq("organization_id", orgId)
-        .eq("status", "active")
-        .order("name")
-        .order("id")
-        .range(0, CUSTOMER_QUOTE_PRODUCT_PAGE_SIZE - 1),
-      supabase
-        .from("sales_quotes")
-        .select("id,quote_number,status,notes,response_note,created_at,quoted_at,valid_until")
-        .eq("organization_id", orgId)
-        .order("created_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(50),
-    ]);
-    if (p.error || q.error) {
-      setHasMoreProducts(false);
-      setNextProductsOffset(0);
-      setProducts([]);
-      setError("تعذر تحميل المنتجات أو عروض الأسعار. تحقق من نشر ترحيل قاعدة البيانات.");
-    } else {
+    try {
+      const tenantScope = await getCurrentTenantScope();
+      const { organizationId: orgId } = tenantScope;
+      const [p, q] = await Promise.all([
+        supabase
+          .from("products")
+          .select("id,name,item_code,barcode,unit,status")
+          .eq("organization_id", orgId)
+          .eq("status", "active")
+          .order("name")
+          .order("id")
+          .range(0, CUSTOMER_QUOTE_PRODUCT_PAGE_SIZE - 1),
+        supabase
+          .from("sales_quotes")
+          .select("id,quote_number,status,notes,response_note,created_at,quoted_at,valid_until")
+          .eq("organization_id", orgId)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(50),
+      ]);
+      if (p.error || q.error) {
+        setHasMoreProducts(false);
+        setNextProductsOffset(0);
+        setProducts([]);
+        setQuotes([]);
+        setQuoteItems({});
+        throw new Error("تعذر تحميل المنتجات أو عروض الأسعار. تحقق من الاتصال وصلاحيات المؤسسة.");
+      }
+
       try {
         const rows = (p.data ?? []) as Array<{ id: string; [key: string]: unknown }>;
         const priceMap = await fetchResolvedProductPrices(rows.map((row) => row.id));
@@ -2416,8 +2416,9 @@ function Quotes() {
         setProducts([]);
         setHasMoreProducts(false);
         setNextProductsOffset(0);
-        setError(priceError instanceof Error ? priceError.message : "تعذر تحميل سعر فئة حسابك.");
+        throw priceError instanceof Error ? priceError : new Error("تعذر تحميل سعر فئة حسابك.");
       }
+
       const quoteRows = (q.data ?? []) as Quote[];
       setQuotes(quoteRows);
       setQuoteItems({});
@@ -2426,25 +2427,26 @@ function Quotes() {
         const lineRows = await supabase
           .from("sales_quote_items")
           .select(
-            "id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price",
+            "id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,quoted_unit_price",
           )
-          .in(
-            "quote_id",
-            quoteRows.map((x) => x.id),
-          )
+          .in("quote_id", quoteRows.map((quote) => quote.id))
           .order("created_at");
-        if (lineRows.error) setError("تعذر قراءة أسعار العروض.");
-        else {
-          const grouped: Record<string, QuoteLine[]> = {};
-          for (const row of (lineRows.data ?? []) as QuoteLine[]) {
-            const key = row.quote_id ?? "";
-            if (key) (grouped[key] ??= []).push(row);
-          }
-          setQuoteItems(grouped);
+        if (lineRows.error) {
+          setQuotes([]);
+          throw new Error("تعذر تحميل تفاصيل عروض الأسعار. لم نعرض عروضًا بلا بنود مؤكدة.");
         }
-      } else setQuoteItems({});
+        const grouped: Record<string, QuoteLine[]> = {};
+        for (const row of (lineRows.data ?? []) as QuoteLine[]) {
+          const key = row.quote_id ?? "";
+          if (key) (grouped[key] ??= []).push(row);
+        }
+        setQuoteItems(grouped);
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذر تحميل عروض الأسعار. تحقق من الاتصال ثم أعد المحاولة.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, []);
   useEffect(() => {
     void load();
@@ -2491,7 +2493,7 @@ function Quotes() {
       if (additions.length > 0) {
         const lineResult = await supabase
           .from("sales_quote_items")
-          .select("id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,target_unit_price,quoted_unit_price")
+          .select("id,quote_id,product_id,item_code,product_name_snapshot,unit_snapshot,requested_quantity,quoted_unit_price")
           .in("quote_id", additions.map((quote) => quote.id))
           .order("created_at");
         if (lineResult.error) throw new Error("تعذر تحميل بنود العروض الأقدم؛ لم تُضف عروضًا بلا تفاصيلها.");
@@ -2578,33 +2580,58 @@ function Quotes() {
     }
     setBusy(true);
     setError("");
-    const r = await supabase.rpc("request_sales_quote", { p_lines: lines, p_notes: notes.trim() });
-    if (r.error)
-      setError(
-        r.error.message.includes("approved customer")
-          ? "حسابك التجاري بانتظار الاعتماد قبل طلب عرض سعر."
-          : "تعذر إرسال الطلب: " + r.error.message,
-      );
-    else {
-      setQuantities({});
-      setNotes("");
-      setNotice("تم إرسال طلب عرض السعر. لم يتم إنشاء طلب بيع أو فرض سعر.");
-      await load();
+    setNotice("");
+    try {
+      await requestCustomerSalesQuote({ lines, notes });
+    } catch (cause) {
+      // A transport failure can occur after the server commits. Refresh the
+      // list but keep the customer's draft and never encourage blind replay.
+      try { await load(); } catch { /* Keep the original ambiguous action result visible. */ }
+      setError(cause instanceof Error
+        ? cause.message
+        : "تعذر تأكيد إرسال طلب عرض السعر. افحص سجل عروضك قبل إعادة الإرسال لتجنب التكرار.");
+      setBusy(false);
+      return;
     }
-    setBusy(false);
+
+    // The RPC returned a valid server quote ID. This is a confirmed success,
+    // independent of whether the follow-up list refresh can complete.
+    setQuantities({});
+    setNotes("");
+    setNotice("تم إرسال طلب عرض السعر. لم يتم إنشاء طلب بيع أو فرض سعر.");
+    try {
+      await load();
+    } catch {
+      setError("تم إرسال طلب عرض السعر بنجاح، لكن تعذر تحديث السجل الآن. اضغط تحديث العروض قبل أي إجراء آخر.");
+    } finally {
+      setBusy(false);
+    }
   }
   async function answer(id: string, accept: boolean) {
     setBusy(true);
     setError("");
-    const r = await supabase.rpc("customer_respond_to_quote", { p_quote_id: id, p_accept: accept });
-    if (r.error) setError("تعذر تحديث العرض: " + r.error.message);
-    else {
-      setNotice(
-        accept ? "سُجلت موافقتك على الأسعار. يلزم إنشاء طلب منفصل للشراء." : "تم رفض العرض.",
-      );
-      await load();
+    setNotice("");
+    try {
+      await respondToCustomerSalesQuote(id, accept);
+    } catch (cause) {
+      try { await load(); } catch { /* Keep the original ambiguous action result visible. */ }
+      setError(cause instanceof Error
+        ? cause.message
+        : "تعذر تأكيد ردك على العرض. حدّث السجل وتحقق من حالته قبل إجراء رد آخر.");
+      setBusy(false);
+      return;
     }
-    setBusy(false);
+
+    setNotice(
+      accept ? "سُجلت موافقتك على الأسعار. يلزم إنشاء طلب منفصل للشراء." : "تم رفض العرض.",
+    );
+    try {
+      await load();
+    } catch {
+      setError("تم تسجيل ردك على العرض، لكن تعذر تحديث السجل الآن. اضغط تحديث العروض للتحقق من الحالة.");
+    } finally {
+      setBusy(false);
+    }
   }
   const label = (s: string) =>
     ({

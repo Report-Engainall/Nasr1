@@ -94,6 +94,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("CustomerMyDevicesPage customer actions", () => {
+  it("opens the existing service portal with only the selected asset UUID, not device details", async () => {
+    render(<CustomerMyDevicesPage />);
+    await screen.findByRole("heading", { name: "أجهزتي وأصولي" });
+    const links = await screen.findAllByRole("link", { name: "فتح طلب خدمة لهذا الجهاز" });
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute(
+      "href",
+      "/service-cases?request=asset_service&asset_id=" + assetOneId,
+    );
+    expect(links[0].getAttribute("href")).not.toContain("SER-001");
+    expect(links[0].getAttribute("href")).not.toContain("ثلاجة");
+  });
+});
+
 describe("CustomerMyDevicesPage CSV export", () => {
   it("exports only filtered, loaded devices with public order/invoice refs and no internal ids", async () => {
     const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");

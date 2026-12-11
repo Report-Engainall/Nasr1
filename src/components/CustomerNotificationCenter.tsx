@@ -214,11 +214,11 @@ function CustomerNotificationWorkspace() {
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {unread > 0 && (
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void markAllRead(); }} disabled={busyId === '__all__'}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void markAllRead(); }} disabled={busyId !== null}>
               <Check size={14} /> تعليم الكل كمقروء
             </button>
           )}
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void refetch(); }} disabled={loading}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void refetch(); }} disabled={loading || busyId !== null}>
             <RefreshCw size={15} /> تحديث
           </button>
         </div>
@@ -287,7 +287,7 @@ function CustomerNotificationWorkspace() {
               key={notification.id}
               notification={notification}
               isStaff={Boolean(user?.isStaff)}
-              busy={busyId === notification.id}
+              busy={busyId !== null}
               onOpen={(item) => { void openDestination(item); }}
               onRead={(id) => { void markRead(id); }}
             />
@@ -296,7 +296,7 @@ function CustomerNotificationWorkspace() {
       )}
       {notifications.length > 0 && hasMoreOlder ? (
         <div className="mt-4 flex justify-center">
-          <button type="button" className="btn btn-secondary" onClick={() => { void loadOlder(); }} disabled={loadingOlder}>
+          <button type="button" className="btn btn-secondary" onClick={() => { void loadOlder(); }} disabled={loadingOlder || busyId !== null}>
             <RefreshCw size={15} className={loadingOlder ? 'animate-spin' : ''} />
             {loadingOlder ? 'جار تحميل التنبيهات الأقدم...' : 'تحميل التنبيهات الأقدم'}
           </button>

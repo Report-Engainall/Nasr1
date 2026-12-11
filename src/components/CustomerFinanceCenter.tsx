@@ -146,6 +146,9 @@ function CustomerFinanceLinks({ sourceMode }: { sourceMode: CustomerFinancialSou
         { to: "/assistant" as const, label: "المساعد الذكي" },
       ]
     : [
+        { to: "/statement" as const, label: "كشف الحساب" },
+        { to: "/invoices" as const, label: "فواتيري" },
+        { to: "/payments" as const, label: "دفعاتي" },
         { to: "/orders" as const, label: "طلباتي" },
         { to: "/quotes" as const, label: "عروض الأسعار" },
         { to: "/reorder" as const, label: "إعادة الطلب" },
@@ -340,9 +343,7 @@ export function CustomerFinanceCenterPage() {
           loading ? <section className="panel" role="status">جارٍ تحميل كشف الحساب من المصدر المعتمد والتحقق من نسخته...</section> : null
       ) : null}
 
-      {canNavigateToFinancialDocs ? <CustomerFinanceLinks sourceMode={source!.source_mode} /> :
-        source?.source_mode !== "APP_ONLY" && source?.source_status === "active" && !source?.is_stale
-          ? <CustomerFinanceLinks sourceMode={source.source_mode} /> : null}
+      {canNavigateToFinancialDocs ? <CustomerFinanceLinks sourceMode={source!.source_mode} /> : null}
     </main>
   );
 }
