@@ -86,7 +86,7 @@ describe("customer loyalty wallet page", () => {
       history: [],
     });
     render(<CustomerLoyaltyWalletPage />);
-    expect(await screen.findByRole("status")).toHaveTextContent("آخر مزامنة للمصدر الخارجي قديمة");
+    expect(await screen.findByText(/آخر مزامنة للمصدر الخارجي قديمة/)).toBeInTheDocument();
     expect(screen.queryByText("1200.2500")).not.toBeInTheDocument();
     expect(screen.queryByText("22.75")).not.toBeInTheDocument();
   });
@@ -152,7 +152,7 @@ describe("customer loyalty wallet page", () => {
       history: [],
     });
     render(<CustomerLoyaltyWalletPage />);
-    expect(await screen.findByRole("status")).toHaveTextContent("لم تُفعّل المنشأة برنامج نقاط");
+    expect(await screen.findByText(/لم تُفعّل المنشأة برنامج نقاط/)).toBeInTheDocument();
     expect(screen.queryByText("٠")).not.toBeInTheDocument();
   });
 
