@@ -20,11 +20,13 @@ END
 $roles$;
 CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
 
-CREATE OR REPLACE FUNCTION auth.uid()
-RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path=''
-AS $fn$
-  SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
-$fn$;
+DO $auth_uid$
+BEGIN
+  IF to_regprocedure('auth.uid()') IS NULL THEN
+    RAISE EXCEPTION 'Supabase PostgreSQL test image must provide auth.uid()';
+  END IF;
+END
+$auth_uid$;
 
 CREATE TABLE public.organizations(
   id uuid PRIMARY KEY,
