@@ -72,8 +72,8 @@ describe("customer loyalty wallet page", () => {
     expect(screen.getByText("محفظة USD")).toBeInTheDocument();
     expect(screen.getByLabelText("رصيد النقاط YER")).toHaveTextContent(formatCustomerLoyaltyPoints("1200.2500"));
     expect(screen.getByLabelText("رصيد النقاط USD")).toHaveTextContent(formatCustomerLoyaltyPoints("22.75"));
-    expect(screen.getByText("نقاط مقابل فاتورة مسددة")).toBeInTheDocument();
-    expect(screen.getByText("تسوية نقاط بسبب مرتجع معتمد")).toBeInTheDocument();
+    expect(screen.getAllByText("نقاط مقابل فاتورة مسددة")).toHaveLength(2);
+    expect(screen.getAllByText("تسوية نقاط بسبب مرتجع معتمد")).toHaveLength(2);
     expect(screen.getByText("−١٠٠")).toBeInTheDocument();
     expect(screen.getByText(/استبدال النقاط غير متاح حالياً/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /استبدال|استخدام النقاط/ })).not.toBeInTheDocument();
@@ -181,13 +181,9 @@ describe("customer loyalty wallet page", () => {
       const blob = createObjectURL.mock.calls[0][0];
       expect(blob).toBeInstanceOf(Blob);
       expect(blob.type).toContain("text/csv");
-      const csv = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ""));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsText(blob, "utf-8");
-      });
-      expect(csv.startsWith("\uFEFF")).toBe(true);
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+      const csv = new TextDecoder("utf-8").decode(bytes.slice(3));
       expect(csv).toContain('"دفتر متجر الأغبري"');
       expect(csv).toContain('"نقاط مقابل فاتورة مسددة"');
       expect(csv).toContain('"تسوية نقاط بسبب مرتجع معتمد"');
