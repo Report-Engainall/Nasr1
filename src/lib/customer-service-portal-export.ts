@@ -60,7 +60,11 @@ export function buildCustomerServicePortalCasesCsv(cases: readonly CustomerServi
         throw new Error("تحتوي إحدى الحالات على رسالة عامة غير صالحة؛ لم يُنشأ الملف.");
       }
       const author = message.authorSide === "staff" ? "فريق الأغبري" : message.authorName;
-      return author + " — " + message.createdAt + "\n" + message.message;
+      const safeMessage = message.message.split(/\r?\n/u).map((line) => {
+        const candidate = line.replace(/^[\s\u200B\uFEFF]+/u, "");
+        return /^[=+\-@\t\r]/u.test(candidate) ? "'" + line : line;
+      }).join("\n");
+      return author + " — " + message.createdAt + "\n" + safeMessage;
     }).join("\n\n");
     rows.push([
       item.caseCode,
