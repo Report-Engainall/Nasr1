@@ -289,6 +289,7 @@ INSERT INTO public.inventory_balances(product_id,warehouse_id,quantity_on_hand,q
  ('70000000-0000-4000-8000-000000000002','61000000-0000-4000-8000-000000000003',50,0);
 
 \ir ../migrations/20261211150000_customer_item_reservations.sql
+\ir ../migrations/20261211170000_customer_item_reservation_admin_settings.sql
 
 -- The migration creates no default branch access or enabled reservation policy.
 BEGIN;
@@ -335,6 +336,66 @@ BEGIN
   IF v_after<>v_before THEN RAISE EXCEPTION 'policy request replay wrote another event'; END IF;
 END
 $admin_replay$;
+
+DO $admin_readback$
+DECLARE
+  v_settings jsonb;
+  v_before integer;
+  v_after integer;
+  v_foreign_denied boolean:=false;
+BEGIN
+  SELECT count(*)::integer INTO v_before FROM public.customer_item_reservation_events;
+  v_settings:=public.get_admin_customer_item_reservation_settings(
+    '50000000-0000-4000-8000-000000000001'
+  );
+  SELECT count(*)::integer INTO v_after FROM public.customer_item_reservation_events;
+  IF v_after<>v_before THEN
+    RAISE EXCEPTION 'admin settings readback wrote reservation events';
+  END IF;
+  IF v_settings->>'customer_id'<>'50000000-0000-4000-8000-000000000001'
+     OR jsonb_array_length(v_settings->'branches')<>2 THEN
+    RAISE EXCEPTION 'admin settings readback omitted tenant-scoped branch settings: %',v_settings;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM jsonb_array_elements(v_settings->'branches') b
+     WHERE b->>'branch_id'='60000000-0000-4000-8000-000000000001'
+       AND (b->>'policy_enabled')::boolean
+       AND (b->>'assigned_to_customer')::boolean
+       AND (b->>'hold_duration_minutes')::integer=30
+       AND (b->>'policy_revision')::integer=1
+  ) THEN
+    RAISE EXCEPTION 'admin settings readback omitted the enabled, assigned branch: %',v_settings;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM jsonb_array_elements(v_settings->'branches') b
+     WHERE b->>'branch_id'='60000000-0000-4000-8000-000000000002'
+       AND NOT (b->>'policy_enabled')::boolean
+       AND NOT (b->>'assigned_to_customer')::boolean
+       AND b->>'hold_duration_minutes' IS NULL
+       AND b->>'policy_revision' IS NULL
+  ) THEN
+    RAISE EXCEPTION 'admin settings readback leaked or invented a disabled branch state: %',v_settings;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_settings->'branches') b
+     WHERE b->>'branch_id'='60000000-0000-4000-8000-000000000003'
+  ) THEN
+    RAISE EXCEPTION 'admin settings readback exposed another organization branch';
+  END IF;
+
+  BEGIN
+    PERFORM public.get_admin_customer_item_reservation_settings(
+      '50000000-0000-4000-8000-000000000002'
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_foreign_denied:=true;
+  END;
+  IF NOT v_foreign_denied THEN
+    RAISE EXCEPTION 'admin settings readback accepted a foreign-tenant customer';
+  END IF;
+END
+$admin_readback$;
 COMMIT;
 
 -- An assigned buyer sees only the enabled assigned branch, cannot reserve in another
@@ -344,8 +405,18 @@ SELECT set_config('app.profile_id','30000000-0000-4000-8000-000000000002',true);
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000001',true);
 SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000002',true);
 DO $customer_branch_scope$
-DECLARE v_branches jsonb; v_denied boolean:=false;
+DECLARE v_branches jsonb; v_denied boolean:=false; v_admin_read_denied boolean:=false;
 BEGIN
+  BEGIN
+    PERFORM public.get_admin_customer_item_reservation_settings(
+      '50000000-0000-4000-8000-000000000001'
+    );
+  EXCEPTION WHEN SQLSTATE '42501' THEN v_admin_read_denied:=true;
+  END;
+  IF NOT v_admin_read_denied THEN
+    RAISE EXCEPTION 'customer role accessed admin reservation settings';
+  END IF;
+
   v_branches:=public.get_my_customer_reservation_branches();
   IF jsonb_array_length(v_branches->'branches')<>1
      OR v_branches->'branches'->0->>'branch_id'<>'60000000-0000-4000-8000-000000000001'
