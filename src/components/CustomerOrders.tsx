@@ -10,6 +10,7 @@ import { ORDER_STATUS_LABELS, type Order, type OrderItem } from '@/lib/types';
 import { projectCustomerOrderPrintDocument } from '@/lib/customer-order-print';
 import { downloadCustomerOrderWorkbookXlsx } from '@/lib/customer-order-xlsx';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
+import { CustomerOrderShipments } from '@/components/CustomerOrderShipments';
 import { getOrCreateBoundIdempotencyKey, type BoundIdempotencyKey } from '@/lib/bound-idempotency-key';
 import { fetchProductUnitOptions } from '@/lib/product-unit-conversions';
 import { saveCustomerOrderShoppingList } from '@/lib/customer-order-shopping-list-rpc';
@@ -1087,6 +1088,10 @@ function OrderInvoiceInner({ id }: { id: string }) {
           يعرض هذا السجل تغييرات الحالة المحفوظة فقط، ولا يمثل تتبعًا مباشرًا لمركبة التوصيل.
         </p>
       </section>
+
+      <div className="no-print">
+        <CustomerOrderShipments orderId={order.id} />
+      </div>
 
       {(
         (['returned','needs_customer_amendment','returned_for_adjustment'].includes(order.status)
