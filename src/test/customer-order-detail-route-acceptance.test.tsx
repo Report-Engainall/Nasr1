@@ -218,6 +218,26 @@ describe("customer order detail real route acceptance", () => {
         contact_name: null,
       }], error: null },
     };
+    mocks.rpc.mockResolvedValue({
+      data: {
+        order_id: orderId,
+        order_number: "SO-HISTORY-001",
+        shipments: [{
+          id: "77777777-7777-4777-8777-777777777777",
+          carrier_name: "ناقل موثق",
+          tracking_reference: "TRK-SO-HISTORY-001",
+          estimated_delivery_at: "2026-12-15T10:00:00Z",
+          created_at: "2026-12-02T11:00:00.000Z",
+          events: [{
+            id: "88888888-8888-4888-8888-888888888888",
+            event_type: "in_transit",
+            customer_message: "غادرت الشحنة مركز التوزيع",
+            occurred_at: "2026-12-02T12:00:00.000Z",
+          }],
+        }],
+      },
+      error: null,
+    });
 
     await mountOrderRoute();
 
@@ -240,6 +260,16 @@ describe("customer order detail real route acceptance", () => {
     expect(host?.textContent).not.toContain("987654");
     expect(host?.textContent).not.toContain("12345");
     expect(mocks.from).toHaveBeenCalledWith("order_status_history");
+
+    const shipmentTracking = host?.querySelector<HTMLElement>('[data-testid="customer-order-shipments"]');
+    expect(shipmentTracking).toBeInTheDocument();
+    expect(shipmentTracking?.textContent).toContain("ناقل موثق");
+    expect(shipmentTracking?.textContent).toContain("TRK-SO-HISTORY-001");
+    expect(shipmentTracking?.textContent).toContain("غادرت الشحنة مركز التوزيع");
+    expect(mocks.rpc).toHaveBeenCalledWith("get_customer_order_shipments", { p_order_id: orderId });
+    expect(host?.textContent).not.toContain("actor_profile_id");
+    expect(host?.textContent).not.toContain("organization_id");
+    expect(host?.textContent).not.toContain("PRIVATE");
   });
 
   it("does not invent history events when the order has no persisted status transitions", async () => {
