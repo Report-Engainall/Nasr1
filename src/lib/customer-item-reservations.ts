@@ -261,3 +261,52 @@ export async function cancelMyCustomerItemReservation(
   if (error) throw error;
   return parseCancelResult(data);
 }
+
+
+export interface CustomerItemReservationLinkResult {
+  reservationId: string;
+  orderId: string;
+  status: "linked";
+  expiresAt: string;
+}
+
+function parseLinkResult(
+  value: unknown,
+  expectedReservationId: string,
+  expectedOrderId: string,
+): CustomerItemReservationLinkResult {
+  const row = object(value, "نتيجة ربط الحجز بالطلب");
+  const reservationId = uuid(row.reservation_id, "الحجز");
+  const orderId = uuid(row.order_id, "الطلب");
+  if (reservationId !== expectedReservationId || orderId !== expectedOrderId || row.status !== "linked") {
+    throw new Error("لم يؤكد الخادم ربط هذا الحجز بالطلب المحدد.");
+  }
+  return {
+    reservationId,
+    orderId,
+    status: "linked",
+    expiresAt: timestamp(row.expires_at, "انتهاء الحجز المرتبط"),
+  };
+}
+
+/**
+ * The RPC verifies the authenticated customer's order ownership, draft/pending
+ * status, reserved product base-unit quantity, and idempotency fingerprint.
+ */
+export async function linkMyCustomerItemReservationToOrder(
+  reservationId: string,
+  orderId: string,
+  idempotencyKey: string,
+): Promise<CustomerItemReservationLinkResult> {
+  if (!UUID.test(reservationId) || !UUID.test(orderId)) {
+    throw new Error("معرّف الحجز أو الطلب غير صالح.");
+  }
+  assertIdempotencyKey(idempotencyKey);
+  const { data, error } = await supabase.rpc("link_my_customer_item_reservation_to_order", {
+    p_reservation_id: reservationId,
+    p_order_id: orderId,
+    p_idempotency_key: idempotencyKey,
+  });
+  if (error) throw error;
+  return parseLinkResult(data, reservationId, orderId);
+}

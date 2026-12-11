@@ -7,6 +7,7 @@ import {
   cancelMyCustomerItemReservation,
   createMyCustomerItemReservation,
   fetchMyCustomerItemReservations,
+  linkMyCustomerItemReservationToOrder,
   fetchMyCustomerReservationBranches,
   parseCustomerItemReservations,
   parseCustomerReservationBranches,
@@ -193,5 +194,69 @@ describe("customer item reservation RPC contracts", () => {
     const failure = { message: "permission denied", code: "42501" };
     rpc.mockResolvedValueOnce({ data: null, error: failure });
     await expect(fetchMyCustomerItemReservations()).rejects.toBe(failure);
+  });
+});
+
+
+describe("customer reservation to order link RPC", () => {
+  it("links only the named reservation to the named customer-owned draft order", async () => {
+    rpc.mockResolvedValueOnce({
+      data: {
+        reservation_id: RESERVATION_ID,
+        order_id: CUSTOMER_ORDER_ID,
+        status: "linked",
+        expires_at: "2026-12-11T02:30:00.000Z",
+      },
+      error: null,
+    });
+    await expect(linkMyCustomerItemReservationToOrder(
+      RESERVATION_ID,
+      CUSTOMER_ORDER_ID,
+      "reservation-link-key-0001",
+    )).resolves.toEqual({
+      reservationId: RESERVATION_ID,
+      orderId: CUSTOMER_ORDER_ID,
+      status: "linked",
+      expiresAt: "2026-12-11T02:30:00.000Z",
+    });
+    expect(rpc).toHaveBeenCalledWith("link_my_customer_item_reservation_to_order", {
+      p_reservation_id: RESERVATION_ID,
+      p_order_id: CUSTOMER_ORDER_ID,
+      p_idempotency_key: "reservation-link-key-0001",
+    });
+  });
+
+  it("rejects a result that claims a different reservation or another order", async () => {
+    rpc.mockResolvedValueOnce({
+      data: {
+        reservation_id: RESERVATION_ID,
+        order_id: "a0000000-0000-4000-8000-000000000099",
+        status: "linked",
+        expires_at: "2026-12-11T02:30:00.000Z",
+      },
+      error: null,
+    });
+    await expect(linkMyCustomerItemReservationToOrder(
+      RESERVATION_ID,
+      CUSTOMER_ORDER_ID,
+      "reservation-link-key-0002",
+    )).rejects.toThrow(/لم يؤكد الخادم/);
+  });
+
+  it("rejects malformed identities before any RPC and propagates authorization failures", async () => {
+    await expect(linkMyCustomerItemReservationToOrder(
+      "invalid",
+      CUSTOMER_ORDER_ID,
+      "reservation-link-key-0003",
+    )).rejects.toThrow(/معرّف الحجز/);
+    expect(rpc).not.toHaveBeenCalled();
+
+    const denial = { code: "42501", message: "not this customer's draft order" };
+    rpc.mockResolvedValueOnce({ data: null, error: denial });
+    await expect(linkMyCustomerItemReservationToOrder(
+      RESERVATION_ID,
+      CUSTOMER_ORDER_ID,
+      "reservation-link-key-0004",
+    )).rejects.toBe(denial);
   });
 });
