@@ -29,6 +29,7 @@
     "src/routes/reservations.tsx",
     "src/lib/customer-loyalty-wallet-export.ts",
     "src/lib/customer-loyalty-wallet-export.test.ts",
+    "src/routes/__root.tsx",
     "src/routeTree.gen.ts",
     "src/routes/loyalty.tsx"
   ]
