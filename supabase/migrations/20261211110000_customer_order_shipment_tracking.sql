@@ -3,6 +3,25 @@
 
 BEGIN;
 
+-- Shipment updates are a distinct business operation, not a generic staff privilege.
+-- Add only the specific capability and preserve any deliberate per-profile denial.
+INSERT INTO public.authorization_capabilities(
+  capability_key,domain,resource,action,sensitivity,scope_kind,approval_mode,
+  separation_of_duties,state_requirements,legacy_operation_id
+)
+VALUES(
+  'orders.shipment.manage','orders','shipment','manage','commercial','organization',
+  'none',false,'{"tenant_scoped":true,"append_only_timeline":true}',NULL
+)
+ON CONFLICT(capability_key) DO NOTHING;
+
+INSERT INTO public.authorization_role_capabilities(role,capability_key,grant_source)
+VALUES
+  ('admin','orders.shipment.manage','server-boundary:customer-order-shipment'),
+  ('manager','orders.shipment.manage','server-boundary:customer-order-shipment'),
+  ('staff','orders.shipment.manage','server-boundary:customer-order-shipment')
+ON CONFLICT(role,capability_key) DO NOTHING;
+
 CREATE TABLE public.customer_order_shipments (
   id uuid PRIMARY KEY DEFAULT pg_catalog.gen_random_uuid(),
   organization_id uuid NOT NULL REFERENCES public.organizations(id) ON DELETE RESTRICT,
@@ -115,14 +134,16 @@ DECLARE
   v_event_id uuid;
   v_replayed boolean:=false;
 BEGIN
-  IF auth.uid() IS NULL OR v_actor IS NULL OR v_org IS NULL OR NOT public.is_staff()
+  IF auth.uid() IS NULL OR v_actor IS NULL OR v_org IS NULL
+     OR NOT public.is_staff()
+     OR NOT public.current_actor_has_capability('orders.shipment.manage')
      OR NOT EXISTS (
        SELECT 1 FROM public.profiles p
         WHERE p.id=v_actor AND p.auth_user_id=auth.uid()
           AND p.organization_id=v_org AND p.is_active
      ) THEN
     RAISE EXCEPTION USING ERRCODE='42501',
-      MESSAGE='active same-organization staff permission is required to record shipment events';
+      MESSAGE='orders.shipment.manage capability in the active organization is required';
   END IF;
 
   IF p_order_id IS NULL
