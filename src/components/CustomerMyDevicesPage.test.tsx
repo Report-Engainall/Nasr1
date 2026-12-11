@@ -288,4 +288,29 @@ describe("CustomerMyDevicesPage CSV export", () => {
     }
   });
 
+
+  it("blocks full device export when the authenticated customer session changes during loading", async () => {
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevoke = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    const createObjectURL = vi.fn(() => "blob:wrong-session");
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    mocks.sessionCalls = 0;
+    mocks.sessionSwitchAfter = 2;
+
+    try {
+      render(<CustomerMyDevicesPage />);
+      await screen.findByRole("heading", { name: "أجهزتي وأصولي" });
+      fireEvent.click(screen.getByRole("button", { name: "تصدير سجل الأجهزة الكامل CSV" }));
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/تغير حساب العميل|انتهت جلسته/));
+      expect(mocks.sessionCalls).toBe(2);
+      expect(createObjectURL).not.toHaveBeenCalled();
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+      if (originalRevoke) Object.defineProperty(URL, "revokeObjectURL", originalRevoke);
+      else Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
+  });
+
 });
