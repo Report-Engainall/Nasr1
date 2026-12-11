@@ -423,7 +423,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.get_admin_customer_item_reservation_history(
+    PERFORM public.get_admin_customer_item_reservations(
       '50000000-0000-4000-8000-000000000001',25,NULL,NULL
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN v_admin_history_denied:=true;
@@ -754,11 +754,11 @@ BEGIN
     RAISE EXCEPTION 'customer can invoke global reservation expiry';
   END IF;
   IF NOT has_function_privilege('authenticated',
-       'public.get_admin_customer_item_reservation_history(uuid,integer,timestamp with time zone,uuid)','EXECUTE')
+       'public.get_admin_customer_item_reservations(uuid,integer,timestamp with time zone,uuid)','EXECUTE')
      OR has_function_privilege('anon',
-       'public.get_admin_customer_item_reservation_history(uuid,integer,timestamp with time zone,uuid)','EXECUTE')
+       'public.get_admin_customer_item_reservations(uuid,integer,timestamp with time zone,uuid)','EXECUTE')
      OR has_function_privilege('service_role',
-       'public.get_admin_customer_item_reservation_history(uuid,integer,timestamp with time zone,uuid)','EXECUTE') THEN
+       'public.get_admin_customer_item_reservations(uuid,integer,timestamp with time zone,uuid)','EXECUTE') THEN
     RAISE EXCEPTION 'admin reservation history RPC ACL is not restricted to authenticated callers';
   END IF;
 END
@@ -787,7 +787,7 @@ BEGIN
    WHERE organization_id='20000000-0000-4000-8000-000000000001'
      AND customer_id='50000000-0000-4000-8000-000000000001';
 
-  v_page:=public.get_admin_customer_item_reservation_history(
+  v_page:=public.get_admin_customer_item_reservations(
     '50000000-0000-4000-8000-000000000001',1,NULL,NULL
   );
   IF v_page->>'customer_id'<>'50000000-0000-4000-8000-000000000001'
@@ -800,12 +800,12 @@ BEGIN
   v_first_id:=v_page->'reservations'->0->>'reservation_id';
   IF v_page->'reservations'->0->>'status'<>'converted'
      OR v_page->'reservations'->0->>'order_number'<>'RES-ORDER-1'
-     OR v_page->'reservations'->0->>'product_name'<>'منتج الحجز'
-     OR v_page->'reservations'->0->>'branch_name'<>'الفرع الرئيسي' THEN
+     OR v_page->'reservations'->0->>'product_name'<>'منتج اختبار الحجز'
+     OR v_page->'reservations'->0->>'branch_name'<>'فرع العميل المحدد' THEN
     RAISE EXCEPTION 'admin reservation history omitted exact order/product/branch source: %',v_page;
   END IF;
 
-  v_next:=public.get_admin_customer_item_reservation_history(
+  v_next:=public.get_admin_customer_item_reservations(
     '50000000-0000-4000-8000-000000000001',25,
     (v_page->'next_cursor'->>'created_at')::timestamptz,
     (v_page->'next_cursor'->>'id')::uuid
@@ -822,7 +822,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.get_admin_customer_item_reservation_history(
+    PERFORM public.get_admin_customer_item_reservations(
       '50000000-0000-4000-8000-000000000001',101,NULL,NULL
     );
   EXCEPTION WHEN SQLSTATE '22023' THEN v_limit_denied:=true;
@@ -832,7 +832,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.get_admin_customer_item_reservation_history(
+    PERFORM public.get_admin_customer_item_reservations(
       '50000000-0000-4000-8000-000000000001',25,NULL,
       '60000000-0000-4000-8000-000000000001'
     );
@@ -843,7 +843,7 @@ BEGIN
   END IF;
 
   BEGIN
-    PERFORM public.get_admin_customer_item_reservation_history(
+    PERFORM public.get_admin_customer_item_reservations(
       '50000000-0000-4000-8000-000000000002',25,NULL,NULL
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN v_foreign_denied:=true;
