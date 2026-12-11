@@ -395,6 +395,27 @@ BEGIN
   EXCEPTION WHEN SQLSTATE '23505' THEN v_denied:=true; END;
   IF NOT v_denied THEN RAISE EXCEPTION 'reservation idempotency key accepted changed payload'; END IF;
 
+  v_denied:=false;
+  BEGIN
+    PERFORM public.create_customer_item_reservation(
+      '70000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',
+      100,'كرتون','customer-overstock-key-0001'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN v_denied:=true; END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'overstock request created a reservation'; END IF;
+  IF EXISTS(SELECT 1 FROM public.customer_item_reservations WHERE idempotency_key='customer-overstock-key-0001') THEN
+    RAISE EXCEPTION 'failed overstock request left a partial reservation record';
+  END IF;
+
+  v_denied:=false;
+  BEGIN
+    PERFORM public.create_customer_item_reservation(
+      '70000000-0000-4000-8000-000000000001','60000000-0000-4000-8000-000000000001',
+      1.0004,'حبة','customer-precision-key-001'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN v_denied:=true; END;
+  IF NOT v_denied THEN RAISE EXCEPTION 'inexact sale unit quantity was rounded and accepted'; END IF;
+
   SELECT sum(quantity) INTO v_total FROM public.customer_item_reservation_batches WHERE reservation_id=v_id;
   SELECT quantity INTO v_first FROM public.customer_item_reservation_batches
    WHERE reservation_id=v_id AND inventory_batch_id='80000000-0000-4000-8000-000000000001';
@@ -557,15 +578,17 @@ SELECT set_config('app.profile_id','30000000-0000-4000-8000-000000000003',true);
 SELECT set_config('app.organization_id','20000000-0000-4000-8000-000000000002',true);
 SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000003',true);
 DO $tenant_isolation$
-DECLARE v_my jsonb; v_denied boolean:=false;
+DECLARE v_my jsonb; v_denied boolean:=false; v_foreign_reservation uuid;
 BEGIN
+  SELECT id INTO v_foreign_reservation FROM public.customer_item_reservations
+   WHERE idempotency_key='customer-order-reservation-001';
   v_my:=public.get_my_customer_item_reservations();
   IF jsonb_array_length(v_my->'reservations')<>0 THEN
     RAISE EXCEPTION 'customer wallet leaked another organization reservation';
   END IF;
   BEGIN
     PERFORM public.cancel_my_customer_item_reservation(
-      '00000000-0000-4000-8000-000000000000','cross-tenant-cancel-00001'
+      v_foreign_reservation,'cross-tenant-cancel-00001'
     );
   EXCEPTION WHEN SQLSTATE '42501' THEN v_denied:=true; END;
   IF NOT v_denied THEN RAISE EXCEPTION 'cross-tenant cancellation was not denied'; END IF;
@@ -615,6 +638,10 @@ BEGIN
      OR has_table_privilege('authenticated','public.customer_item_reservation_batches','SELECT')
      OR has_table_privilege('authenticated','public.customer_item_reservation_events','SELECT') THEN
     RAISE EXCEPTION 'authenticated users have direct reservation ledger access';
+  END IF;
+  IF has_table_privilege('authenticated','public.customer_item_reservation_policies','SELECT')
+     OR has_table_privilege('authenticated','public.customer_item_reservation_branch_access','SELECT') THEN
+    RAISE EXCEPTION 'authenticated users have direct policy or branch assignment table access';
   END IF;
   IF has_function_privilege('authenticated','public.expire_customer_item_reservations(integer)','EXECUTE') THEN
     RAISE EXCEPTION 'customer can invoke global reservation expiry';
