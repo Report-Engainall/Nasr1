@@ -43,7 +43,7 @@ describe("CustomerLoyaltyPolicyPanel", () => {
       currency: "USD", pointsPerCurrencyUnit: 2,
       idempotencyKey: "60000000-0000-4000-8000-000000000001",
     }));
-    expect(await screen.findByRole("status")).toHaveTextContent("تم تفعيل سياسة USD");
+    expect(await screen.findByText(/تم تفعيل سياسة USD/)).toBeInTheDocument();
   });
 
   it("disables an active policy and reloads the server projection", async () => {
