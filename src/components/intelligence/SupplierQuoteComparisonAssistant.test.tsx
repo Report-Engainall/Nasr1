@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { SupplierQuoteComparisonAssistantResult } from "@/lib/intelligence/supplier-quote-comparison-assistant";
 import { SupplierQuoteComparisonAssistant } from "./SupplierQuoteComparisonAssistant";
 
@@ -43,6 +43,7 @@ function comparisonResult(
 }
 
 describe("SupplierQuoteComparisonAssistant coverage status", () => {
+  afterEach(() => cleanup());
   it("keeps complete quote coverage distinct from unavailable supplier-performance evidence", () => {
     render(<SupplierQuoteComparisonAssistant result={comparisonResult()} />);
 
