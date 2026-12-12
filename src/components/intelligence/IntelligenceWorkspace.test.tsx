@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   fetchProductGrossMargin: vi.fn(),
   fetchProductRevenueConcentration: vi.fn(),
   fetchSupplierPostedPayableActivity: vi.fn(),
+  fetchSupplierQuotes: vi.fn(),
+  fetchSupplierPerformance: vi.fn(),
   fetchCustomerRetention: vi.fn(),
   startShift: vi.fn(),
   recordShiftCash: vi.fn(),
@@ -92,6 +94,10 @@ vi.mock("@/lib/intelligence/product-revenue-concentration-client", () => ({
 }));
 vi.mock("@/lib/intelligence/supplier-posted-payable-activity-client", () => ({
   fetchSupplierPostedPayableActivity: mocks.fetchSupplierPostedPayableActivity,
+}));
+vi.mock("@/lib/supplier-quotes", () => ({ fetchSupplierQuotes: mocks.fetchSupplierQuotes }));
+vi.mock("@/lib/intelligence/supplier-performance-client", () => ({
+  fetchSupplierPerformance: mocks.fetchSupplierPerformance,
 }));
 vi.mock("@/lib/intelligence/commerce-policy-governance-client", () => ({
   fetchCommercePolicyCatalog: mocks.fetchPolicyCatalog,
@@ -410,6 +416,10 @@ describe("production intelligence workspace inventory screens", () => {
     });
     mocks.fetchSupplierPostedPayableActivity.mockReset().mockResolvedValue({
       ok: false, status: "UNAVAILABLE", message: "supplier payable source unavailable in fixture",
+    });
+    mocks.fetchSupplierQuotes.mockReset().mockResolvedValue([]);
+    mocks.fetchSupplierPerformance.mockReset().mockResolvedValue({
+      ok: false, status: "UNAVAILABLE", message: "supplier performance fixture unavailable",
     });
     mocks.startShift.mockReset().mockResolvedValue({ ok: true, data: { shiftId: "shift-1" } });
     mocks.recordShiftCash.mockReset().mockResolvedValue({ ok: true, data: {} });
@@ -1125,6 +1135,85 @@ describe("production intelligence workspace inventory screens", () => {
     expect(screen.getByRole("region", { name: "حوكمة الذكاء ومراجعة التشغيل" })).toBeInTheDocument();
   });
 
+
+  it("loads saved supplier offers and compares only matching product, quantity, unit and currency", async () => {
+    mocks.fetchSupplierQuotes.mockResolvedValue([
+      {
+        id: "10000000-0000-4000-8000-000000000001",
+        supplier_id: "20000000-0000-4000-8000-000000000001",
+        supplier_name: "المورد الأول",
+        supplier_code: "SUP-001",
+        quote_number: "Q-001",
+        supplier_reference: null,
+        currency: "YER",
+        valid_until: "2026-12-31",
+        delivery_days: 5,
+        payment_terms: "نقداً",
+        notes: null,
+        status: "received",
+        purchase_order_id: null,
+        created_at: "2026-12-10T08:00:00.000Z",
+        updated_at: "2026-12-10T08:00:00.000Z",
+        items: [{
+          id: "30000000-0000-4000-8000-000000000001",
+          product_id: "40000000-0000-4000-8000-000000000001",
+          item_code: "CMP-001",
+          product_name: "صنف مقارنة محفوظ",
+          unit: "كرتون",
+          quantity_quoted: 10,
+          unit_cost: 12,
+          line_total: 120,
+        }],
+      },
+      {
+        id: "10000000-0000-4000-8000-000000000002",
+        supplier_id: "20000000-0000-4000-8000-000000000002",
+        supplier_name: "المورد الثاني",
+        supplier_code: "SUP-002",
+        quote_number: "Q-002",
+        supplier_reference: null,
+        currency: "YER",
+        valid_until: "2026-12-31",
+        delivery_days: 7,
+        payment_terms: "آجل 15 يوماً",
+        notes: null,
+        status: "received",
+        purchase_order_id: null,
+        created_at: "2026-12-11T08:00:00.000Z",
+        updated_at: "2026-12-11T08:00:00.000Z",
+        items: [{
+          id: "30000000-0000-4000-8000-000000000002",
+          product_id: "40000000-0000-4000-8000-000000000001",
+          item_code: "CMP-001",
+          product_name: "صنف مقارنة محفوظ",
+          unit: "كرتون",
+          quantity_quoted: 10,
+          unit_cost: 14,
+          line_total: 140,
+        }],
+      },
+    ]);
+
+    render(<IntelligenceWorkspace />);
+
+    const comparison = await screen.findByRole("region", { name: "مقارنة عروض الموردين" });
+    expect(comparison).toHaveTextContent("صنف مقارنة محفوظ");
+    expect(comparison).toHaveTextContent("المورد الأول");
+    expect(comparison).toHaveTextContent("المورد الثاني");
+    expect(comparison).toHaveTextContent("١٢ YER");
+    expect(comparison).toHaveTextContent("أقل تكلفة وحدة مسجلة");
+    expect(comparison).toHaveTextContent("لا يوجد مجموع نقاط أو ترسية تلقائية");
+    expect(comparison).toHaveTextContent("نطاق العروض المعاد كامل");
+    expect(mocks.fetchSupplierQuotes).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not request saved supplier quote prices for an ordinary staff role", async () => {
+    mocks.user = { profileId: "staff-profile", name: "موظف", roles: ["staff"] };
+    render(<IntelligenceWorkspace />);
+
+    await waitFor(() => expect(mocks.fetchSupplierQuotes).not.toHaveBeenCalled());
+    expect(screen.queryByRole("region", { name: "مقارنة عروض الموردين" })).not.toBeInTheDocument();
+  });
 
   it("mounts the daily decision board before the full decision memory book", async () => {
     mocks.fetchMemoryCollection.mockReset().mockResolvedValue({
