@@ -21,6 +21,9 @@ vi.mock("@/components/SupplierInvoiceWorkspace", () => ({
 vi.mock("@/components/SupplierAccountActivityWorkspace", () => ({
   SupplierAccountActivityWorkspace: () => <div>supplier-account-activity-mounted</div>,
 }));
+vi.mock("@/components/SupplierCreditNoteWorkspace", () => ({
+  SupplierCreditNoteWorkspace: () => <div>supplier-credit-note-workspace-mounted</div>,
+}));
 
 import {
   parseSupplierFinanceLedgerAccounts,
@@ -72,6 +75,8 @@ describe("supplier financial workspace hub", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "كشف حساب المورد" }));
     expect(await screen.findByText("supplier-account-activity-mounted")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "مطابقة إشعارات الموردين" }));
+    expect(await screen.findByText("supplier-credit-note-workspace-mounted")).toBeInTheDocument();
   });
 
   it("supports RTL keyboard navigation with manual tab activation", async () => {
@@ -80,6 +85,7 @@ describe("supplier financial workspace hub", () => {
     const paymentsTab = screen.getByRole("tab", { name: "المدفوعات والتسويات" });
     const captureTab = screen.getByRole("tab", { name: "إدخال فواتير الموردين" });
     const activityTab = screen.getByRole("tab", { name: "كشف حساب المورد" });
+    const creditNotesTab = screen.getByRole("tab", { name: "مطابقة إشعارات الموردين" });
 
     expect(await screen.findByText("supplier-payment-workspace-mounted")).toBeInTheDocument();
     expect(paymentsTab).toHaveAttribute("tabindex", "0");
@@ -97,15 +103,15 @@ describe("supplier financial workspace hub", () => {
     expect(await screen.findByText("supplier-invoice-capture-mounted")).toBeInTheDocument();
 
     fireEvent.keyDown(captureTab, { key: "End" });
-    expect(activityTab).toHaveFocus();
-    expect(activityTab).toHaveAttribute("aria-selected", "false");
+    expect(creditNotesTab).toHaveFocus();
+    expect(creditNotesTab).toHaveAttribute("aria-selected", "false");
     expect(captureTab).toHaveAttribute("aria-selected", "true");
 
-    fireEvent.keyDown(activityTab, { key: "Home" });
+    fireEvent.keyDown(creditNotesTab, { key: "Home" });
     expect(paymentsTab).toHaveFocus();
 
     fireEvent.keyDown(paymentsTab, { key: "ArrowRight" });
-    expect(activityTab).toHaveFocus();
+    expect(creditNotesTab).toHaveFocus();
     expect(captureTab).toHaveAttribute("aria-selected", "true");
 
     fireEvent.click(activityTab);
@@ -143,6 +149,8 @@ describe("supplier financial workspace hub", () => {
     expect(await screen.findByText("supplier-invoice-capture-mounted")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "كشف حساب المورد" }));
     expect(await screen.findByText("supplier-account-activity-mounted")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "مطابقة إشعارات الموردين" }));
+    expect(await screen.findByText("supplier-credit-note-workspace-mounted")).toBeInTheDocument();
   });
 
   it("reloads ledger account options after an authenticated session change", async () => {
