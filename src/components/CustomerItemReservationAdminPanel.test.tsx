@@ -229,7 +229,7 @@ describe("CustomerItemReservationAdminPanel", () => {
 
     expect(await screen.findByText("منتج اختبار الحجز")).toBeInTheDocument();
     expect(screen.getByText("مرتبط بطلب")).toBeInTheDocument();
-    expect(screen.getByText("RES-ORDER-10")).toBeInTheDocument();
+    expect(screen.getByText("رقم الطلب: RES-ORDER-10")).toBeInTheDocument();
 
     const loadMore = await screen.findByRole("button", { name: "تحميل المزيد من الحجوزات" });
     fireEvent.click(loadMore);
