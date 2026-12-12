@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type Keyboard
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 
-type SupplierFinanceTab = "payments" | "invoice-capture" | "invoice-review" | "activity";
+type SupplierFinanceTab = "payments" | "invoice-capture" | "invoice-review" | "activity" | "credit-notes";
 type SupplierFinanceAccountType = "asset" | "liability" | "equity" | "revenue" | "expense";
 
 export interface SupplierFinanceLedgerAccount {
@@ -22,12 +22,16 @@ const InvoiceWorkspace = lazy(async () => ({
 const AccountActivityWorkspace = lazy(async () => ({
   default: (await import("@/components/SupplierAccountActivityWorkspace")).SupplierAccountActivityWorkspace,
 }));
+const CreditNoteWorkspace = lazy(async () => ({
+  default: (await import("@/components/SupplierCreditNoteWorkspace")).SupplierCreditNoteWorkspace,
+}));
 
 const tabs: Array<{ id: SupplierFinanceTab; label: string; description: string }> = [
   { id: "payments", label: "المدفوعات والتسويات", description: "سندات السداد والتخصيصات وأدلة المطابقة وتسليم مسودة القيد." },
   { id: "invoice-capture", label: "إدخال فواتير الموردين", description: "مطابقة الفاتورة مع أمر الشراء وإيصال الاستلام الفعلي." },
   { id: "invoice-review", label: "مراجعة فروقات الأسعار", description: "قرار مالي مستقل بأسباب موثقة، مع بقاء الضريبة غير الصفرية معلقة." },
   { id: "activity", label: "كشف حساب المورد", description: "الحركات المرحلة والدفعات المحجوزة والمستحقات بحسب العملة." },
+  { id: "credit-notes", label: "مطابقة إشعارات الموردين", description: "مطابقة إشعارات الدائن مع مرتجعات المخزون وتكلفة المصدر، ومراجعة الفروقات ومسودات القيود." },
 ];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -230,6 +234,7 @@ export function SupplierFinancialWorkspaceHub({ initialSupplierInvoiceId }: { in
           {tab === "invoice-capture" && <InvoiceWorkspace mode="capture" accounts={accounts} onRefresh={refreshFinanceViews} />}
           {tab === "invoice-review" && <InvoiceWorkspace mode="review" accounts={accounts} onRefresh={refreshFinanceViews} initialInvoiceId={initialSupplierInvoiceId} />}
           {tab === "activity" && <AccountActivityWorkspace refreshKey={activityRefreshKey} />}
+          {tab === "credit-notes" && <CreditNoteWorkspace onRefresh={refreshFinanceViews} />}
         </Suspense>
       </div>
     </section>
