@@ -24,7 +24,7 @@ export function SupplierQuoteComparisonAssistant({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-semibold">مقارنة عروض الموردين المحفوظة</h3>
         <span className="rounded-full border px-2 py-1 text-xs">
-          {result.state === "EMPTY" ? "لا توجد عروض" : result.state === "PARTIAL" ? "نطاق جزئي — حد 200 عرض" : "النطاق المعاد كامل"}
+          {result.state === "EMPTY" ? "لا توجد عروض" : !result.completePopulation ? "نطاق عروض جزئي — حد 200 عرض" : "نطاق العروض المعاد كامل"}
         </span>
       </header>
       <p className="text-sm">{result.answer}</p>

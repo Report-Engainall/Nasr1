@@ -1201,6 +1201,8 @@ describe("production intelligence workspace inventory screens", () => {
     expect(comparison).toHaveTextContent("المورد الأول");
     expect(comparison).toHaveTextContent("المورد الثاني");
     expect(comparison).toHaveTextContent("١٢ YER");
+    expect(comparison).toHaveTextContent("نطاق العروض المعاد كامل");
+    expect(comparison).toHaveTextContent("المصدر غير متاح");
     expect(comparison).toHaveTextContent("الأقل تكلفة وحدة مسجلة");
     expect(comparison).toHaveTextContent("لا يوجد مجموع نقاط أو ترسية تلقائية");
     expect(mocks.fetchSupplierQuotes).toHaveBeenCalledTimes(1);
