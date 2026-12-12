@@ -203,6 +203,7 @@ INSERT INTO public.customer_service_cases(id,organization_id,customer_id,case_co
   ('60000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000002','50000000-0000-4000-8000-000000000002','CASE-B-001','Customer issue B','open');
 
 \ir ../migrations/20261210160000_customer_service_case_reply_idempotency.sql
+\ir ../migrations/20261211121500_customer_service_case_reply_idempotency_required.sql
 
 DO $contract$
 DECLARE
@@ -232,6 +233,26 @@ BEGIN
   END IF;
   IF pg_catalog.to_regprocedure('public.add_my_customer_service_case_message(uuid,text)') IS NOT NULL THEN
     RAISE EXCEPTION 'legacy overload must not remain and shadow the keyed PostgREST RPC';
+  END IF;
+
+  v_rejected:=false;
+  BEGIN
+    -- The two-argument PostgREST call resolves through the compatibility default,
+    -- but the server now rejects it before any write.
+    PERFORM public.add_my_customer_service_case_message(
+      '60000000-0000-4000-8000-000000000001','رد بلا مفتاح تكرار'
+    );
+  EXCEPTION WHEN SQLSTATE '22023' THEN v_rejected:=true;
+  END;
+  IF NOT v_rejected THEN RAISE EXCEPTION 'customer replies without an idempotency key must fail closed'; END IF;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_constraint
+     WHERE conrelid='public.customer_service_case_messages'::regclass
+       AND conname='customer_service_case_messages_customer_reply_key_required_check'
+       AND NOT convalidated
+  ) THEN
+    RAISE EXCEPTION 'customer reply key constraint must preserve legacy rows while enforcing new writes';
   END IF;
 
   v_first:=public.add_my_customer_service_case_message(

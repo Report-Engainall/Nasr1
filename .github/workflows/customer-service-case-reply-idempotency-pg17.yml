@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/20261210160000_customer_service_case_reply_idempotency.sql"
+      - "supabase/migrations/20261211121500_customer_service_case_reply_idempotency_required.sql"
       - "supabase/tests/customer_service_case_reply_idempotency_acceptance.sql"
       - ".github/workflows/customer-service-case-reply-idempotency-pg17.yml"
   push:
     branches: [main]
     paths:
       - "supabase/migrations/20261210160000_customer_service_case_reply_idempotency.sql"
+      - "supabase/migrations/20261211121500_customer_service_case_reply_idempotency_required.sql"
       - "supabase/tests/customer_service_case_reply_idempotency_acceptance.sql"
       - ".github/workflows/customer-service-case-reply-idempotency-pg17.yml"
   workflow_dispatch:
