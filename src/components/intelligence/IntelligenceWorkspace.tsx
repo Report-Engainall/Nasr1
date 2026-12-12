@@ -27,9 +27,6 @@ import { buildConcentrationDecisionCandidates } from "@/lib/intelligence/concent
 import { fetchOperationalShiftWorkspace, startOperationalShift, recordOperationalShiftCashCount, recordOperationalShiftHandover, acceptOperationalShiftHandover, captureOperationalShiftSnapshot } from "@/lib/intelligence/shift-operations-client";
 import { fetchProcessBottlenecks, type ProcessBottleneckFetchResult } from "@/lib/intelligence/process-bottlenecks-client";
 import { fetchSupplierPerformance, type SupplierPerformanceFetchResult } from "@/lib/intelligence/supplier-performance-client";
-import { fetchSupplierQuotes } from "@/lib/supplier-quotes";
-import { buildSupplierQuoteComparisonAssistant, type SupplierQuoteComparisonAssistantResult } from "@/lib/intelligence/supplier-quote-comparison-assistant";
-import { SupplierQuoteComparisonAssistant } from "@/components/intelligence/SupplierQuoteComparisonAssistant";
 import { fetchCustomerQuotePipeline, type CustomerQuotePipelineFetchResult } from "@/lib/intelligence/customer-quote-pipeline-client";
 import { fetchTaskPerformanceScorecard, type TaskPerformanceScorecardFetchResult } from "@/lib/intelligence/task-performance-scorecard-client";
 import type { GrowthOpportunityKind } from "@/lib/intelligence/growth-opportunities";
@@ -658,11 +655,6 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
   const [supplierPerformanceLoading, setSupplierPerformanceLoading] = useState(true);
   const [supplierPerformanceRefreshKey, setSupplierPerformanceRefreshKey] = useState(0);
   const supplierPerformanceRequestGeneration = useRef(0);
-  const [supplierQuoteComparisonResponse, setSupplierQuoteComparisonResponse] = useState<SupplierQuoteComparisonAssistantResult | null>(null);
-  const [supplierQuoteComparisonLoading, setSupplierQuoteComparisonLoading] = useState(true);
-  const [supplierQuoteComparisonError, setSupplierQuoteComparisonError] = useState("");
-  const [supplierQuoteComparisonRefreshKey, setSupplierQuoteComparisonRefreshKey] = useState(0);
-  const supplierQuoteComparisonRequestGeneration = useRef(0);
   const [customerQuotePipelineResponse, setCustomerQuotePipelineResponse] = useState<CustomerQuotePipelineFetchResult | null>(null);
   const [customerQuotePipelineLoading, setCustomerQuotePipelineLoading] = useState(true);
   const [customerQuotePipelineRefreshKey, setCustomerQuotePipelineRefreshKey] = useState(0);
@@ -879,54 +871,6 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
       supplierPerformanceRequestGeneration.current += 1;
     };
   }, [canManage, processFrom, processTo, supplierPerformanceRefreshKey]);
-
-  useEffect(() => {
-    const generation = ++supplierQuoteComparisonRequestGeneration.current;
-    let mounted = true;
-    if (!canManage) {
-      setSupplierQuoteComparisonResponse(null);
-      setSupplierQuoteComparisonError("تتطلب مقارنة عروض الموردين صلاحية المدير أو مدير المؤسسة.");
-      setSupplierQuoteComparisonLoading(false);
-      return () => {
-        mounted = false;
-        supplierQuoteComparisonRequestGeneration.current += 1;
-      };
-    }
-    if (supplierPerformanceLoading) {
-      setSupplierQuoteComparisonLoading(true);
-      return () => {
-        mounted = false;
-        supplierQuoteComparisonRequestGeneration.current += 1;
-      };
-    }
-
-    setSupplierQuoteComparisonLoading(true);
-    setSupplierQuoteComparisonError("");
-    void fetchSupplierQuotes()
-      .then((quotes) => {
-        if (!mounted || generation !== supplierQuoteComparisonRequestGeneration.current) return;
-        setSupplierQuoteComparisonResponse(buildSupplierQuoteComparisonAssistant(
-          quotes,
-          new Date().toISOString(),
-          supplierPerformanceResponse ?? undefined,
-        ));
-      })
-      .catch(() => {
-        if (!mounted || generation !== supplierQuoteComparisonRequestGeneration.current) return;
-        setSupplierQuoteComparisonResponse(null);
-        setSupplierQuoteComparisonError("تعذر تحميل عروض الموردين المحفوظة من المصدر المصرح به؛ لم تُعرض مقارنة بديلة.");
-      })
-      .finally(() => {
-        if (mounted && generation === supplierQuoteComparisonRequestGeneration.current) {
-          setSupplierQuoteComparisonLoading(false);
-        }
-      });
-
-    return () => {
-      mounted = false;
-      supplierQuoteComparisonRequestGeneration.current += 1;
-    };
-  }, [canManage, supplierPerformanceLoading, supplierPerformanceResponse, supplierQuoteComparisonRefreshKey]);
 
   useEffect(() => {
     let mounted = true;
@@ -2195,25 +2139,6 @@ export function IntelligenceWorkspace({ onOpenRecord, onOpenShiftItem, onOpenSup
                 onRetry={() => setSupplierPerformanceRefreshKey((value) => value + 1)}
                 onOpenPurchaseOrder={onOpenPurchaseOrder}
               />
-            </div>
-            <div className="border-t pt-4 space-y-3">
-              <header className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2>مقارنة عروض أسعار الموردين</h2>
-                  <p className="report-note">مقارنة العروض المحفوظة على أساس الصنف والكمية ووحدة القياس والعملة نفسها، مع سجل تغير الأسعار ومؤشرات التوريد الفعلية عند توفرها. لا تنشئ ترسية أو أمر شراء تلقائياً.</p>
-                </div>
-                <button type="button" className="btn secondary" onClick={() => setSupplierQuoteComparisonRefreshKey((value) => value + 1)} disabled={supplierQuoteComparisonLoading || supplierPerformanceLoading}>
-                  <RefreshCw size={15} /> تحديث مقارنة العروض
-                </button>
-              </header>
-              {supplierQuoteComparisonError ? <p role="alert" className="text-sm">{supplierQuoteComparisonError}</p> : null}
-              {supplierQuoteComparisonLoading ? (
-                <p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">جار تحميل عروض الموردين المحفوظة للتحقق من أسس المقارنة…</p>
-              ) : supplierQuoteComparisonResponse ? (
-                <SupplierQuoteComparisonAssistant result={supplierQuoteComparisonResponse} />
-              ) : (
-                <p role="status" className="rounded-lg border p-3 text-sm text-muted-foreground">لا تتوفر مقارنة موثوقة من المصدر الحالي.</p>
-              )}
             </div>
             <section className="border-t pt-4 space-y-3" aria-label="مسار عروض أسعار العملاء">
               <header className="flex flex-wrap items-center justify-between gap-2">
