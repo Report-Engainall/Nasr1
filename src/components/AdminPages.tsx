@@ -39,6 +39,7 @@ import { OrganizationStaffInvitations } from '@/components/OrganizationStaffInvi
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { AdminOrderShipmentPanel } from '@/components/AdminOrderShipmentPanel';
+import { canManageAdminOrderShipment } from '@/lib/admin-order-shipment-access';
 import { AiGatewayOperationsPanel } from '@/components/intelligence';
 import { OnyxIntegrationSettingsPanel, WhatsAppIntegrationSettingsPanel } from '@/components/IntegrationSettingsPanels';
 
@@ -706,6 +707,7 @@ export function OrderDetail({ orderId, onBack, onNotice, onBlockedChange }: { or
     order && ['confirmed', 'processing', 'shipped', 'delivered'].includes(order.status) &&
     !order.quantity_review_required && !loading && !error && items?.length,
   );
+  const canWriteShipment = Boolean(order && canManageAdminOrderShipment(user?.roles ?? [], order.status));
   const [drafts, setDrafts] = useState<Record<string, OrderReviewDraft>>({});
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -1260,7 +1262,14 @@ export function OrderDetail({ orderId, onBack, onNotice, onBlockedChange }: { or
     </section>}
 
     {order && user?.roles.some((role) => ['admin','manager','staff'].includes(role)) && (
-      <AdminOrderShipmentPanel orderId={orderId} disabled={busy || blocked} />
+      <>
+        <AdminOrderShipmentPanel orderId={orderId} disabled={busy || blocked || !canWriteShipment} />
+        {!canWriteShipment && (
+          <p role="note" className="privacy-note" style={{ marginTop: 8 }}>
+            سجل الشحن للقراءة فقط في هذه المرحلة. يُتاح تسجيل أحداث الشحنة بعد اعتماد الطلب، ولا تُنشأ شحنات للمسودات أو الطلبات بانتظار المراجعة أو الملغاة.
+          </p>
+        )}
+      </>
     )}
 
     {order && (customerAmendment || returnedOrderStatuses.includes(order.status)) ? (
