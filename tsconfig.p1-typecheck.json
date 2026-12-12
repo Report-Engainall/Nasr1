@@ -332,6 +332,8 @@
     "src/test/daily-decision-board-accessibility.test.tsx",
     "src/test/daily-decision-board-harness.tsx",
     "src/test/password-reset-route-security.test.ts",
-    "src/test/public-self-service-customer-registration-migration.test.ts"
+    "src/test/public-self-service-customer-registration-migration.test.ts",
+    "src/lib/customer-service-portal.ts",
+    "src/lib/customer-service-portal.reply-idempotency.test.ts"
   ]
 }
