@@ -228,6 +228,6 @@ describe("Customer360OrderHistory pagination", () => {
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(2, CUSTOMER_ID, 100, null);
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(3, CUSTOMER_ID, 100, FIRST_CURSOR);
     expect(createObjectURL).not.toHaveBeenCalled();
-  });;
+  });
 
 });
