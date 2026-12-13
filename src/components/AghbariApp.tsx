@@ -1709,6 +1709,7 @@ export function ProductModal({
   const [priceDetailsRetry, setPriceDetailsRetry] = useState(0);
   const [storefrontDetails, setStorefrontDetails] = useState<AdminStorefrontProductDetails>(EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS);
   const [storefrontDetailsLoading, setStorefrontDetailsLoading] = useState(Boolean(product && canManageLifecycle));
+  const [storefrontDetailsLoadedFor, setStorefrontDetailsLoadedFor] = useState<string | null>(product?.id ?? null);
   const [storefrontDetailsError, setStorefrontDetailsError] = useState('');
   const [storefrontDetailsRetry, setStorefrontDetailsRetry] = useState(0);
   const [minOrderQuantity, setMinOrderQuantity] = useState(String(product?.min_order_quantity ?? 1));
@@ -1764,14 +1765,21 @@ export function ProductModal({
     let active = true;
     if (!product || !canManageLifecycle) {
       setStorefrontDetails(EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS);
+      setStorefrontDetailsLoadedFor(null);
       setStorefrontDetailsError('');
       setStorefrontDetailsLoading(false);
       return () => { active = false; };
     }
     setStorefrontDetailsLoading(true);
+    setStorefrontDetailsLoadedFor(null);
     setStorefrontDetailsError('');
     fetchAdminStorefrontProductDetails(product.id)
-      .then((details) => { if (active) setStorefrontDetails(details); })
+      .then((details) => {
+        if (active) {
+          setStorefrontDetails(details);
+          setStorefrontDetailsLoadedFor(product.id);
+        }
+      })
       .catch((cause) => {
         if (active) setStorefrontDetailsError(cause instanceof Error ? cause.message : 'تعذر تحميل بيانات صفحة المتجر المحفوظة.');
       })
@@ -1906,6 +1914,10 @@ export function ProductModal({
 
   async function save() {
     if (saveInFlight.current || saving) return;
+    if (canManageLifecycle && storefrontDetailsLoadedFor !== (product?.id ?? null)) {
+      setError('بيانات صفحة المتجر لم تُحمّل لهذا المنتج بعد؛ أعد تحميلها قبل الحفظ.');
+      return;
+    }
     if (canManageLifecycle && storefrontDetailsLoading) {
       setError('جار تحميل بيانات صفحة المتجر؛ لن نحفظ قبل اكتمال قراءتها.');
       return;
@@ -2200,7 +2212,7 @@ export function ProductModal({
             productId={product?.id ?? null}
             baseUnit={unit.trim()}
             value={storefrontDetails}
-            disabled={saving || storefrontDetailsLoading || Boolean(storefrontDetailsError)}
+            disabled={saving || storefrontDetailsLoading || Boolean(storefrontDetailsError) || storefrontDetailsLoadedFor !== (product?.id ?? null)}
             onChange={(patch) => setStorefrontDetails((current) => ({ ...current, ...patch }))}
           />
         </>
