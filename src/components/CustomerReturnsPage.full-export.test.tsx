@@ -2,8 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const mocks = vi.hoisted(() => ({
   user: {
@@ -161,7 +160,7 @@ describe("CustomerReturnsPage full CSV export", () => {
     }
   });
 
-  it("does not download when a page is missing or the authenticated customer changes", async () => {
+  it("does not download when the authenticated customer changes before completion", async () => {
     const all = Array.from({ length: 51 }, (_, index) => makeRecord(index));
     let calls = 0;
     mocks.rpc.mockImplementation(async (_name: string, args: Record<string, unknown>) => {
