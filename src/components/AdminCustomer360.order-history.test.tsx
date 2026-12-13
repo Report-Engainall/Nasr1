@@ -42,6 +42,15 @@ function order(id: string, orderNumber: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 beforeEach(() => vi.clearAllMocks());
 
+async function readBlobText(blob: Blob): Promise<string> {
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(String(reader.result ?? "")), { once: true });
+    reader.addEventListener("error", () => reject(reader.error ?? new Error("CSV Blob could not be read")), { once: true });
+    reader.readAsText(blob);
+  });
+}
+
 describe("Customer360OrderHistory pagination", () => {
   it("appends the next order page and removes the latest-20 display cap", async () => {
     mocks.fetchPage
@@ -187,7 +196,7 @@ describe("Customer360OrderHistory pagination", () => {
 
     const blob = createObjectURL.mock.calls[0]?.[0];
     expect(blob).toBeInstanceOf(Blob);
-    const csv = await blob!.text();
+    const csv = await readBlobText(blob!);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain(`'=HYPERLINK(""https://evil.invalid"",""open"")`);
     expect(csv).toContain("ORD-0101");
