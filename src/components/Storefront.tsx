@@ -2089,6 +2089,14 @@ export function ProductDetail({
   const requestedBaseQuantity = requestedUnitQuantity * selectedUnit.base_units_per_unit;
   const requestedQuantityValid = minimumDisplayQuantity !== null &&
     isValidDisplayQuantity(requestedUnitQuantity);
+  // Reservations are branch-scoped and the server validates stock in that branch's warehouse.
+  // Keep request-shape validation independent from the generic default-warehouse availability gate.
+  const reservationQuantityValid = Number.isSafeInteger(requestedUnitQuantity) &&
+    requestedUnitQuantity >= 1 && requestedUnitQuantity <= 10000 &&
+    Number.isSafeInteger(requestedBaseQuantity) &&
+    requestedBaseQuantity >= minimumOrderQuantity &&
+    (requestedBaseQuantity - minimumOrderQuantity) % quantityMultiple === 0 &&
+    requestedBaseQuantity <= 10000;
 
   function chooseUnit(unitName: string) {
     const nextUnit = unitChoices.find((unit) => unit.unit_name === unitName);
@@ -2289,7 +2297,7 @@ export function ProductDetail({
             productId={product.id}
             quantity={requestedUnitQuantity}
             unitName={selectedUnit.unit_name}
-            disabled={!requestedQuantityValid}
+            disabled={!reservationQuantityValid}
           />
           <div className="sf-detail-facts">
             <div><strong>الوحدة الأساسية</strong><span>{product.unit}</span></div>
