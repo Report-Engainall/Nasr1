@@ -103,7 +103,7 @@ function localOnlyFixture() {
   return values;
 }
 
-test("customer creates one branch reservation after a lost acknowledgement, then foreign tenant is denied", async ({ browser }, testInfo) => {
+test("customer creates, safely retries and cancels one branch reservation; foreign tenant is denied", async ({ browser }, testInfo) => {
   test.setTimeout(5 * 60 * 1000);
   const fixture = localOnlyFixture();
   const sql = postgres(fixture.databaseUrl, { max: 1, prepare: false, idle_timeout: 5 });
@@ -289,6 +289,108 @@ test("customer creates one branch reservation after a lost acknowledgement, then
     await testInfo.attach("customer-b-reservations-after-foreign-denial.png", {
       body: await pageB.screenshot({ fullPage: true }),
       contentType: "image/png",
+    });
+
+    // Cancel from the real customer reservation workspace. Let the local RPC
+    // commit and release the exact FEFO batch first, then hide only its ACK.
+    let cancelCalls = 0;
+    const cancellationRequests: {
+      first: Record<string, unknown> | null;
+      replay: Record<string, unknown> | null;
+    } = { first: null, replay: null };
+    await pageA.route("**/rest/v1/rpc/cancel_my_customer_item_reservation*", async (route) => {
+      cancelCalls += 1;
+      const requestBody = route.request().postDataJSON() as Record<string, unknown>;
+      if (cancelCalls === 1) {
+        cancellationRequests.first = requestBody;
+        expect(requestBody.p_reservation_id).toBe(committedReservationId);
+        expect(typeof requestBody.p_idempotency_key).toBe("string");
+        expect(String(requestBody.p_idempotency_key)).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
+
+        const committed = await route.fetch();
+        expect(committed.ok(), "The actual local cancellation RPC must release stock before its acknowledgement is hidden.").toBe(true);
+        const parsed = JSON.parse(await committed.text()) as unknown;
+        expect(parsed && typeof parsed === "object" && !Array.isArray(parsed)).toBe(true);
+        const row = parsed as Record<string, unknown>;
+        expect(row.reservation_id).toBe(committedReservationId);
+        expect(row.status).toBe("cancelled");
+        expect(row.cancelled).toBe(true);
+        await route.fulfill({
+          status: 502,
+          contentType: "application/json",
+          body: JSON.stringify({ message: "P2 simulated lost cancellation acknowledgement after commit" }),
+        });
+        return;
+      }
+      cancellationRequests.replay = requestBody;
+      await route.continue();
+    });
+
+    const ownedReservationCard = pageA.locator('[data-reservation-id="' + committedReservationId + '"]');
+    await expect(ownedReservationCard.getByRole("button", { name: "إلغاء الحجز" })).toBeEnabled();
+    await ownedReservationCard.getByRole("button", { name: "إلغاء الحجز" }).click();
+    await expect(pageA.getByRole("alert").filter({ hasText: "P2 simulated lost cancellation acknowledgement after commit" })).toBeVisible();
+    expect(cancelCalls).toBe(1);
+
+    const afterLostCancelAck = await sql.unsafe(
+      "select status from public.customer_item_reservations where id=$1::uuid",
+      [committedReservationId],
+    );
+    expect(afterLostCancelAck).toEqual([{ status: "cancelled" }]);
+    const releasedBalance = await sql.unsafe(
+      "select quantity_on_hand::text,quantity_reserved::text,quantity_available::text " +
+      "from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
+      [fixture.productId, fixture.warehouseId],
+    );
+    expect(releasedBalance).toHaveLength(1);
+    expect(releasedBalance[0]).toMatchObject({
+      quantity_on_hand: "20.000",
+      quantity_reserved: "0.000",
+      quantity_available: "20.000",
+    });
+
+    const cancellationReplayResponse = pageA.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith("/rest/v1/rpc/cancel_my_customer_item_reservation") &&
+      response.status() === 200,
+    );
+    await pageA.getByRole("button", { name: "إعادة محاولة الإلغاء" }).click();
+    const cancellationResponse = await cancellationReplayResponse;
+    expect(cancellationResponse.ok()).toBe(true);
+    expect(cancelCalls).toBe(2);
+    expect(cancellationRequests.replay).toEqual(cancellationRequests.first);
+    const cancellationReplay = await cancellationResponse.json() as Record<string, unknown>;
+    expect(cancellationReplay).toMatchObject({
+      reservation_id: committedReservationId,
+      status: "cancelled",
+      cancelled: true,
+    });
+    await expect(pageA.getByRole("status").filter({ hasText: "أكد الخادم إلغاء الحجز وتحرير الكمية." })).toBeVisible();
+    await expect(ownedReservationCard.getByText("ملغى")).toBeVisible();
+    await expect(ownedReservationCard.getByRole("button", { name: "إلغاء الحجز" })).toHaveCount(0);
+
+    const reservationEvents = await sql.unsafe(
+      "select event_type,idempotency_key,result->>'status' as result_status " +
+      "from public.customer_item_reservation_events where reservation_id=$1::uuid " +
+      "order by created_at,id",
+      [committedReservationId],
+    );
+    expect(reservationEvents).toHaveLength(2);
+    expect(reservationEvents.map((row) => row.event_type)).toEqual(["created", "cancelled"]);
+    expect(reservationEvents[1].idempotency_key).toBe(cancellationRequests.first?.p_idempotency_key);
+    expect(reservationEvents[1].result_status).toBe("cancelled");
+
+    const releasedLots = await sql.unsafe(
+      "select rb.quantity::text,b.quantity_reserved::text,b.quantity_available::text " +
+      "from public.customer_item_reservation_batches rb " +
+      "join public.inventory_batches b on b.id=rb.inventory_batch_id " +
+      "where rb.reservation_id=$1::uuid and rb.organization_id=$2::uuid",
+      [committedReservationId, ORGANIZATION_A],
+    );
+    expect(releasedLots).toHaveLength(1);
+    expect(releasedLots[0]).toMatchObject({
+      quantity: "1.000",
+      quantity_reserved: "0.000",
+      quantity_available: "20.000",
     });
 
     const finalRows = await sql.unsafe(
