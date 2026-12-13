@@ -114,6 +114,28 @@ describe("collectCustomerReturnHistoryForExport", () => {
     expect(csv).not.toMatch(/مبلغ|إجمالي|رصيد|سعر/);
   });
 
+  it("orders PostgreSQL microsecond timestamps before the UUID tie-breaker", async () => {
+    const { all } = twoPageReader();
+    all[49].request.created_at = "2026-12-12T11:11:00.123456Z";
+    all[49].request.id = "22222222-2222-4222-8222-000000000001";
+    all[50].request.created_at = "2026-12-12T11:11:00.123455Z";
+    all[50].request.id = "22222222-2222-4222-8222-ffffffffffff";
+    const readPage = vi.fn(async (args: CustomerReturnHistoryPageArgs) =>
+      args.p_after_id === null
+        ? rawPage(all.slice(0, 50), 51, true)
+        : rawPage(all.slice(50), 51, false),
+    );
+
+    const result = await collectCustomerReturnHistoryForExport({
+      expectedUserId: USER_ID,
+      readUser: async () => USER_ID,
+      readPage,
+    });
+
+    expect(result.records).toHaveLength(51);
+    expect(result.records[50].request.id).toBe(all[50].request.id);
+  });
+
   it("aborts without returning partial rows when the source count changes between pages", async () => {
     const { readPage } = twoPageReader(52);
     await expect(collectCustomerReturnHistoryForExport({
