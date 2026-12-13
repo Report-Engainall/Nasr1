@@ -131,10 +131,13 @@ test("customer creates one branch reservation after a lost acknowledgement, then
     await signIn(pageA, fixture.customerEmail, fixture.customerPassword);
     await pageA.goto("/product/" + fixture.productId);
     const reservationSection = pageA.locator(".sf-detail-reservation");
-    await expect(reservationSection.getByRole("heading", { name: "حجز الكمية مؤقتاً" })).toBeVisible({ timeout: 30_000 });
+    await expect(reservationSection.locator("#sf-detail-reservation-title")).toHaveText("حجز الكمية مؤقتاً", { timeout: 30_000 });
     const branchSelect = reservationSection.locator("#customer-reservation-branch");
     await expect(branchSelect).toBeEnabled({ timeout: 30_000 });
     await expect(branchSelect).toHaveValue(fixture.branchId);
+    // The generic catalogue stock badge reads the default tenant warehouse, while this
+    // reservation is explicitly bound to the separately assigned branch warehouse.
+    await expect(page.getByText(/تعذر التحقق من الكمية المتاحة لهذا المنتج/)).toBeVisible();
     const reserveButton = reservationSection.getByRole("button", { name: /^احجز/ });
     await expect(reserveButton).toBeEnabled();
 
