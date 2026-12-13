@@ -62,7 +62,7 @@ function Customer360Header({
       </div>
       {exportError && <p className="form-error" role="alert">{exportError}</p>}
       {printError && <p className="form-error" role="alert">{printError}</p>}
-      <p className="report-note">الرصيد والحد الائتماني أدناه هما القيم المسجلة في بطاقة العميل. إجماليات الطلبات والفوترة والتحصيل أدناه مجاميع خادمية كاملة؛ الجداول التفصيلية تعرض أحدث الحركات فقط، ولا تُنشأ فواتير أو دفعات تاريخية افتراضية.</p>
+      <p className="report-note">الرصيد والحد الائتماني أدناه هما القيم المسجلة في بطاقة العميل. إجماليات الطلبات والفوترة والتحصيل مجاميع خادمية كاملة؛ سجل الطلبات يعرض التاريخ الكامل على دفعات، بينما تفاصيل الفواتير والدفعات تعرض أحدث 20 حركة فقط.</p>
     </section>
   );
 }
@@ -78,7 +78,7 @@ function Customer360InitialMetrics({ summary }: { summary: StaffCustomer360Summa
         <article className="report-metric"><CreditCard size={20} /><span>الحد الائتماني المسجل</span><strong>{formatCustomer360Money(summary.customer.credit_limit, 'YER')}</strong></article>
       </section>
       <p className="report-note" role="status">
-        سجل الطلبات متاح بالكامل على دفعات؛ تفاصيل الفواتير والدفعات تعرض أحدث 20 حركة، بينما إجماليات الفوترة والتحصيل والمتأخرات محسوبة خادميًا من دفتر العميل الكامل.
+
       </p>
     </>
   );
