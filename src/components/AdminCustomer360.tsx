@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { createPortal } from 'react-dom';
 import { CalendarClock, CreditCard, Download, MessageSquare, Printer, RefreshCw, ShoppingBag, Wallet } from 'lucide-react';
 import { Button, Empty, ErrorBox, Loading, Modal, TableWrap } from '@/components/AdminPages';
-import { fetchCustomerInteractionHistoryPage, fetchStaffCustomer360Summary, manageCustomerInteractionFollowUp, recordCustomerInteraction, type CustomerInteractionHistoryCursor } from '@/lib/api';
+import { fetchCustomerInteractionHistoryPage, fetchStaffCustomer360Summary, fetchStaffCustomerOrderHistoryPage, manageCustomerInteractionFollowUp, recordCustomerInteraction, type CustomerInteractionHistoryCursor, type StaffCustomerOrderHistoryCursor, type StaffCustomerOrderHistoryItem } from '@/lib/api';
 import { formatCurrency, formatDateShort, formatNumber } from '@/lib/format';
 import type { Customer, CustomerInteraction, CustomerInteractionType } from '@/lib/types';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
@@ -78,7 +78,7 @@ function Customer360InitialMetrics({ summary }: { summary: StaffCustomer360Summa
         <article className="report-metric"><CreditCard size={20} /><span>الحد الائتماني المسجل</span><strong>{formatCustomer360Money(summary.customer.credit_limit, 'YER')}</strong></article>
       </section>
       <p className="report-note" role="status">
-        تفاصيل الجداول أدناه تقتصر على أحدث 20 حركة لهذا العميل؛ إجماليات الفوترة والتحصيل والمتأخرات محسوبة خادميًا من دفتر العميل الكامل.
+        سجل الطلبات متاح بالكامل على دفعات؛ تفاصيل الفواتير والدفعات تعرض أحدث 20 حركة، بينما إجماليات الفوترة والتحصيل والمتأخرات محسوبة خادميًا من دفتر العميل الكامل.
       </p>
     </>
   );
@@ -248,23 +248,119 @@ function Customer360FullAnalysis({ summary }: { summary: StaffCustomer360Summary
   );
 }
 
-function Customer360RecentOrders({ summary }: { summary: StaffCustomer360Summary }) {
-  if (summary.recent_orders.length === 0) return <Empty text="لا توجد طلبات لهذا العميل." />;
+export function Customer360OrderHistory({
+  customerId,
+  totalCount,
+}: {
+  customerId: string;
+  totalCount: number;
+}) {
+  const [records, setRecords] = useState<StaffCustomerOrderHistoryItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [loadMoreError, setLoadMoreError] = useState('');
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<StaffCustomerOrderHistoryCursor | null>(null);
+  const requestSequence = useRef(0);
+
+  const reload = useCallback(async () => {
+    const sequence = ++requestSequence.current;
+    setLoading(true);
+    setLoadingMore(false);
+    setError('');
+    setLoadMoreError('');
+    setRecords([]);
+    setHasMore(false);
+    setNextCursor(null);
+    try {
+      const page = await fetchStaffCustomerOrderHistoryPage(customerId, 20, null);
+      if (requestSequence.current !== sequence) return;
+      setRecords(page.records);
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      if (requestSequence.current === sequence) {
+        setError(cause instanceof Error ? cause.message : 'تعذر تحميل سجل طلبات العميل.');
+      }
+    } finally {
+      if (requestSequence.current === sequence) setLoading(false);
+    }
+  }, [customerId]);
+
+  const loadMore = useCallback(async () => {
+    if (!hasMore || !nextCursor || loading || loadingMore) return;
+    const sequence = requestSequence.current;
+    setLoadingMore(true);
+    setLoadMoreError('');
+    try {
+      const page = await fetchStaffCustomerOrderHistoryPage(customerId, 20, nextCursor);
+      if (requestSequence.current !== sequence) return;
+      setRecords((current) => {
+        const known = new Set(current.map((order) => order.id));
+        return [...current, ...page.records.filter((order) => !known.has(order.id))];
+      });
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+    } catch (cause) {
+      if (requestSequence.current === sequence) {
+        setLoadMoreError(cause instanceof Error ? cause.message : 'تعذر تحميل بقية سجل الطلبات.');
+      }
+    } finally {
+      if (requestSequence.current === sequence) setLoadingMore(false);
+    }
+  }, [customerId, hasMore, loading, loadingMore, nextCursor]);
+
+  useEffect(() => {
+    void reload();
+    return () => { requestSequence.current += 1; };
+  }, [reload]);
+
   return (
-    <TableWrap>
-      <table>
-        <thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>الحالة</th><th>الأصناف</th><th>الإجمالي</th></tr></thead>
-        <tbody>
-          {summary.recent_orders.map((order) => (
-            <tr key={order.id}>
-              <td>{order.order_number}</td><td>{formatDateShort(order.created_at)}</td><td>{order.status}</td>
-              <td>{order.total_items === null ? '—' : formatNumber(order.total_items)}</td>
-              <td>{order.total_amount === null ? 'غير متاح' : formatCurrency(order.total_amount)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </TableWrap>
+    <section aria-label="سجل الطلبات الكامل">
+      <p className="report-note">
+        السجل متصل ببيانات الطلبات المحفوظة، ويُحمّل على دفعات دون تغيير حالة الطلب أو المخزون أو الحساب المالي.
+      </p>
+      {loading ? <Loading /> : error ? (
+        <div>
+          <ErrorBox message={error} />
+          <Button variant="secondary" onClick={() => { void reload(); }}>إعادة تحميل سجل الطلبات</Button>
+        </div>
+      ) : records.length === 0 ? <Empty text="لا توجد طلبات مسجلة لهذا العميل." /> : (
+        <TableWrap>
+          <table>
+            <thead><tr><th>رقم الطلب</th><th>التاريخ</th><th>الحالة</th><th>الأصناف</th><th>الإجمالي</th></tr></thead>
+            <tbody>
+              {records.map((order) => (
+                <tr key={order.id}>
+                  <td>{order.order_number}</td>
+                  <td>{formatDateShort(order.created_at)}</td>
+                  <td>{order.status}</td>
+                  <td>{order.total_items === null ? '—' : formatNumber(order.total_items)}</td>
+                  <td>{order.total_amount === null ? 'غير متاح' : formatCurrency(order.total_amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
+      {loadMoreError && <ErrorBox message={loadMoreError} />}
+      {!loading && !error && (
+        <>
+          <p className="report-note" role="status">
+            تم تحميل {formatNumber(records.length)} من {formatNumber(totalCount)} طلبًا محفوظًا.
+            {hasMore ? ' توجد طلبات أقدم؛ حمّل الدفعة التالية لمتابعة السجل الكامل.' : ' وصلت إلى نهاية سجل الطلبات.'}
+          </p>
+          {hasMore && (
+            <div style={{ display: 'flex', justifyContent: 'center', padding: 10 }}>
+              <Button variant="secondary" disabled={loadingMore} onClick={() => { void loadMore(); }}>
+                {loadingMore ? 'جارٍ تحميل 20 طلبًا إضافيًا…' : 'تحميل 20 طلبًا إضافيًا'}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -317,19 +413,19 @@ function Customer360RecentPayments({ summary }: { summary: StaffCustomer360Summa
   );
 }
 
-function Customer360RecentActivity({ summary }: { summary: StaffCustomer360Summary }) {
+function Customer360RecentActivity({ summary, customerId }: { summary: StaffCustomer360Summary; customerId: string }) {
   return (
     <>
       <section className="panel">
-        <h3>آخر الطلبات ({formatNumber(summary.recent_orders.length)} معروضة من {formatNumber(summary.order_summary.order_count)} طلب)</h3>
-        <Customer360RecentOrders summary={summary} />
+        <h3>سجل الطلبات الكامل ({formatNumber(summary.order_summary.order_count)} طلب)</h3>
+        <Customer360OrderHistory customerId={customerId} totalCount={summary.order_summary.order_count} />
       </section>
       <section className="panel">
-        <h3>آخر الفواتير ({formatNumber(summary.recent_invoices.length)} معروضة)</h3>
+        <h3>آخر الفواتير (أحدث {formatNumber(summary.recent_invoices.length)} فاتورة)</h3>
         <Customer360RecentInvoices summary={summary} />
       </section>
       <section className="panel">
-        <h3>آخر الدفعات ({formatNumber(summary.recent_payments.length)} معروضة)</h3>
+        <h3>آخر الدفعات (أحدث {formatNumber(summary.recent_payments.length)} دفعة)</h3>
         <Customer360RecentPayments summary={summary} />
       </section>
     </>
@@ -483,7 +579,7 @@ function Customer360LoadedView({
       <Customer360InitialMetrics summary={summary} />
       <Customer360OrderOverview summary={summary} overdueInvoiceCount={overdueInvoiceCount} />
       <Customer360FullAnalysis summary={summary} />
-      <Customer360RecentActivity summary={summary} />
+      <Customer360RecentActivity summary={summary} customerId={summary.customer.id} />
     </>
   );
 }
