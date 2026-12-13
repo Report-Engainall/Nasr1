@@ -33,7 +33,7 @@ function compareTimestampExact(left: string, right: string): number {
   // PostgreSQL timestamptz can carry microseconds; Date.parse keeps only milliseconds.
   // Compare the remaining three fractional digits before falling back to the UUID key.
   const subMillisecondMicros = (value: string) => {
-    const fraction = value.match(/\\.(\\d+)(?=Z|[+-]\\d{2}:\\d{2}$)/i)?.[1] ?? "";
+    const fraction = value.match(/\.(\d+)(?=Z|[+-]\d{2}:\d{2}$)/i)?.[1] ?? "";
     return Number(fraction.padEnd(6, "0").slice(3, 6) || "0");
   };
   const leftRemainder = subMillisecondMicros(left);
