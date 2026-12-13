@@ -2282,11 +2282,14 @@ export function ProductDetail({
             </button>
             <button type="button" className={`sf-icon-action ${inCompare ? 'active' : ''}`} aria-pressed={inCompare} onClick={onCompare}><GitCompare size={18} /> {inCompare ? 'في المقارنة' : 'مقارنة'}</button>
           </div>
+          {/* Reservation stock is validated server-side against the selected assigned branch.
+              The general storefront availability snapshot can belong to a different default
+              warehouse, so it must not disable a branch-specific reservation attempt. */}
           <CustomerItemReservationAction
             productId={product.id}
             quantity={requestedUnitQuantity}
             unitName={selectedUnit.unit_name}
-            disabled={!requestedQuantityValid || !quantityKnown || belowMinimum}
+            disabled={!requestedQuantityValid}
           />
           <div className="sf-detail-facts">
             <div><strong>الوحدة الأساسية</strong><span>{product.unit}</span></div>
