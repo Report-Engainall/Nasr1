@@ -124,10 +124,13 @@ describe("collectCustomerReturnHistoryForExport", () => {
   });
 
   it("rejects duplicate request IDs across pages instead of exporting a corrupt file", async () => {
-    const { readPage, all } = twoPageReader(51, [allRecordPlaceholder()]);
-    function allRecordPlaceholder(): CustomerReturnHistoryRecord {
-      return all[49];
-    }
+    const { all } = twoPageReader();
+    const duplicatePage = [all[49]];
+    const readPage = vi.fn(async (args: CustomerReturnHistoryPageArgs) =>
+      args.p_after_id === null
+        ? rawPage(all.slice(0, 50), 51, true)
+        : rawPage(duplicatePage, 51, false),
+    );
     await expect(collectCustomerReturnHistoryForExport({
       expectedUserId: USER_ID,
       readUser: async () => USER_ID,
