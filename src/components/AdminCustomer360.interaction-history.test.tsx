@@ -29,7 +29,7 @@ vi.mock("@/components/AdminPages", () => ({
   ErrorBox: ({ message }: { message: string }) => <p role="alert">{message}</p>,
   Loading: () => <p role="status">جار التحميل</p>,
   Modal: () => null,
-  TableWrap: ({ children }: { children: unknown }) => <div>{children}</div>,
+  TableWrap: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
 import { Customer360Interactions } from "@/components/AdminCustomer360";
