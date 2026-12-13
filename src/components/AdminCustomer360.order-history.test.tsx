@@ -138,16 +138,32 @@ describe("Customer360OrderHistory pagination", () => {
 
 
   it("exports every server page only after count verification and neutralizes spreadsheet formulas", async () => {
-    const first = order(FIRST_ID, '=HYPERLINK("https://evil.invalid","open")');
-    const second = order(SECOND_ID, "ORD-1002");
+    const firstHundred = Array.from({ length: 100 }, (_value, index) => order(
+      "20000000-0000-4000-8000-" + String(index + 1).padStart(12, "0"),
+      index === 0 ? '=HYPERLINK("https://evil.invalid","open")' : "ORD-" + String(index + 1).padStart(4, "0"),
+    ));
+    const firstPageCursor = {
+      created_at: firstHundred[19]!.created_at,
+      id: firstHundred[19]!.id,
+    };
+    const exportCursor = {
+      created_at: firstHundred[99]!.created_at,
+      id: firstHundred[99]!.id,
+    };
+    const finalOrder = order("20000000-0000-4000-8000-000000000101", "ORD-0101");
     mocks.fetchPage
       .mockResolvedValueOnce({
-        records: [first],
+        records: firstHundred.slice(0, 20),
         hasMore: true,
-        nextCursor: FIRST_CURSOR,
+        nextCursor: firstPageCursor,
       })
       .mockResolvedValueOnce({
-        records: [first, second],
+        records: firstHundred,
+        hasMore: true,
+        nextCursor: exportCursor,
+      })
+      .mockResolvedValueOnce({
+        records: [finalOrder],
         hasMore: false,
         nextCursor: null,
       });
@@ -157,23 +173,24 @@ describe("Customer360OrderHistory pagination", () => {
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 
-    render(<Customer360OrderHistory customerId={CUSTOMER_ID} totalCount={2} />);
+    render(<Customer360OrderHistory customerId={CUSTOMER_ID} totalCount={101} />);
 
-    expect(await screen.findByText(first.order_number)).toBeInTheDocument();
+    expect(await screen.findByText(firstHundred[0]!.order_number)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "تنزيل سجل الطلبات الكامل CSV" }));
 
-    expect(await screen.findByText("تم تنزيل سجل الطلبات الكامل: 2 طلب.")).toBeInTheDocument();
+    expect(await screen.findByText("تم تنزيل سجل الطلبات الكامل: 101 طلب.")).toBeInTheDocument();
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(1, CUSTOMER_ID, 20, null);
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(2, CUSTOMER_ID, 100, null);
+    expect(mocks.fetchPage).toHaveBeenNthCalledWith(3, CUSTOMER_ID, 100, exportCursor);
     expect(click).toHaveBeenCalledOnce();
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-order-history");
 
-    const blob = createObjectURL.mock.calls[0]?.[0] as Blob | undefined;
+    const blob = createObjectURL.mock.calls[0]?.[0];
     expect(blob).toBeInstanceOf(Blob);
     const csv = await blob!.text();
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain(`'=HYPERLINK(""https://evil.invalid"",""open"")`);
-    expect(csv).toContain("ORD-1002");
+    expect(csv).toContain("ORD-0101");
     expect(csv).toContain("تاريخ الطلب");
     expect(csv).not.toContain("cost_price");
     expect(csv).not.toContain("margin");
