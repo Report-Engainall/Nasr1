@@ -3,6 +3,15 @@
 
 BEGIN;
 
+CREATE INDEX IF NOT EXISTS customer_interactions_customer_history_keyset_idx
+  ON public.customer_interactions(
+    organization_id,
+    customer_id,
+    interaction_at DESC,
+    created_at DESC,
+    id DESC
+  );
+
 CREATE OR REPLACE FUNCTION public.get_customer_interaction_history_page(
   p_customer_id uuid,
   p_limit integer DEFAULT 50,
