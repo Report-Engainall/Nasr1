@@ -267,7 +267,8 @@ describe("supplier payment operational workflow", () => {
     expect(await screen.findByText(/أُنشئت مسودة القيد #JE-PAY-0001/)).toBeInTheDocument();
     expect(screen.getByText(/راجعها ورحّلها صراحةً من قائمة قيود الأستاذ/)).toBeInTheDocument();
     expect(screen.queryByText(/القيد مرحّل في دفتر الأستاذ/)).not.toBeInTheDocument();
-    expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(4);
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(4));
+    expect(mocks.fetchActivity).toHaveBeenCalledTimes(4);
   });
 
   it("does not load or expose supplier payment commands to an operations staff role", () => {
