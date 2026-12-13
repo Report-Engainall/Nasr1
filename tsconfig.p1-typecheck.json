@@ -21,6 +21,7 @@
     "src/components/AdminAiGovernanceWorkspace.tsx",
     "src/components/AdminAuditLog.tsx",
     "src/components/AdminCategoryTree.tsx",
+    "src/components/AdminCustomer360.interaction-history.test.tsx",
     "src/components/AdminCustomer360.source-gate.test.tsx",
     "src/components/AdminCustomer360.tsx",
     "src/components/AdminOrderCreationDialog.test.tsx",
