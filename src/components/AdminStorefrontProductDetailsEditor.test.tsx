@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AdminStorefrontProductDetailsEditor } from "./AdminStorefrontProductDetailsEditor";
@@ -27,15 +28,21 @@ const candidate = {
 
 function renderEditor() {
   const onChange = vi.fn();
-  const value = { ...EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS };
-  render(
-    <AdminStorefrontProductDetailsEditor
-      productId={null}
-      baseUnit="كيس"
-      value={value}
-      onChange={onChange}
-    />,
-  );
+  function ControlledEditor() {
+    const [value, setValue] = useState({ ...EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS });
+    return (
+      <AdminStorefrontProductDetailsEditor
+        productId={null}
+        baseUnit="كيس"
+        value={value}
+        onChange={(patch) => {
+          onChange(patch);
+          setValue((current) => ({ ...current, ...patch }));
+        }}
+      />
+    );
+  }
+  render(<ControlledEditor />);
   return { onChange };
 }
 
