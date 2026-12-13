@@ -248,6 +248,37 @@ function Customer360FullAnalysis({ summary }: { summary: StaffCustomer360Summary
   );
 }
 
+function customerOrderCsvCell(value: string | number | null): string {
+  const raw = value === null ? "" : String(value);
+  const protectedValue = /^[\s]*[=+@-]/.test(raw) ? "'" + raw : raw;
+  return '"' + protectedValue.replace(/"/g, '""') + '"';
+}
+
+function downloadCustomerOrderHistoryCsv(
+  rows: readonly StaffCustomerOrderHistoryItem[],
+): void {
+  const headers = ["رقم الطلب", "تاريخ الطلب", "الحالة", "عدد الأصناف", "الإجمالي"];
+  const lines = [
+    headers,
+    ...rows.map((row) => [
+      row.order_number,
+      row.created_at,
+      row.status,
+      row.total_items,
+      row.total_amount,
+    ]),
+  ];
+  const csv = "\uFEFF" + lines.map((line) => line.map(customerOrderCsvCell).join(",")).join("\r\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = "aghbari-customer-order-history-" + new Date().toISOString().slice(0, 10) + ".csv";
+  anchor.hidden = true;
+  document.body.appendChild(anchor);
+  try { anchor.click(); } finally { anchor.remove(); URL.revokeObjectURL(url); }
+}
+
 export function Customer360OrderHistory({
   customerId,
   totalCount,
@@ -262,6 +293,9 @@ export function Customer360OrderHistory({
   const [loadMoreError, setLoadMoreError] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<StaffCustomerOrderHistoryCursor | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [exportNotice, setExportNotice] = useState('');
   const requestSequence = useRef(0);
 
   const reload = useCallback(async () => {
@@ -311,6 +345,62 @@ export function Customer360OrderHistory({
     }
   }, [customerId, hasMore, loading, loadingMore, nextCursor]);
 
+  const exportCompleteHistory = useCallback(async () => {
+    if (exporting || loading || error) return;
+    setExporting(true);
+    setExportError('');
+    setExportNotice('');
+    try {
+      if (!Number.isSafeInteger(totalCount) || totalCount < 0) {
+        throw new Error("عدد الطلبات المحفوظة غير صالح؛ أوقف التصدير.");
+      }
+      const complete: StaffCustomerOrderHistoryItem[] = [];
+      const seen = new Set<string>();
+      let cursor: StaffCustomerOrderHistoryCursor | null = null;
+      let hasMore = true;
+      let pageCount = 0;
+      const maxPages = Math.max(1, Math.ceil(totalCount / 100) + 1);
+
+      while (hasMore) {
+        pageCount += 1;
+        if (pageCount > maxPages) {
+          throw new Error("لم ينتهِ ترقيم سجل الطلبات ضمن الحد المتوقع؛ لم يتم تنزيل ملف جزئي.");
+        }
+        const page = await fetchStaffCustomerOrderHistoryPage(customerId, 100, cursor);
+        for (const order of page.records) {
+          if (seen.has(order.id)) {
+            throw new Error("أعاد الخادم طلباً مكرراً بين صفحات السجل؛ أوقف التصدير للمراجعة.");
+          }
+          seen.add(order.id);
+          complete.push(order);
+        }
+        hasMore = page.hasMore;
+        if (hasMore) {
+          if (!page.nextCursor ||
+              (cursor?.created_at === page.nextCursor.created_at && cursor.id === page.nextCursor.id)) {
+            throw new Error("مؤشر سجل الطلبات لم يتقدم؛ أوقف التصدير لتجنب التكرار.");
+          }
+          cursor = page.nextCursor;
+        } else if (page.nextCursor !== null) {
+          throw new Error("نهاية سجل الطلبات غير متسقة؛ أوقف التصدير.");
+        }
+        if (complete.length > totalCount) {
+          throw new Error("تجاوز عدد الطلبات المسترجعة العدد المسجل؛ أوقف التصدير.");
+        }
+      }
+
+      if (complete.length !== totalCount) {
+        throw new Error("اكتمل جلب الصفحات لكن عدد الطلبات لا يطابق إجمالي العميل؛ لم يتم تنزيل ملف ناقص.");
+      }
+      downloadCustomerOrderHistoryCsv(complete);
+      setExportNotice("تم تنزيل سجل الطلبات الكامل: " + formatNumber(complete.length) + " طلب.");
+    } catch (cause) {
+      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير سجل الطلبات الكامل.");
+    } finally {
+      setExporting(false);
+    }
+  }, [customerId, error, exporting, loading, totalCount]);
+
   useEffect(() => {
     void reload();
     return () => { requestSequence.current += 1; };
@@ -318,6 +408,16 @@ export function Customer360OrderHistory({
 
   return (
     <section aria-label="سجل الطلبات الكامل">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <p className="report-note" style={{ margin: 0 }}>
+          يُنزّل التصدير جميع الطلبات من الصفحات الخادمية، ولا يعتمد على الدفعات المعروضة حالياً فقط.
+        </p>
+        <Button variant="secondary" disabled={loading || exporting || Boolean(error)} onClick={() => { void exportCompleteHistory(); }}>
+          {exporting ? 'جارٍ تجهيز سجل الطلبات الكامل…' : 'تنزيل سجل الطلبات الكامل CSV'}
+        </Button>
+      </div>
+      {exportError && <ErrorBox message={exportError} />}
+      {exportNotice && <p className="report-note" role="status">{exportNotice}</p>}
       <p className="report-note">
         السجل متصل ببيانات الطلبات المحفوظة، ويُحمّل على دفعات دون تغيير حالة الطلب أو المخزون أو الحساب المالي.
       </p>
