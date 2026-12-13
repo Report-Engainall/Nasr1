@@ -69,7 +69,7 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
-import { CustomerMyDevicesPage } from "./CustomerMyDevicesPage";
+import { CustomerMyDevicesPage, getCustomerWarrantyPeriodState } from "./CustomerMyDevicesPage";
 
 const assetOneId = "11111111-1111-4111-8111-111111111111";
 const assetTwoId = "22222222-2222-4222-8222-222222222222";
@@ -146,6 +146,63 @@ describe("CustomerMyDevicesPage customer actions", () => {
     );
     expect(links[0].getAttribute("href")).not.toContain("SER-001");
     expect(links[0].getAttribute("href")).not.toContain("ثلاجة");
+  });
+});
+
+describe("Customer device warranty and coverage periods", () => {
+  const today = new Date(2026, 11, 13, 12, 0, 0);
+
+  it("treats both recorded boundary dates as included and distinguishes expired and upcoming periods", () => {
+    expect(getCustomerWarrantyPeriodState("2026-12-13", "2026-12-13", today)).toBe("active");
+    expect(getCustomerWarrantyPeriodState("2026-12-01", "2026-12-31", today)).toBe("active");
+    expect(getCustomerWarrantyPeriodState("2026-11-01", "2026-12-12", today)).toBe("expired");
+    expect(getCustomerWarrantyPeriodState("2026-12-14", "2027-01-31", today)).toBe("upcoming");
+  });
+
+  it("does not invent a state when dates are absent, incomplete, invalid or reversed", () => {
+    expect(getCustomerWarrantyPeriodState(null, null, today)).toBe("unknown");
+    expect(getCustomerWarrantyPeriodState("2026-12-01", null, today)).toBe("incomplete");
+    expect(getCustomerWarrantyPeriodState("2026-02-30", "2026-03-31", today)).toBe("invalid");
+    expect(getCustomerWarrantyPeriodState("2027-01-01", "2026-12-31", today)).toBe("invalid");
+  });
+
+  it("renders separate warranty and coverage states from the customer asset date fields", async () => {
+    const dateOffset = (offset: number) => {
+      const date = new Date();
+      date.setHours(12, 0, 0, 0);
+      date.setDate(date.getDate() + offset);
+      return [
+        date.getFullYear().toString().padStart(4, "0"),
+        (date.getMonth() + 1).toString().padStart(2, "0"),
+        date.getDate().toString().padStart(2, "0"),
+      ].join("-");
+    };
+    mocks.tables.customer_assets = [
+      {
+        ...asset(assetOneId, "ثلاجة العرض الأولى", "SER-001", orderOneId, invoiceOneId),
+        warranty_start_date: dateOffset(-5),
+        warranty_end_date: dateOffset(20),
+        coverage_start_date: dateOffset(-20),
+        coverage_end_date: dateOffset(-1),
+      },
+      {
+        ...asset(assetTwoId, "ثلاجة العرض الثانية", "SER-002", orderTwoId, invoiceTwoId),
+        warranty_start_date: dateOffset(1),
+        warranty_end_date: dateOffset(30),
+        coverage_start_date: null,
+        coverage_end_date: null,
+      },
+    ];
+
+    render(<CustomerMyDevicesPage />);
+    await screen.findByRole("heading", { name: "أجهزتي وأصولي" });
+
+    const firstCard = screen.getByRole("heading", { name: "ثلاجة العرض الأولى" }).closest("article");
+    const secondCard = screen.getByRole("heading", { name: "ثلاجة العرض الثانية" }).closest("article");
+    expect(firstCard?.querySelector('[data-warranty-state="active"]')).toHaveTextContent("ساري");
+    expect(firstCard?.querySelector('[data-coverage-state="expired"]')).toHaveTextContent("منتهي");
+    expect(secondCard?.querySelector('[data-warranty-state="upcoming"]')).toHaveTextContent("لم يبدأ بعد");
+    expect(secondCard?.querySelector('[data-coverage-state="unknown"]')).toHaveTextContent("غير مسجل");
   });
 });
 
