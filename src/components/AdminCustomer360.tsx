@@ -640,7 +640,7 @@ function Customer360FollowUpControls({
   );
 }
 
-function Customer360Interactions({
+export function Customer360Interactions({
   customerId,
   onHistoryState,
 }: {
