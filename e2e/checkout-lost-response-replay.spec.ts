@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+const CUSTOMER_ADDRESS_DELAY_MS = 11_000;
+
 async function signIn(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "تسجيل الدخول" })).toBeVisible();
@@ -31,15 +33,25 @@ async function openCheckoutFromCart(page: Page): Promise<void> {
   await expect(page.locator('input[placeholder="اسمك الكامل"]')).toBeVisible();
 }
 
-async function fillExactCheckoutPayload(page: Page, customerName: string, phone: string, notes: string): Promise<void> {
+async function fillExactCheckoutPayload(
+  page: Page,
+  customerName: string,
+  phone: string,
+  notes: string,
+  preservePendingAddress = false,
+): Promise<void> {
   await page.locator('input[placeholder="اسمك الكامل"]').fill(customerName);
   await page.locator('input[placeholder="7XX XXX XXX"]').fill(phone);
   await page.locator('input[placeholder="اسم المتجر أو الشركة"]').fill("");
   await page.getByPlaceholder("مثال: PO-2026-001").fill("PO-E2E-2026-001");
   await page.locator("textarea.sf-checkout-notes").fill(notes);
   const address = page.locator("#checkout-delivery-address");
-  await expect(address).toBeEnabled({ timeout: 30_000 });
-  await address.selectOption("");
+  if (preservePendingAddress) {
+    await expect(address).toBeDisabled({ timeout: 30_000 });
+  } else {
+    await expect(address).toBeEnabled({ timeout: 25_000 });
+    await address.selectOption("");
+  }
 }
 
 test("checkout replays one committed order after its success response is lost and the browser reloads", async ({ browser }) => {
@@ -66,6 +78,14 @@ test("checkout replays one committed order after its success response is lost an
 
   try {
     await signIn(page, email, password);
+    let addressReadCount = 0;
+    await page.route("**/rest/v1/customer_addresses*", async (route) => {
+      addressReadCount += 1;
+      if (addressReadCount === 1) {
+        await new Promise((resolve) => setTimeout(resolve, CUSTOMER_ADDRESS_DELAY_MS));
+      }
+      await route.continue();
+    });
     await page.goto("/catalog");
     const add = page.locator(".sf-add-btn:not(:disabled)").first();
     await expect(add, "The isolated customer tenant must have an active in-stock product.").toBeVisible({ timeout: 30_000 });
@@ -134,10 +154,12 @@ test("checkout replays one committed order after its success response is lost an
     // The database committed and atomically checked out the persistent cart, but the
     // browser did not receive the success acknowledgement. A reload must retain the
     // local cart draft and the profile-scoped key so it can replay the exact payload.
+    const originalAddressId = await page.locator("#checkout-delivery-address").inputValue();
     await page.reload();
     await openCheckoutFromCart(page);
     await expect(page.getByText(/توجد محاولة طلب سابقة لم يصل تأكيدها بعد/)).toBeVisible({ timeout: 30_000 });
-    await fillExactCheckoutPayload(page, customerName, phone, notes);
+    await expect(page.locator("#checkout-delivery-address")).toHaveValue(originalAddressId);
+    await fillExactCheckoutPayload(page, customerName, phone, notes, true);
     const reviewAgain = page.getByRole("button", { name: "مراجعة الطلب والفاتورة", exact: true });
     await expect(reviewAgain, "The restored exact attempt must pass through review again.").toBeEnabled({ timeout: 45_000 });
     await reviewAgain.click();

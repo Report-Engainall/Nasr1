@@ -46,6 +46,7 @@ import { loadOfflineCartDraft, offlineCartStorageKey, saveOfflineCartDraft } fro
 import { CUSTOMER_CART_SYNCED_EVENT, fetchCustomerCart, saveCustomerCart } from '@/lib/customer-cart';
 import type { ProductWithInventory, Category, Promotion } from '@/lib/types';
 import { StorefrontAnnouncementSlider } from '@/components/StorefrontAnnouncementSlider';
+import { CustomerItemReservationAction } from '@/components/CustomerItemReservationAction';
 import { shouldShowCustomerHomeHub, StorefrontCustomerHub } from '@/components/StorefrontCustomerHub';
 import { StorefrontPromotionHighlights } from '@/components/StorefrontPromotionHighlights';
 import { selectCampaignCustomerProducts, selectFeaturedCustomerProducts, selectLatestCustomerProducts } from '@/lib/storefront-customer-discovery';
@@ -56,6 +57,7 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchCustomerAddresses, type CustomerAddress } from '@/lib/customer-addresses';
+import { isCustomerCheckoutAddressAllowed, persistCustomerCheckoutAddressId, readPendingCheckoutAddressId, restoreCustomerCheckoutAddressId } from '@/lib/customer-checkout-address-state';
 import { readPendingSavedProductChanges, setStorefrontSavedProduct, storefrontWishlistStorageKey, syncStorefrontSavedProducts } from '@/lib/saved-products';
 import { fetchProductUnitOptions, type ProductAlternateUnit } from '@/lib/product-unit-conversions';
 import { canRecordRecentlyViewedProducts, recordRecentlyViewedProduct } from '@/lib/recently-viewed-products';
@@ -66,6 +68,7 @@ import { readStorefrontCompareIds, storefrontCompareStorageKey, writeStorefrontC
 import { applyStorefrontProductHeadMetadata, buildStorefrontProductHeadMetadata, buildStorefrontProductStructuredData, serializeStorefrontProductStructuredData } from '@/lib/storefront-product-structured-data';
 
 const PUBLIC_CATALOG_CACHE_KEY = 'aghbari:catalog:public:v2';
+const CUSTOMER_DELIVERY_ADDRESS_LOAD_TIMEOUT_MS = 10_000;
 
 type CartItem = { product: ProductWithInventory; quantity: number };
 type ProductUnitSelection = { unit_name: string; base_units_per_unit: number; selected_quantity: number };
@@ -1200,7 +1203,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               <StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={unreadNotificationCount} />
             </div>
           ) : null}
-          <button className="sf-cart-btn" onClick={() => void navigate({ to: '/cart' })}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
+          <button className="sf-cart-btn" onClick={() => window.location.assign('/cart')}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
           <button className="sf-mobile-toggle" onClick={() => setMobileMenu(!mobileMenu)}><Menu size={22} /></button>
         </div>
       </header>
@@ -1519,7 +1522,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
 
         {view === 'wishlist' && <CollectionView title="المفضلة" priceVisibilityPolicy={settings?.show_price_on_cards} icon={Heart} products={products.filter((p) => wishlist.includes(p.id))} wishlist={wishlist} compare={compare} loading={productsLoading} error={productsError} onRetry={() => void refetchProducts()} onOpen={openProduct} onAdd={(product, quantity) => addToCart(product, quantity)} cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))} onWishlist={toggleWishlist} onCompare={toggleCompare} onBack={() => void navigate({ to: '/' })} empty="لا توجد منتجات محفوظة في المفضلة ضمن الكتالوج الحالي" />}
         {view === 'compare' && <ProductComparison products={products.filter((product) => compare.includes(product.id))} priceVisibilityPolicy={settings?.show_price_on_cards} loading={productsLoading} error={productsError} onRetry={() => void refetchProducts()} onOpen={openProduct} onAdd={addToCart} onRemove={toggleCompare} onBack={() => void navigate({ to: '/' })} />}
-        {view === 'matrix' && <QuickOrderMatrix products={filtered} quantities={matrixQuantities} alreadyInCart={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))} feedback={matrixFeedback} onQuantityChange={(id, value) => { setMatrixQuantities((previous) => ({ ...previous, [id]: value })); setMatrixFeedback(null); }} onAddSelected={addMatrixSelection} onBack={() => setView('shop')} onCart={() => void navigate({ to: '/cart' })} />}
+        {view === 'matrix' && <QuickOrderMatrix products={filtered} quantities={matrixQuantities} alreadyInCart={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))} feedback={matrixFeedback} onQuantityChange={(id, value) => { setMatrixQuantities((previous) => ({ ...previous, [id]: value })); setMatrixFeedback(null); }} onAddSelected={addMatrixSelection} onBack={() => setView('shop')} onCart={() => window.location.assign('/cart')} />}
 
         {view === 'cart' && (!cartRestored ? (
           <section className="sf-cart-page">
@@ -1667,7 +1670,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               {settingsLoading && <p role="status" className="sf-checkout-hint">جار تحميل سياسات عرض الأسعار قبل الانتقال إلى الدفع...</p>}
               <div className="sf-cart-actions">
                 <button className="sf-btn-secondary" onClick={() => void navigate({ to: '/' })}>متابعة التسوق</button>
-                <button className="sf-btn-primary" disabled={!cartProductDetailsReady || settingsLoading || (settings?.show_price_in_cart === true && cartPricingPreviewStatus !== 'ready' && cartPricingPreviewStatus !== 'hidden')} onClick={() => void navigate({ to: '/checkout' })}>إتمام الطلب <ChevronLeft size={16} /></button>
+                <button className="sf-btn-primary" disabled={!cartProductDetailsReady || settingsLoading || (settings?.show_price_in_cart === true && cartPricingPreviewStatus !== 'ready' && cartPricingPreviewStatus !== 'hidden')} onClick={() => window.location.assign('/checkout')}>إتمام الطلب <ChevronLeft size={16} /></button>
               </div>
             </>
             )}
@@ -1678,11 +1681,11 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
           <section className="sf-checkout"><div className="sf-empty" role={cartProductDetailsState.error ? 'alert' : 'status'}>
             <span>{cartProductDetailsState.error ?? (cartProductDetailsState.unresolvedIds.length ? 'توجد أصناف غير متاحة في السلة؛ ارجع إليها واحذفها.' : 'جار استعادة تفاصيل أصناف السلة قبل إتمام الطلب...')}</span>
             {cartProductDetailsState.error && <button type="button" onClick={() => setCartProductRetryCount((current) => current + 1)}>إعادة المحاولة</button>}
-            <button type="button" className="sf-btn-secondary" onClick={() => void navigate({ to: '/cart' })}>مراجعة السلة</button>
+            <button type="button" className="sf-btn-secondary" onClick={() => window.location.assign('/cart')}>مراجعة السلة</button>
           </div></section>
         ) : !cart.length ? (
           <section className="sf-checkout"><h2>لا توجد أصناف لإتمام الطلب</h2><p>أضف الأصناف إلى السلة أولاً. لن يتم إنشاء طلب فارغ.</p><button className="sf-btn-primary" onClick={() => void navigate({ to: '/' })}>العودة إلى المتجر</button></section>
-        ) : <Checkout cart={cart} priceVisibilityPolicy={settings?.show_price_in_orders} availabilityChanges={cartAvailabilityChanges} recentlyRemovedCartItems={recentlyRemovedCartItems} onUndoCartRemoval={undoCartRemoval} onApplyAvailabilityChanges={applyCartAvailabilityChanges} onBack={() => void navigate({ to: '/cart' })} onComplete={(order) => {
+        ) : <Checkout cart={cart} priceVisibilityPolicy={settings?.show_price_in_orders} availabilityChanges={cartAvailabilityChanges} recentlyRemovedCartItems={recentlyRemovedCartItems} onUndoCartRemoval={undoCartRemoval} onApplyAvailabilityChanges={applyCartAvailabilityChanges} onBack={() => window.location.assign('/cart')} onComplete={(order) => {
           // A committed order must become a durable route, not transient checkout component state.
           // Replace checkout so browser Back cannot reopen a completed submission form.
           setCart([]);
@@ -2279,6 +2282,12 @@ export function ProductDetail({
             </button>
             <button type="button" className={`sf-icon-action ${inCompare ? 'active' : ''}`} aria-pressed={inCompare} onClick={onCompare}><GitCompare size={18} /> {inCompare ? 'في المقارنة' : 'مقارنة'}</button>
           </div>
+          <CustomerItemReservationAction
+            productId={product.id}
+            quantity={requestedUnitQuantity}
+            unitName={selectedUnit.unit_name}
+            disabled={!requestedQuantityValid || !quantityKnown || belowMinimum}
+          />
           <div className="sf-detail-facts">
             <div><strong>الوحدة الأساسية</strong><span>{product.unit}</span></div>
             <div><strong>الحد الأدنى</strong><span>{formatNumber(product.min_order_quantity ?? 1)} {product.unit}</span></div>
@@ -2545,26 +2554,72 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       return () => { active = false; };
     }
 
+    const profileId = user.profileId;
+    const pendingAttempt = readStoredCheckoutAttempt(profileId);
+    const pendingAddressId = readPendingCheckoutAddressId(pendingAttempt?.signature, profileId);
+    let timedOut = false;
     setDeliveryAddressesLoading(true);
     setDeliveryAddressesError('');
-    void fetchCustomerAddresses().then((addresses) => {
+
+    const addressTimeoutId = window.setTimeout(() => {
       if (!active) return;
-      setDeliveryAddresses(addresses);
-      setDeliveryAddressId((current) =>
-        addresses.some((address) => address.id === current)
-          ? current
-          : addresses.find((address) => address.is_default)?.id ?? addresses[0]?.id ?? '',
-      );
-    }).catch((cause) => {
-      if (!active) return;
+      timedOut = true;
       setDeliveryAddresses([]);
-      setDeliveryAddressId('');
+      // Preserve the exact address bound to an unresolved order replay.
+      // A new order may continue without an optional saved address.
+      setDeliveryAddressId(pendingAddressId ?? '');
+      setDeliveryAddressesError(pendingAttempt
+        ? 'تعذر تحميل عنوان محاولة الطلب السابقة خلال المهلة. احتفظنا بعنوان المحاولة كما هو؛ لا تغيّر بيانات الطلب وأعد المحاولة نفسها بعد استعادة الاتصال.'
+        : 'تعذر تحميل العناوين المحفوظة خلال المهلة. يمكنك المتابعة بدون عنوان محفوظ وتأكيد تفاصيل التوصيل لاحقًا، أو إعادة تحميل العناوين.');
+      setDeliveryAddressesLoading(false);
+    }, CUSTOMER_DELIVERY_ADDRESS_LOAD_TIMEOUT_MS);
+
+    void fetchCustomerAddresses().then((addresses) => {
+      if (!active || timedOut) return;
+      let sessionStorage: Storage | null = null;
+      try {
+        sessionStorage = window.sessionStorage;
+      } catch {
+        // Checkout submission already fails closed when its idempotency storage is unavailable.
+      }
+      if (!sessionStorage) {
+        setDeliveryAddresses(addresses);
+        setDeliveryAddressId(addresses.find((address) => address.is_default)?.id ?? addresses[0]?.id ?? '');
+        setDeliveryAddressesError('تخزين جلسة المتصفح غير متاح؛ لا يمكن ضمان استعادة عنوان الطلب أو منع تكراره. لم نسمح بإرسال الطلب.');
+        return;
+      }
+      const restored = restoreCustomerCheckoutAddressId(sessionStorage, profileId, addresses, pendingAttempt?.signature);
+      setDeliveryAddresses(addresses);
+      setDeliveryAddressId(restored.addressId);
+      if (restored.status === 'pending-address-unavailable') {
+        setDeliveryAddressesError('عنوان محاولة الطلب السابقة لم يعد ضمن العناوين المتاحة. احتفظنا بمعرفه لإعادة المحاولة بنفس المفتاح؛ لا تغيّر تفاصيل الطلب قبل حسم المحاولة السابقة.');
+      } else if (restored.status === 'stale') {
+        if (!persistCustomerCheckoutAddressId(sessionStorage, profileId, restored.addressId)) {
+          setDeliveryAddressesError('العنوان السابق لم يعد متاحًا وتعذر حفظ العنوان البديل في الجلسة؛ لم نسمح بإرسال طلب جديد.');
+        } else {
+          setDeliveryAddressesError('العنوان الذي اخترته سابقًا لم يعد متاحًا لحسابك؛ اختر عنوانًا حاليًا من القائمة قبل إرسال طلب جديد.');
+        }
+      } else if (!persistCustomerCheckoutAddressId(sessionStorage, profileId, restored.addressId)) {
+        setDeliveryAddressesError('تعذر حفظ اختيار العنوان في جلسة المتصفح؛ لم نؤكد استعادة العنوان. اسمح بتخزين الجلسة ثم أعد تحميل العناوين.');
+      } else {
+        setDeliveryAddressesError('');
+      }
+    }).catch((cause) => {
+      if (!active || timedOut) return;
+      setDeliveryAddresses([]);
+      setDeliveryAddressId(pendingAddressId ?? '');
       setDeliveryAddressesError(cause instanceof Error ? cause.message : 'تعذر تحميل عناوين التوصيل.');
     }).finally(() => {
-      if (active) setDeliveryAddressesLoading(false);
+      if (active && !timedOut) {
+        window.clearTimeout(addressTimeoutId);
+        setDeliveryAddressesLoading(false);
+      }
     });
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      window.clearTimeout(addressTimeoutId);
+    };
   }, [user?.profileId, isStaffOnly, deliveryAddressRetry]);
 
   useEffect(() => {
@@ -2712,6 +2767,14 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
       return;
     }
     if (hasConflictingPendingAttempt()) return;
+    if (!isCustomerCheckoutAddressAllowed(deliveryAddressId, deliveryAddresses)) {
+      const pendingAttempt = readStoredCheckoutAttempt(user?.profileId);
+      const pendingAddressId = readPendingCheckoutAddressId(pendingAttempt?.signature, user?.profileId ?? '');
+      if (!pendingAttempt || pendingAddressId !== deliveryAddressId) {
+        setError('عنوان التوصيل لم يعد موجودًا ضمن العناوين المعتمدة لهذا الحساب. حدّث العناوين قبل إرسال طلب جديد.');
+        return;
+      }
+    }
     submitInFlightRef.current = true;
     setSubmitting(true); setError('');
     let requestWasSent = false;
@@ -2885,10 +2948,32 @@ function Checkout({ cart, priceVisibilityPolicy, availabilityChanges, recentlyRe
                     id="checkout-delivery-address"
                     className="sf-checkout-select"
                     value={deliveryAddressId}
-                    onChange={(event) => setDeliveryAddressId(event.target.value)}
-                    disabled={deliveryAddressesLoading || submitting || ambiguousSubmit}
+                    onChange={(event) => {
+                      const nextAddressId = event.target.value;
+                      if (!isCustomerCheckoutAddressAllowed(nextAddressId, deliveryAddresses)) {
+                        setDeliveryAddressesError('العنوان المختار غير موجود ضمن العناوين التي أعادها الخادم؛ لم يتم اعتماد تغييره.');
+                        return;
+                      }
+                      let sessionStorage: Storage | null = null;
+                      try {
+                        sessionStorage = window.sessionStorage;
+                      } catch {
+                        sessionStorage = null;
+                      }
+                      if (!user?.profileId || !sessionStorage ||
+                          !persistCustomerCheckoutAddressId(sessionStorage, user.profileId, nextAddressId)) {
+                        setDeliveryAddressesError('تعذر حفظ اختيار العنوان في جلسة الطلب؛ لم يتم اعتماد التغيير.');
+                        return;
+                      }
+                      setDeliveryAddressId(nextAddressId);
+                      setDeliveryAddressesError('');
+                    }}
+                    disabled={deliveryAddressesLoading || submitting || ambiguousSubmit || recoveringAttempt}
                   >
                     <option value="">بدون عنوان محفوظ — سأؤكد تفاصيل التوصيل لاحقًا</option>
+                    {deliveryAddressId && !deliveryAddresses.some((address) => address.id === deliveryAddressId) ? (
+                      <option value={deliveryAddressId}>عنوان المحاولة السابقة (غير متاح حاليًا)</option>
+                    ) : null}
                     {deliveryAddresses.map((address) => (
                       <option key={address.id} value={address.id}>
                         {address.label} — {address.city} — {address.address_line1}
