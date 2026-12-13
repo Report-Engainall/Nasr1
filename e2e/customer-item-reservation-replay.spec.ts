@@ -77,7 +77,7 @@ function localOnlyFixture() {
     customerPassword: process.env.E2E_PASSWORD ?? "",
     foreignEmail: process.env.E2E_EMAIL_B ?? "",
     foreignPassword: process.env.E2E_PASSWORD_B ?? "",
-    productId: process.env.E2E_PRODUCT_ID ?? "",
+    productId: process.env.E2E_RESERVATION_PRODUCT_ID ?? "",
     branchId: process.env.E2E_RESERVATION_BRANCH_ID ?? "",
     branchName: process.env.E2E_RESERVATION_BRANCH_NAME ?? "",
     warehouseId: process.env.E2E_RESERVATION_WAREHOUSE_ID ?? "",
