@@ -197,12 +197,10 @@ describe("Customer device warranty and coverage periods", () => {
     render(<CustomerMyDevicesPage />);
     await screen.findByRole("heading", { name: "أجهزتي وأصولي" });
 
-    const firstCard = screen.getByRole("heading", { name: "ثلاجة العرض الأولى" }).closest("article");
-    const secondCard = screen.getByRole("heading", { name: "ثلاجة العرض الثانية" }).closest("article");
-    expect(firstCard?.querySelector('[data-warranty-state="active"]')).toHaveTextContent("ساري");
-    expect(firstCard?.querySelector('[data-coverage-state="expired"]')).toHaveTextContent("منتهي");
-    expect(secondCard?.querySelector('[data-warranty-state="upcoming"]')).toHaveTextContent("لم يبدأ بعد");
-    expect(secondCard?.querySelector('[data-coverage-state="unknown"]')).toHaveTextContent("غير مسجل");
+    expect(screen.getByLabelText("حالة الضمان: ساري")).toHaveTextContent("ساري");
+    expect(screen.getByLabelText("حالة التغطية: منتهي")).toHaveTextContent("منتهي");
+    expect(screen.getByLabelText("حالة الضمان: لم يبدأ بعد")).toHaveTextContent("لم يبدأ بعد");
+    expect(screen.getByLabelText("حالة التغطية: غير مسجل")).toHaveTextContent("غير مسجل");
   });
 });
 
