@@ -271,6 +271,7 @@ on:
       - "src/components/Customer360PrintSheet.tsx"
       - "src/lib/customer-360-xlsx.ts"
       - "src/lib/customer-360-xlsx.test.ts"
+      - "src/components/AdminCustomer360.interaction-history.test.tsx"
       - "src/components/AdminCustomer360.tsx"
       - "src/components/CustomerItemReservationAdminPanel.tsx"
       - "src/components/CustomerItemReservationAdminPanel.test.tsx"
