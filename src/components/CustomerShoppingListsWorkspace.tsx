@@ -900,7 +900,7 @@ export function CustomerShoppingListsWorkspace() {
                 <CheckCircle2 size={17} style={{ verticalAlign: "middle" }} /> تم تحديث السلة ({loadedResult.cartLineCount} صنفًا). لم يتم إرسال طلب الشراء.
               </p>
               <CustomerOrderPricingPresentation policyValue={true} serverPayload={loadedResult.pricing} expectedSurface="cart" title="السعر الذي أعاده الخادم لحظة التحميل" />
-              <button type="button" style={mainButton} onClick={() => void navigate({ to: "/cart" })}>
+              <button type="button" style={mainButton} onClick={() => window.location.assign("/cart")}>
                 <ShoppingCart size={16} /> فتح السلة ومراجعة الطلب
               </button>
             </div>

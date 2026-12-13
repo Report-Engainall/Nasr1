@@ -338,6 +338,14 @@
     "src/test/password-reset-route-security.test.ts",
     "src/test/public-self-service-customer-registration-migration.test.ts",
     "src/lib/customer-service-portal.ts",
-    "src/lib/customer-service-portal.reply-idempotency.test.ts"
+    "src/lib/customer-service-portal.reply-idempotency.test.ts",
+    "src/components/CustomerItemReservationAction.tsx",
+    "src/components/CustomerItemReservationsPage.tsx",
+    "src/components/CustomerItemReservations.test.tsx",
+    "src/components/CustomerOrderReservationLink.tsx",
+    "src/components/CustomerOrderReservationLink.test.tsx",
+    "src/lib/customer-item-reservations.ts",
+    "src/lib/customer-item-reservations.test.ts",
+    "src/routes/reservations.tsx"
   ]
 }

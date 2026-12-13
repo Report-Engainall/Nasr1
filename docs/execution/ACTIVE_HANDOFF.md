@@ -149,6 +149,7 @@ Every item below is a reconciliation and completion target, not a claim that the
 - **#804 — customer loyalty wallet UI:** P2 branch `p2/customer-loyalty-wallet-ui-20261211`, head `c3c5369003ca29d8b6796e025c072c6879797ccc`, targets main `a72f105ef645a09efc3fe83115aee922190ffabc`. Adds authenticated `/loyalty`, per-currency balance/history and recent-history CSV with source/scope disclosure, stale/unavailable fail-closed UI, staff denial and A-to-B session clearing. P1 Vitest/strict TS/build, loyalty ledger PG17, shopping-list PG17, reply-idempotency PG17, and P4 PG17 are SUCCESS on this head; P2 local Chromium remains IN_PROGRESS; hosted customer E2E is SKIPPED.
 - **#801 — full filtered customer service-case CSV export:** head `afb142d0524f80680e649c03449f81965a35cce3`, synced onto current main `a72f105ef645a09efc3fe83115aee922190ffabc`. Earlier exact-head P1 suite passed on pre-sync head `deb9044...`; latest P1 run `48694374940` and P2 run `48694374959` are still running/queued, so pre-sync PASS is not carried forward.
 - **#802 — complete filtered customer device-history CSV export:** head `1c5918ce9bb09ee2abc212cb5f42ab072411e2e1`, synced onto current main `a72f105ef645a09efc3fe83115aee922190ffabc`. Device-change lifecycle PG17 passed on pre-sync head; latest device PG17 run `48694390060` and P2 run `48694390180` remain in progress/queued; pre-sync PASS is not carried forward.
+- **#815 — customer checkout/reservation/shopping-list/shipment slice:** current head `065214da113e671089e01ceb2bc449559b67f36c`, base `15914d9638843af205b366bfb6d21f410ea50c6b`. Added Chromium assertions for the real customer cancellation journey: commit cancellation, hide the first acknowledgement, retry with the same idempotency key, verify one `cancelled` event and exact FEFO release (`quantity_reserved 1→0`, `quantity_available 19→20`). **Exact-head CI: NO RUN / NOT VERIFIED**; local repo test execution unavailable in this session. PR merge is **BLOCKED** by P1-owned conflicts in `src/lib/api.ts`, `.github/workflows/p2-playwright-critical-paths.yml`, and this shared handoff; P1 must synchronize/resolve and rerun all gates. No production writes or schema changes.
 - P2 does not merge to main. P1 owns admin/shared contracts and merge. Preserve #697 financial source routing, #686 read-only ERP connector, #710 import contracts and #779 company membership. Live ERP remains disabled. IN_PROGRESS/SKIPPED/BLOCKED are never PASS; release remains NO-GO until exact-main and authorized hosted acceptance.
 
 ## SHARED REVIEW LEDGER — فهرس المراجعات الهندسية المشتركة
@@ -225,6 +226,17 @@ Every item below is a reconciliation and completion target, not a claim that the
 - النطاق: checkpoint/page-receipt/record-outcome schema؛ `customer_statement_entries` بنطاق عملة؛ watermark/version/receipt scope؛ trigger attachment في كلا اتجاهي ترتيب migrations.
 - نتيجة الاختبار: على رأس `2ecc3683...` migrations وfixtures نجحت في PostgreSQL 17، لكن dedicated acceptance script لم يُنفذ بسبب SyntaxError من duplicate `statementScope` في السطرين 394 و977. P2 علّق على #686 بالرقم `7297752869`; P4 غيّر تعريف الثاني إلى `financeStatementScope` وحدّث مستهلكيه. اختبار P4 الجديد `46555076304` **QUEUED**؛ لا PASS بعد.
 - الإجراء التالي: تحقق من dedicated run `46555076304` على head `4d8faec...`; إذا نجح فاقبل عقد P2/P4، وإذا فشل أرسل إلى P4 السبب والسطر.
+
+- المجال: دورة التاجر العميلية: الحجوزات، الطلب ← قائمة مشتريات، تتبع الشحنات، واستعادة Checkout بعد فقد الإقرار.
+- المالك/الفرع/PR: P2 / `p2/customer-order-shopping-list-ui-recovery-20261213` / [#815](https://github.com/Report-Engainall/Nasr1)؛ PR مفتوح وغير مدمج.
+- الأساس الحالي: `main` `15914d9638843af205b366bfb6d21f410ea50c6b`; P2 head `fbe8641d0fea245f6853830a250e1435f766c6cc`.
+- التنفيذ: حفظ قوائم الشراء من `order.id` مع منع التكرار/تعارض الحمولة وعزل المؤسسة؛ قراءة وتتبع الشحنة؛ Checkout يحفظ مفتاح المحاولة ويعيد نفس الطلب دون تكرار؛ الحجوزات مرتبطة بفرع العميل مع replay وإلغاء وربط بالطلب.
+- تصحيح العيوب: أزيل `updated_at` غير الممنوح من إسقاط منتجات العميل فقط؛ قراءة الإدارة عبر RPC باقية. فصل حجز الفرع عن توفر المستودع الافتراضي، وفصل تحقق كمية الحجز عن قيد مخزون الشراء العام؛ RPC الخادمي وحده يحسم مخزون الفرع ويخصص الدفعة. أصلح محدد عنوان الاختبار ومتغير الصفحة.
+- نتيجة القبول: على `dcdc893f...` اجتاز Checkout والقوائم والخدمات، لكن الحجز تعطل بسبب اعتماد الزر على مخزون المستودع الافتراضي. على `4227d2c...` فشل strict TS بسبب متغير `page`؛ صحح إلى `pageA` في رأس لاحق. لا يوجد حالياً تشغيل GitHub Actions أو PASS مربوط بالـhead الحالي `fbe8641...`; تعذر الفحص المحلي لأن بيئة التنفيذ لا تحل `github.com`. الاختبار الخارجي المستضاف SKIPPED وليس PASS.
+- الإجراء التالي: شغّل P1/P2/P4 وPostgreSQL 17 وChromium على `fbe8641d0fea245f6853830a250e1435f766c6cc` نفسه؛ أصلح أول فشل فقط، ولا تدمج #815 قبل اجتياز الرحلات كاملة.
+
+
+
 
 ### مراجعات أعمال P2 ذات منشأ تاريخي P3
 - تُراجع محركات القرار والتحليلات والأدلة ضمن مسؤولية P2 الحالية؛ لا تمثل هذه السجلات دورًا منفصلًا باسم P3.

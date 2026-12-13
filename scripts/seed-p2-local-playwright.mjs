@@ -57,6 +57,8 @@ const expiredInvitationToken = randomUUID().replaceAll("-", "") + randomUUID().r
 const expiredInvitationId = randomUUID();
 const returnOrderId = randomUUID();
 const returnOrderNumber = "P2-RET-" + runKey.replaceAll("-", "").slice(-12).toUpperCase();
+const shoppingListOrderId = randomUUID();
+const shoppingListOrderNumber = "P2-SL-" + runKey.replaceAll("-", "").slice(-12).toUpperCase();
 const returnInvoiceNumber = "INV-" + returnOrderNumber;
 const returnItemName = "P2 Playwright Return Item";
 const amendmentOrderId = randomUUID();
@@ -144,6 +146,11 @@ async function main() {
   let returnReceivableAccountId;
   let returnRevenueAccountId;
   const suffix = runKey.replaceAll("-", "").slice(-12);
+  const reservationBranchId = randomUUID();
+  const reservationWarehouseId = randomUUID();
+  const reservationBranchName = "ZZ P2 Local E2E Reservation Branch " + suffix.toUpperCase();
+  const reservationBranchCode = "P2RSV" + suffix.toUpperCase();
+  const reservationWarehouseCode = "P2RSVW" + suffix.toUpperCase();
 
   await db.begin(async (rawTransaction) => {
     // Preserve the original SQL failure while identifying the exact fixture statement.
@@ -404,6 +411,71 @@ async function main() {
       [productId, warehouses[0].id, unassignedWarehouseIds[0], unassignedWarehouseIds[1]],
     );
 
+    // Local-only assigned branch/warehouse, active hold policy and FEFO-backed stock
+    // prove the customer reservation UI against the real RPC without touching production.
+    await tx.unsafe(
+      "insert into public.branches(id,organization_id,name,code,is_active) " +
+      "values($1::uuid,$2::uuid,$3,$4,true)",
+      [reservationBranchId, organizationId, reservationBranchName, reservationBranchCode],
+    );
+    await tx.unsafe(
+      "insert into public.warehouses(id,organization_id,branch_id,name,code,is_active) " +
+      "values($1::uuid,$2::uuid,$3::uuid,$4,$5,true)",
+      [reservationWarehouseId, organizationId, reservationBranchId, reservationBranchName + " Warehouse", reservationWarehouseCode],
+    );
+    await tx.unsafe(
+      "insert into public.customer_item_reservation_policies(" +
+      "organization_id,branch_id,is_enabled,hold_duration_minutes,policy_revision,updated_by_profile_id" +
+      ") values($1::uuid,$2::uuid,true,30,1,$3::uuid)",
+      [organizationId, reservationBranchId, managerProfileId],
+    );
+    await tx.unsafe(
+      "insert into public.customer_item_reservation_branch_access(" +
+      "organization_id,customer_id,branch_id,is_enabled,assigned_by_profile_id" +
+      ") values($1::uuid,$2::uuid,$3::uuid,true,$4::uuid)",
+      [organizationId, customerA.id, reservationBranchId, managerProfileId],
+    );
+    await tx.unsafe(
+      "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
+      "values($1::uuid,$2::uuid,20,0,0)",
+      [productId, reservationWarehouseId],
+    );
+    const reservationFixtureRows = await tx.unsafe(
+      "select b.id::text as branch_id,w.id::text as warehouse_id,p.id::text as product_id," +
+      "c.id::text as customer_id,bal.quantity_on_hand::text as quantity_on_hand," +
+      "bal.quantity_reserved::text as quantity_reserved," +
+      "coalesce(sum(l.quantity_available),0)::text as lot_quantity_available " +
+      "from public.branches b " +
+      "join public.warehouses w on w.branch_id=b.id and w.organization_id=b.organization_id " +
+      "join public.products p on p.id=$3::uuid and p.organization_id=b.organization_id " +
+      "join public.customers c on c.id=$4::uuid and c.organization_id=b.organization_id " +
+      "join public.inventory_balances bal on bal.product_id=p.id and bal.warehouse_id=w.id " +
+      "left join public.inventory_batches l on l.product_id=p.id and l.warehouse_id=w.id " +
+      "where b.id=$1::uuid and b.organization_id=$2::uuid and b.is_active and w.is_active " +
+      "and b.code=$5::text and w.code=$6::text " +
+      "group by b.id,w.id,p.id,c.id,bal.id",
+      [reservationBranchId, organizationId, productId, customerA.id, reservationBranchCode, reservationWarehouseCode],
+    );
+    const reservationPolicyRows = await tx.unsafe(
+      "select is_enabled,hold_duration_minutes from public.customer_item_reservation_policies " +
+      "where organization_id=$1::uuid and branch_id=$2::uuid",
+      [organizationId, reservationBranchId],
+    );
+    const reservationAccessRows = await tx.unsafe(
+      "select is_enabled from public.customer_item_reservation_branch_access " +
+      "where organization_id=$1::uuid and customer_id=$2::uuid and branch_id=$3::uuid",
+      [organizationId, customerA.id, reservationBranchId],
+    );
+    if (reservationFixtureRows.length !== 1 ||
+        Number(reservationFixtureRows[0].quantity_on_hand) !== 20 ||
+        Number(reservationFixtureRows[0].quantity_reserved) !== 0 ||
+        Number(reservationFixtureRows[0].lot_quantity_available) !== 20 ||
+        reservationPolicyRows.length !== 1 || reservationPolicyRows[0].is_enabled !== true ||
+        Number(reservationPolicyRows[0].hold_duration_minutes) !== 30 ||
+        reservationAccessRows.length !== 1 || reservationAccessRows[0].is_enabled !== true) {
+      throw new Error("The dedicated local customer reservation branch, policy, assignment or batch-backed stock fixture is invalid.");
+    }
+
     // A tenant-scoped supplier fixture is required by the actual purchase-order RPC.
     // The order itself is deliberately created by the manager through the browser UI.
     purchaseSupplierCode = "P2PO" + suffix.toUpperCase();
@@ -448,6 +520,22 @@ async function main() {
     if (returnOrderItemRows.length !== 1) {
       throw new Error("The isolated customer return order line could not be created.");
     }
+    // A separate delivered order with an unchanged current base unit supports
+    // the customer order -> shopping-list Chromium replay/conflict/tenant proof.
+    const shoppingListOrderRows = await tx.unsafe(
+      "insert into public.orders(id,organization_id,customer_id,order_number,status,total_amount,total_items,notes,created_by) " +
+      "values($1::uuid,$2::uuid,$3::uuid,$4,'delivered',77000,2,'Isolated P2 customer shopping-list replay acceptance',$5::uuid) returning id",
+      [shoppingListOrderId, organizationId, returnCustomerId, shoppingListOrderNumber, profileAId],
+    );
+    const shoppingListOrderItemRows = await tx.unsafe(
+      "insert into public.order_items(order_id,product_id,item_code,product_name_snapshot,unit_snapshot,quantity,requested_quantity,approved_quantity,unit_price_snapshot,discount_snapshot,line_total) " +
+      "values($1::uuid,$2::uuid,'P2-SL-001','P2 Local E2E Shopping List Item','carton',2,2,2,38500,0,77000) returning id",
+      [shoppingListOrderId, productId],
+    );
+    if (shoppingListOrderRows.length !== 1 || shoppingListOrderItemRows.length !== 1) {
+      throw new Error("The isolated customer shopping-list source-order fixture is incomplete.");
+    }
+
     // This returned, unreserved order isolates the customer amendment replay path.
     const amendmentOrderRows = await tx.unsafe(
       "insert into public.orders(id,organization_id,customer_id,order_number,status,total_amount,total_items,notes,created_by) " +
@@ -605,6 +693,9 @@ async function main() {
     "E2E_STAFF_EMAIL=" + staffEmail,
     "E2E_STAFF_PASSWORD=" + staffPassword,
     "E2E_PRODUCT_ID=" + productId,
+    "E2E_RESERVATION_BRANCH_ID=" + reservationBranchId,
+    "E2E_RESERVATION_BRANCH_NAME=" + reservationBranchName,
+    "E2E_RESERVATION_WAREHOUSE_ID=" + reservationWarehouseId,
     "E2E_FOREIGN_PRODUCT_ID=" + foreignProductId,
     "E2E_DEVICE_ADMIN_EMAIL=" + adminEmail,
     "E2E_DEVICE_ADMIN_PASSWORD=" + adminPassword,
@@ -624,6 +715,8 @@ async function main() {
     "E2E_EXPIRED_COMPANY_INVITATION_ID=" + expiredInvitationId,
     "E2E_RETURN_ORDER_ID=" + returnOrderId,
     "E2E_RETURN_ORDER_NUMBER=" + returnOrderNumber,
+    "E2E_SHOPPING_LIST_ORDER_ID=" + shoppingListOrderId,
+    "E2E_SHOPPING_LIST_ORDER_NUMBER=" + shoppingListOrderNumber,
     "E2E_AMENDMENT_ORDER_ID=" + amendmentOrderId,
     "E2E_AMENDMENT_ITEM_ID=" + amendmentOrderItemId,
     "E2E_MULTI_RECEIPT_INVOICE_A_NUMBER=" + multiReceiptInvoiceANumber,
