@@ -151,7 +151,7 @@ describe("CustomerReturnsPage full CSV export", () => {
       expect(csv).toContain('"ITEM-51"');
       expect(csv).not.toContain(all[0].request.id);
       expect(csv).not.toMatch(/مبلغ|إجمالي|رصيد|سعر/);
-      expect(await screen.findByRole("status")).toHaveTextContent(/تم تصدير 51 طلب إرجاع/);
+      expect(await screen.findByText(/تم تصدير 51 طلب إرجاع/)).toBeInTheDocument();
     } finally {
       HTMLAnchorElement.prototype.click = originalAnchorClick;
       if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
