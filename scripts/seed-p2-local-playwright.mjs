@@ -444,7 +444,8 @@ async function main() {
       "select b.id::text as branch_id,w.id::text as warehouse_id,p.id::text as product_id," +
       "c.id::text as customer_id,bal.quantity_on_hand::text as quantity_on_hand," +
       "bal.quantity_reserved::text as quantity_reserved," +
-      "coalesce(sum(l.quantity_available),0)::text as lot_quantity_available " +
+      "count(l.id) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date))::integer as eligible_batch_count," +
+      "coalesce(sum(l.quantity_available) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date)),0)::text as lot_quantity_available " +
       "from public.branches b " +
       "join public.warehouses w on w.branch_id=b.id and w.organization_id=b.organization_id " +
       "join public.products p on p.id=$3::uuid and p.organization_id=b.organization_id " +
@@ -469,6 +470,7 @@ async function main() {
     if (reservationFixtureRows.length !== 1 ||
         Number(reservationFixtureRows[0].quantity_on_hand) !== 20 ||
         Number(reservationFixtureRows[0].quantity_reserved) !== 0 ||
+        Number(reservationFixtureRows[0].eligible_batch_count) < 1 ||
         Number(reservationFixtureRows[0].lot_quantity_available) !== 20 ||
         reservationPolicyRows.length !== 1 || reservationPolicyRows[0].is_enabled !== true ||
         Number(reservationPolicyRows[0].hold_duration_minutes) !== 30 ||
