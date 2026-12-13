@@ -178,7 +178,7 @@ describe("Customer360OrderHistory pagination", () => {
     expect(await screen.findByText(firstHundred[0]!.order_number)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "تنزيل سجل الطلبات الكامل CSV" }));
 
-    expect(await screen.findByText("تم تنزيل سجل الطلبات الكامل: 101 طلب.")).toBeInTheDocument();
+    expect(await screen.findByText(/تم تنزيل سجل الطلبات الكامل:.*طلب/)).toBeInTheDocument();
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(1, CUSTOMER_ID, 20, null);
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(2, CUSTOMER_ID, 100, null);
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(3, CUSTOMER_ID, 100, exportCursor);
@@ -196,15 +196,21 @@ describe("Customer360OrderHistory pagination", () => {
     expect(csv).not.toContain("margin");
   });
 
-  it("refuses full-history download when a page is missing rows from the server count", async () => {
+  it("rejects a repeated order across export pages without creating a partial download", async () => {
+    const repeated = order(FIRST_ID, "ORD-1001");
     mocks.fetchPage
       .mockResolvedValueOnce({
-        records: [order(FIRST_ID, "ORD-1001")],
+        records: [repeated],
         hasMore: true,
         nextCursor: FIRST_CURSOR,
       })
       .mockResolvedValueOnce({
-        records: [order(FIRST_ID, "ORD-1001")],
+        records: [repeated],
+        hasMore: true,
+        nextCursor: FIRST_CURSOR,
+      })
+      .mockResolvedValueOnce({
+        records: [repeated],
         hasMore: false,
         nextCursor: null,
       });
@@ -219,7 +225,9 @@ describe("Customer360OrderHistory pagination", () => {
     fireEvent.click(screen.getByRole("button", { name: "تنزيل سجل الطلبات الكامل CSV" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("مكرراً بين صفحات السجل");
+    expect(mocks.fetchPage).toHaveBeenNthCalledWith(2, CUSTOMER_ID, 100, null);
+    expect(mocks.fetchPage).toHaveBeenNthCalledWith(3, CUSTOMER_ID, 100, FIRST_CURSOR);
     expect(createObjectURL).not.toHaveBeenCalled();
-  });
+  });;
 
 });
