@@ -42,14 +42,6 @@ function order(id: string, orderNumber: string) {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 beforeEach(() => vi.clearAllMocks());
 
-async function readBlobText(blob: Blob): Promise<string> {
-  return await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener("load", () => resolve(String(reader.result ?? "")), { once: true });
-    reader.addEventListener("error", () => reject(reader.error ?? new Error("CSV Blob could not be read")), { once: true });
-    reader.readAsText(blob);
-  });
-}
 
 describe("Customer360OrderHistory pagination", () => {
   it("appends the next order page and removes the latest-20 display cap", async () => {
@@ -177,6 +169,18 @@ describe("Customer360OrderHistory pagination", () => {
         nextCursor: null,
       });
 
+    class CapturedCsvBlob {
+      readonly content: string;
+
+      constructor(parts: BlobPart[]) {
+        this.content = parts.map((part) => typeof part === "string" ? part : "").join("");
+      }
+
+      async text(): Promise<string> {
+        return this.content;
+      }
+    }
+    vi.stubGlobal("Blob", CapturedCsvBlob);
     const createObjectURL = vi.fn((_blob: Blob) => "blob:customer-order-history");
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
@@ -195,8 +199,8 @@ describe("Customer360OrderHistory pagination", () => {
     expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-order-history");
 
     const blob = createObjectURL.mock.calls[0]?.[0];
-    expect(blob).toBeInstanceOf(Blob);
-    const csv = await readBlobText(blob!);
+    expect(blob).toBeInstanceOf(CapturedCsvBlob);
+    const csv = await blob!.text();
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain(`'=HYPERLINK(""https://evil.invalid"",""open"")`);
     expect(csv).toContain("ORD-0101");
