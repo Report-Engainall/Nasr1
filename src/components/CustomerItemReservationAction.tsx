@@ -237,7 +237,7 @@ function CustomerItemReservationActionForIdentity({
           ) : null}
           <p style={{ display: "flex", alignItems: "flex-start", gap: 6, margin: 0, fontSize: 11, color: "var(--aghbari-muted, #64756e)" }}>
             <ShieldCheck size={14} aria-hidden="true" />
-            <span>يعيد الخادم التحقق من المخزون ووحدة البيع والحد الأدنى. لا يُنشئ الحجز طلب شراء أو دفعة، وينتهي تلقائياً حسب سياسة الفرع.</span>
+            <span>يتحقق الخادم من الكمية في مستودع الفرع المحدد، ومن وحدة البيع والحد الأدنى. لا يُنشئ الحجز طلب شراء أو دفعة، وينتهي تلقائياً حسب سياسة الفرع.</span>
           </p>
         </>
       ) : null}
