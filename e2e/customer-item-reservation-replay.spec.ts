@@ -112,8 +112,10 @@ test("customer creates one branch reservation after a lost acknowledgement, then
   const contextB = await browser.newContext();
   const pageB = await contextB.newPage();
   let createCalls = 0;
-  let firstPayload: Record<string, unknown> | null = null;
-  let replayPayload: Record<string, unknown> | null = null;
+  const capturedRequests: {
+    first: Record<string, unknown> | null;
+    replay: Record<string, unknown> | null;
+  } = { first: null, replay: null };
   let committedReservationId = "";
 
   try {
@@ -140,7 +142,7 @@ test("customer creates one branch reservation after a lost acknowledgement, then
       createCalls += 1;
       const requestBody = route.request().postDataJSON() as Record<string, unknown>;
       if (createCalls === 1) {
-        firstPayload = requestBody;
+        capturedRequests.first = requestBody;
         expect(requestBody.p_product_id).toBe(fixture.productId);
         expect(requestBody.p_branch_id).toBe(fixture.branchId);
         expect(requestBody.p_quantity).toBe(1);
@@ -165,7 +167,7 @@ test("customer creates one branch reservation after a lost acknowledgement, then
         });
         return;
       }
-      replayPayload = requestBody;
+      capturedRequests.replay = requestBody;
       await route.continue();
     });
 
@@ -219,7 +221,7 @@ test("customer creates one branch reservation after a lost acknowledgement, then
       [committedReservationId],
     );
     expect(createdEvents).toHaveLength(1);
-    expect(createdEvents[0].idempotency_key).toBe(firstPayload?.p_idempotency_key);
+    expect(createdEvents[0].idempotency_key).toBe(capturedRequests.first?.p_idempotency_key);
 
     const replayedResponse = pageA.waitForResponse((response) =>
       new URL(response.url()).pathname.endsWith("/rest/v1/rpc/create_customer_item_reservation") &&
@@ -230,7 +232,7 @@ test("customer creates one branch reservation after a lost acknowledgement, then
     const response = await replayedResponse;
     expect(response.ok()).toBe(true);
     expect(createCalls).toBe(2);
-    expect(replayPayload).toEqual(firstPayload);
+    expect(capturedRequests.replay).toEqual(capturedRequests.first);
     const replayed = await response.json() as Record<string, unknown>;
     expect(replayed.reservation_id).toBe(committedReservationId);
     expect(replayed.status).toBe("active");
@@ -256,11 +258,11 @@ test("customer creates one branch reservation after a lost acknowledgement, then
     await expect(customerReservationCard.getByText("حجز نشط")).toBeVisible();
     await expect(customerReservationCard.getByText("فرع الحجز")).toBeVisible();
 
-    const capturedForeignPayload: unknown = firstPayload;
+    const capturedForeignPayload = capturedRequests.first;
     if (!capturedForeignPayload || typeof capturedForeignPayload !== "object" || Array.isArray(capturedForeignPayload)) {
       throw new Error("The committed reservation request payload was not captured as an object.");
     }
-    const verifiedForeignPayload = capturedForeignPayload as Record<string, unknown>;
+    const verifiedForeignPayload = capturedForeignPayload;
     await signIn(pageB, fixture.foreignEmail, fixture.foreignPassword);
     await pageB.goto("/reservations");
     await expect(pageB.getByRole("heading", { name: "حجوزات الأصناف" })).toBeVisible();
