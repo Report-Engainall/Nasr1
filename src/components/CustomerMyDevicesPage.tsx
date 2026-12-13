@@ -103,6 +103,83 @@ const STATUS_FILTERS: Array<{ value: AssetStatus | "all"; label: string }> = [
   { value: "returned", label: "مُعاد" },
 ];
 
+export type CustomerWarrantyPeriodState =
+  | "active"
+  | "expired"
+  | "upcoming"
+  | "incomplete"
+  | "unknown"
+  | "invalid";
+
+const WARRANTY_PERIOD_LABELS: Record<CustomerWarrantyPeriodState, string> = {
+  active: "ساري",
+  expired: "منتهي",
+  upcoming: "لم يبدأ بعد",
+  incomplete: "بيانات الفترة غير مكتملة",
+  unknown: "غير مسجل",
+  invalid: "تواريخ غير صالحة",
+};
+
+const WARRANTY_PERIOD_STYLES: Record<CustomerWarrantyPeriodState, string> = {
+  active: "border-emerald-600/30 bg-emerald-600/10 text-emerald-800",
+  expired: "border-rose-600/30 bg-rose-600/10 text-rose-800",
+  upcoming: "border-sky-600/30 bg-sky-600/10 text-sky-800",
+  incomplete: "border-amber-600/30 bg-amber-600/10 text-amber-900",
+  unknown: "border-border bg-muted/40 text-muted-foreground",
+  invalid: "border-destructive/40 bg-destructive/5 text-destructive",
+};
+
+function parseDateOnlyKey(value: string): string | null {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  const parsed = new Date(value + "T00:00:00.000Z");
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+    ? value
+    : null;
+}
+
+/** Derives a display-only period state from the authoritative DATE fields. */
+export function getCustomerWarrantyPeriodState(
+  startDate: string | null,
+  endDate: string | null,
+  now: Date = new Date(),
+): CustomerWarrantyPeriodState {
+  if (startDate === null && endDate === null) return "unknown";
+  if (!startDate || !endDate) return "incomplete";
+
+  const start = parseDateOnlyKey(startDate);
+  const end = parseDateOnlyKey(endDate);
+  if (!start || !end || start > end || !Number.isFinite(now.getTime())) return "invalid";
+
+  const today = [
+    now.getFullYear().toString().padStart(4, "0"),
+    (now.getMonth() + 1).toString().padStart(2, "0"),
+    now.getDate().toString().padStart(2, "0"),
+  ].join("-");
+
+  if (today < start) return "upcoming";
+  if (today > end) return "expired";
+  return "active";
+}
+
+function WarrantyPeriodState({ startDate, endDate, kind }: {
+  startDate: string | null;
+  endDate: string | null;
+  kind: "warranty" | "coverage";
+}) {
+  const state = getCustomerWarrantyPeriodState(startDate, endDate);
+  const label = WARRANTY_PERIOD_LABELS[state];
+  return (
+    <span
+      data-warranty-state={kind === "warranty" ? state : undefined}
+      data-coverage-state={kind === "coverage" ? state : undefined}
+      aria-label={(kind === "warranty" ? "حالة الضمان: " : "حالة التغطية: ") + label}
+      className={"mt-2 inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold " + WARRANTY_PERIOD_STYLES[state]}
+    >
+      {label}
+    </span>
+  );
+}
+
 function formatDate(value: string | null): string {
   if (!value) return "غير مثبت";
   const date = new Date(value.length === 10 ? value + "T00:00:00" : value);
@@ -597,11 +674,15 @@ function CustomerMyDevicesWorkspace() {
                   <p className="mt-1 text-sm font-semibold">{asset.warranty_provider || "مزود الضمان غير مثبت"}</p>
                   <p className="mt-1 break-words text-xs text-muted-foreground">المرجع: {asset.warranty_reference || "غير مثبت"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{formatDate(asset.warranty_start_date)} — {formatDate(asset.warranty_end_date)}</p>
+                  <WarrantyPeriodState startDate={asset.warranty_start_date} endDate={asset.warranty_end_date} kind="warranty" />
+                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">الحالة محسوبة من تواريخ الضمان المسجلة.</p>
                 </div>
                 <div className="rounded-lg border p-3">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck size={15} /> التغطية</div>
                   <p className="mt-1 break-words text-sm font-semibold">{asset.coverage_reference || "مرجع التغطية غير مثبت"}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{formatDate(asset.coverage_start_date)} — {formatDate(asset.coverage_end_date)}</p>
+                  <WarrantyPeriodState startDate={asset.coverage_start_date} endDate={asset.coverage_end_date} kind="coverage" />
+                  <p className="mt-1 text-[11px] leading-5 text-muted-foreground">الحالة محسوبة من تواريخ التغطية المسجلة.</p>
                 </div>
               </div>
 
