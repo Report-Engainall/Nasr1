@@ -129,6 +129,53 @@ describe("customer reservation action on product detail", () => {
     expect(secondKey).toBe(firstKey);
   });
 
+  it("clears branch and reservation result state when the authenticated customer changes", async () => {
+    const branchBId = "a0000000-0000-4000-8000-000000000004";
+    mocks.fetchBranches
+      .mockResolvedValueOnce(branchSnapshot)
+      .mockResolvedValueOnce({
+        branches: [{
+          branchId: branchBId,
+          branchName: "فرع عدن",
+          holdDurationMinutes: 45,
+          policyRevision: 2,
+        }],
+        asOf: AS_OF,
+      });
+
+    const view = render(
+      <CustomerItemReservationAction
+        productId={PRODUCT_ID}
+        quantity={6}
+        unitName="كرتون"
+      />,
+    );
+    expect(await screen.findByLabelText("فرع الحجز")).toHaveValue(BRANCH_ID);
+    fireEvent.click(screen.getByRole("button", { name: /احجز.*كرتون/ }));
+    expect(await screen.findByText(/تم تأكيد الحجز من الخادم/)).toBeInTheDocument();
+    expect(screen.getByText(/الكمية المحجوزة: 6\.000 كرتون/)).toBeInTheDocument();
+
+    mocks.user = {
+      ...CUSTOMER,
+      id: "auth-customer-b",
+      profileId: "profile-customer-b",
+    };
+    mocks.sessionRevision += 1;
+    view.rerender(
+      <CustomerItemReservationAction
+        productId={PRODUCT_ID}
+        quantity={6}
+        unitName="كرتون"
+      />,
+    );
+
+    expect(screen.queryByText(/تم تأكيد الحجز من الخادم/)).not.toBeInTheDocument();
+    expect(screen.queryByText("فرع صنعاء")).not.toBeInTheDocument();
+    expect(await screen.findByLabelText("فرع الحجز")).toHaveValue(branchBId);
+    expect(screen.getByRole("option", { name: "فرع عدن" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "فرع صنعاء" })).not.toBeInTheDocument();
+  });
+
   it("does not offer a hold when the server reports no assigned enabled branch", async () => {
     mocks.fetchBranches.mockResolvedValue({ branches: [], asOf: AS_OF });
     render(<CustomerItemReservationAction productId={PRODUCT_ID} quantity={6} unitName="كرتون" />);
