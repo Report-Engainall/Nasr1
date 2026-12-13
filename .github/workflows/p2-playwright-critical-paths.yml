@@ -12,6 +12,7 @@ on:
       - "scripts/test-admin-import-snapshot-application.mjs"
       - "scripts/test-runtime-error-log.mjs"
       - "scripts/test-customer-order-amendment-replay.mjs"
+      - "scripts/test-customer-interaction-history-pagination.mjs"
       - "scripts/test-customer-asset-replacement.mjs"
       - "scripts/test-authorization-capability-registry.mjs"
       - "scripts/test-product-image-storage.ts"
@@ -623,6 +624,8 @@ jobs:
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/seed-p2-local-playwright.mjs
+      - name: Test customer interaction history keyset pages, stable cursor order and tenant authorization on PostgreSQL 17
+        run: node scripts/test-customer-interaction-history-pagination.mjs
       - name: Test privacy-safe runtime error logging, tenant isolation and audited triage on PostgreSQL 17
         run: node scripts/test-runtime-error-log.mjs
       - name: Test tenant-safe claim evidence raw drill-down on local PostgreSQL 17

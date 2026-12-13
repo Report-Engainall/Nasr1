@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { createPortal } from 'react-dom';
 import { CalendarClock, CreditCard, Download, MessageSquare, Printer, RefreshCw, ShoppingBag, Wallet } from 'lucide-react';
 import { Button, Empty, ErrorBox, Loading, Modal, TableWrap } from '@/components/AdminPages';
-import { fetchCustomerInteractions, fetchStaffCustomer360Summary, manageCustomerInteractionFollowUp, recordCustomerInteraction } from '@/lib/api';
+import { fetchCustomerInteractionHistoryPage, fetchStaffCustomer360Summary, manageCustomerInteractionFollowUp, recordCustomerInteraction, type CustomerInteractionHistoryCursor } from '@/lib/api';
 import { formatCurrency, formatDateShort, formatNumber } from '@/lib/format';
 import type { Customer, CustomerInteraction, CustomerInteractionType } from '@/lib/types';
 import { getCurrentTenantScope, supabase } from '@/lib/supabase';
@@ -640,7 +640,7 @@ function Customer360FollowUpControls({
   );
 }
 
-function Customer360Interactions({
+export function Customer360Interactions({
   customerId,
   onHistoryState,
 }: {
@@ -652,6 +652,10 @@ function Customer360Interactions({
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'all' | CustomerInteractionType>('all');
   const [followUpFilter, setFollowUpFilter] = useState<'all' | 'open' | 'completed' | 'cancelled' | 'not_scheduled'>('all');
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [nextCursor, setNextCursor] = useState<CustomerInteractionHistoryCursor | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -660,26 +664,60 @@ function Customer360Interactions({
   const [details, setDetails] = useState('');
   const [nextFollowUpAt, setNextFollowUpAt] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() => createCustomerInteractionIdempotencyKey());
+  const historyRequestSequence = useRef(0);
 
   const reload = useCallback(async () => {
+    const requestSequence = ++historyRequestSequence.current;
     setLoading(true);
+    setLoadingMore(false);
+    setHasMore(false);
+    setNextCursor(null);
+    setLoadMoreError('');
     setError('');
+    setItems([]);
     onHistoryState([], true, '');
     try {
-      const rows = await fetchCustomerInteractions(customerId, 50);
-      setItems(rows);
-      onHistoryState(rows, false, '');
+      const page = await fetchCustomerInteractionHistoryPage(customerId, 50, null);
+      if (historyRequestSequence.current !== requestSequence) return;
+      setItems(page.records);
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+      onHistoryState(page.records, false, '');
     } catch (cause) {
+      if (historyRequestSequence.current !== requestSequence) return;
       const message = cause instanceof Error ? cause.message : 'تعذر تحميل سجل تواصل العميل.';
       setError(message);
       setItems([]);
       onHistoryState([], false, message);
     } finally {
-      setLoading(false);
+      if (historyRequestSequence.current === requestSequence) setLoading(false);
     }
   }, [customerId, onHistoryState]);
 
-  useEffect(() => { void reload(); }, [reload]);
+  const loadMore = useCallback(async () => {
+    if (!hasMore || !nextCursor || loadingMore || loading) return;
+    const requestSequence = historyRequestSequence.current;
+    setLoadingMore(true);
+    setLoadMoreError('');
+    try {
+      const page = await fetchCustomerInteractionHistoryPage(customerId, 50, nextCursor);
+      if (historyRequestSequence.current !== requestSequence) return;
+      const knownIds = new Set(items.map((item) => item.id));
+      const appended = page.records.filter((item) => !knownIds.has(item.id));
+      const merged = [...items, ...appended];
+      setItems(merged);
+      setHasMore(page.hasMore);
+      setNextCursor(page.nextCursor);
+      onHistoryState(merged, false, '');
+    } catch (cause) {
+      if (historyRequestSequence.current !== requestSequence) return;
+      setLoadMoreError(cause instanceof Error ? cause.message : 'تعذر تحميل بقية سجل التواصل.');
+    } finally {
+      if (historyRequestSequence.current === requestSequence) setLoadingMore(false);
+    }
+  }, [customerId, hasMore, items, loading, loadingMore, nextCursor, onHistoryState]);
+
+  useEffect(() => { void reload(); return () => { historyRequestSequence.current += 1; }; }, [reload]);
 
   const historyView = useMemo(() => filterCustomerInteractions({
     items,
@@ -765,7 +803,7 @@ function Customer360Interactions({
         style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, margin: "14px 0" }}
       >
         <label style={{ display: "grid", gap: 5 }}>
-          <span>بحث في أحدث 50 سجلًا</span>
+          <span>بحث في السجلات المحمّلة</span>
           <input
             type="search"
             value={historySearch}
@@ -827,8 +865,8 @@ function Customer360Interactions({
         <p className="report-note" role="status">
           المعروض {formatNumber(historyView.items.length)} من {formatNumber(items.length)} سجلًا محمّلًا.
           {historyView.active
-            ? ' المرشحات تخص عرض هذه القائمة فقط؛ الطباعة وExcel يحتفظان بجميع أحدث 50 سجلًا.'
-            : ' الطباعة وExcel يشملان جميع أحدث 50 سجلًا معادًا من الخادم.'}
+            ? ' المرشحات تخص عرض هذه القائمة فقط؛ الطباعة وExcel يشملان جميع السجلات المحمّلة.'
+            : ' الطباعة وExcel يشملان جميع السجلات المحمّلة من الخادم.'}
         </p>
       )}
       {loading ? <Loading /> : items.length === 0 ? (
@@ -853,7 +891,15 @@ function Customer360Interactions({
           ))}
         </div>
       )}
-      <p className="report-note">يعرض سجل التواصل أحدث {formatNumber(items.length)} إدخالًا من حد العرض الحالي (حتى 50 سجلًا)؛ تبقى بقية الإدخالات محفوظة في قاعدة البيانات ولا تُحذف من هذه الشاشة.</p>
+      {loadMoreError && <ErrorBox message={loadMoreError} />}
+      {hasMore && (
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+          <Button type="button" variant="secondary" disabled={loadingMore || loading} onClick={() => { void loadMore(); }}>
+            {loadingMore ? 'جارٍ تحميل بقية السجل…' : 'تحميل 50 سجلًا إضافيًا'}
+          </Button>
+        </div>
+      )}
+      {!loading && <p className="report-note">تم تحميل {formatNumber(items.length)} سجل تواصل. {hasMore ? 'توجد سجلات أقدم؛ حمّل الدفعة التالية لمتابعة التاريخ الكامل.' : 'وصلت إلى نهاية سجل التواصل المحفوظ لهذا العميل.'}</p>}
     </section>
   );
 }
