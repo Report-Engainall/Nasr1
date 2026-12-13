@@ -141,6 +141,30 @@ test("customer creates, safely retries and cancels one branch reservation; forei
     const reserveButton = reservationSection.getByRole("button", { name: /^احجز/ });
     await expect(reserveButton).toBeEnabled();
 
+    // Read the precise same-tenant, assigned-branch, FEFO-eligible lot predicate used by
+    // create_customer_item_reservation immediately before the browser calls the real RPC.
+    const eligibleBranchLots = await sql.unsafe(
+      "select b.id::text as batch_id,b.organization_id::text,b.product_id::text,b.warehouse_id::text," +
+      "w.branch_id::text,b.expiry_date::text,b.quantity_on_hand::text,b.quantity_reserved::text," +
+      "b.quantity_available::text " +
+      "from public.inventory_batches b " +
+      "join public.inventory_balances ib on ib.product_id=b.product_id and ib.warehouse_id=b.warehouse_id " +
+      "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid " +
+      "where b.organization_id=$1::uuid and b.product_id=$2::uuid and w.branch_id=$3::uuid and w.is_active " +
+      "and b.quantity_on_hand>b.quantity_reserved " +
+      "and (b.expiry_date is null or b.expiry_date >= (statement_timestamp() at time zone 'UTC')::date) " +
+      "order by b.expiry_date asc nulls last,b.received_at,b.id",
+      [ORGANIZATION_A, fixture.productId, fixture.branchId],
+    );
+    await testInfo.attach("assigned-branch-fefo-stock-before-reservation.json", {
+      body: JSON.stringify(eligibleBranchLots, null, 2),
+      contentType: "application/json",
+    });
+    expect(
+      eligibleBranchLots.reduce((sum, lot) => sum + Number(lot.quantity_available), 0),
+      "The selected branch must have at least one non-expired batch matching the reservation RPC's exact FEFO predicate.",
+    ).toBeGreaterThanOrEqual(1);
+
     await pageA.route("**/rest/v1/rpc/create_customer_item_reservation*", async (route) => {
       createCalls += 1;
       const requestBody = route.request().postDataJSON() as Record<string, unknown>;
@@ -154,8 +178,34 @@ test("customer creates, safely retries and cancels one branch reservation; forei
         expect(String(requestBody.p_idempotency_key)).toMatch(/^[A-Za-z0-9_-]{16,128}$/);
 
         const committed = await route.fetch();
-        expect(committed.ok(), "The real local reservation RPC must commit before its acknowledgement is hidden.").toBe(true);
-        const parsed = JSON.parse(await committed.text()) as unknown;
+        const committedBody = await committed.text();
+        if (!committed.ok()) {
+          const remainingEligibleLots = await sql.unsafe(
+            "select b.id::text as batch_id,b.organization_id::text,b.product_id::text,b.warehouse_id::text," +
+            "w.branch_id::text,b.expiry_date::text,b.quantity_on_hand::text,b.quantity_reserved::text," +
+            "b.quantity_available::text " +
+            "from public.inventory_batches b " +
+            "join public.inventory_balances ib on ib.product_id=b.product_id and ib.warehouse_id=b.warehouse_id " +
+            "join public.warehouses w on w.id=b.warehouse_id and w.organization_id=$1::uuid " +
+            "where b.organization_id=$1::uuid and b.product_id=$2::uuid and w.branch_id=$3::uuid and w.is_active " +
+            "order by b.expiry_date asc nulls last,b.received_at,b.id",
+            [ORGANIZATION_A, fixture.productId, fixture.branchId],
+          );
+          await testInfo.attach("reservation-rpc-rejection-diagnostic.json", {
+            body: JSON.stringify({
+              httpStatus: committed.status(),
+              rpcBody: committedBody,
+              remainingBranchLots: remainingEligibleLots,
+            }, null, 2),
+            contentType: "application/json",
+          });
+        }
+        expect(
+          committed.ok(),
+          "The real local reservation RPC must commit before its acknowledgement is hidden. " +
+          "HTTP " + committed.status() + ": " + committedBody.slice(0, 1000),
+        ).toBe(true);
+        const parsed = JSON.parse(committedBody) as unknown;
         expect(parsed && typeof parsed === "object" && !Array.isArray(parsed)).toBe(true);
         const row = parsed as Record<string, unknown>;
         expect(typeof row.reservation_id).toBe("string");
