@@ -127,6 +127,18 @@ try {
     }
   });
 
+  // Capture the distinct customer's Auth identity while the test connection still
+  // has fixture-setup privileges. After SET ROLE authenticated, profiles RLS
+  // intentionally prevents staff from enumerating unrelated customer profiles.
+  const customerProfileRows = await db.unsafe(
+    "select p.auth_user_id,p.email " +
+      "from public.customers c " +
+      "join public.profiles p on p.id=c.profile_id and p.organization_id=c.organization_id " +
+      "where c.id=$1::uuid and c.organization_id=$2::uuid and c.status='approved' and p.is_active=true",
+    [customerId, organizationId],
+  );
+  assert.equal(customerProfileRows.length, 1, "customer profile fixture must exist");
+
   await setIdentity(db, staff.auth_user_id, staff.email);
   const allIds = [];
   let cursor = null;
@@ -173,12 +185,6 @@ try {
     "customer is unavailable for the active organization",
   );
 
-  const customerProfileRows = await db.unsafe(
-    "select p.auth_user_id,p.email from public.profiles p " +
-      "where lower(p.email)=lower($1) and p.organization_id=$2::uuid and p.is_active=true",
-    [customerEmail, organizationId],
-  );
-  assert.equal(customerProfileRows.length, 1, "customer profile fixture must exist");
   await setIdentity(db, customerProfileRows[0].auth_user_id, customerProfileRows[0].email);
   await expectFailure(
     "customer role cannot read staff interaction history",
