@@ -25,14 +25,29 @@ type CollectInput = {
   readPage: (args: CustomerReturnHistoryPageArgs) => Promise<unknown>;
 };
 
+function compareTimestampExact(left: string, right: string): number {
+  const leftMillis = Date.parse(left);
+  const rightMillis = Date.parse(right);
+  if (leftMillis !== rightMillis) return leftMillis < rightMillis ? -1 : 1;
+
+  // PostgreSQL timestamptz can carry microseconds; Date.parse keeps only milliseconds.
+  // Compare the remaining three fractional digits before falling back to the UUID key.
+  const subMillisecondMicros = (value: string) => {
+    const fraction = value.match(/\\.(\\d+)(?=Z|[+-]\\d{2}:\\d{2}$)/i)?.[1] ?? "";
+    return Number(fraction.padEnd(6, "0").slice(3, 6) || "0");
+  };
+  const leftRemainder = subMillisecondMicros(left);
+  const rightRemainder = subMillisecondMicros(right);
+  return leftRemainder === rightRemainder ? 0 : leftRemainder < rightRemainder ? -1 : 1;
+}
+
 function isStrictlyBeforeCursor(
   record: CustomerReturnHistoryRecord,
   cursor: CustomerReturnHistoryCursor,
 ): boolean {
-  const recordTime = Date.parse(record.request.created_at);
-  const cursorTime = Date.parse(cursor.created_at);
-  return recordTime < cursorTime ||
-    (recordTime === cursorTime && record.request.id.toLowerCase() < cursor.id.toLowerCase());
+  const timestampOrder = compareTimestampExact(record.request.created_at, cursor.created_at);
+  return timestampOrder < 0 ||
+    (timestampOrder === 0 && record.request.id.toLowerCase() < cursor.id.toLowerCase());
 }
 
 /**
@@ -109,9 +124,12 @@ export async function collectCustomerReturnHistoryForExport(
     if (!parsed.next_cursor || parsed.requests.length !== CUSTOMER_RETURN_EXPORT_PAGE_SIZE) {
       throw new Error("أعاد الخادم مؤشرًا غير مكتمل لصفحة المرتجعات التالية.");
     }
-    if (cursor &&
-        Date.parse(parsed.next_cursor.created_at) > Date.parse(cursor.created_at)) {
-      throw new Error("تحرك مؤشر سجل المرتجعات إلى الأمام؛ أوقفنا التصدير.");
+    if (cursor) {
+      const nextOrder = compareTimestampExact(parsed.next_cursor.created_at, cursor.created_at);
+      if (nextOrder > 0 ||
+          (nextOrder === 0 && parsed.next_cursor.id.toLowerCase() >= cursor.id.toLowerCase())) {
+        throw new Error("لم يتقدم مؤشر سجل المرتجعات إلى سجلات أقدم؛ أوقفنا التصدير.");
+      }
     }
     cursor = parsed.next_cursor;
   }
