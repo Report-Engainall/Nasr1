@@ -27,7 +27,7 @@ DECLARE
   v_customer_id uuid;
   v_result jsonb;
 BEGIN
-  IF auth.uid() IS NULL OR v_actor IS NULL OR NOT public.is_staff()
+  IF auth.uid() IS NULL OR v_actor IS NULL OR NOT COALESCE(public.can_manage_finance(), false)
      OR NOT EXISTS (
        SELECT 1
          FROM public.profiles p
