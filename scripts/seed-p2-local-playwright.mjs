@@ -148,7 +148,7 @@ async function main() {
   const suffix = runKey.replaceAll("-", "").slice(-12);
   const reservationBranchId = randomUUID();
   const reservationWarehouseId = randomUUID();
-  const reservationBranchName = "P2 Local E2E Reservation Branch " + suffix.toUpperCase();
+  const reservationBranchName = "ZZ P2 Local E2E Reservation Branch " + suffix.toUpperCase();
   const reservationBranchCode = "P2RSV" + suffix.toUpperCase();
   const reservationWarehouseCode = "P2RSVW" + suffix.toUpperCase();
 
