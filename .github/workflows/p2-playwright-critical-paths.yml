@@ -12,6 +12,7 @@ on:
       - "scripts/test-admin-import-snapshot-application.mjs"
       - "scripts/test-runtime-error-log.mjs"
       - "scripts/test-customer-order-amendment-replay.mjs"
+      - "scripts/test-customer-interaction-history-pagination.mjs"
       - "scripts/test-customer-asset-replacement.mjs"
       - "scripts/test-authorization-capability-registry.mjs"
       - "scripts/test-product-image-storage.ts"
@@ -176,8 +177,8 @@ jobs:
             echo "::warning::Package cache returned HTTP 429; retrying after ${delay}s (attempt ${attempt}/3)."
             sleep "$delay"
           done
-      - name: Run customer order, checkout, shipment, reservation and loyalty focused Vitest acceptance
-        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts src/components/CustomerLoyaltyWalletPage.test.tsx src/lib/customer-loyalty-wallet-export.test.ts src/components/CustomerOrderShipments.test.tsx src/lib/customer-checkout-address-state.test.ts src/lib/storefront-return-path.test.ts src/components/CustomerItemReservations.test.tsx src/components/CustomerOrderReservationLink.test.tsx src/lib/customer-item-reservations.test.ts src/components/Storefront.buy-now.test.tsx src/components/StorefrontCustomerNav.test.tsx src/components/StorefrontCustomerHub.test.tsx src/components/CustomerRouteShell.test.tsx
+      - name: Run customer device, service-case, loyalty and order-flow focused Vitest acceptance
+        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts src/components/CustomerLoyaltyWalletPage.test.tsx src/lib/customer-loyalty-wallet-export.test.ts src/components/CustomerOrderShipments.test.tsx src/lib/customer-checkout-address-state.test.ts src/lib/storefront-return-path.test.ts src/components/CustomerItemReservations.test.tsx src/components/CustomerOrderReservationLink.test.tsx src/lib/customer-item-reservations.test.ts src/components/Storefront.buy-now.test.tsx src/components/StorefrontCustomerNav.test.tsx src/components/StorefrontCustomerHub.test.tsx src/components/CustomerRouteShell.test.tsx src/components/AdminCustomer360.interaction-history.test.tsx src/lib/api.customer-interaction-history-page.test.ts
       - name: Install pinned Playwright runner outside the project lockfile
         shell: bash
         run: |
@@ -623,6 +624,8 @@ jobs:
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/seed-p2-local-playwright.mjs
+      - name: Test customer interaction history keyset pages, stable cursor order and tenant authorization on PostgreSQL 17
+        run: node scripts/test-customer-interaction-history-pagination.mjs
       - name: Test privacy-safe runtime error logging, tenant isolation and audited triage on PostgreSQL 17
         run: node scripts/test-runtime-error-log.mjs
       - name: Test tenant-safe claim evidence raw drill-down on local PostgreSQL 17

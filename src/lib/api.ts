@@ -4119,6 +4119,84 @@ export async function fetchCustomerInteractions(customerId: string, limit = 50):
   return parseCustomerInteractionHistory(data);
 }
 
+
+export type CustomerInteractionHistoryCursor = {
+  interaction_at: string;
+  created_at: string;
+  id: string;
+};
+
+export type CustomerInteractionHistoryPage = {
+  records: CustomerInteraction[];
+  hasMore: boolean;
+  nextCursor: CustomerInteractionHistoryCursor | null;
+};
+
+/** Fetch one tenant-authorized keyset page of Customer 360 interaction history. */
+export async function fetchCustomerInteractionHistoryPage(
+  customerId: string,
+  limit = 50,
+  cursor: CustomerInteractionHistoryCursor | null = null,
+): Promise<CustomerInteractionHistoryPage> {
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (typeof customerId !== 'string' || !uuidPattern.test(customerId)) {
+    throw new Error('معرّف العميل غير صالح لطلب سجل التواصل.');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error('حدّ صفحة سجل التواصل غير صالح.');
+  }
+  if (cursor && (
+    !Number.isFinite(Date.parse(cursor.interaction_at)) ||
+    !Number.isFinite(Date.parse(cursor.created_at)) ||
+    !uuidPattern.test(cursor.id)
+  )) {
+    throw new Error('مؤشر صفحة سجل التواصل غير صالح؛ أعد تحميل السجل.');
+  }
+
+  const { data, error } = await supabase.rpc('get_customer_interaction_history_page', {
+    p_customer_id: customerId,
+    p_limit: limit,
+    p_before_interaction_at: cursor?.interaction_at ?? null,
+    p_before_created_at: cursor?.created_at ?? null,
+    p_before_id: cursor?.id ?? null,
+  });
+  if (error) throw error;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('استجابة صفحة سجل التواصل غير صالحة.');
+  }
+  const row = data as Record<string, unknown>;
+  if (!Array.isArray(row.items) || typeof row.has_more !== 'boolean') {
+    throw new Error('حقول صفحة سجل التواصل غير مكتملة.');
+  }
+  const records = parseCustomerInteractionHistory(row.items);
+  let nextCursor: CustomerInteractionHistoryCursor | null = null;
+  if (row.next_cursor !== null) {
+    if (!row.next_cursor || typeof row.next_cursor !== 'object' || Array.isArray(row.next_cursor)) {
+      throw new Error('مؤشر الصفحة التالية غير صالح.');
+    }
+    const rawCursor = row.next_cursor as Record<string, unknown>;
+    if (typeof rawCursor.interaction_at !== 'string' ||
+        !Number.isFinite(Date.parse(rawCursor.interaction_at)) ||
+        typeof rawCursor.created_at !== 'string' ||
+        !Number.isFinite(Date.parse(rawCursor.created_at)) ||
+        typeof rawCursor.id !== 'string' ||
+        !uuidPattern.test(rawCursor.id)) {
+      throw new Error('أعاد الخادم مؤشر صفحة غير مكتمل.');
+    }
+    nextCursor = {
+      interaction_at: rawCursor.interaction_at,
+      created_at: rawCursor.created_at,
+      id: rawCursor.id,
+    };
+  }
+  if ((row.has_more && (!nextCursor || records.length === 0)) ||
+      (!row.has_more && nextCursor !== null) ||
+      records.length > limit) {
+    throw new Error('تسلسل صفحات سجل التواصل غير متسق؛ أعد تحميل السجل.');
+  }
+  return { records, hasMore: row.has_more, nextCursor };
+}
+
 export async function recordCustomerInteraction(input: {
   customerId: string;
   idempotencyKey: string;

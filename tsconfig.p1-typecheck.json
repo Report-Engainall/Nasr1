@@ -342,6 +342,8 @@
     "src/test/password-reset-route-security.test.ts",
     "src/test/public-self-service-customer-registration-migration.test.ts",
     "src/lib/customer-service-portal.ts",
-    "src/lib/customer-service-portal.reply-idempotency.test.ts"
+    "src/lib/customer-service-portal.reply-idempotency.test.ts",
+    "src/components/AdminCustomer360.interaction-history.test.tsx",
+    "src/lib/api.customer-interaction-history-page.test.ts"
   ]
 }

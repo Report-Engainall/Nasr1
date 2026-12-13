@@ -12105,6 +12105,16 @@ export type Database = {
         Args: { p_customer_id: string; p_limit?: number }
         Returns: Json
       }
+      get_customer_interaction_history_page: {
+        Args: {
+          p_before_created_at?: string | null
+          p_before_id?: string | null
+          p_before_interaction_at?: string | null
+          p_customer_id: string
+          p_limit?: number
+        }
+        Returns: Json
+      }
       get_customer_invoice_pdf: {
         Args: { p_invoice_id: string }
         Returns: Json
