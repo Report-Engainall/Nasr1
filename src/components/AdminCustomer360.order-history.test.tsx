@@ -152,7 +152,7 @@ describe("Customer360OrderHistory pagination", () => {
         nextCursor: null,
       });
 
-    const createObjectURL = vi.fn(() => "blob:customer-order-history");
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:customer-order-history");
     const revokeObjectURL = vi.fn();
     vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
     const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -172,7 +172,7 @@ describe("Customer360OrderHistory pagination", () => {
     expect(blob).toBeInstanceOf(Blob);
     const csv = await blob!.text();
     expect(csv.charCodeAt(0)).toBe(0xfeff);
-    expect(csv).toContain("'=HYPERLINK(""https://evil.invalid"",""open"")");
+    expect(csv).toContain(`'=HYPERLINK(""https://evil.invalid"",""open"")`);
     expect(csv).toContain("ORD-1002");
     expect(csv).toContain("تاريخ الطلب");
     expect(csv).not.toContain("cost_price");
@@ -191,7 +191,7 @@ describe("Customer360OrderHistory pagination", () => {
         hasMore: false,
         nextCursor: null,
       });
-    const createObjectURL = vi.fn(() => "blob:should-not-exist");
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:should-not-exist");
     vi.stubGlobal("URL", {
       createObjectURL,
       revokeObjectURL: vi.fn(),
