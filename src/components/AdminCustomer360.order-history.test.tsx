@@ -39,7 +39,7 @@ function order(id: string, orderNumber: string) {
   };
 }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 beforeEach(() => vi.clearAllMocks());
 
 describe("Customer360OrderHistory pagination", () => {
@@ -134,6 +134,75 @@ describe("Customer360OrderHistory pagination", () => {
 
     expect(screen.getByText("ORD-B-2001")).toBeInTheDocument();
     expect(screen.queryByText("ORD-A-1001")).not.toBeInTheDocument();
+  });
+
+
+  it("exports every server page only after count verification and neutralizes spreadsheet formulas", async () => {
+    const first = order(FIRST_ID, '=HYPERLINK("https://evil.invalid","open")');
+    const second = order(SECOND_ID, "ORD-1002");
+    mocks.fetchPage
+      .mockResolvedValueOnce({
+        records: [first],
+        hasMore: true,
+        nextCursor: FIRST_CURSOR,
+      })
+      .mockResolvedValueOnce({
+        records: [first, second],
+        hasMore: false,
+        nextCursor: null,
+      });
+
+    const createObjectURL = vi.fn(() => "blob:customer-order-history");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    render(<Customer360OrderHistory customerId={CUSTOMER_ID} totalCount={2} />);
+
+    expect(await screen.findByText(first.order_number)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "تنزيل سجل الطلبات الكامل CSV" }));
+
+    expect(await screen.findByText("تم تنزيل سجل الطلبات الكامل: 2 طلب.")).toBeInTheDocument();
+    expect(mocks.fetchPage).toHaveBeenNthCalledWith(1, CUSTOMER_ID, 20, null);
+    expect(mocks.fetchPage).toHaveBeenNthCalledWith(2, CUSTOMER_ID, 100, null);
+    expect(click).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:customer-order-history");
+
+    const blob = createObjectURL.mock.calls[0]?.[0] as Blob | undefined;
+    expect(blob).toBeInstanceOf(Blob);
+    const csv = await blob!.text();
+    expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv).toContain("'=HYPERLINK(""https://evil.invalid"",""open"")");
+    expect(csv).toContain("ORD-1002");
+    expect(csv).toContain("تاريخ الطلب");
+    expect(csv).not.toContain("cost_price");
+    expect(csv).not.toContain("margin");
+  });
+
+  it("refuses full-history download when a page is missing rows from the server count", async () => {
+    mocks.fetchPage
+      .mockResolvedValueOnce({
+        records: [order(FIRST_ID, "ORD-1001")],
+        hasMore: true,
+        nextCursor: FIRST_CURSOR,
+      })
+      .mockResolvedValueOnce({
+        records: [order(FIRST_ID, "ORD-1001")],
+        hasMore: false,
+        nextCursor: null,
+      });
+    const createObjectURL = vi.fn(() => "blob:should-not-exist");
+    vi.stubGlobal("URL", {
+      createObjectURL,
+      revokeObjectURL: vi.fn(),
+    });
+
+    render(<Customer360OrderHistory customerId={CUSTOMER_ID} totalCount={2} />);
+    expect(await screen.findByText("ORD-1001")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "تنزيل سجل الطلبات الكامل CSV" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("مكرراً بين صفحات السجل");
+    expect(createObjectURL).not.toHaveBeenCalled();
   });
 
 });
