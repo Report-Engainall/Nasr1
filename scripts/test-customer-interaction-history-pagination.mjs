@@ -59,6 +59,7 @@ async function expectFailure(label, promise, code, messagePart) {
   assert.ok(error, label + " must be rejected");
   assert.equal(String(error.code), code, label + " SQLSTATE");
   if (messagePart) assert.ok(String(error.message ?? "").includes(messagePart), label + " rejection reason");
+  return error;
 }
 
 try {
