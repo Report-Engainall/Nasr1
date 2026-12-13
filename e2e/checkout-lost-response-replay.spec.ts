@@ -96,6 +96,9 @@ test("checkout replays one committed order after its success response is lost an
     await expect(page.getByText("تم حفظ سلتك في حسابك؛ ستظهر عند الدخول من جهاز آخر.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await openCheckoutFromCart(page);
     await fillExactCheckoutPayload(page, customerName, phone, notes);
+    // Capture the address while the checkout details form is mounted. The review stage
+    // intentionally hides that field, so reading it after submission would hang the test.
+    const originalAddressId = await page.locator("#checkout-delivery-address").inputValue();
     await page.route("**/rest/v1/rpc/submit_customer_order*", async (route) => {
       submitCalls += 1;
       const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -154,7 +157,6 @@ test("checkout replays one committed order after its success response is lost an
     // The database committed and atomically checked out the persistent cart, but the
     // browser did not receive the success acknowledgement. A reload must retain the
     // local cart draft and the profile-scoped key so it can replay the exact payload.
-    const originalAddressId = await page.locator("#checkout-delivery-address").inputValue();
     await page.reload();
     await openCheckoutFromCart(page);
     await expect(page.getByText(/توجد محاولة طلب سابقة لم يصل تأكيدها بعد/)).toBeVisible({ timeout: 30_000 });
