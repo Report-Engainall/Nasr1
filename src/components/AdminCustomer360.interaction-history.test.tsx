@@ -2,6 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 
 const mocks = vi.hoisted(() => ({
   fetchPage: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock("@/lib/supabase", () => ({
 
 vi.mock("@/components/AdminPages", () => ({
   Button: ({ children, disabled, onClick, type = "button", variant }: {
-    children: React.ReactNode; disabled?: boolean; onClick?: () => void; type?: "button" | "submit" | "reset"; variant?: string;
+    children: ReactNode; disabled?: boolean; onClick?: () => void; type?: "button" | "submit" | "reset"; variant?: string;
   }) => <button type={type} disabled={disabled} onClick={onClick} data-variant={variant}>{children}</button>,
   Empty: ({ text }: { text: string }) => <p role="status">{text}</p>,
   ErrorBox: ({ message }: { message: string }) => <p role="alert">{message}</p>,
