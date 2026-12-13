@@ -36,7 +36,7 @@ BEGIN
           AND p.is_active
      ) THEN
     RAISE EXCEPTION USING ERRCODE='42501',
-      MESSAGE='active staff permission is required to read customer order history';
+      MESSAGE='finance-authorized staff permission is required for Customer 360 order history';
   END IF;
 
   SELECT p.organization_id
