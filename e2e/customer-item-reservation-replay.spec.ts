@@ -137,7 +137,7 @@ test("customer creates one branch reservation after a lost acknowledgement, then
     await expect(branchSelect).toHaveValue(fixture.branchId);
     // The generic catalogue stock badge reads the default tenant warehouse, while this
     // reservation is explicitly bound to the separately assigned branch warehouse.
-    await expect(page.getByText(/تعذر التحقق من الكمية المتاحة لهذا المنتج/)).toBeVisible();
+    await expect(pageA.getByText(/تعذر التحقق من الكمية المتاحة لهذا المنتج/)).toBeVisible();
     const reserveButton = reservationSection.getByRole("button", { name: /^احجز/ });
     await expect(reserveButton).toBeEnabled();
 
