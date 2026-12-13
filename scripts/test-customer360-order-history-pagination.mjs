@@ -61,6 +61,7 @@ try {
   assert.ok(version >= 170000 && version < 180000, "acceptance must run on PostgreSQL 17");
 
   const adminEmail = requiredEnv("E2E_DEVICE_ADMIN_EMAIL").toLowerCase();
+  const staffEmail = requiredEnv("E2E_STAFF_EMAIL").toLowerCase();
   const customerEmail = requiredEnv("E2E_EMAIL").toLowerCase();
   const foreignCustomerEmail = requiredEnv("E2E_EMAIL_B").toLowerCase();
 
@@ -73,6 +74,15 @@ try {
   assert.equal(staffRows.length, 1, "one active admin fixture must exist");
   const staff = staffRows[0];
   organizationId = staff.organization_id;
+  const operationsStaffRows = await db.unsafe(
+    "select p.profile_id as id,p.auth_user_id,p.organization_id,p.email " +
+      "from (select p.id as profile_id,p.auth_user_id,p.organization_id,p.email " +
+      "from public.profiles p join public.user_roles r on r.profile_id=p.id " +
+      "where lower(p.email)=lower($1) and r.role='staff' and p.is_active=true) p " +
+      "where p.organization_id=$2::uuid",
+    [staffEmail, organizationId],
+  );
+  assert.equal(operationsStaffRows.length, 1, "one active operations staff fixture must exist in the admin tenant");
 
   const customerRows = await db.unsafe(
     "select c.id,c.organization_id from public.customers c " +
@@ -188,7 +198,15 @@ try {
     "customer role cannot read staff Customer 360 order history",
     page(db, customerId, 20, null),
     "42501",
-    "active staff permission is required",
+    "finance-authorized staff permission is required",
+  );
+
+  await setIdentity(db, operationsStaffRows[0].auth_user_id, operationsStaffRows[0].email);
+  await expectFailure(
+    "operations staff role cannot bypass the Customer 360 finance authorization boundary",
+    page(db, customerId, 20, null),
+    "42501",
+    "finance-authorized staff permission is required",
   );
 
   process.stdout.write(
