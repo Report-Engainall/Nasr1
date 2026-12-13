@@ -26,6 +26,7 @@ if (
 const organizationId = "a0000000-0000-0000-0000-000000000001";
 const foreignOrganizationId = "a1111111-1111-4111-8111-111111111111";
 const productId = "a1000000-0000-0000-0000-000000000001";
+const reservationProductId = randomUUID();
 const foreignProductId = "a1000000-0000-0000-0000-000000000002";
 const preferredWarehouseId = "d0000000-0000-0000-0000-000000000001";
 const runKey = (process.env.GITHUB_RUN_ID || "local") + "-" + randomUUID().slice(0, 8);
@@ -363,6 +364,32 @@ async function main() {
     }
     purchaseProduct = product[0];
 
+    // Reservation uses its own product so FEFO/Onyx acceptance scripts that exercise
+    // the shared catalogue product cannot alter branch-reservation stock before Chromium.
+    const reservationItemCode = "P2-RES-" + suffix.toUpperCase();
+    await tx.unsafe(
+      "insert into public.products(" +
+      "id,organization_id,category_id,name,item_code,barcode,description,unit,base_price,cost_price,min_stock,status" +
+      ") values($1::uuid,$2::uuid,NULL,'P2 Local E2E Reservation Product',$3,NULL," +
+      "'Isolated product for customer branch reservation acceptance','carton',38500,0,0,'active') " +
+      "on conflict(id) do nothing",
+      [reservationProductId, organizationId, reservationItemCode],
+    );
+    const reservationProduct = await tx.unsafe(
+      "select id,organization_id,item_code,name,unit,status from public.products " +
+      "where id=$1::uuid and organization_id=$2::uuid and item_code=$3::text and status='active'",
+      [reservationProductId, organizationId, reservationItemCode],
+    );
+    if (reservationProduct.length !== 1) {
+      throw new Error("The isolated customer reservation product fixture is missing, inactive or tenant-mismatched.");
+    }
+    await tx.unsafe(
+      "insert into public.product_prices(product_id,tier,price,min_quantity,is_active) values " +
+      "($1::uuid,'retail',38500,1,true),($1::uuid,'wholesale',37000,10,true),($1::uuid,'vip',35500,20,true) " +
+      "on conflict(product_id,tier,min_quantity) do update set price=excluded.price,is_active=true",
+      [reservationProductId],
+    );
+
     await tx.unsafe(
       "insert into public.products(" +
       "id,organization_id,category_id,name,item_code,barcode,description,unit,base_price,cost_price,min_stock,status" +
@@ -438,7 +465,7 @@ async function main() {
     await tx.unsafe(
       "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
       "values($1::uuid,$2::uuid,20,0,0)",
-      [productId, reservationWarehouseId],
+      [reservationProductId, reservationWarehouseId],
     );
     const reservationFixtureRows = await tx.unsafe(
       "select b.id::text as branch_id,w.id::text as warehouse_id,p.id::text as product_id," +
@@ -455,7 +482,7 @@ async function main() {
       "where b.id=$1::uuid and b.organization_id=$2::uuid and b.is_active and w.is_active " +
       "and b.code=$5::text and w.code=$6::text " +
       "group by b.id,w.id,p.id,c.id,bal.id",
-      [reservationBranchId, organizationId, productId, customerA.id, reservationBranchCode, reservationWarehouseCode],
+      [reservationBranchId, organizationId, reservationProductId, customerA.id, reservationBranchCode, reservationWarehouseCode],
     );
     const reservationPolicyRows = await tx.unsafe(
       "select is_enabled,hold_duration_minutes from public.customer_item_reservation_policies " +
@@ -695,7 +722,8 @@ async function main() {
     "E2E_STAFF_EMAIL=" + staffEmail,
     "E2E_STAFF_PASSWORD=" + staffPassword,
     "E2E_PRODUCT_ID=" + productId,
-    "E2E_RESERVATION_BRANCH_ID=" + reservationBranchId,
+    "E2E_RESERVATION_PRODUCT_ID=" + reservationProductId,
+  "E2E_RESERVATION_BRANCH_ID=" + reservationBranchId,
     "E2E_RESERVATION_BRANCH_NAME=" + reservationBranchName,
     "E2E_RESERVATION_WAREHOUSE_ID=" + reservationWarehouseId,
     "E2E_FOREIGN_PRODUCT_ID=" + foreignProductId,
