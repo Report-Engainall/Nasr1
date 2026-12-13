@@ -4197,6 +4197,108 @@ export async function fetchCustomerInteractionHistoryPage(
   return { records, hasMore: row.has_more, nextCursor };
 }
 
+
+export type StaffCustomerOrderHistoryCursor = {
+  created_at: string;
+  id: string;
+};
+
+export type StaffCustomerOrderHistoryItem = {
+  id: string;
+  order_number: string;
+  status: string;
+  total_amount: number | null;
+  total_items: number | null;
+  created_at: string;
+};
+
+export type StaffCustomerOrderHistoryPage = {
+  records: StaffCustomerOrderHistoryItem[];
+  hasMore: boolean;
+  nextCursor: StaffCustomerOrderHistoryCursor | null;
+};
+
+/** Full, tenant-authorized Customer 360 order history, returned in stable keyset pages. */
+export async function fetchStaffCustomerOrderHistoryPage(
+  customerId: string,
+  limit = 20,
+  cursor: StaffCustomerOrderHistoryCursor | null = null,
+): Promise<StaffCustomerOrderHistoryPage> {
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  if (typeof customerId !== "string" || !uuidPattern.test(customerId)) {
+    throw new Error("معرّف العميل غير صالح لعرض سجل الطلبات.");
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new Error("حدّ صفحة سجل الطلبات غير صالح.");
+  }
+  if (cursor && (
+    typeof cursor.created_at !== "string" ||
+    !Number.isFinite(Date.parse(cursor.created_at)) ||
+    typeof cursor.id !== "string" ||
+    !uuidPattern.test(cursor.id)
+  )) {
+    throw new Error("مؤشر صفحة سجل الطلبات غير صالح؛ أعد تحميل السجل.");
+  }
+
+  const { data, error } = await supabase.rpc("get_staff_customer_order_history_page", {
+    p_customer_id: customerId,
+    p_limit: limit,
+    p_before_created_at: cursor?.created_at ?? null,
+    p_before_id: cursor?.id ?? null,
+  });
+  if (error) throw error;
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("استجابة صفحة سجل الطلبات غير صالحة.");
+  }
+  const row = data as Record<string, unknown>;
+  if (!Array.isArray(row.items) || typeof row.has_more !== "boolean") {
+    throw new Error("حقول صفحة سجل الطلبات غير مكتملة.");
+  }
+  if (row.items.length > limit) throw new Error("تجاوز الخادم حد صفحة سجل الطلبات.");
+  const records: StaffCustomerOrderHistoryItem[] = row.items.map((value, index) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`سجل الطلب ${index + 1} غير صالح.`);
+    }
+    const item = value as Record<string, unknown>;
+    if (typeof item.id !== "string" || !uuidPattern.test(item.id) ||
+        typeof item.order_number !== "string" || !item.order_number.trim() ||
+        typeof item.status !== "string" || !item.status.trim() ||
+        typeof item.created_at !== "string" || !Number.isFinite(Date.parse(item.created_at)) ||
+        (item.total_amount !== null && (typeof item.total_amount !== "number" || !Number.isFinite(item.total_amount) || item.total_amount < 0)) ||
+        (item.total_items !== null && (typeof item.total_items !== "number" || !Number.isSafeInteger(item.total_items) || item.total_items < 0))) {
+      throw new Error(`حقول سجل الطلب ${index + 1} غير صالحة.`);
+    }
+    return {
+      id: item.id,
+      order_number: item.order_number,
+      status: item.status,
+      total_amount: item.total_amount as number | null,
+      total_items: item.total_items as number | null,
+      created_at: item.created_at,
+    };
+  });
+
+  let nextCursor: StaffCustomerOrderHistoryCursor | null = null;
+  if (row.next_cursor !== null) {
+    if (!row.next_cursor || typeof row.next_cursor !== "object" || Array.isArray(row.next_cursor)) {
+      throw new Error("مؤشر صفحة سجل الطلبات التالية غير صالح.");
+    }
+    const rawCursor = row.next_cursor as Record<string, unknown>;
+    if (typeof rawCursor.created_at !== "string" ||
+        !Number.isFinite(Date.parse(rawCursor.created_at)) ||
+        typeof rawCursor.id !== "string" ||
+        !uuidPattern.test(rawCursor.id)) {
+      throw new Error("أعاد الخادم مؤشراً غير مكتمل لسجل الطلبات.");
+    }
+    nextCursor = { created_at: rawCursor.created_at, id: rawCursor.id };
+  }
+  if ((row.has_more && (!nextCursor || records.length === 0)) ||
+      (!row.has_more && nextCursor !== null)) {
+    throw new Error("تسلسل صفحات سجل الطلبات غير متسق؛ أعد تحميل السجل.");
+  }
+  return { records, hasMore: row.has_more, nextCursor };
+}
+
 export async function recordCustomerInteraction(input: {
   customerId: string;
   idempotencyKey: string;
