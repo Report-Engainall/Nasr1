@@ -20,21 +20,44 @@ function formatReservationExpiry(value: string): string {
   }).format(date) + " UTC";
 }
 
-export function CustomerItemReservationAction({
-  productId,
-  quantity,
-  unitName,
-  disabled = false,
-}: {
+type CustomerItemReservationActionProps = {
   productId: string;
   quantity: number;
   unitName: string;
   disabled?: boolean;
-}) {
+};
+
+export function CustomerItemReservationAction(props: CustomerItemReservationActionProps) {
   const { user, ready, sessionRevision = 0 } = useAuth();
   const isCustomer = Boolean(
     ready && user && !user.isStaff && user.roles.includes("customer") && user.profileId,
   );
+  if (!isCustomer || !user?.profileId) return null;
+
+  // Remount all reservation state when the authenticated customer changes.
+  // This prevents customer A's branches, result, or pending retry key from appearing for B.
+  const identityKey = user.id + ":" + user.profileId + ":" + sessionRevision;
+  return (
+    <CustomerItemReservationActionForIdentity
+      key={identityKey}
+      {...props}
+      identityKey={identityKey}
+      profileId={user.profileId}
+    />
+  );
+}
+
+function CustomerItemReservationActionForIdentity({
+  productId,
+  quantity,
+  unitName,
+  disabled = false,
+  identityKey,
+  profileId,
+}: CustomerItemReservationActionProps & {
+  identityKey: string;
+  profileId: string;
+}) {
   const [branches, setBranches] = useState<CustomerReservationBranch[] | null>(null);
   const [selectedBranchId, setSelectedBranchId] = useState("");
   const [loadingBranches, setLoadingBranches] = useState(true);
@@ -44,7 +67,6 @@ export function CustomerItemReservationAction({
   const [submitError, setSubmitError] = useState("");
   const [result, setResult] = useState<CustomerItemReservationCreateResult | null>(null);
   const pendingKey = useRef<{ fingerprint: string; key: string } | null>(null);
-  const identityKey = user ? user.id + ":" + user.profileId + ":" + sessionRevision : "anonymous";
 
   useEffect(() => {
     setResult(null);
@@ -52,11 +74,6 @@ export function CustomerItemReservationAction({
   }, [productId, quantity, unitName, selectedBranchId]);
 
   useEffect(() => {
-    if (!isCustomer || !user?.profileId) {
-      setBranches(null);
-      setLoadingBranches(false);
-      return;
-    }
     let active = true;
     setBranches(null);
     setSelectedBranchId("");
@@ -84,12 +101,10 @@ export function CustomerItemReservationAction({
         if (active) setLoadingBranches(false);
       });
     return () => { active = false; };
-  }, [identityKey, isCustomer, branchRetry, user?.profileId]);
-
-  if (!isCustomer) return null;
+  }, [identityKey, branchRetry, profileId]);
 
   async function submitReservation() {
-    if (!user || !selectedBranchId || disabled || submitting || !Number.isSafeInteger(quantity) || quantity < 1) return;
+    if (!profileId || !selectedBranchId || disabled || submitting || !Number.isSafeInteger(quantity) || quantity < 1) return;
     setSubmitting(true);
     setSubmitError("");
     setResult(null);
