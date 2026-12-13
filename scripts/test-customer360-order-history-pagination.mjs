@@ -113,13 +113,18 @@ try {
     return { id, orderNumber: "PG17-ORD-" + fixtureTag + "-" + String(index).padStart(3, "0"), index };
   });
 
+  // Keep the real staff actor in JWT settings for order insert triggers, then
+  // return to the privileged test connection for isolated fixture writes.
+  await setIdentity(db, staff.auth_user_id, staff.email);
+  await db.unsafe("reset role");
+
   await db.begin(async (tx) => {
     for (const fixture of fixtures) {
       await tx.unsafe(
         "insert into public.orders(" +
-          "id,organization_id,customer_id,order_number,status,total_amount,total_items,created_at,updated_at" +
-        ") values($1::uuid,$2::uuid,$3::uuid,$4,'confirmed',$5::numeric,$6::integer,$7::timestamptz,$7::timestamptz)",
-        [fixture.id, organizationId, customerId, fixture.orderNumber, 1000 + fixture.index, 1 + (fixture.index % 5), createdAt],
+          "id,organization_id,customer_id,created_by,order_number,status,total_amount,total_items,created_at,updated_at" +
+        ") values($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5,'confirmed',$6::numeric,$7::integer,$8::timestamptz,$8::timestamptz)",
+        [fixture.id, organizationId, customerId, staff.profile_id, fixture.orderNumber, 1000 + fixture.index, 1 + (fixture.index % 5), createdAt],
       );
     }
   });
