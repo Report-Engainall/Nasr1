@@ -404,14 +404,14 @@ test("customer creates, safely retries and cancels one branch reservation; forei
       organization_id: ORGANIZATION_A,
       customer_id: customerId,
       branch_id: fixture.branchId,
-      status: "active",
+      status: "cancelled",
     });
     const finalBalance = await sql.unsafe(
       "select quantity_reserved::text from public.inventory_balances where product_id=$1::uuid and warehouse_id=$2::uuid",
       [fixture.productId, fixture.warehouseId],
     );
     expect(finalBalance).toHaveLength(1);
-    expect(finalBalance[0].quantity_reserved).toBe("1.000");
+    expect(finalBalance[0].quantity_reserved).toBe("0.000");
   } finally {
     await contextA.close();
     await contextB.close();
