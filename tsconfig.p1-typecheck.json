@@ -146,6 +146,7 @@
     "src/lib/admin-theme.test.ts",
     "src/lib/admin-theme.ts",
     "src/lib/api.admin-orders-page.test.ts",
+    "src/lib/api.customer-interaction-history-page.test.ts",
     "src/lib/api.admin-products-page.test.ts",
     "src/lib/api.ts",
     "src/lib/auth-phone.test.ts",
