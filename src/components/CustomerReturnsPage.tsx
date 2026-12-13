@@ -11,7 +11,8 @@ import {
   type CustomerReturnHistoryCursor,
   type CustomerReturnHistoryRecord,
 } from "@/lib/customer-returns";
-import { buildCustomerReturnsPageCsv } from "@/lib/customer-returns-export";
+import { buildCustomerReturnsFullCsv } from "@/lib/customer-returns-export";
+import { exportAllCustomerReturns } from "@/lib/customer-returns-export-data";
 
 const PAGE_SIZE = 50;
 
@@ -84,6 +85,9 @@ function CustomerReturnsWorkspace({ user }: {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
+  const [exporting, setExporting] = useState(false);
   const [printRecord, setPrintRecord] = useState<{ order: { id: string; order_number: string; status: string; created_at: string }; request: CustomerReturnHistoryRecord["request"]; customerName: string } | null>(null);
   const requestGeneration = useRef(0);
   const cursorStack = useRef<Array<CustomerReturnHistoryCursor | null>>([null]);
@@ -170,22 +174,39 @@ function CustomerReturnsWorkspace({ user }: {
 
   const pageCount = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
 
-  function exportCurrentPage() {
-    if (loading || error || records.length === 0) return;
+  async function exportFullHistory() {
+    if (loading || error || exporting || records.length === 0 || !user.id) return;
+    setExporting(true);
+    setExportError("");
+    setExportNotice("");
     try {
-      const csv = buildCustomerReturnsPageCsv(records);
+      const result = await exportAllCustomerReturns({
+        expectedUserId: user.id,
+        search: appliedQuery,
+        status: appliedStatus,
+      });
+      const csv = buildCustomerReturnsFullCsv(result.records);
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = window.URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = "aghbari-customer-returns-page-" + String(page + 1).padStart(3, "0") + "-" + new Date().toISOString().slice(0, 10) + ".csv";
+      anchor.download = "aghbari-customer-returns-full-" + new Date().toISOString().slice(0, 10) + ".csv";
       anchor.style.display = "none";
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       window.setTimeout(() => window.URL.revokeObjectURL(url), 0);
-    } catch {
-      setError("تعذر إنشاء ملف سجل المرتجعات لهذه الصفحة.");
+      setExportNotice(
+        "تم تصدير " + result.records.length.toLocaleString("ar-YE") +
+        " طلب إرجاع من أصل " + result.totalCount.toLocaleString("ar-YE") +
+        " سجل مطابق للبحث والحالة. لا يحتوي الملف على المعرّفات الداخلية أو المبالغ.",
+      );
+    } catch (cause) {
+      setExportError(cause instanceof Error
+        ? cause.message
+        : "تعذر تصدير سجل المرتجعات الكامل؛ لم يُنشأ ملف جزئي.");
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -204,8 +225,8 @@ function CustomerReturnsWorkspace({ user }: {
             <button type="button" className="btn secondary" disabled={loading} onClick={() => void load()}>
               <RefreshCw size={16}/>{loading ? "جار التحديث..." : "تحديث السجل"}
             </button>
-            <button type="button" className="btn secondary" disabled={loading || Boolean(error) || records.length === 0} onClick={exportCurrentPage}>
-              <Download size={16}/>تصدير الصفحة CSV
+            <button type="button" className="btn secondary" disabled={loading || Boolean(error) || exporting || records.length === 0} onClick={() => void exportFullHistory()}>
+              <Download size={16}/>{exporting ? "جار تصدير سجل المرتجعات الكامل..." : "تصدير السجل الكامل CSV"}
             </button>
           </div>
         </div>
@@ -231,6 +252,8 @@ function CustomerReturnsWorkspace({ user }: {
           <button type="button" className="mt-2 underline" onClick={() => void load()}>إعادة المحاولة</button>
         </section>
       ) : null}
+      {exportError ? <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">{exportError}</p> : null}
+      {exportNotice ? <p role="status" className="mb-4 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900">{exportNotice}</p> : null}
 
       <form
         className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4"
@@ -291,7 +314,7 @@ function CustomerReturnsWorkspace({ user }: {
           ) : null}
         </div>
         <span className="w-full text-xs text-muted-foreground">
-          {totalCount.toLocaleString("ar-YE")} نتيجة في سجل حسابك{appliedQuery ? " مطابقة للبحث" : ""}{appliedStatus ? " بالحالة: " + (statusLabels[appliedStatus] ?? appliedStatus) : ""} · التصفية والبحث يشملان السجل كله لا الصفحة الظاهرة فقط. التصدير يقتصر على سجلات الصفحة الحالية ({records.length} من 50 كحد أقصى).
+          {totalCount.toLocaleString("ar-YE")} نتيجة في سجل حسابك{appliedQuery ? " مطابقة للبحث" : ""}{appliedStatus ? " بالحالة: " + (statusLabels[appliedStatus] ?? appliedStatus) : ""} · التصفية والبحث يشملان السجل كله لا الصفحة الظاهرة فقط. التصدير يجمع كل الصفحات المطابقة من الخادم ولا يقتصر على السجلات المعروضة.
         </span>
       </form>
 
