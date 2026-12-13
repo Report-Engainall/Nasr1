@@ -22,7 +22,7 @@ vi.mock("@/lib/supabase", () => ({
 
 vi.mock("@/components/AdminPages", () => ({
   Button: ({ children, disabled, onClick, type = "button", variant }: {
-    children: unknown; disabled?: boolean; onClick?: () => void; type?: "button" | "submit" | "reset"; variant?: string;
+    children: React.ReactNode; disabled?: boolean; onClick?: () => void; type?: "button" | "submit" | "reset"; variant?: string;
   }) => <button type={type} disabled={disabled} onClick={onClick} data-variant={variant}>{children}</button>,
   Empty: ({ text }: { text: string }) => <p role="status">{text}</p>,
   ErrorBox: ({ message }: { message: string }) => <p role="alert">{message}</p>,
