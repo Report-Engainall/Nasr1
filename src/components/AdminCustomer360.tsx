@@ -302,6 +302,9 @@ export function Customer360OrderHistory({
     const sequence = ++requestSequence.current;
     setLoading(true);
     setLoadingMore(false);
+    setExporting(false);
+    setExportError('');
+    setExportNotice('');
     setError('');
     setLoadMoreError('');
     setRecords([]);
@@ -347,6 +350,7 @@ export function Customer360OrderHistory({
 
   const exportCompleteHistory = useCallback(async () => {
     if (exporting || loading || error) return;
+    const sequence = requestSequence.current;
     setExporting(true);
     setExportError('');
     setExportNotice('');
@@ -367,6 +371,7 @@ export function Customer360OrderHistory({
           throw new Error("لم ينتهِ ترقيم سجل الطلبات ضمن الحد المتوقع؛ لم يتم تنزيل ملف جزئي.");
         }
         const page = await fetchStaffCustomerOrderHistoryPage(customerId, 100, cursor);
+        if (requestSequence.current !== sequence) return;
         for (const order of page.records) {
           if (seen.has(order.id)) {
             throw new Error("أعاد الخادم طلباً مكرراً بين صفحات السجل؛ أوقف التصدير للمراجعة.");
@@ -377,7 +382,7 @@ export function Customer360OrderHistory({
         hasMore = page.hasMore;
         if (hasMore) {
           if (!page.nextCursor ||
-              (cursor?.created_at === page.nextCursor.created_at && cursor.id === page.nextCursor.id)) {
+              (cursor !== null && cursor.created_at === page.nextCursor.created_at && cursor.id === page.nextCursor.id)) {
             throw new Error("مؤشر سجل الطلبات لم يتقدم؛ أوقف التصدير لتجنب التكرار.");
           }
           cursor = page.nextCursor;
@@ -392,12 +397,15 @@ export function Customer360OrderHistory({
       if (complete.length !== totalCount) {
         throw new Error("اكتمل جلب الصفحات لكن عدد الطلبات لا يطابق إجمالي العميل؛ لم يتم تنزيل ملف ناقص.");
       }
+      if (requestSequence.current !== sequence) return;
       downloadCustomerOrderHistoryCsv(complete);
       setExportNotice("تم تنزيل سجل الطلبات الكامل: " + formatNumber(complete.length) + " طلب.");
     } catch (cause) {
-      setExportError(cause instanceof Error ? cause.message : "تعذر تصدير سجل الطلبات الكامل.");
+      if (requestSequence.current === sequence) {
+        setExportError(cause instanceof Error ? cause.message : "تعذر تصدير سجل الطلبات الكامل.");
+      }
     } finally {
-      setExporting(false);
+      if (requestSequence.current === sequence) setExporting(false);
     }
   }, [customerId, error, exporting, loading, totalCount]);
 
