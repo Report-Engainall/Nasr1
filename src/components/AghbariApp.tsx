@@ -6,7 +6,7 @@ import {
   Smartphone, Store, Tag, Trash2, TrendingUp, Users, Zap, MessageSquareText,
 } from 'lucide-react';
 import {
-  createCustomer, createProduct, createPricingRule, deletePricingRule, fetchDashboardAiAlerts,
+  createCustomer, createPricingRule, deletePricingRule, fetchDashboardAiAlerts,
   fetchActiveInventoryWarehouses, fetchInventoryReorderPoint, fetchCategories, fetchAdminProductOptions, fetchAdminProductOptionById, fetchDashboardStats, fetchDashboardLowStockProducts, fetchAdminProductsPage, fetchAdminOrdersPage, fetchBusinessAnalyticsOrders, fetchBusinessInventoryValue, fetchPricingRules,
   fetchStoreProductActivityReport,
   fetchAdminProductPriceDetail, fetchProducts, setInventoryReorderPoint, togglePricingRule, transferInventory,
@@ -18,7 +18,9 @@ import {
 import type { CustomerTierPricePreview } from '@/lib/api';
 import { StorefrontProductReviewModeration } from '@/components/StorefrontProductReviewModeration';
 import { StorefrontProductQuestionModeration } from '@/components/StorefrontProductQuestionModeration';
-import { archiveAdminCatalogProduct, saveAdminCatalogProduct } from '@/lib/admin-catalog-commands';
+import { AdminStorefrontProductDetailsEditor } from '@/components/AdminStorefrontProductDetailsEditor';
+import { EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS, fetchAdminStorefrontProductDetails, type AdminStorefrontProductDetails } from '@/lib/storefront-product-details';
+import { archiveAdminCatalogProduct, saveAdminCatalogProductWithStorefrontDetails } from '@/lib/admin-catalog-commands';
 import { buildAdminProductCatalogCsv, reviewAdminProductCatalog, type AdminProductCatalogReview } from '@/lib/admin-product-catalog-review';
 import { useFetch } from '@/lib/useFetch';
 import { useRefreshWhileActive } from '@/lib/use-refresh-while-active';
@@ -1705,6 +1707,10 @@ export function ProductModal({
   const [priceDetailsLoading, setPriceDetailsLoading] = useState(Boolean(product && canManageLifecycle));
   const [priceDetailsError, setPriceDetailsError] = useState('');
   const [priceDetailsRetry, setPriceDetailsRetry] = useState(0);
+  const [storefrontDetails, setStorefrontDetails] = useState<AdminStorefrontProductDetails>(EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS);
+  const [storefrontDetailsLoading, setStorefrontDetailsLoading] = useState(Boolean(product && canManageLifecycle));
+  const [storefrontDetailsError, setStorefrontDetailsError] = useState('');
+  const [storefrontDetailsRetry, setStorefrontDetailsRetry] = useState(0);
   const [minOrderQuantity, setMinOrderQuantity] = useState(String(product?.min_order_quantity ?? 1));
   const [orderQuantityMultiple, setOrderQuantityMultiple] = useState(String(product?.order_quantity_multiple ?? 1));
   const [category, setCategory] = useState(product?.category_id ?? '');
@@ -1753,6 +1759,25 @@ export function ProductModal({
       .finally(() => { if (active) setPriceDetailsLoading(false); });
     return () => { active = false; };
   }, [product?.id, canManageLifecycle, priceDetailsRetry]);
+
+  useEffect(() => {
+    let active = true;
+    if (!product || !canManageLifecycle) {
+      setStorefrontDetails(EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS);
+      setStorefrontDetailsError('');
+      setStorefrontDetailsLoading(false);
+      return () => { active = false; };
+    }
+    setStorefrontDetailsLoading(true);
+    setStorefrontDetailsError('');
+    fetchAdminStorefrontProductDetails(product.id)
+      .then((details) => { if (active) setStorefrontDetails(details); })
+      .catch((cause) => {
+        if (active) setStorefrontDetailsError(cause instanceof Error ? cause.message : 'تعذر تحميل بيانات صفحة المتجر المحفوظة.');
+      })
+      .finally(() => { if (active) setStorefrontDetailsLoading(false); });
+    return () => { active = false; };
+  }, [product?.id, canManageLifecycle, storefrontDetailsRetry]);
 
   useEffect(() => {
     if (!imageFile) { setImagePreview(removeImageRequested ? null : galleryPrimaryUrl ?? product?.image_url ?? null); return; }
@@ -1881,6 +1906,14 @@ export function ProductModal({
 
   async function save() {
     if (saveInFlight.current || saving) return;
+    if (canManageLifecycle && storefrontDetailsLoading) {
+      setError('جار تحميل بيانات صفحة المتجر؛ لن نحفظ قبل اكتمال قراءتها.');
+      return;
+    }
+    if (canManageLifecycle && storefrontDetailsError) {
+      setError('تعذر تحميل بيانات صفحة المتجر المحفوظة؛ أعد تحميلها قبل الحفظ حتى لا تُستبدل ببيانات فارغة.');
+      return;
+    }
     if (canManageLifecycle && product && (!originalPrices || priceDetailsLoading || priceDetailsError)) {
       setError('لا يمكن حفظ المنتج قبل تحميل أسعار الشرائح الأصلية والتحقق منها. أعد تحميل الأسعار أولاً.');
       return;
@@ -1956,7 +1989,7 @@ export function ProductModal({
           if (!originalPrices || vipPriceValue === null || wholesalePriceValue === null || retailPriceValue === null) {
             throw new Error('تعذر التحقق من أسعار المنتج الأصلية؛ لم تُحفظ أي تعديلات.');
           }
-          const saved = await saveAdminCatalogProduct(product.id, {
+          const saved = await saveAdminCatalogProductWithStorefrontDetails(product.id, {
             ...payload,
             price_wholesale_of_wholesale: vipPriceValue,
             price_wholesale: wholesalePriceValue,
@@ -1965,7 +1998,7 @@ export function ProductModal({
             expected_price_wholesale_of_wholesale: originalPrices.price_wholesale_of_wholesale,
             expected_price_wholesale: originalPrices.price_wholesale,
             expected_price_retail: originalPrices.price_retail,
-          });
+          }, storefrontDetails);
           savedProductId = saved.id;
         } else {
           const saved = await updateProduct(product.id, payload);
@@ -1975,12 +2008,12 @@ export function ProductModal({
         if (vipPriceValue === null || wholesalePriceValue === null || retailPriceValue === null) {
           throw new Error('أدخل أسعار الشرائح الثلاث قبل إنشاء المنتج.');
         }
-        const created = await createProduct({
+        const created = await saveAdminCatalogProductWithStorefrontDetails(null, {
           ...payload,
           price_wholesale_of_wholesale: vipPriceValue,
           price_wholesale: wholesalePriceValue,
           price_retail: retailPriceValue,
-        });
+        }, storefrontDetails);
         savedProductId = created.id;
       }
       productSaved = true;
@@ -2152,6 +2185,26 @@ export function ProductModal({
         </select>
       </Field>
       {product && canManageLifecycle && <ProductUnitConversionsEditor productId={product.id} />}
+      {canManageLifecycle && (
+        <>
+          {storefrontDetailsLoading && <p className="text-muted" role="status">جار تحميل بيانات صفحة المتجر المحفوظة…</p>}
+          {storefrontDetailsError && (
+            <div className="form-error" role="alert">
+              <span>{storefrontDetailsError} لن نسمح بحفظ بيانات فارغة فوق معلومات لم نتمكن من قراءتها.</span>
+              <Button variant="outline" onClick={() => setStorefrontDetailsRetry((version) => version + 1)} disabled={saving || storefrontDetailsLoading}>
+                إعادة تحميل بيانات المتجر
+              </Button>
+            </div>
+          )}
+          <AdminStorefrontProductDetailsEditor
+            productId={product?.id ?? null}
+            baseUnit={unit.trim()}
+            value={storefrontDetails}
+            disabled={saving || storefrontDetailsLoading || Boolean(storefrontDetailsError)}
+            onChange={(patch) => setStorefrontDetails((current) => ({ ...current, ...patch }))}
+          />
+        </>
+      )}
       <Field label="صورة المنتج (JPG / PNG / WebP، بحد أقصى 8 ميغابايت)">
         <input
           type="file"
