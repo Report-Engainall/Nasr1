@@ -248,14 +248,23 @@ describe("supplier payment operational workflow", () => {
 
     fireEvent.change(screen.getByLabelText("نتيجة المراجعة"), { target: { value: "matched" } });
     fireEvent.change(screen.getByLabelText("مرجع الكشف / الإيصال"), { target: { value: "CASH-STATEMENT-001" } });
+    mocks.reconcilePayment.mockRejectedValueOnce(
+      new Error("supplier payment reconciliation requires a different finance actor"),
+    );
     fireEvent.click(screen.getByRole("button", { name: "تأكيد المطابقة" }));
 
-    await waitFor(() => expect(mocks.reconcilePayment).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("supplier payment reconciliation requires a different finance actor")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /إنشاء مسودة القيد في دفتر الأستاذ/ })).not.toBeInTheDocument();
+    const rejectedEvidenceKey = mocks.reconcilePayment.mock.calls[1][0].idempotencyKey;
+
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد المطابقة" }));
+    await waitFor(() => expect(mocks.reconcilePayment).toHaveBeenCalledTimes(3));
     expect(mocks.reconcilePayment).toHaveBeenLastCalledWith(expect.objectContaining({
       action: "matched",
       evidenceReference: "CASH-STATEMENT-001",
       reason: null,
     }));
+    expect(mocks.reconcilePayment.mock.calls[2][0].idempotencyKey).toBe(rejectedEvidenceKey);
     const createDraft = await screen.findByRole("button", { name: /إنشاء مسودة القيد في دفتر الأستاذ/ });
     fireEvent.click(createDraft);
 
