@@ -32,6 +32,8 @@
     "src/components/AdminPages.settings-architecture.test.tsx",
     "src/components/AdminPages.tsx",
     "src/components/AdminSuppliersWorkspace.test.tsx",
+    "src/components/AdminStorefrontProductDetailsEditor.test.tsx",
+    "src/components/AdminStorefrontProductDetailsEditor.tsx",
     "src/components/AdminSuppliersWorkspace.tsx",
     "src/components/AghbariApp.tsx",
     "src/components/BulkProductImageUploader.tsx",
