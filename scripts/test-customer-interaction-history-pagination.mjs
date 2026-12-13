@@ -89,6 +89,7 @@ try {
   assert.equal(customerRows.length, 1, "one approved same-tenant customer fixture must exist");
   customerId = customerRows[0].id;
 
+
   const foreignRows = await db.unsafe(
     "select c.id,c.organization_id from public.customers c " +
       "where lower(c.email)=lower($1) and c.organization_id<>$2::uuid",
