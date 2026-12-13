@@ -130,4 +130,26 @@ describe("AdminOrderShipmentPanel", () => {
     expect(screen.queryByText(/TRK-/)).not.toBeInTheDocument();
     expect(screen.queryByText("تم التسليم")).not.toBeInTheDocument();
   });
+
+  it("keeps shipment history readable but blocks every mutation before order approval", async () => {
+    mocks.rpc.mockResolvedValue({ data: EMPTY, error: null });
+
+    render(<AdminOrderShipmentPanel orderId={ORDER_ID} disabled />);
+
+    await screen.findByText("لا توجد شحنات مسجلة لهذا الطلب بعد.");
+
+    expect(screen.getByLabelText("الشحنة")).toBeDisabled();
+    expect(screen.getByLabelText("حدث الشحنة")).toBeDisabled();
+    expect(screen.getByLabelText("شركة النقل (اختياري)")).toBeDisabled();
+    expect(screen.getByLabelText("رقم التتبع / المرجع (اختياري)")).toBeDisabled();
+    expect(screen.getByLabelText("موعد التسليم المتوقع (اختياري)")).toBeDisabled();
+    expect(screen.getByLabelText("رسالة تظهر للعميل (اختياري)")).toBeDisabled();
+    expect(screen.getByRole("button", { name: /حفظ حدث الشحنة/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "تحديث" })).toBeEnabled();
+
+    expect(
+      mocks.rpc.mock.calls.filter((call) => call[0] === "record_customer_order_shipment_event"),
+    ).toHaveLength(0);
+  });
+
 });
