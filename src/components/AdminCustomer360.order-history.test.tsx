@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 const mocks = vi.hoisted(() => ({ fetchPage: vi.fn() }));
@@ -97,4 +97,43 @@ describe("Customer360OrderHistory pagination", () => {
     expect(mocks.fetchPage).toHaveBeenNthCalledWith(3, CUSTOMER_ID, 20, FIRST_CURSOR);
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   });
+
+  it("discards a late page from the previous customer after the Customer 360 selection changes", async () => {
+    const nextCustomerId = "10000000-0000-4000-8000-000000000002";
+    type Page = {
+      records: ReturnType<typeof order>[];
+      hasMore: boolean;
+      nextCursor: typeof FIRST_CURSOR | null;
+    };
+    let resolvePrevious: ((page: Page) => void) | null = null;
+
+    mocks.fetchPage.mockImplementation((requestedCustomerId: string) => {
+      if (requestedCustomerId === CUSTOMER_ID) {
+        return new Promise<Page>((resolve) => { resolvePrevious = resolve; });
+      }
+      return Promise.resolve({
+        records: [order(SECOND_ID, "ORD-B-2001")],
+        hasMore: false,
+        nextCursor: null,
+      } satisfies Page);
+    });
+
+    const view = render(<Customer360OrderHistory customerId={CUSTOMER_ID} totalCount={1} />);
+    await waitFor(() => expect(mocks.fetchPage).toHaveBeenCalledWith(CUSTOMER_ID, 20, null));
+
+    view.rerender(<Customer360OrderHistory customerId={nextCustomerId} totalCount={1} />);
+    expect(await screen.findByText("ORD-B-2001")).toBeInTheDocument();
+
+    await act(async () => {
+      resolvePrevious?.({
+        records: [order(FIRST_ID, "ORD-A-1001")],
+        hasMore: false,
+        nextCursor: null,
+      });
+    });
+
+    expect(screen.getByText("ORD-B-2001")).toBeInTheDocument();
+    expect(screen.queryByText("ORD-A-1001")).not.toBeInTheDocument();
+  });
+
 });
