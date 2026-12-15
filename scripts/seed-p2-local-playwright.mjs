@@ -302,6 +302,20 @@ async function main() {
     }
     purchaseWarehouse = warehouses[0];
 
+    // Mirror get_current_tenant_context() for an authenticated customer: the first
+    // active organization warehouse by created_at/id, not the later reservation branch.
+    // Checkout catalogue availability must exist in this exact server-resolved scope.
+    const customerCatalogContextRows = await tx.unsafe(
+      "select id::text,organization_id::text from public.warehouses " +
+      "where organization_id=$1::uuid and is_active=true order by created_at asc,id asc limit 1",
+      [organizationId],
+    );
+    if (customerCatalogContextRows.length !== 1 ||
+        customerCatalogContextRows[0].organization_id !== organizationId) {
+      throw new Error("The authenticated customer catalogue context warehouse could not be resolved safely.");
+    }
+    const customerCatalogContextWarehouseId = customerCatalogContextRows[0].id;
+
     // Keep the manager's stock-count assignment isolated from the two deliberately
     // unassigned warehouses used by the negative/positive RLS authorization test.
     const unassignedWarehouseIds = [
@@ -493,13 +507,14 @@ async function main() {
       [organizationId, customerA.id, reservationBranchId, managerProfileId],
     );
 
-    // Checkout stock belongs to the warehouse actually assigned to this customer.
-    // The global publication warehouse is not the customer's inventory scope.
+    // Checkout catalogue stock belongs to the warehouse selected by the same
+    // deterministic server context used by get_current_tenant_context().
+    // Keep it separate from the 20-unit branch-reservation fixture below.
     await tx.unsafe(
       "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
       "values($1::uuid,$2::uuid,100,0,0) " +
       "on conflict(product_id,warehouse_id) do update set quantity_on_hand=100,quantity_reserved=0,reorder_point=0",
-      [checkoutProductId, reservationWarehouseId],
+      [checkoutProductId, customerCatalogContextWarehouseId],
     );
     const checkoutStock = await tx.unsafe(
       "select ib.quantity_on_hand::text,ib.quantity_reserved::text,ib.quantity_available::text," +
@@ -510,7 +525,7 @@ async function main() {
       "and batch.product_id=ib.product_id and batch.warehouse_id=ib.warehouse_id " +
       "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid " +
       "group by ib.id",
-      [checkoutProductId, reservationWarehouseId, organizationId],
+      [checkoutProductId, customerCatalogContextWarehouseId, organizationId],
     );
     if (checkoutStock.length !== 1 ||
         Number(checkoutStock[0].quantity_on_hand) !== 100 ||
@@ -518,7 +533,7 @@ async function main() {
         Number(checkoutStock[0].quantity_available) !== 100 ||
         Number(checkoutStock[0].batch_count) < 1 ||
         Number(checkoutStock[0].batch_available) !== 100) {
-      throw new Error("The dedicated checkout fixture must have 100/0/100 stock and a matching FEFO batch in the customer's assigned warehouse.");
+      throw new Error("The dedicated checkout fixture must have 100/0/100 stock and a matching FEFO batch in the authenticated catalogue context warehouse.");
     }
     await tx.unsafe(
       "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
@@ -798,6 +813,7 @@ async function main() {
     "E2E_STAFF_PASSWORD=" + staffPassword,
     "E2E_PRODUCT_ID=" + productId,
     "E2E_CHECKOUT_PRODUCT_ID=" + checkoutProductId,
+    "E2E_CATALOG_CONTEXT_WAREHOUSE_ID=" + customerCatalogContextWarehouseId,
     "E2E_RESERVATION_PRODUCT_ID=" + reservationProductId,
   "E2E_RESERVATION_BRANCH_ID=" + reservationBranchId,
     "E2E_RESERVATION_BRANCH_NAME=" + reservationBranchName,
