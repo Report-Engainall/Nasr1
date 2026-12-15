@@ -119,6 +119,8 @@
     "src/components/SupplierFinancialWorkspaceHub.test.tsx",
     "src/components/SupplierInvoiceWorkspace.test.tsx",
     "src/components/SupplierInvoiceWorkspace.tsx",
+    "src/components/SupplierPaymentWorkspace.test.tsx",
+    "src/components/SupplierPaymentWorkspace.tsx",
     "src/components/UnifiedImportEngine.tsx",
     "src/integrations/supabase/types.ts",
     "src/lib/admin-access-matrix-export.test.ts",
