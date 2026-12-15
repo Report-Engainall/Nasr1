@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileCheck2, RefreshCw, Scale, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { SupplierCreditNoteDocumentActions } from "@/components/SupplierCreditNoteDocumentActions";
@@ -343,38 +343,77 @@ const fieldStyle: React.CSSProperties = {
 };
 
 export function SupplierCreditNoteWorkspace({ onRefresh }: { onRefresh?: () => void | Promise<void> }) {
-  const { user } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canManageFinance = Boolean(user?.roles.some((role) =>
     role === "admin" || role === "manager" || role === "accountant"
   ));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canManageFinance ? "finance" : "denied"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const workspaceRequestRevisionRef = useRef(0);
+  const isCurrentSession = useCallback((scope: string) =>
+    ready && scope === sessionScope && activeSessionScopeRef.current === scope,
+  [ready, sessionScope]);
   const [data, setData] = useState<SupplierCreditNoteWorkspaceData>({ accounts: [], returns: [] });
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const load = useCallback(async () => {
-    if (!canManageFinance) { setLoading(false); return; }
-    setLoading(true); setError("");
-    try {
-      setData(await fetchSupplierCreditNoteWorkspace());
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل مطابقة إشعارات الموردين.");
-    } finally { setLoading(false); }
-  }, [canManageFinance]);
+  // Clear old tenant rows and child operation keys before the next session paints.
+  useLayoutEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    workspaceRequestRevisionRef.current += 1;
+    setData({ accounts: [], returns: [] });
+    setLoading(ready && canManageFinance);
+    setBusy(false);
+    setError("");
+  }, [sessionScope, ready, canManageFinance]);
 
-  useEffect(() => { void load(); }, [load]);
+  const load = useCallback(async () => {
+    const requestRevision = ++workspaceRequestRevisionRef.current;
+    const requestScope = sessionScope;
+    const isCurrentRequest = () =>
+      requestRevision === workspaceRequestRevisionRef.current && isCurrentSession(requestScope);
+    if (!ready || !canManageFinance || !isCurrentSession(requestScope)) {
+      if (requestScope === activeSessionScopeRef.current) setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const result = await fetchSupplierCreditNoteWorkspace();
+      if (isCurrentRequest()) setData(result);
+    } catch (cause) {
+      if (isCurrentRequest()) {
+        setError(cause instanceof Error ? cause.message : "تعذر تحميل مطابقة إشعارات الموردين.");
+      }
+    } finally {
+      if (isCurrentRequest()) setLoading(false);
+    }
+  }, [ready, canManageFinance, sessionScope, isCurrentSession]);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!canManageFinance) { setLoading(false); return; }
+    void load();
+    return () => {
+      workspaceRequestRevisionRef.current += 1;
+    };
+  }, [ready, canManageFinance, load]);
 
   const refreshAll = useCallback(async () => {
+    const requestScope = sessionScope;
+    if (!isCurrentSession(requestScope)) return;
     await load();
-    await onRefresh?.();
-  }, [load, onRefresh]);
+    if (isCurrentSession(requestScope)) await onRefresh?.();
+  }, [load, onRefresh, sessionScope, isCurrentSession]);
 
   const returns = useMemo(
     () => [...data.returns].sort((a, b) => Date.parse(b.postedAt) - Date.parse(a.postedAt)),
     [data.returns],
   );
 
-  if (!canManageFinance) return null;
+  if (!ready || !canManageFinance) return null;
   return (
     <section aria-label="مطابقة إشعارات الموردين" dir="rtl" style={{ display: "grid", gap: 12, marginBlock: 18, minWidth: 0 }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
@@ -394,11 +433,13 @@ export function SupplierCreditNoteWorkspace({ onRefresh }: { onRefresh?: () => v
         <div style={{ display: "grid", gap: 10 }}>
           {returns.map((item) => (
             <CreditNoteReturnCard
-              key={item.returnId}
+              key={sessionScope + ":" + item.returnId}
               item={item}
               accounts={data.accounts}
               busy={busy}
-              onBusyChange={setBusy}
+              onBusyChange={(nextBusy) => {
+                if (isCurrentSession(sessionScope)) setBusy(nextBusy);
+              }}
               onRefresh={refreshAll}
             />
           ))}
