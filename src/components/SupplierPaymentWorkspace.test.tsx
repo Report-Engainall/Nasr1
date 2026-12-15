@@ -287,8 +287,14 @@ describe("supplier payment operational workflow", () => {
 
     render(createElement(SupplierPaymentWorkspace, { accounts, onRefresh: vi.fn(async () => undefined) }));
 
-    const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("وظيفة سداد الموردين غير متاحة في قاعدة البيانات المتصلة");
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert").some((item) =>
+        item.textContent?.includes("وظيفة سداد الموردين غير متاحة في قاعدة البيانات المتصلة")
+      )).toBe(true);
+    });
+    const alert = screen.getAllByRole("alert").find((item) =>
+      item.textContent?.includes("وظيفة سداد الموردين غير متاحة في قاعدة البيانات المتصلة")
+    )!;
     expect(alert).toHaveTextContent("لم تُرسل أي عملية");
     expect(alert).toHaveTextContent("التحقق من نشر الترحيل والعقد المعتمدين");
     expect(alert).not.toHaveTextContent(/Bolt New/i);
