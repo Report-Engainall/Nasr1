@@ -129,6 +129,25 @@ test("customer creates, safely retries and cancels one branch reservation; forei
     const profileId = String(customerRows[0].profile_id);
 
     await signIn(pageA, fixture.customerEmail, fixture.customerPassword);
+
+    // Capture the exact database trigger chain in the disposable PostgreSQL 17
+    // database so an aggregate/batch mismatch can be tied to installed triggers.
+    const reservationTriggerDiagnostics = await sql.unsafe(
+      "select n.nspname as schema_name,c.relname as table_name,t.tgname as trigger_name," +
+      "pg_catalog.pg_get_triggerdef(t.oid,true) as trigger_definition," +
+      "p.proname as function_name,pg_catalog.pg_get_functiondef(p.oid) as function_definition " +
+      "from pg_catalog.pg_trigger t " +
+      "join pg_catalog.pg_class c on c.oid=t.tgrelid " +
+      "join pg_catalog.pg_namespace n on n.oid=c.relnamespace " +
+      "join pg_catalog.pg_proc p on p.oid=t.tgfoid " +
+      "where n.nspname='public' and c.relname=any($1::text[]) and not t.tgisinternal " +
+      "order by c.relname,t.tgname",
+      [["inventory_balances","inventory_batches","inventory_movements","customer_item_reservation_batches","customer_item_reservations"]],
+    );
+    await testInfo.attach("customer-reservation-installed-trigger-chain.json", {
+      body: JSON.stringify(reservationTriggerDiagnostics, null, 2),
+      contentType: "application/json",
+    });
     await pageA.goto("/product/" + fixture.productId);
     const reservationSection = pageA.locator(".sf-detail-reservation");
     await expect(reservationSection.locator("#sf-detail-reservation-title")).toHaveText("حجز الكمية مؤقتاً", { timeout: 30_000 });
