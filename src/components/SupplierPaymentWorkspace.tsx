@@ -577,8 +577,8 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
     } finally { setSaving(false); }
   }
 
-  if (!ready) {
-    return <section dir="rtl" style={panel}><p role="status" style={muted}>جار التحقق من جلسة المستخدم...</p></section>;
+  if (!ready || activeSessionScopeRef.current !== sessionScope) {
+    return <section dir="rtl" style={panel}><p role="status" style={muted}>جار عزل بيانات جلسة الحساب الحالية والتحقق من صلاحيتها...</p></section>;
   }
   if (!canManageFinance) {
     return <section dir="rtl" style={panel}><p style={muted}>سداد الموردين متاح للمحاسب والمدير والمسؤول المخوّلين فقط.</p></section>;
