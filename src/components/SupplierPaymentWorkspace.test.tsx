@@ -331,6 +331,9 @@ describe("supplier payment operational workflow", () => {
     });
     view.rerender(createElement(SupplierPaymentWorkspace, { accounts, onRefresh: vi.fn(async () => undefined) }));
 
+    // The first render after an auth scope change must not paint tenant A data,
+    // even before the reset effect and tenant B read have completed.
+    expect(screen.queryByRole("option", { name: "مورد المؤسسة أ" })).not.toBeInTheDocument();
     await screen.findByRole("option", { name: "مورد المؤسسة ب" });
     expect(screen.queryByRole("option", { name: "مورد المؤسسة أ" })).not.toBeInTheDocument();
 
