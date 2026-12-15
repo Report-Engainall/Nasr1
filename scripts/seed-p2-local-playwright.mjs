@@ -392,32 +392,8 @@ async function main() {
       "on conflict(product_id,tier,min_quantity) do update set price=excluded.price,is_active=true",
       [checkoutProductId],
     );
-    await tx.unsafe(
-      "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
-      "values($1::uuid,$2::uuid,100,0,0) " +
-      "on conflict(product_id,warehouse_id) do update set quantity_on_hand=100,quantity_reserved=0,reorder_point=0",
-      [checkoutProductId, preferredWarehouseId],
-    );
-    const checkoutStock = await tx.unsafe(
-      "select ib.quantity_on_hand::text,ib.quantity_reserved::text,ib.quantity_available::text," +
-      "count(batch.id)::integer as batch_count," +
-      "coalesce(sum(batch.quantity_on_hand-batch.quantity_reserved),0)::text as batch_available " +
-      "from public.inventory_balances ib " +
-      "left join public.inventory_batches batch on batch.organization_id=$3::uuid " +
-      "and batch.product_id=ib.product_id and batch.warehouse_id=ib.warehouse_id " +
-      "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid " +
-      "group by ib.id",
-      [checkoutProductId, preferredWarehouseId, organizationId],
-    );
-    if (checkoutStock.length !== 1 ||
-        Number(checkoutStock[0].quantity_on_hand) !== 100 ||
-        Number(checkoutStock[0].quantity_reserved) !== 0 ||
-        Number(checkoutStock[0].quantity_available) !== 100 ||
-        Number(checkoutStock[0].batch_count) < 1 ||
-        Number(checkoutStock[0].batch_available) !== 100) {
-      throw new Error("The dedicated local checkout fixture must start with 100/0 aggregate stock and a matching FEFO batch ledger.");
-    }
-
+    // The customer catalog reads the customer-assigned branch warehouse, not the
+    // global publication warehouse. Its stock is created after branch assignment below.
     // Reservation uses its own product so FEFO/Onyx acceptance scripts that exercise
     // the shared catalogue product cannot alter branch-reservation stock before Chromium.
     const reservationItemCode = "P2-RES-" + suffix.toUpperCase();
@@ -516,6 +492,34 @@ async function main() {
       ") values($1::uuid,$2::uuid,$3::uuid,true,$4::uuid)",
       [organizationId, customerA.id, reservationBranchId, managerProfileId],
     );
+
+    // Checkout stock belongs to the warehouse actually assigned to this customer.
+    // The global publication warehouse is not the customer's inventory scope.
+    await tx.unsafe(
+      "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
+      "values($1::uuid,$2::uuid,100,0,0) " +
+      "on conflict(product_id,warehouse_id) do update set quantity_on_hand=100,quantity_reserved=0,reorder_point=0",
+      [checkoutProductId, reservationWarehouseId],
+    );
+    const checkoutStock = await tx.unsafe(
+      "select ib.quantity_on_hand::text,ib.quantity_reserved::text,ib.quantity_available::text," +
+      "count(batch.id)::integer as batch_count," +
+      "coalesce(sum(batch.quantity_on_hand-batch.quantity_reserved),0)::text as batch_available " +
+      "from public.inventory_balances ib " +
+      "left join public.inventory_batches batch on batch.organization_id=$3::uuid " +
+      "and batch.product_id=ib.product_id and batch.warehouse_id=ib.warehouse_id " +
+      "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid " +
+      "group by ib.id",
+      [checkoutProductId, reservationWarehouseId, organizationId],
+    );
+    if (checkoutStock.length !== 1 ||
+        Number(checkoutStock[0].quantity_on_hand) !== 100 ||
+        Number(checkoutStock[0].quantity_reserved) !== 0 ||
+        Number(checkoutStock[0].quantity_available) !== 100 ||
+        Number(checkoutStock[0].batch_count) < 1 ||
+        Number(checkoutStock[0].batch_available) !== 100) {
+      throw new Error("The dedicated checkout fixture must have 100/0/100 stock and a matching FEFO batch in the customer's assigned warehouse.");
+    }
     await tx.unsafe(
       "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
       "values($1::uuid,$2::uuid,20,0,0)",
