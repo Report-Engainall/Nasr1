@@ -1,6 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+const CUSTOMER_ADDRESS_DELAY_MS = 11_000;
+
 async function signIn(page: Page, email: string, password: string): Promise<void> {
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "تسجيل الدخول" })).toBeVisible();
@@ -31,15 +33,25 @@ async function openCheckoutFromCart(page: Page): Promise<void> {
   await expect(page.locator('input[placeholder="اسمك الكامل"]')).toBeVisible();
 }
 
-async function fillExactCheckoutPayload(page: Page, customerName: string, phone: string, notes: string): Promise<void> {
+async function fillExactCheckoutPayload(
+  page: Page,
+  customerName: string,
+  phone: string,
+  notes: string,
+  preservePendingAddress = false,
+): Promise<void> {
   await page.locator('input[placeholder="اسمك الكامل"]').fill(customerName);
   await page.locator('input[placeholder="7XX XXX XXX"]').fill(phone);
   await page.locator('input[placeholder="اسم المتجر أو الشركة"]').fill("");
   await page.getByPlaceholder("مثال: PO-2026-001").fill("PO-E2E-2026-001");
   await page.locator("textarea.sf-checkout-notes").fill(notes);
   const address = page.locator("#checkout-delivery-address");
-  await expect(address).toBeEnabled({ timeout: 30_000 });
-  await address.selectOption("");
+  if (preservePendingAddress) {
+    await expect(address).toBeDisabled({ timeout: 30_000 });
+  } else {
+    await expect(address).toBeEnabled({ timeout: 25_000 });
+    await address.selectOption("");
+  }
 }
 
 test("checkout replays one committed order after its success response is lost and the browser reloads", async ({ browser }) => {
@@ -48,9 +60,11 @@ test("checkout replays one committed order after its success response is lost an
   const password = process.env.E2E_PASSWORD;
   const customerName = process.env.E2E_CUSTOMER_NAME?.trim();
   const phone = process.env.E2E_PHONE?.trim();
+  const productId = process.env.E2E_CHECKOUT_PRODUCT_ID?.trim();
   const databaseUrl = process.env.TEST_DATABASE_URL;
-  if (!email || !password || !customerName || customerName.length < 2 || !phone || phone.length < 6 || !databaseUrl) {
-    throw new Error("The dedicated local customer and loopback PostgreSQL fixture are required; do not simulate this proof when absent.");
+  if (!email || !password || !customerName || customerName.length < 2 || !phone || phone.length < 6 ||
+      !productId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId) || !databaseUrl) {
+    throw new Error("The dedicated local customer, isolated checkout product and loopback PostgreSQL fixture are required; do not simulate this proof when absent.");
   }
   if (!["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
     throw new Error("This idempotency proof is restricted to the isolated loopback PostgreSQL fixture.");
@@ -66,9 +80,22 @@ test("checkout replays one committed order after its success response is lost an
 
   try {
     await signIn(page, email, password);
+    let addressReadCount = 0;
+    await page.route("**/rest/v1/customer_addresses*", async (route) => {
+      addressReadCount += 1;
+      if (addressReadCount === 1) {
+        await new Promise((resolve) => setTimeout(resolve, CUSTOMER_ADDRESS_DELAY_MS));
+      }
+      await route.continue();
+    });
     await page.goto("/catalog");
-    const add = page.locator(".sf-add-btn:not(:disabled)").first();
-    await expect(add, "The isolated customer tenant must have an active in-stock product.").toBeVisible({ timeout: 30_000 });
+    // The home latest-products rail can render the same product a second time.
+    // Target only the card in the catalog results section.
+    const productCard = page.locator(`section.sf-products .sf-product-card[data-product-id="${productId}"]`);
+    await expect(productCard, "The dedicated checkout product must appear once in the catalog results.").toHaveCount(1);
+    await expect(productCard).toBeVisible({ timeout: 30_000 });
+    const add = productCard.locator(".sf-add-btn:not(:disabled)");
+    await expect(add, "The dedicated checkout product must be purchasable.").toBeEnabled();
     await add.click();
     await expect(page.locator(".sf-cart-btn").first()).toContainText("1", { timeout: 15_000 });
 
@@ -76,6 +103,9 @@ test("checkout replays one committed order after its success response is lost an
     await expect(page.getByText("تم حفظ سلتك في حسابك؛ ستظهر عند الدخول من جهاز آخر.", { exact: true })).toBeVisible({ timeout: 30_000 });
     await openCheckoutFromCart(page);
     await fillExactCheckoutPayload(page, customerName, phone, notes);
+    // Capture the address while the checkout details form is mounted. The review stage
+    // intentionally hides that field, so reading it after submission would hang the test.
+    const originalAddressId = await page.locator("#checkout-delivery-address").inputValue();
     await page.route("**/rest/v1/rpc/submit_customer_order*", async (route) => {
       submitCalls += 1;
       const body = route.request().postDataJSON() as Record<string, unknown>;
@@ -137,7 +167,8 @@ test("checkout replays one committed order after its success response is lost an
     await page.reload();
     await openCheckoutFromCart(page);
     await expect(page.getByText(/توجد محاولة طلب سابقة لم يصل تأكيدها بعد/)).toBeVisible({ timeout: 30_000 });
-    await fillExactCheckoutPayload(page, customerName, phone, notes);
+    await expect(page.locator("#checkout-delivery-address")).toHaveValue(originalAddressId);
+    await fillExactCheckoutPayload(page, customerName, phone, notes, true);
     const reviewAgain = page.getByRole("button", { name: "مراجعة الطلب والفاتورة", exact: true });
     await expect(reviewAgain, "The restored exact attempt must pass through review again.").toBeEnabled({ timeout: 45_000 });
     await reviewAgain.click();

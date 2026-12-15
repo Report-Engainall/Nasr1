@@ -202,6 +202,16 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
       await signIn(manager, managerEmail, managerPassword);
       await manager.goto("/admin/stock-count");
       await expect(manager.getByRole("heading", { name: "الجرد الفعلي" })).toBeVisible();
+      // The page defaults to the first active warehouse, which may be a different
+      // branch/warehouse outside this manager's explicit assignment. Select the exact
+      // assigned warehouse used by the authoritative PostgreSQL balance fixture.
+      const assignedWarehouseId = requiredEnv("E2E_PURCHASE_WAREHOUSE_ID");
+      const warehousePicker = manager.getByLabel("المستودع النشط");
+      await expect(warehousePicker).toBeVisible();
+      await expect(warehousePicker.locator(`option[value="${assignedWarehouseId}"]`))
+        .toBeAttached({ timeout: 20_000 });
+      await warehousePicker.selectOption(assignedWarehouseId);
+      await expect(warehousePicker).toHaveValue(assignedWarehouseId);
       await expect(manager.getByText("لا تتوفر لهذه العضوية صلاحية تسوية أرصدة هذا المستودع. اطلب من مسؤول المؤسسة مراجعة الصلاحية ونطاق المستودع.")).toBeVisible();
       await expect(manager.getByRole("region", { name: "صلاحية تسوية رصيد الصنف" })).toBeVisible();
       await expect(manager.getByRole("region", { name: "صلاحية تسوية رصيد الصنف" })).toContainText("لا تتوفر لهذه العضوية صلاحية تسوية أرصدة هذا المستودع. اطلب من مسؤول المؤسسة مراجعة الصلاحية ونطاق المستودع.");
@@ -264,12 +274,22 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
       const countTable = manager.getByRole("table").filter({
         has: manager.getByRole("columnheader", { name: "العد الفعلي", exact: true }),
       });
-      const firstRow = countTable.locator("tbody tr").first();
-      const itemCode = (await firstRow.locator("td").nth(0).innerText()).trim();
-      const itemName = (await firstRow.locator("td").nth(1).innerText()).trim();
+      const exportedTargetRows = countTable.locator("tbody tr").filter({
+        hasText: "P2-LOCAL-E2E-001",
+      });
+      await expect(exportedTargetRows, "The exported count must be checked against the same stable item_code that was counted.").toHaveCount(1);
+      const exportedTargetRow = exportedTargetRows.first();
+      const itemCode = (await exportedTargetRow.locator("td").nth(0).innerText()).trim();
+      const itemName = (await exportedTargetRow.locator("td").nth(1).innerText()).trim();
+      expect(itemCode).toBe("P2-LOCAL-E2E-001");
       expect(detailsXml).toContain(itemCode);
       expect(detailsXml).toContain(itemName);
-      expect(detailsXml).toContain('<c r="F2" t="n"><v>99</v></c>');
+      const exportedRows = Array.from(detailsXml.matchAll(/<row r="(\d+)">([\s\S]*?)<\/row>/g));
+      const matchingWorkbookRow = exportedRows.find((match) => match[2].includes(itemCode));
+      if (!matchingWorkbookRow) throw new Error("The downloaded XLSX omitted the counted product row.");
+      expect(matchingWorkbookRow[2]).toContain(
+        `<c r="F${matchingWorkbookRow[1]}" t="n"><v>99</v></c>`,
+      );
       const exportedXml = workbookXml + "\n" + summaryXml + "\n" + detailsXml;
       expect(exportedXml).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
       expect(exportedXml).not.toMatch(/<f(?:\s|>)/i);
