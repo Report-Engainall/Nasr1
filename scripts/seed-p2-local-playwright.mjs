@@ -26,6 +26,8 @@ if (
 const organizationId = "a0000000-0000-0000-0000-000000000001";
 const foreignOrganizationId = "a1111111-1111-4111-8111-111111111111";
 const productId = "a1000000-0000-0000-0000-000000000001";
+const checkoutProductId = randomUUID();
+const reservationProductId = randomUUID();
 const foreignProductId = "a1000000-0000-0000-0000-000000000002";
 const preferredWarehouseId = "d0000000-0000-0000-0000-000000000001";
 const runKey = (process.env.GITHUB_RUN_ID || "local") + "-" + randomUUID().slice(0, 8);
@@ -57,6 +59,8 @@ const expiredInvitationToken = randomUUID().replaceAll("-", "") + randomUUID().r
 const expiredInvitationId = randomUUID();
 const returnOrderId = randomUUID();
 const returnOrderNumber = "P2-RET-" + runKey.replaceAll("-", "").slice(-12).toUpperCase();
+const shoppingListOrderId = randomUUID();
+const shoppingListOrderNumber = "P2-SL-" + runKey.replaceAll("-", "").slice(-12).toUpperCase();
 const returnInvoiceNumber = "INV-" + returnOrderNumber;
 const returnItemName = "P2 Playwright Return Item";
 const amendmentOrderId = randomUUID();
@@ -75,6 +79,7 @@ let purchaseSupplierCode = "";
 let purchaseSupplierName = "";
 let purchaseWarehouse = null;
 let purchaseProduct = null;
+let customerCatalogContextWarehouseId = "";
 
 const db = postgres(connectionString, { max: 2, prepare: false, idle_timeout: 5 });
 
@@ -95,6 +100,44 @@ async function signInLocal(email, password, expectedUserId) {
     throw new Error("Local Supabase administrator JWT is missing the expected session identity.");
   }
   return claims;
+}
+
+async function signInLocalAccessToken(email, password, expectedUserId) {
+  const response = await fetch(new URL("/auth/v1/token?grant_type=password", api), {
+    method: "POST",
+    headers: { apikey: publishableKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || typeof body?.access_token !== "string") {
+    throw new Error("The local customer session could not be established for tenant-context fixture verification (HTTP " + response.status + ").");
+  }
+  const parts = body.access_token.split(".");
+  if (parts.length !== 3) {
+    throw new Error("Local Supabase issued a malformed customer JWT during fixture verification.");
+  }
+  const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  if (claims.sub !== expectedUserId || typeof claims.session_id !== "string") {
+    throw new Error("The local customer JWT does not match the expected isolated customer identity.");
+  }
+  return body.access_token;
+}
+
+async function callCustomerRpc(accessToken, functionName, parameters) {
+  const response = await fetch(new URL("/rest/v1/rpc/" + functionName, api), {
+    method: "POST",
+    headers: {
+      apikey: publishableKey,
+      Authorization: "Bearer " + accessToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parameters),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("The isolated customer RPC " + functionName + " failed during fixture verification (HTTP " + response.status + ").");
+  }
+  return payload;
 }
 
 async function createConfirmedUser(email, password, fullName) {
@@ -144,6 +187,11 @@ async function main() {
   let returnReceivableAccountId;
   let returnRevenueAccountId;
   const suffix = runKey.replaceAll("-", "").slice(-12);
+  const reservationBranchId = randomUUID();
+  const reservationWarehouseId = randomUUID();
+  const reservationBranchName = "ZZ P2 Local E2E Reservation Branch " + suffix.toUpperCase();
+  const reservationBranchCode = "P2RSV" + suffix.toUpperCase();
+  const reservationWarehouseCode = "P2RSVW" + suffix.toUpperCase();
 
   await db.begin(async (rawTransaction) => {
     // Preserve the original SQL failure while identifying the exact fixture statement.
@@ -356,6 +404,61 @@ async function main() {
     }
     purchaseProduct = product[0];
 
+    // Checkout owns a dedicated sellable product. FEFO/stock-count acceptance
+    // deliberately consumes the legacy E2E_PRODUCT_ID fixture; the browser order
+    // journey must not depend on that mutable inventory ledger.
+    const checkoutItemCode = "P2-CHECKOUT-" + suffix.toUpperCase();
+    await tx.unsafe(
+      "insert into public.products(" +
+      "id,organization_id,category_id,name,item_code,barcode,description,unit,base_price,cost_price,min_stock,status,min_order_quantity,order_quantity_multiple" +
+      ") values($1::uuid,$2::uuid,NULL,'P2 Local E2E Checkout Product',$3,NULL," +
+      "'Dedicated checkout and lost-ack browser acceptance product','carton',38500,0,0,'active',1,1) " +
+      "on conflict(id) do nothing",
+      [checkoutProductId, organizationId, checkoutItemCode],
+    );
+    const checkoutProduct = await tx.unsafe(
+      "select id,organization_id,item_code,name,unit,status,min_order_quantity,order_quantity_multiple " +
+      "from public.products where id=$1::uuid and organization_id=$2::uuid " +
+      "and item_code=$3::text and status='active' and min_order_quantity=1 and order_quantity_multiple=1",
+      [checkoutProductId, organizationId, checkoutItemCode],
+    );
+    if (checkoutProduct.length !== 1) {
+      throw new Error("The dedicated local checkout product fixture is missing, inactive, or outside the verified tenant.");
+    }
+    await tx.unsafe(
+      "insert into public.product_prices(product_id,tier,price,min_quantity,is_active) values " +
+      "($1::uuid,'retail',38500,1,true),($1::uuid,'wholesale',37000,1,true),($1::uuid,'vip',35500,1,true) " +
+      "on conflict(product_id,tier,min_quantity) do update set price=excluded.price,is_active=true",
+      [checkoutProductId],
+    );
+    // The customer catalog reads the customer-assigned branch warehouse, not the
+    // global publication warehouse. Its stock is created after branch assignment below.
+    // Reservation uses its own product so FEFO/Onyx acceptance scripts that exercise
+    // the shared catalogue product cannot alter branch-reservation stock before Chromium.
+    const reservationItemCode = "P2-RES-" + suffix.toUpperCase();
+    await tx.unsafe(
+      "insert into public.products(" +
+      "id,organization_id,category_id,name,item_code,barcode,description,unit,base_price,cost_price,min_stock,status" +
+      ") values($1::uuid,$2::uuid,NULL,'P2 Local E2E Reservation Product',$3,NULL," +
+      "'Isolated product for customer branch reservation acceptance','carton',38500,0,0,'active') " +
+      "on conflict(id) do nothing",
+      [reservationProductId, organizationId, reservationItemCode],
+    );
+    const reservationProduct = await tx.unsafe(
+      "select id,organization_id,item_code,name,unit,status from public.products " +
+      "where id=$1::uuid and organization_id=$2::uuid and item_code=$3::text and status='active'",
+      [reservationProductId, organizationId, reservationItemCode],
+    );
+    if (reservationProduct.length !== 1) {
+      throw new Error("The isolated customer reservation product fixture is missing, inactive or tenant-mismatched.");
+    }
+    await tx.unsafe(
+      "insert into public.product_prices(product_id,tier,price,min_quantity,is_active) values " +
+      "($1::uuid,'retail',38500,1,true),($1::uuid,'wholesale',37000,10,true),($1::uuid,'vip',35500,20,true) " +
+      "on conflict(product_id,tier,min_quantity) do update set price=excluded.price,is_active=true",
+      [reservationProductId],
+    );
+
     await tx.unsafe(
       "insert into public.products(" +
       "id,organization_id,category_id,name,item_code,barcode,description,unit,base_price,cost_price,min_stock,status" +
@@ -404,6 +507,133 @@ async function main() {
       [productId, warehouses[0].id, unassignedWarehouseIds[0], unassignedWarehouseIds[1]],
     );
 
+    // Local-only assigned branch/warehouse, active hold policy and FEFO-backed stock
+    // prove the customer reservation UI against the real RPC without touching production.
+    await tx.unsafe(
+      "insert into public.branches(id,organization_id,name,code,is_active) " +
+      "values($1::uuid,$2::uuid,$3,$4,true)",
+      [reservationBranchId, organizationId, reservationBranchName, reservationBranchCode],
+    );
+    await tx.unsafe(
+      "insert into public.warehouses(id,organization_id,branch_id,name,code,is_active) " +
+      "values($1::uuid,$2::uuid,$3::uuid,$4,$5,true)",
+      [reservationWarehouseId, organizationId, reservationBranchId, reservationBranchName + " Warehouse", reservationWarehouseCode],
+    );
+    // Resolve only after every warehouse fixture has been inserted. PostgreSQL
+    // transaction_timestamp() is stable for the whole transaction, so warehouses
+    // created later can still sort first by id in get_current_tenant_context().
+    const customerCatalogContextRows = await tx.unsafe(
+      "select id::text,organization_id::text from public.warehouses " +
+      "where organization_id=$1::uuid and is_active=true order by created_at asc,id asc limit 1",
+      [organizationId],
+    );
+    if (customerCatalogContextRows.length !== 1 ||
+        customerCatalogContextRows[0].organization_id !== organizationId) {
+      throw new Error("The authenticated customer catalogue context warehouse could not be resolved safely.");
+    }
+    customerCatalogContextWarehouseId = customerCatalogContextRows[0].id;
+
+    await tx.unsafe(
+      "insert into public.customer_item_reservation_policies(" +
+      "organization_id,branch_id,is_enabled,hold_duration_minutes,policy_revision,updated_by_profile_id" +
+      ") values($1::uuid,$2::uuid,true,30,1,$3::uuid)",
+      [organizationId, reservationBranchId, managerProfileId],
+    );
+    await tx.unsafe(
+      "insert into public.customer_item_reservation_branch_access(" +
+      "organization_id,customer_id,branch_id,is_enabled,assigned_by_profile_id" +
+      ") values($1::uuid,$2::uuid,$3::uuid,true,$4::uuid)",
+      [organizationId, customerA.id, reservationBranchId, managerProfileId],
+    );
+
+    // Checkout catalogue stock belongs to the warehouse selected by the same
+    // deterministic server context used by get_current_tenant_context().
+    // Keep it separate from the 20-unit branch-reservation fixture below.
+    await tx.unsafe(
+      "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
+      "values($1::uuid,$2::uuid,100,0,0) " +
+      "on conflict(product_id,warehouse_id) do update set quantity_on_hand=100,quantity_reserved=0,reorder_point=0",
+      [checkoutProductId, customerCatalogContextWarehouseId],
+    );
+    const checkoutStock = await tx.unsafe(
+      "select ib.quantity_on_hand::text,ib.quantity_reserved::text,ib.quantity_available::text," +
+      "count(batch.id)::integer as batch_count," +
+      "coalesce(sum(batch.quantity_on_hand-batch.quantity_reserved),0)::text as batch_available " +
+      "from public.inventory_balances ib " +
+      "left join public.inventory_batches batch on batch.organization_id=$3::uuid " +
+      "and batch.product_id=ib.product_id and batch.warehouse_id=ib.warehouse_id " +
+      "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid " +
+      "group by ib.id",
+      [checkoutProductId, customerCatalogContextWarehouseId, organizationId],
+    );
+    if (checkoutStock.length !== 1 ||
+        Number(checkoutStock[0].quantity_on_hand) !== 100 ||
+        Number(checkoutStock[0].quantity_reserved) !== 0 ||
+        Number(checkoutStock[0].quantity_available) !== 100 ||
+        Number(checkoutStock[0].batch_count) < 1 ||
+        Number(checkoutStock[0].batch_available) !== 100) {
+      throw new Error("The dedicated checkout fixture must have 100/0/100 stock and a matching FEFO batch in the authenticated catalogue context warehouse.");
+    }
+    await tx.unsafe(
+      "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
+      "values($1::uuid,$2::uuid,20,0,0)",
+      [reservationProductId, reservationWarehouseId],
+    );
+    const reservationFixtureRows = await tx.unsafe(
+      "select b.id::text as branch_id,w.id::text as warehouse_id,p.id::text as product_id," +
+      "c.id::text as customer_id,bal.quantity_on_hand::text as quantity_on_hand," +
+      "bal.quantity_reserved::text as quantity_reserved," +
+      "count(l.id) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date))::integer as eligible_batch_count," +
+      "coalesce(sum(l.quantity_available) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date)),0)::text as lot_quantity_available," +
+      "coalesce(sum(l.quantity_on_hand),0)::text as lot_quantity_on_hand," +
+      "coalesce(sum(l.quantity_reserved),0)::text as lot_quantity_reserved " +
+      "from public.branches b " +
+      "join public.warehouses w on w.branch_id=b.id and w.organization_id=b.organization_id " +
+      "join public.products p on p.id=$3::uuid and p.organization_id=b.organization_id " +
+      "join public.customers c on c.id=$4::uuid and c.organization_id=b.organization_id " +
+      "join public.inventory_balances bal on bal.product_id=p.id and bal.warehouse_id=w.id " +
+      "left join public.inventory_batches l on l.product_id=p.id and l.warehouse_id=w.id " +
+      "where b.id=$1::uuid and b.organization_id=$2::uuid and b.is_active and w.is_active " +
+      "and b.code=$5::text and w.code=$6::text " +
+      "group by b.id,w.id,p.id,c.id,bal.id",
+      [reservationBranchId, organizationId, reservationProductId, customerA.id, reservationBranchCode, reservationWarehouseCode],
+    );
+    const reservationPolicyRows = await tx.unsafe(
+      "select is_enabled,hold_duration_minutes from public.customer_item_reservation_policies " +
+      "where organization_id=$1::uuid and branch_id=$2::uuid",
+      [organizationId, reservationBranchId],
+    );
+    const reservationAccessRows = await tx.unsafe(
+      "select is_enabled from public.customer_item_reservation_branch_access " +
+      "where organization_id=$1::uuid and customer_id=$2::uuid and branch_id=$3::uuid",
+      [organizationId, customerA.id, reservationBranchId],
+    );
+    const reservationHistoryRows = await tx.unsafe(
+      "select count(*)::integer as reservation_count,count(*) filter (where status='active')::integer as active_reservation_count " +
+      "from public.customer_item_reservations where organization_id=$1::uuid and customer_id=$2::uuid and branch_id=$3::uuid and product_id=$4::uuid",
+      [organizationId, customerA.id, reservationBranchId, reservationProductId],
+    );
+    const reservationAllocationRows = await tx.unsafe(
+      "select count(*)::integer as allocation_count from public.customer_item_reservation_batches " +
+      "where organization_id=$1::uuid and product_id=$2::uuid and warehouse_id=$3::uuid",
+      [organizationId, reservationProductId, reservationWarehouseId],
+    );
+    if (reservationFixtureRows.length !== 1 ||
+        Number(reservationFixtureRows[0].quantity_on_hand) !== 20 ||
+        Number(reservationFixtureRows[0].quantity_reserved) !== 0 ||
+        Number(reservationFixtureRows[0].eligible_batch_count) < 1 ||
+        Number(reservationFixtureRows[0].lot_quantity_available) !== 20 ||
+        Number(reservationFixtureRows[0].lot_quantity_on_hand) !== 20 ||
+        Number(reservationFixtureRows[0].lot_quantity_reserved) !== 0 ||
+        reservationPolicyRows.length !== 1 || reservationPolicyRows[0].is_enabled !== true ||
+        Number(reservationPolicyRows[0].hold_duration_minutes) !== 30 ||
+        reservationAccessRows.length !== 1 || reservationAccessRows[0].is_enabled !== true ||
+        reservationHistoryRows.length !== 1 || Number(reservationHistoryRows[0].reservation_count) !== 0 ||
+        Number(reservationHistoryRows[0].active_reservation_count) !== 0 ||
+        reservationAllocationRows.length !== 1 || Number(reservationAllocationRows[0].allocation_count) !== 0) {
+      throw new Error("The dedicated local customer reservation branch, policy, assignment or batch-backed stock fixture is invalid.");
+    }
+
     // A tenant-scoped supplier fixture is required by the actual purchase-order RPC.
     // The order itself is deliberately created by the manager through the browser UI.
     purchaseSupplierCode = "P2PO" + suffix.toUpperCase();
@@ -448,6 +678,22 @@ async function main() {
     if (returnOrderItemRows.length !== 1) {
       throw new Error("The isolated customer return order line could not be created.");
     }
+    // A separate delivered order with an unchanged current base unit supports
+    // the customer order -> shopping-list Chromium replay/conflict/tenant proof.
+    const shoppingListOrderRows = await tx.unsafe(
+      "insert into public.orders(id,organization_id,customer_id,order_number,status,total_amount,total_items,notes,created_by) " +
+      "values($1::uuid,$2::uuid,$3::uuid,$4,'delivered',77000,2,'Isolated P2 customer shopping-list replay acceptance',$5::uuid) returning id",
+      [shoppingListOrderId, organizationId, returnCustomerId, shoppingListOrderNumber, profileAId],
+    );
+    const shoppingListOrderItemRows = await tx.unsafe(
+      "insert into public.order_items(order_id,product_id,item_code,product_name_snapshot,unit_snapshot,quantity,requested_quantity,approved_quantity,unit_price_snapshot,discount_snapshot,line_total) " +
+      "values($1::uuid,$2::uuid,'P2-SL-001','P2 Local E2E Shopping List Item','carton',2,2,2,38500,0,77000) returning id",
+      [shoppingListOrderId, productId],
+    );
+    if (shoppingListOrderRows.length !== 1 || shoppingListOrderItemRows.length !== 1) {
+      throw new Error("The isolated customer shopping-list source-order fixture is incomplete.");
+    }
+
     // This returned, unreserved order isolates the customer amendment replay path.
     const amendmentOrderRows = await tx.unsafe(
       "insert into public.orders(id,organization_id,customer_id,order_number,status,total_amount,total_items,notes,created_by) " +
@@ -576,6 +822,38 @@ async function main() {
     }
   });
 
+  // Verify against the exact authenticated RPCs used by the storefront, not only
+  // against fixture SQL. This catches a default-warehouse mismatch before Chromium.
+  const customerAccessToken = await signInLocalAccessToken(emailA, passwordA, userAId);
+  const customerTenantContext = await callCustomerRpc(customerAccessToken, "get_current_tenant_context", {});
+  if (
+    customerTenantContext?.organization_id !== organizationId ||
+    customerTenantContext?.warehouse_id !== customerCatalogContextWarehouseId
+  ) {
+    throw new Error("The actual authenticated customer tenant context does not match the post-fixture warehouse selection.");
+  }
+  const customerCatalog = await callCustomerRpc(customerAccessToken, "get_storefront_catalog_page", {
+    p_search: "",
+    p_category_id: null,
+    p_page: 1,
+    p_page_size: 100,
+    p_available_only: false,
+    p_brand_id: null,
+    p_unit: null,
+    p_price_displayable_only: false,
+    p_product_id: null,
+  });
+  const checkoutCatalogItem = Array.isArray(customerCatalog?.items)
+    ? customerCatalog.items.find((item) => item?.id === checkoutProductId)
+    : null;
+  if (
+    !checkoutCatalogItem ||
+    checkoutCatalogItem.inventory?.product_id !== checkoutProductId ||
+    Number(checkoutCatalogItem.inventory?.quantity_available) !== 100
+  ) {
+    throw new Error("The actual authenticated storefront catalog RPC does not expose the dedicated checkout fixture with its verified 100 available units.");
+  }
+
   const configuredTenant = await db.unsafe(
     "select public.public_storefront_organization_id() as organization_id, " +
     "public.public_storefront_warehouse_id() as warehouse_id",
@@ -605,6 +883,12 @@ async function main() {
     "E2E_STAFF_EMAIL=" + staffEmail,
     "E2E_STAFF_PASSWORD=" + staffPassword,
     "E2E_PRODUCT_ID=" + productId,
+    "E2E_CHECKOUT_PRODUCT_ID=" + checkoutProductId,
+    "E2E_CATALOG_CONTEXT_WAREHOUSE_ID=" + customerCatalogContextWarehouseId,
+    "E2E_RESERVATION_PRODUCT_ID=" + reservationProductId,
+  "E2E_RESERVATION_BRANCH_ID=" + reservationBranchId,
+    "E2E_RESERVATION_BRANCH_NAME=" + reservationBranchName,
+    "E2E_RESERVATION_WAREHOUSE_ID=" + reservationWarehouseId,
     "E2E_FOREIGN_PRODUCT_ID=" + foreignProductId,
     "E2E_DEVICE_ADMIN_EMAIL=" + adminEmail,
     "E2E_DEVICE_ADMIN_PASSWORD=" + adminPassword,
@@ -624,6 +908,8 @@ async function main() {
     "E2E_EXPIRED_COMPANY_INVITATION_ID=" + expiredInvitationId,
     "E2E_RETURN_ORDER_ID=" + returnOrderId,
     "E2E_RETURN_ORDER_NUMBER=" + returnOrderNumber,
+    "E2E_SHOPPING_LIST_ORDER_ID=" + shoppingListOrderId,
+    "E2E_SHOPPING_LIST_ORDER_NUMBER=" + shoppingListOrderNumber,
     "E2E_AMENDMENT_ORDER_ID=" + amendmentOrderId,
     "E2E_AMENDMENT_ITEM_ID=" + amendmentOrderItemId,
     "E2E_MULTI_RECEIPT_INVOICE_A_NUMBER=" + multiReceiptInvoiceANumber,

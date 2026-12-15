@@ -178,8 +178,8 @@ jobs:
             echo "::warning::Package cache returned HTTP 429; retrying after ${delay}s (attempt ${attempt}/3)."
             sleep "$delay"
           done
-      - name: Run customer device, service-case and loyalty focused Vitest acceptance
-        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts src/components/CustomerLoyaltyWalletPage.test.tsx src/lib/customer-loyalty-wallet-export.test.ts src/components/StorefrontCustomerNav.test.tsx src/components/StorefrontCustomerHub.test.tsx src/components/CustomerRouteShell.test.tsx
+      - name: Run customer device, service-case, loyalty and order-flow focused Vitest acceptance
+        run: bunx vitest run src/lib/customer-my-devices-export.test.ts src/components/CustomerMyDevicesPage.test.tsx src/components/CustomerServicePortal.test.tsx src/lib/customer-asset-service-request.test.ts src/lib/customer-service-portal.asset-service.test.ts src/components/CustomerLoyaltyWalletPage.test.tsx src/lib/customer-loyalty-wallet-export.test.ts src/components/CustomerOrderShipments.test.tsx src/lib/customer-checkout-address-state.test.ts src/lib/storefront-return-path.test.ts src/components/CustomerItemReservations.test.tsx src/components/CustomerOrderReservationLink.test.tsx src/lib/customer-item-reservations.test.ts src/components/Storefront.buy-now.test.tsx src/components/StorefrontCustomerNav.test.tsx src/components/StorefrontCustomerHub.test.tsx src/components/CustomerRouteShell.test.tsx src/components/AdminCustomer360.interaction-history.test.tsx src/lib/api.customer-interaction-history-page.test.ts
       - name: Install pinned Playwright runner outside the project lockfile
         shell: bash
         run: |
@@ -770,40 +770,58 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/customer-asset-service-request.spec.ts"
+      - name: Prove customer order-to-shopping-list save, lost-response replay, payload conflict and tenant denial in Chromium
+        timeout-minutes: 8
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/customer-order-shopping-list-replay.spec.ts"
+      - name: Prove customer reservation lost-ack replay, batch allocation and foreign-tenant denial in Chromium
+        timeout-minutes: 8
+        env:
+          E2E_BASE_URL: http://127.0.0.1:4173
+          E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/customer-item-reservation-replay.spec.ts"
       - name: Run finance document and operational-task print acceptance in Chromium
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/finance-task-print.spec.ts"
+      # Independent acceptance suites must still run after a preceding test fails.
+      # This does not mask failures: any failed step keeps the complete job red.
       - name: Run customer-manager authorization, financial privacy and audit acceptance in Chromium
+        if: ${{ !cancelled() }}
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/customer-manager-authorization.spec.ts"
       - name: Seed P1 local device-session fixtures when the session acceptance suite is present
-        if: ${{ hashFiles('e2e/device-session-management.spec.ts') != '' && hashFiles('scripts/seed-p1-device-session-playwright.mjs') != '' }}
+        if: ${{ !cancelled() && hashFiles('e2e/device-session-management.spec.ts') != '' && hashFiles('scripts/seed-p1-device-session-playwright.mjs') != '' }}
         env:
           GITHUB_RUN_ID: ${{ github.run_id }}
         run: node scripts/seed-p1-device-session-playwright.mjs
       - name: Run central device-session authorization and immediate-revocation Chromium acceptance
-        if: ${{ hashFiles('e2e/device-session-management.spec.ts') != '' && hashFiles('scripts/seed-p1-device-session-playwright.mjs') != '' }}
+        if: ${{ !cancelled() && hashFiles('e2e/device-session-management.spec.ts') != '' && hashFiles('scripts/seed-p1-device-session-playwright.mjs') != '' }}
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/device-session-management.spec.ts"
       - name: Prove manager edits and reloads all four product prices in Chromium
+        if: ${{ !cancelled() }}
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
           E2E_PROOF_PATH: ${{ runner.temp }}/admin-product-tier-price-editor-browser-proof.json
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-product-price-edit.spec.ts"
       - name: Prove manager product-image primary/gallery upload, retry, limits and tenant isolation in Chromium
+        if: ${{ !cancelled() }}
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
           PRODUCT_IMAGE_UI_PROOF_PATH: ${{ runner.temp }}/product-image-ui-browser-proof.json
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/product-image-upload-admin.spec.ts"
       - name: Test admin access matrix responsive coverage and admin-only visibility
+        if: ${{ !cancelled() }}
         timeout-minutes: 8
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
@@ -811,6 +829,7 @@ jobs:
           E2E_PROOF_PATH: ${{ runner.temp }}/admin-access-matrix-browser-proof.json
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-access-matrix-browser.spec.ts"
       - name: Test category roles, price and stock privacy, search, history and archive lifecycle in Chromium
+        if: ${{ !cancelled() }}
         timeout-minutes: 8
         env:
           E2E_BASE_URL: http://127.0.0.1:4173
@@ -819,12 +838,15 @@ jobs:
           TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-category-tree.spec.ts"
       - name: Test AI prompt lifecycle, four-eyes, tenant isolation and append-only audit
+        if: ${{ !cancelled() }}
         run: node scripts/test-ai-prompt-governance.mjs
       # This acceptance creates a second legitimate receipt for the shared E2E customer.
       # Keep it after the finance-print browser journey; do not weaken the browser's single-receipt retry assertion.
       - name: Test APP_ONLY, ONYX and MUTAKAMEL customer financial source cutovers, Maker/Checker and no-ledger-fallback on PostgreSQL 17
+        if: ${{ !cancelled() }}
         run: node scripts/test-customer-financial-source-routing.mjs
       - name: Verify exact-SHA Chromium and Storage acceptance proofs
+        if: ${{ !cancelled() }}
         env:
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
           TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
