@@ -18,6 +18,15 @@ const STATUS_LABELS: Record<CustomerReservationStatus, string> = {
   converted: "مرتبط بطلب",
 };
 
+function errorMessage(cause: unknown, fallback: string): string {
+  if (cause instanceof Error && cause.message.trim()) return cause.message;
+  if (cause && typeof cause === "object" && "message" in cause) {
+    const message = (cause as { message?: unknown }).message;
+    if (typeof message === "string" && message.trim()) return message;
+  }
+  return fallback;
+}
+
 function formatDate(value: string): string {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return "غير متاح";
@@ -132,7 +141,7 @@ function CustomerItemReservationsWorkspace() {
         setAsOf(snapshot.asOf);
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "تعذر تحميل حجوزات حسابك.");
+        if (active) setError(errorMessage(cause, "تعذر تحميل حجوزات حسابك."));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -162,7 +171,7 @@ function CustomerItemReservationsWorkspace() {
     } catch (cause: unknown) {
       // Preserve the key after an ambiguous failure so a retry cannot release stock twice.
       setFailedCancelId(reservationId);
-      setActionError(cause instanceof Error ? cause.message : "تعذر تأكيد إلغاء الحجز؛ أعد المحاولة.");
+      setActionError(errorMessage(cause, "تعذر تأكيد إلغاء الحجز؛ أعد المحاولة."));
     } finally {
       setBusyId("");
     }
