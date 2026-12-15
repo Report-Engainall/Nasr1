@@ -1,6 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 import postgres from "postgres";
 
+// This test writes an append-only reservation and immutable FEFO allocation into the
+// shared disposable DB. A Playwright whole-test retry would reuse that committed fixture
+// and create a second reservation. The scenario below already tests the real same-key
+// application retry after a deliberately lost acknowledgement, so framework retries are
+// disabled for this DB-mutating test unless the fixture is recreated per attempt.
+test.describe.configure({ retries: 0 });
+
 const ORGANIZATION_A = "a0000000-0000-0000-0000-000000000001";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
