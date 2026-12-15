@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupplierQuote } from "@/lib/supplier-quotes";
@@ -93,9 +93,9 @@ describe("supplier quote workspace session isolation", () => {
     expect(screen.queryByText("Q-A")).not.toBeInTheDocument();
     await waitFor(() => expect(mocks.fetchQuotes).toHaveBeenCalledTimes(3));
 
-    tenantB.resolve([quote("B")]);
+    await act(async () => { tenantB.resolve([quote("B")]); await tenantB.promise; });
     expect(await screen.findByText("Q-B")).toBeInTheDocument();
-    lateA.resolve([quote("A delayed")]);
+    await act(async () => { lateA.resolve([quote("A delayed")]); await lateA.promise; });
     await waitFor(() => expect(screen.queryByText("Q-A delayed")).not.toBeInTheDocument());
     expect(screen.getByText("Q-B")).toBeInTheDocument();
   });
