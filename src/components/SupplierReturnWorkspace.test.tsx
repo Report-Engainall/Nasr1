@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupplierReturnWorkspaceData } from "@/lib/supplier-returns";
@@ -79,9 +79,9 @@ describe("supplier return workspace session isolation", () => {
     expect(screen.queryByText("RET-A")).not.toBeInTheDocument();
     await waitFor(() => expect(mocks.fetchReturns).toHaveBeenCalledTimes(3));
 
-    tenantB.resolve(workspace("RET-B"));
+    await act(async () => { tenantB.resolve(workspace("RET-B")); await tenantB.promise; });
     expect(await screen.findByText("RET-B")).toBeInTheDocument();
-    lateA.resolve(workspace("RET-A delayed"));
+    await act(async () => { lateA.resolve(workspace("RET-A delayed")); await lateA.promise; });
     await waitFor(() => expect(screen.queryByText("RET-A delayed")).not.toBeInTheDocument());
     expect(screen.getByText("RET-B")).toBeInTheDocument();
   });
