@@ -125,11 +125,14 @@ function explainUnavailable(error: unknown): string {
 }
 
 export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
-  const { user, ready } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canManageFinance = Boolean(user?.roles.some((role) =>
     role === "admin" || role === "manager" || role === "accountant"
   ));
   const canVoid = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canManageFinance ? "finance" : "read-only"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const workspaceRequestRevisionRef = useRef(0);
 
   const [payload, setPayload] = useState<SupplierPaymentWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
@@ -159,6 +162,35 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
   const pendingEvidence = useRef<Record<string, PaymentFingerprint>>({});
   const pendingJournal = useRef<Record<string, string>>({});
 
+  // A user/profile/auth revision change is a hard boundary for tenant-scoped finance state.
+  // Invalidate in-flight reads and discard all local drafts before the next session loads.
+  useEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    workspaceRequestRevisionRef.current += 1;
+    pendingPayment.current = null;
+    pendingEvidence.current = {};
+    pendingJournal.current = {};
+    setPayload(null);
+    setLoading(ready && canManageFinance);
+    setError("");
+    setNotice("");
+    setSupplierId("");
+    setCurrencyCode("");
+    setReceiptPage(0);
+    setPaymentReference("");
+    setAllocationValues({});
+    setSettlementAccountMappingId("");
+    setPayableAccountId("");
+    setShowAccountSetup(false);
+    setSetupAccountId("");
+    setSetupName("");
+    setEvidenceDrafts({});
+    setVoidReasons({});
+    setShowVoids(false);
+    setPrintDocument(null);
+  }, [sessionScope, ready, canManageFinance]);
+
   const readWorkspace = useCallback(async (overrides?: {
     supplierId?: string | null;
     currency?: string | null;
@@ -182,25 +214,33 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
     currency?: string | null;
     offset?: number;
   }): Promise<SupplierPaymentWorkspace> => {
+    const requestRevision = ++workspaceRequestRevisionRef.current;
+    const requestSessionScope = sessionScope;
+    const isCurrentRequest = () =>
+      requestRevision === workspaceRequestRevisionRef.current &&
+      requestSessionScope === activeSessionScopeRef.current;
     setLoading(true);
     setError("");
     try {
       const result = await readWorkspace(overrides);
-      setPayload(result);
+      if (isCurrentRequest()) setPayload(result);
       return result;
     } catch (cause) {
       const message = explainUnavailable(cause);
-      setError(message);
+      if (isCurrentRequest()) setError(message);
       throw new Error(message);
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
-  }, [readWorkspace]);
+  }, [readWorkspace, sessionScope]);
 
   useEffect(() => {
     if (!ready) return;
     if (!canManageFinance) { setLoading(false); return; }
     void reload().catch(() => undefined);
+    return () => {
+      workspaceRequestRevisionRef.current += 1;
+    };
   }, [ready, canManageFinance, reload]);
 
   useEffect(() => {
