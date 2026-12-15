@@ -12,7 +12,7 @@ import { downloadCustomerOrderWorkbookXlsx } from '@/lib/customer-order-xlsx';
 import { CustomerOrderAmendmentHistory } from '@/components/CustomerOrderAmendmentHistory';
 import { getOrCreateBoundIdempotencyKey, type BoundIdempotencyKey } from '@/lib/bound-idempotency-key';
 import { fetchProductUnitOptions } from '@/lib/product-unit-conversions';
-import { saveCustomerShoppingList } from '@/lib/customer-shopping-lists';
+import { saveCustomerOrderShoppingList } from '@/lib/customer-order-shopping-list-rpc';
 import { buildCustomerOrderShoppingListLines } from '@/lib/customer-order-shopping-list';
 import { buildCustomerOrdersPageCsv } from '@/lib/customer-orders-page-export';
 
@@ -77,6 +77,8 @@ function buildCustomerReorderTemplateLines(items: CustomerOrderLine[]): Array<{ 
 import { useRefreshWhileActive } from '@/lib/use-refresh-while-active';
 import { Login } from '@/components/Login';
 import { CustomerReturnRequest } from '@/components/CustomerReturnRequest';
+import { CustomerOrderShipments } from '@/components/CustomerOrderShipments';
+import { CustomerOrderReservationLink } from '@/components/CustomerOrderReservationLink';
 
 export const STATUS_LABELS: Record<string, string> = {
   ...ORDER_STATUS_LABELS,
@@ -893,12 +895,10 @@ function OrderInvoiceInner({ id }: { id: string }) {
 
       const lines = buildCustomerOrderShoppingListLines(items, currentBaseUnits);
       const orderReference = String(order.order_number ?? '').trim() || 'السابق';
-      const listId = await saveCustomerShoppingList({
-        name: ('مشتريات من الطلب ' + orderReference).slice(0, 100),
-        category: 'custom',
-        isDraft: false,
-        recurrence: 'none',
-        nextRunOn: null,
+      const listName = ('مشتريات من الطلب ' + orderReference).slice(0, 100);
+      const listId = await saveCustomerOrderShoppingList({
+        sourceOrderId: order.id,
+        name: listName,
         items: lines,
       });
       if (!CUSTOMER_REORDER_PRODUCT_ID_PATTERN.test(listId)) {
@@ -913,7 +913,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
     } catch (cause) {
       setShoppingListFeedback({
         kind: 'error',
-        message: cause instanceof Error ? cause.message : 'تعذر تحويل الطلب السابق إلى قائمة مشتريات؛ لم يتم إنشاء طلب أو تعديل المخزون.',
+        message: cause instanceof Error ? cause.message : 'تعذر تأكيد قائمة المشتريات المرتبطة بالطلب. أعد المحاولة من الطلب نفسه؛ لا نعرض النجاح قبل التحقق من ظهورها في قوائم الشركة.',
       });
     } finally {
       shoppingListSaveInFlightRef.current = false;
@@ -1182,6 +1182,11 @@ function OrderInvoiceInner({ id }: { id: string }) {
           )}
         </div>
       ) : null}
+      <CustomerOrderReservationLink
+        orderId={order.id}
+        orderStatus={order.status}
+        productIds={items.map((item) => item.product_id)}
+      />
       <article style={card} className="print-area" data-testid="customer-order-print-document" dir="rtl">
         <header style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12, borderBottom: '2px solid #0b97a5', paddingBottom: 14 }}>
           <div><h1 style={{ margin: 0, color: '#0b7b89', fontSize: 24 }}>الأغبري</h1><small>شركة الأغبري للمواد الغذائية — صنعاء، اليمن</small></div>
@@ -1254,6 +1259,7 @@ function OrderInvoiceInner({ id }: { id: string }) {
       <div className="no-print">
         <CustomerReturnRequest orderId={order.id} orderStatus={order.status} />
       </div>
+      <CustomerOrderShipments orderId={order.id} />
     </Shell>
   );
 }

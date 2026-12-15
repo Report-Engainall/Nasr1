@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  Award, Bell, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
+  Award, Bell, CalendarClock, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -126,6 +126,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
     title: 'الطلبات والمالية',
     items: [
       { to: '/orders', label: 'طلباتي', icon: PackageCheck },
+      { to: '/reservations', label: 'حجوزاتي', icon: CalendarClock },
       { to: '/quotes', label: 'عروض الأسعار', icon: ClipboardList },
       { to: '/invoices', label: 'فواتيري', icon: FileText },
       { to: '/payments', label: 'دفعاتي', icon: CreditCard },

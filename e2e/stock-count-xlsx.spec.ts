@@ -202,6 +202,16 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
       await signIn(manager, managerEmail, managerPassword);
       await manager.goto("/admin/stock-count");
       await expect(manager.getByRole("heading", { name: "الجرد الفعلي" })).toBeVisible();
+      // The page defaults to the first active warehouse, which may be a different
+      // branch/warehouse outside this manager's explicit assignment. Select the exact
+      // assigned warehouse used by the authoritative PostgreSQL balance fixture.
+      const assignedWarehouseId = requiredEnv("E2E_PURCHASE_WAREHOUSE_ID");
+      const warehousePicker = manager.getByLabel("المستودع النشط");
+      await expect(warehousePicker).toBeVisible();
+      await expect(warehousePicker.locator(`option[value="${assignedWarehouseId}"]`))
+        .toBeAttached({ timeout: 20_000 });
+      await warehousePicker.selectOption(assignedWarehouseId);
+      await expect(warehousePicker).toHaveValue(assignedWarehouseId);
       await expect(manager.getByText("لا تتوفر لهذه العضوية صلاحية تسوية أرصدة هذا المستودع. اطلب من مسؤول المؤسسة مراجعة الصلاحية ونطاق المستودع.")).toBeVisible();
       await expect(manager.getByRole("region", { name: "صلاحية تسوية رصيد الصنف" })).toBeVisible();
       await expect(manager.getByRole("region", { name: "صلاحية تسوية رصيد الصنف" })).toContainText("لا تتوفر لهذه العضوية صلاحية تسوية أرصدة هذا المستودع. اطلب من مسؤول المؤسسة مراجعة الصلاحية ونطاق المستودع.");
