@@ -287,9 +287,15 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
       const exportedRows = Array.from(detailsXml.matchAll(/<row r="(\d+)">([\s\S]*?)<\/row>/g));
       const matchingWorkbookRow = exportedRows.find((match) => match[2].includes(itemCode));
       if (!matchingWorkbookRow) throw new Error("The downloaded XLSX omitted the counted product row.");
-      expect(matchingWorkbookRow[2]).toContain(
-        `<c r="F${matchingWorkbookRow[1]}" t="n"><v>99</v></c>`,
-      );
+      await test.step(`Downloaded XLSX preserves count and variance for ${itemCode}`, async () => {
+        expect(matchingWorkbookRow[2]).toContain(
+          `<c r="F${matchingWorkbookRow[1]}" t="n"><v>99</v></c>`,
+        );
+        expect(matchingWorkbookRow[2]).toContain(
+          `<c r="G${matchingWorkbookRow[1]}" t="n"><v>-21</v></c>`,
+        );
+      });
+      console.info(`P2_STOCK_COUNT_XLSX_PROOF item_code=${itemCode} count=99 variance=-21`);
       const exportedXml = workbookXml + "\n" + summaryXml + "\n" + detailsXml;
       expect(exportedXml).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
       expect(exportedXml).not.toMatch(/<f(?:\s|>)/i);
