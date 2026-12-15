@@ -190,4 +190,37 @@ describe("CustomerReturnsPage full CSV export", () => {
       else Reflect.deleteProperty(URL, "createObjectURL");
     }
   });
+
+  it("keeps raw PostgREST details out of the customer export error and creates no partial file", async () => {
+    const all = Array.from({ length: 51 }, (_, index) => makeRecord(index));
+    let calls = 0;
+    mocks.rpc.mockImplementation(async () => {
+      calls += 1;
+      if (calls <= 2) return { data: rawPage(all.slice(0, 50), true), error: null };
+      return { data: null, error: { message: "permission denied: internal schema and policy diagnostics" } };
+    });
+    mocks.getSession.mockResolvedValue({
+      data: { session: { user: { id: USER_ID } } },
+      error: null,
+    });
+    const originalCreate = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const createObjectURL = vi.fn(() => "blob:must-not-download");
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: createObjectURL });
+
+    try {
+      render(<CustomerReturnsPage />);
+      await screen.findByRole("heading", { name: "مرتجعاتي" });
+      const exportButton = await screen.findByRole("button", { name: "تصدير السجل الكامل CSV" });
+      await waitFor(() => expect(exportButton).toBeEnabled());
+      fireEvent.click(exportButton);
+
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("تعذر تحميل صفحات سجل المرتجعات؛ لم يُنشأ ملف جزئي.");
+      expect(alert).not.toHaveTextContent("permission denied");
+      expect(createObjectURL).not.toHaveBeenCalled();
+    } finally {
+      if (originalCreate) Object.defineProperty(URL, "createObjectURL", originalCreate);
+      else Reflect.deleteProperty(URL, "createObjectURL");
+    }
+  });
 });
