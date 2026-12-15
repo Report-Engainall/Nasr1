@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -105,6 +105,7 @@ describe("supplier invoice server-side register search", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.useAuth.mockReturnValue({
+      ready: true,
       sessionRevision: 1,
       user: { id: "manager-1", profileId: "manager-profile-1", roles: ["manager"] },
     });
@@ -322,6 +323,61 @@ describe("supplier invoice server-side register search", () => {
     expect(await screen.findByRole("button", { name: /INV-026/ })).toBeInTheDocument();
   });
 
+  it("hides tenant A invoice data before paint and ignores a delayed A workspace read after switching to tenant B", async () => {
+    const tenantA = invoice({
+      id: "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa",
+      invoiceNumber: "TENANT-A-PRIVATE",
+    });
+    const tenantB = invoice({
+      id: "bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb",
+      invoiceNumber: "TENANT-B-INVOICE",
+    });
+    const snapshot = (rows: SupplierInvoiceRecord[]) => ({
+      purchaseOrders: [],
+      receivableLines: [],
+      invoices: rows,
+      invoiceCount: rows.length,
+      limit: 25,
+      offset: 0,
+      hasMore: false,
+      asOfDate: "2026-11-16",
+    });
+    let resolveTenantARead!: (value: ReturnType<typeof snapshot>) => void;
+    const delayedTenantARead = new Promise<ReturnType<typeof snapshot>>((resolve) => {
+      resolveTenantARead = resolve;
+    });
+    mocks.fetchWorkspace
+      .mockResolvedValueOnce(snapshot([tenantA]))
+      .mockReturnValueOnce(delayedTenantARead)
+      .mockResolvedValueOnce(snapshot([tenantB]));
+
+    const props = { mode: "capture" as const, accounts: [], purchaseOrders: [] as const };
+    const view = render(createElement(SupplierInvoiceWorkspace, props));
+    expect(await screen.findByRole("button", { name: /TENANT-A-PRIVATE/ })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "تحديث" }));
+    await waitFor(() => expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(2));
+
+    mocks.useAuth.mockReturnValue({
+      ready: true,
+      sessionRevision: 2,
+      user: { id: "manager-2", profileId: "manager-profile-2", roles: ["manager"] },
+    });
+    view.rerender(createElement(SupplierInvoiceWorkspace, props));
+
+    // A's rows must disappear in the first committed render for B, not after a passive effect.
+    expect(screen.queryByRole("button", { name: /TENANT-A-PRIVATE/ })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /TENANT-B-INVOICE/ })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveTenantARead(snapshot([tenantA]));
+      await delayedTenantARead;
+    });
+
+    expect(screen.getByRole("button", { name: /TENANT-B-INVOICE/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /TENANT-A-PRIVATE/ })).not.toBeInTheDocument();
+  });
+
   it("clears a previous user's search and status when the authenticated identity changes", async () => {
     const props = { mode: "capture" as const, accounts: [], purchaseOrders: [] as const };
     const { rerender } = render(createElement(SupplierInvoiceWorkspace, props));
@@ -335,6 +391,7 @@ describe("supplier invoice server-side register search", () => {
     ));
 
     mocks.useAuth.mockReturnValue({
+      ready: true,
       sessionRevision: 2,
       user: { id: "manager-2", profileId: "manager-profile-2", roles: ["manager"] },
     });
