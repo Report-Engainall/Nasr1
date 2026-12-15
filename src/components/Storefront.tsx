@@ -1848,7 +1848,7 @@ export function ProductGrid({
         const imageUrl = isSafeStorefrontImageUrl(product.image_url) ? product.image_url : null;
 
         return (
-          <article className="sf-product-card" key={product.id}>
+          <article className="sf-product-card" key={product.id} data-product-id={product.id}>
             <div className="sf-product-media">
               <button
                 type="button"

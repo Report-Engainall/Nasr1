@@ -1143,12 +1143,12 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
             {evidenceError && <p role="alert" style={{ ...mutedStyle, color: "#991b1b" }}>{evidenceError}</p>}
           </section>
           <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 820 }}>
-              <thead><tr style={{ textAlign: "right" }}><th style={{ padding: 8 }}>الصنف / الإيصال</th><th>الكمية المطلوبة</th><th>الكمية المستلمة</th><th>كمية الفاتورة</th><th>سعر الأمر</th><th>سعر الاستلام</th><th>سعر الفاتورة</th><th>القيمة المصدرية</th><th>القيمة الفعلية</th><th>مطابقة</th></tr></thead>
+            <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 720 }}>
+              <thead><tr style={{ textAlign: "right" }}><th style={{ padding: 8 }}>الصنف / الإيصال</th><th>الكمية المطلوبة</th><th>كمية الفاتورة</th><th>سعر الأمر</th><th>سعر الاستلام</th><th>سعر الفاتورة</th><th>القيمة المصدرية</th><th>القيمة الفعلية</th><th>مطابقة</th></tr></thead>
               <tbody>{selectedInvoice.lines.map((line) => <tr key={line.id} style={{ borderTop: "1px solid var(--border, #e2e8f0)" }}>
                 <td style={{ padding: 8 }}>{line.productName}<p style={mutedStyle}>{line.receiptNumber} · {line.itemCode}</p></td>
                 <td>{orderedQuantityByItemId.has(line.purchaseOrderItemId) ? quantityText(orderedQuantityByItemId.get(line.purchaseOrderItemId)!) : "غير متاح"}</td>
-                <td>{quantityText(line.sourceReceivedQuantity)}{line.unit ? " " + line.unit : ""}</td><td>{quantityText(line.invoicedQuantity)}</td><td>{moneyText(line.orderedUnitCost, selectedInvoice.currency)}</td><td>{moneyText(line.receivedUnitCost, selectedInvoice.currency)}</td><td>{moneyText(line.invoicedUnitCost, selectedInvoice.currency)}</td><td>{moneyText(line.expectedLineTotal, selectedInvoice.currency)}</td><td>{moneyText(line.actualLineTotal, selectedInvoice.currency)}</td><td>{line.priceMatch ? "مطابق" : "فرق سعر"}</td>
+                <td>{quantityText(line.invoicedQuantity)}</td><td>{moneyText(line.orderedUnitCost, selectedInvoice.currency)}</td><td>{moneyText(line.receivedUnitCost, selectedInvoice.currency)}</td><td>{moneyText(line.invoicedUnitCost, selectedInvoice.currency)}</td><td>{moneyText(line.expectedLineTotal, selectedInvoice.currency)}</td><td>{moneyText(line.actualLineTotal, selectedInvoice.currency)}</td><td>{line.priceMatch ? "مطابق" : "فرق سعر"}</td>
               </tr>)}</tbody>
             </table>
           </div>

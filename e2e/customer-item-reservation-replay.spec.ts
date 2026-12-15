@@ -128,6 +128,47 @@ test("customer creates, safely retries and cancels one branch reservation; forei
     const customerId = String(customerRows[0].id);
     const profileId = String(customerRows[0].profile_id);
 
+    const reservationStockPreflight = await sql.unsafe(
+      "select bal.quantity_on_hand::text as balance_on_hand,bal.quantity_reserved::text as balance_reserved," +
+      "count(batch.id)::integer as batch_count,coalesce(sum(batch.quantity_on_hand),0)::text as batch_on_hand," +
+      "coalesce(sum(batch.quantity_reserved),0)::text as batch_reserved,coalesce(sum(batch.quantity_available),0)::text as batch_available " +
+      "from public.inventory_balances bal " +
+      "left join public.inventory_batches batch on batch.organization_id=$1::uuid and batch.product_id=bal.product_id and batch.warehouse_id=bal.warehouse_id " +
+      "where bal.product_id=$2::uuid and bal.warehouse_id=$3::uuid " +
+      "group by bal.id",
+      [ORGANIZATION_A, fixture.productId, fixture.warehouseId],
+    );
+    const reservationHistoryPreflight = await sql.unsafe(
+      "select count(*)::integer as reservation_count,count(*) filter (where status='active')::integer as active_reservation_count " +
+      "from public.customer_item_reservations where organization_id=$1::uuid and customer_id=$2::uuid and branch_id=$3::uuid and product_id=$4::uuid",
+      [ORGANIZATION_A, customerId, fixture.branchId, fixture.productId],
+    );
+    const reservationAllocationPreflight = await sql.unsafe(
+      "select count(*)::integer as allocation_count from public.customer_item_reservation_batches " +
+      "where organization_id=$1::uuid and product_id=$2::uuid and warehouse_id=$3::uuid",
+      [ORGANIZATION_A, fixture.productId, fixture.warehouseId],
+    );
+    await testInfo.attach("customer-reservation-clean-stock-preflight.json", {
+      body: JSON.stringify({
+        stock: reservationStockPreflight,
+        reservations: reservationHistoryPreflight,
+        allocations: reservationAllocationPreflight,
+      }, null, 2),
+      contentType: "application/json",
+    });
+    expect(reservationStockPreflight).toHaveLength(1);
+    expect(Number(reservationStockPreflight[0].balance_on_hand)).toBe(20);
+    expect(Number(reservationStockPreflight[0].balance_reserved)).toBe(0);
+    expect(Number(reservationStockPreflight[0].batch_count)).toBeGreaterThan(0);
+    expect(Number(reservationStockPreflight[0].batch_on_hand)).toBe(20);
+    expect(Number(reservationStockPreflight[0].batch_reserved)).toBe(0);
+    expect(Number(reservationStockPreflight[0].batch_available)).toBe(20);
+    expect(reservationHistoryPreflight).toHaveLength(1);
+    expect(Number(reservationHistoryPreflight[0].reservation_count)).toBe(0);
+    expect(Number(reservationHistoryPreflight[0].active_reservation_count)).toBe(0);
+    expect(reservationAllocationPreflight).toHaveLength(1);
+    expect(Number(reservationAllocationPreflight[0].allocation_count)).toBe(0);
+
     await signIn(pageA, fixture.customerEmail, fixture.customerPassword);
 
     // Capture the exact database trigger chain in the disposable PostgreSQL 17

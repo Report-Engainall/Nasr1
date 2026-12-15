@@ -472,7 +472,9 @@ async function main() {
       "c.id::text as customer_id,bal.quantity_on_hand::text as quantity_on_hand," +
       "bal.quantity_reserved::text as quantity_reserved," +
       "count(l.id) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date))::integer as eligible_batch_count," +
-      "coalesce(sum(l.quantity_available) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date)),0)::text as lot_quantity_available " +
+      "coalesce(sum(l.quantity_available) filter (where l.organization_id=b.organization_id AND l.quantity_on_hand>l.quantity_reserved AND (l.expiry_date IS NULL OR l.expiry_date >= (statement_timestamp() AT TIME ZONE 'UTC')::date)),0)::text as lot_quantity_available," +
+      "coalesce(sum(l.quantity_on_hand),0)::text as lot_quantity_on_hand," +
+      "coalesce(sum(l.quantity_reserved),0)::text as lot_quantity_reserved " +
       "from public.branches b " +
       "join public.warehouses w on w.branch_id=b.id and w.organization_id=b.organization_id " +
       "join public.products p on p.id=$3::uuid and p.organization_id=b.organization_id " +
@@ -494,14 +496,29 @@ async function main() {
       "where organization_id=$1::uuid and customer_id=$2::uuid and branch_id=$3::uuid",
       [organizationId, customerA.id, reservationBranchId],
     );
+    const reservationHistoryRows = await tx.unsafe(
+      "select count(*)::integer as reservation_count,count(*) filter (where status='active')::integer as active_reservation_count " +
+      "from public.customer_item_reservations where organization_id=$1::uuid and customer_id=$2::uuid and branch_id=$3::uuid and product_id=$4::uuid",
+      [organizationId, customerA.id, reservationBranchId, reservationProductId],
+    );
+    const reservationAllocationRows = await tx.unsafe(
+      "select count(*)::integer as allocation_count from public.customer_item_reservation_batches " +
+      "where organization_id=$1::uuid and product_id=$2::uuid and warehouse_id=$3::uuid",
+      [organizationId, reservationProductId, reservationWarehouseId],
+    );
     if (reservationFixtureRows.length !== 1 ||
         Number(reservationFixtureRows[0].quantity_on_hand) !== 20 ||
         Number(reservationFixtureRows[0].quantity_reserved) !== 0 ||
         Number(reservationFixtureRows[0].eligible_batch_count) < 1 ||
         Number(reservationFixtureRows[0].lot_quantity_available) !== 20 ||
+        Number(reservationFixtureRows[0].lot_quantity_on_hand) !== 20 ||
+        Number(reservationFixtureRows[0].lot_quantity_reserved) !== 0 ||
         reservationPolicyRows.length !== 1 || reservationPolicyRows[0].is_enabled !== true ||
         Number(reservationPolicyRows[0].hold_duration_minutes) !== 30 ||
-        reservationAccessRows.length !== 1 || reservationAccessRows[0].is_enabled !== true) {
+        reservationAccessRows.length !== 1 || reservationAccessRows[0].is_enabled !== true ||
+        reservationHistoryRows.length !== 1 || Number(reservationHistoryRows[0].reservation_count) !== 0 ||
+        Number(reservationHistoryRows[0].active_reservation_count) !== 0 ||
+        reservationAllocationRows.length !== 1 || Number(reservationAllocationRows[0].allocation_count) !== 0) {
       throw new Error("The dedicated local customer reservation branch, policy, assignment or batch-backed stock fixture is invalid.");
     }
 

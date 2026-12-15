@@ -60,9 +60,15 @@ async function signIn(page: Page, email: string, password: string) {
 }
 
 async function createPersistedOrder(page: Page): Promise<{ orderNumber: string; detailPath: string }> {
+  const productId = process.env.E2E_PRODUCT_ID?.trim();
+  if (!productId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)) {
+    throw new Error("The authenticated order journey requires the dedicated E2E_PRODUCT_ID fixture.");
+  }
   await page.goto("/catalog");
-  const addButton = page.locator(".sf-add-btn:not(:disabled)").first();
-  await expect(addButton, "The dedicated E2E tenant needs an active, in-stock catalog product.").toBeVisible();
+  const productCard = page.locator(`.sf-product-card[data-product-id="${productId}"]`);
+  await expect(productCard, "The exact dedicated checkout product must be present in this tenant catalog.").toBeVisible();
+  const addButton = productCard.locator(".sf-add-btn:not(:disabled)");
+  await expect(addButton, "The exact dedicated checkout product must be purchasable.").toBeEnabled();
   await addButton.click();
 
   await expect(page.locator(".sf-cart-btn").first()).toContainText("1", { timeout: 10_000 });

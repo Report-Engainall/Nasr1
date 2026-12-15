@@ -119,7 +119,7 @@ function journalLabel(payment: SupplierPaymentHistory): string {
 function explainUnavailable(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   if (/PGRST202|PGRST204|schema cache|could not find the function|does not exist|not find.*function/i.test(message)) {
-    return "وظيفة سداد الموردين غير متاحة في قاعدة البيانات المتصلة. لم تُرسل أي عملية؛ يلزم مسؤول قاعدة البيانات التحقق من نشر الترحيل والعقد المعتمدين على البيئة الصحيحة قبل إعادة المحاولة.";
+    return "وظيفة سداد الموردين غير متاحة في قاعدة البيانات الحالية. المكوّن البرمجي موجود على main؛ يلزم مزامنة ترحيل قاعدة البيانات عبر Bolt New قبل التشغيل.";
   }
   return message || "تعذر تحميل مساحة سداد الموردين.";
 }

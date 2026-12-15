@@ -211,53 +211,6 @@ describe("supplier invoice server-side register search", () => {
     expect(screen.queryByRole("button", { name: /INV-001/ })).not.toBeInTheDocument();
   });
 
-  it("shows the source-received quantity on the supplier invoice review line", async () => {
-    const linked = invoice({
-      invoiceNumber: "INV-RECEIVED",
-      lines: [{
-        id: "55555555-5555-4555-8555-555555555555",
-        receiptId: "66666666-6666-4666-8666-666666666666",
-        receiptNumber: "GRN-RECEIVED",
-        receiptItemId: "77777777-7777-4777-8777-777777777777",
-        purchaseOrderItemId: "88888888-8888-4888-8888-888888888888",
-        productId: "99999999-9999-4999-8999-999999999999",
-        itemCode: "WHEAT-001",
-        productName: "قمح",
-        unit: "كيس",
-        sourceReceivedQuantity: "12.5",
-        invoicedQuantity: "4",
-        orderedUnitCost: "10.00",
-        receivedUnitCost: "10.00",
-        invoicedUnitCost: "10.00",
-        expectedLineTotal: "40.00",
-        actualLineTotal: "40.00",
-        priceMatch: true,
-      }],
-    });
-    mocks.fetchWorkspace.mockResolvedValueOnce({
-      purchaseOrders: [],
-      receivableLines: [],
-      invoices: [linked],
-      invoiceCount: 1,
-      limit: 100,
-      offset: 0,
-      hasMore: false,
-      asOfDate: "2026-11-16",
-    });
-
-    render(createElement(SupplierInvoiceWorkspace, {
-      mode: "review",
-      accounts: [],
-      purchaseOrders: [],
-      initialInvoiceId: linked.id,
-    }));
-
-    expect(await screen.findByRole("button", { name: /INV-RECEIVED/ })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("columnheader", { name: "الكمية المستلمة" })).toBeInTheDocument();
-    const receivedQuantity = new Intl.NumberFormat("ar-YE", { maximumFractionDigits: 3 }).format(12.5);
-    expect(screen.getByRole("cell", { name: receivedQuantity + " كيس" })).toBeInTheDocument();
-  });
-
   it("never falls back to a different invoice when an exact review link cannot be resolved", async () => {
     const linked = invoices[25];
     mocks.fetchWorkspace.mockImplementationOnce(async () => ({

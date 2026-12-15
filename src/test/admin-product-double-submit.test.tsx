@@ -10,8 +10,7 @@ const mocks = vi.hoisted(() => ({
   fetchCategories: vi.fn(),
   uploadProductImage: vi.fn(),
   fetchAdminProductPriceDetail: vi.fn(),
-  fetchAdminStorefrontProductDetails: vi.fn(),
-  saveAdminCatalogProductWithStorefrontDetails: vi.fn(),
+  saveAdminCatalogProduct: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -32,16 +31,8 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 vi.mock("@/lib/admin-catalog-commands", () => ({
   archiveAdminCatalogProduct: vi.fn(),
-  saveAdminCatalogProductWithStorefrontDetails: mocks.saveAdminCatalogProductWithStorefrontDetails,
+  saveAdminCatalogProduct: mocks.saveAdminCatalogProduct,
 }));
-
-vi.mock("@/lib/storefront-product-details", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/storefront-product-details")>();
-  return {
-    ...actual,
-    fetchAdminStorefrontProductDetails: mocks.fetchAdminStorefrontProductDetails,
-  };
-});
 
 // Unit-conversion management is a separate workflow; keep this price-editor test isolated.
 vi.mock("@/components/ProductUnitConversionsEditor", () => ({
@@ -59,21 +50,6 @@ const savedProduct = {
   category_id: null,
   status: "active",
   unit: "كرتون",
-};
-
-const emptyStorefrontDetails = {
-  brandName: "",
-  brandNameEn: "",
-  countryOfOriginCode: "",
-  originVerified: false,
-  specifications: [],
-  specificationsVerified: false,
-  packageSizeValue: null,
-  packageSizeUnit: "",
-  cartonUnitName: "",
-  packagingVerified: false,
-  alternatives: [],
-  complements: [],
 };
 
 const existingProduct: ProductWithInventory = {
@@ -124,13 +100,7 @@ describe("admin product form submission", () => {
       price_wholesale: 22,
       price_retail: 25,
     });
-    mocks.fetchAdminStorefrontProductDetails.mockReset().mockResolvedValue(emptyStorefrontDetails);
-    mocks.saveAdminCatalogProductWithStorefrontDetails.mockReset().mockResolvedValue({
-      id: existingProduct.id,
-      status: "active",
-      created: false,
-      relationsSaved: 0,
-    });
+    mocks.saveAdminCatalogProduct.mockReset().mockResolvedValue({ id: existingProduct.id, status: "active", created: false });
   });
 
   afterEach(() => {
@@ -140,7 +110,7 @@ describe("admin product form submission", () => {
 
   it("sends only one create request for rapid submits dispatched before rerender", async () => {
     let finishCreate: ((value: typeof savedProduct) => void) | undefined;
-    mocks.saveAdminCatalogProductWithStorefrontDetails.mockImplementationOnce(
+    mocks.createProduct.mockImplementationOnce(
       () =>
         new Promise<typeof savedProduct>((resolve) => {
           finishCreate = resolve;
@@ -158,8 +128,7 @@ describe("admin product form submission", () => {
       await Promise.resolve();
     });
 
-    expect(mocks.saveAdminCatalogProductWithStorefrontDetails).toHaveBeenCalledTimes(1);
-    expect(mocks.createProduct).not.toHaveBeenCalled();
+    expect(mocks.createProduct).toHaveBeenCalledTimes(1);
     expect(onSaved).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -167,7 +136,7 @@ describe("admin product form submission", () => {
       await Promise.resolve();
     });
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(mocks.saveAdminCatalogProductWithStorefrontDetails).toHaveBeenCalledWith(null, {
+    expect(mocks.createProduct).toHaveBeenCalledWith({
       name: "منتج الاختبار",
       description: null,
       name_en: null,
@@ -185,7 +154,7 @@ describe("admin product form submission", () => {
       sort_order: 0,
       unit: "كرتون",
       status: "active",
-    }, emptyStorefrontDetails);
+    });
   });
 
   it("loads and atomically saves all four prices when a manager edits a product", async () => {
@@ -223,8 +192,7 @@ describe("admin product form submission", () => {
     fireEvent.click(screen.getByRole("button", { name: "حفظ المنتج" }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(mocks.fetchAdminStorefrontProductDetails).toHaveBeenCalledWith(managerProduct.id);
-    expect(mocks.saveAdminCatalogProductWithStorefrontDetails).toHaveBeenCalledWith(managerProduct.id, expect.objectContaining({
+    expect(mocks.saveAdminCatalogProduct).toHaveBeenCalledWith(managerProduct.id, expect.objectContaining({
       base_price: 30,
       price_wholesale_of_wholesale: 21,
       price_wholesale: 23,
@@ -233,7 +201,7 @@ describe("admin product form submission", () => {
       expected_price_wholesale_of_wholesale: 20,
       expected_price_wholesale: 22,
       expected_price_retail: 25,
-    }), emptyStorefrontDetails);
+    }));
     expect(mocks.updateProduct).not.toHaveBeenCalled();
   });
 
@@ -245,7 +213,7 @@ describe("admin product form submission", () => {
     expect(await screen.findByText("price snapshot unavailable")).toBeInTheDocument();
     const submit = screen.getByRole("button", { name: "حفظ المنتج" });
     expect(submit).toBeDisabled();
-    expect(mocks.saveAdminCatalogProductWithStorefrontDetails).not.toHaveBeenCalled();
+    expect(mocks.saveAdminCatalogProduct).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "إعادة تحميل الأسعار" }));
     await waitFor(() => expect(screen.getByLabelText("سعر التجزئة")).toHaveValue(25));
     expect(submit).toBeEnabled();
@@ -368,7 +336,7 @@ describe("admin product form submission", () => {
     fireEvent.change(screen.getByLabelText("التصنيف"), { target: { value: "category-1" } });
     fireEvent.click(submit);
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(mocks.saveAdminCatalogProductWithStorefrontDetails).toHaveBeenCalledWith(null, {
+    expect(mocks.createProduct).toHaveBeenCalledWith({
       name: "منتج الاختبار",
       description: null,
       name_en: null,
@@ -386,11 +354,11 @@ describe("admin product form submission", () => {
       sort_order: 0,
       unit: "كرتون",
       status: "active",
-    }, emptyStorefrontDetails);
+    });
   });
 
   it("releases the create guard after a failed request so the user can retry", async () => {
-    mocks.saveAdminCatalogProductWithStorefrontDetails
+    mocks.createProduct
       .mockRejectedValueOnce(new Error("تعذر حفظ المنتج"))
       .mockResolvedValueOnce(savedProduct);
     const onSaved = vi.fn();
@@ -405,8 +373,7 @@ describe("admin product form submission", () => {
 
     fireEvent.click(submit);
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
-    expect(mocks.saveAdminCatalogProductWithStorefrontDetails).toHaveBeenCalledTimes(2);
-    expect(mocks.createProduct).not.toHaveBeenCalled();
+    expect(mocks.createProduct).toHaveBeenCalledTimes(2);
   });
 
   it("keeps update errors visible and allows retry after a failed update", async () => {
