@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, ClipboardList, Download, Plus, Printer, RefreshCw, Trophy } from "lucide-react";
 import {
@@ -36,8 +36,14 @@ const statusText: Record<string, string> = {
 export function SupplierQuoteWorkspace({ onAwarded }: {
   onAwarded?: (order: PurchaseOrder) => Promise<void> | void;
 }) {
-  const { user } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canManage = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canManage ? "purchasing" : "denied"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const requestRevisionRef = useRef(0);
+  const isCurrentSession = useCallback((scope: string) =>
+    ready && scope === sessionScope && activeSessionScopeRef.current === scope,
+  [ready, sessionScope]);
   const [quotes, setQuotes] = useState<SupplierQuote[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [products, setProducts] = useState<ProductWithInventory[]>([]);
@@ -58,8 +64,42 @@ export function SupplierQuoteWorkspace({ onAwarded }: {
   const [notice, setNotice] = useState("");
   const [printDocument, setPrintDocument] = useState<SupplierQuoteComparisonDocument | null>(null);
 
+  // Quotes, suppliers, products and warehouse options belong to the active purchasing
+  // identity. Clear the previous tenant's comparison and draft before the next paint.
+  useLayoutEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    requestRevisionRef.current += 1;
+    setQuotes([]);
+    setSuppliers([]);
+    setProducts([]);
+    setWarehouses([]);
+    setSupplierId("");
+    setQuoteNumber("");
+    setSupplierReference("");
+    setValidUntil("");
+    setDeliveryDays("");
+    setPaymentTerms("");
+    setNotes("");
+    setDraftLines([emptyLine()]);
+    setWarehouseId("");
+    setAwardNotes("");
+    setLoading(ready && canManage);
+    setBusy(false);
+    setError("");
+    setNotice("");
+    setPrintDocument(null);
+  }, [sessionScope, ready, canManage]);
+
   const load = useCallback(async () => {
-    if (!canManage) { setLoading(false); return; }
+    const requestRevision = ++requestRevisionRef.current;
+    const requestScope = sessionScope;
+    const isCurrentRequest = () =>
+      requestRevision === requestRevisionRef.current && isCurrentSession(requestScope);
+    if (!ready || !canManage || !isCurrentSession(requestScope)) {
+      if (requestScope === activeSessionScopeRef.current) setLoading(false);
+      return;
+    }
     setLoading(true);
     setError("");
     try {
@@ -69,20 +109,30 @@ export function SupplierQuoteWorkspace({ onAwarded }: {
         fetchProducts(),
         fetchActiveInventoryWarehouses(),
       ]);
+      if (!isCurrentRequest()) return;
       setQuotes(nextQuotes);
       setSuppliers(nextSuppliers.filter((item) => item.status === "active" || item.is_active === true));
       setProducts(nextProducts.filter((item) => item.status === "active"));
       setWarehouses(nextWarehouses);
-      setSupplierId((current) => current || nextSuppliers.find((item) => item.status === "active")?.id || "");
-      setWarehouseId((current) => current || nextWarehouses[0]?.id || "");
+      setSupplierId(nextSuppliers.find((item) => item.status === "active" || item.is_active === true)?.id ?? "");
+      setWarehouseId(nextWarehouses[0]?.id ?? "");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل عروض الموردين والمراجع التشغيلية.");
+      if (isCurrentRequest()) {
+        setError(cause instanceof Error ? cause.message : "تعذر تحميل عروض الموردين والمراجع التشغيلية.");
+      }
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
-  }, [canManage]);
+  }, [ready, canManage, sessionScope, isCurrentSession]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!ready) return;
+    if (!canManage) { setLoading(false); return; }
+    void load();
+    return () => {
+      requestRevisionRef.current += 1;
+    };
+  }, [ready, canManage, load]);
 
   useEffect(() => {
     if (!printDocument || typeof window === "undefined" ||
@@ -134,7 +184,8 @@ export function SupplierQuoteWorkspace({ onAwarded }: {
   }, [validOffers]);
 
   async function saveQuote() {
-    if (busy) return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || busy) return;
     const lines: SupplierQuoteLineInput[] = [];
     const seen = new Set<string>();
     for (const [index, line] of draftLines.entries()) {
@@ -169,20 +220,27 @@ export function SupplierQuoteWorkspace({ onAwarded }: {
         lines,
         idempotencyKey: "sq-" + globalThis.crypto.randomUUID().replace(/-/g, ""),
       });
+      if (!isCurrentSession(operationScope)) return;
       await load();
+      if (!isCurrentSession(operationScope)) return;
       setQuoteNumber(""); setSupplierReference(""); setValidUntil(""); setDeliveryDays("");
       setPaymentTerms(""); setNotes(""); setDraftLines([emptyLine()]);
       setNotice(result.idempotent_replay
         ? "تم استرجاع العرض المسجل نفسه؛ لم يُنشأ سجل مكرر."
         : "تم تسجيل عرض المورد. أُضيفت أسعاره للمقارنة ولم يتغير المخزون أو دفتر الأستاذ.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تسجيل عرض المورد.");
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر تسجيل عرض المورد.");
+      }
     } finally {
-      setBusy(false);
+      if (isCurrentSession(operationScope)) setBusy(false);
     }
   }
 
   function createComparisonDocument(): SupplierQuoteComparisonDocument {
+    if (!ready || !isCurrentSession(sessionScope)) {
+      throw new Error("انتهت جلسة المشتريات؛ أعد تحميل عروض الموردين من حسابك الحالي.");
+    }
     return projectSupplierQuoteComparisonDocument(quotes);
   }
 
@@ -214,24 +272,34 @@ export function SupplierQuoteWorkspace({ onAwarded }: {
   }
 
   async function award(quote: SupplierQuote) {
-    if (busy || quote.status !== "received") return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || busy || quote.status !== "received") return;
     if (!warehouseId) { setError("اختر المخزن الذي سيستقبل أمر الشراء."); return; }
     if (!window.confirm("سيُنشأ أمر شراء مسودة من العرض " + quote.quote_number + " لدى " + quote.supplier_name + ". لن يُرسل للمورد ولن يُرحّل مخزون قبل الاستلام الفعلي. متابعة؟")) return;
+    if (!isCurrentSession(operationScope)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await awardSupplierQuote({ quoteId: quote.id, warehouseId, notes: awardNotes });
+      if (!isCurrentSession(operationScope)) return;
       await load();
+      if (!isCurrentSession(operationScope)) return;
       await onAwarded?.(result.purchase_order);
+      if (!isCurrentSession(operationScope)) return;
       setNotice(result.idempotent_replay
         ? "هذا العرض مرتبط مسبقًا بأمر الشراء " + result.purchase_order.purchase_order_number + "؛ لم يُنشأ أمر ثانٍ."
         : "تم اختيار العرض وإنشاء مسودة أمر الشراء " + result.purchase_order.purchase_order_number + ". راجعها ثم اعتمدها من سجل أوامر الشراء.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحويل عرض المورد إلى أمر شراء.");
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر تحويل عرض المورد إلى أمر شراء.");
+      }
     } finally {
-      setBusy(false);
+      if (isCurrentSession(operationScope)) setBusy(false);
     }
   }
 
+  if (!ready || activeSessionScopeRef.current !== sessionScope) {
+    return <section className="panel" dir="rtl" role="status">جارٍ عزل عروض الموردين والتحقق من جلسة المؤسسة الحالية...</section>;
+  }
   if (!canManage) return null;
 
   return (
