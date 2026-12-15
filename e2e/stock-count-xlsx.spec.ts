@@ -284,7 +284,7 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
       expect(itemCode).toBe("P2-LOCAL-E2E-001");
       expect(detailsXml).toContain(itemCode);
       expect(detailsXml).toContain(itemName);
-      const exportedRows = Array.from(detailsXml.matchAll(/<row r="(\\d+)">([\\s\\S]*?)<\\/row>/g));
+      const exportedRows = Array.from(detailsXml.matchAll(/<row r="(\d+)">([\s\S]*?)<\/row>/g));
       const matchingWorkbookRow = exportedRows.find((match) => match[2].includes(itemCode));
       if (!matchingWorkbookRow) throw new Error("The downloaded XLSX omitted the counted product row.");
       expect(matchingWorkbookRow[2]).toContain(
