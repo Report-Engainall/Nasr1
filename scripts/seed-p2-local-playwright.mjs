@@ -102,6 +102,44 @@ async function signInLocal(email, password, expectedUserId) {
   return claims;
 }
 
+async function signInLocalAccessToken(email, password, expectedUserId) {
+  const response = await fetch(new URL("/auth/v1/token?grant_type=password", api), {
+    method: "POST",
+    headers: { apikey: publishableKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok || typeof body?.access_token !== "string") {
+    throw new Error("The local customer session could not be established for tenant-context fixture verification (HTTP " + response.status + ").");
+  }
+  const parts = body.access_token.split(".");
+  if (parts.length !== 3) {
+    throw new Error("Local Supabase issued a malformed customer JWT during fixture verification.");
+  }
+  const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  if (claims.sub !== expectedUserId || typeof claims.session_id !== "string") {
+    throw new Error("The local customer JWT does not match the expected isolated customer identity.");
+  }
+  return body.access_token;
+}
+
+async function callCustomerRpc(accessToken, functionName, parameters) {
+  const response = await fetch(new URL("/rest/v1/rpc/" + functionName, api), {
+    method: "POST",
+    headers: {
+      apikey: publishableKey,
+      Authorization: "Bearer " + accessToken,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(parameters),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error("The isolated customer RPC " + functionName + " failed during fixture verification (HTTP " + response.status + ").");
+  }
+  return payload;
+}
+
 async function createConfirmedUser(email, password, fullName) {
   const response = await fetch(new URL("/auth/v1/admin/users", api), {
     method: "POST",
@@ -303,20 +341,6 @@ async function main() {
     }
     purchaseWarehouse = warehouses[0];
 
-    // Mirror get_current_tenant_context() for an authenticated customer: the first
-    // active organization warehouse by created_at/id, not the later reservation branch.
-    // Checkout catalogue availability must exist in this exact server-resolved scope.
-    const customerCatalogContextRows = await tx.unsafe(
-      "select id::text,organization_id::text from public.warehouses " +
-      "where organization_id=$1::uuid and is_active=true order by created_at asc,id asc limit 1",
-      [organizationId],
-    );
-    if (customerCatalogContextRows.length !== 1 ||
-        customerCatalogContextRows[0].organization_id !== organizationId) {
-      throw new Error("The authenticated customer catalogue context warehouse could not be resolved safely.");
-    }
-    customerCatalogContextWarehouseId = customerCatalogContextRows[0].id;
-
     // Keep the manager's stock-count assignment isolated from the two deliberately
     // unassigned warehouses used by the negative/positive RLS authorization test.
     const unassignedWarehouseIds = [
@@ -495,6 +519,20 @@ async function main() {
       "values($1::uuid,$2::uuid,$3::uuid,$4,$5,true)",
       [reservationWarehouseId, organizationId, reservationBranchId, reservationBranchName + " Warehouse", reservationWarehouseCode],
     );
+    // Resolve only after every warehouse fixture has been inserted. PostgreSQL
+    // transaction_timestamp() is stable for the whole transaction, so warehouses
+    // created later can still sort first by id in get_current_tenant_context().
+    const customerCatalogContextRows = await tx.unsafe(
+      "select id::text,organization_id::text from public.warehouses " +
+      "where organization_id=$1::uuid and is_active=true order by created_at asc,id asc limit 1",
+      [organizationId],
+    );
+    if (customerCatalogContextRows.length !== 1 ||
+        customerCatalogContextRows[0].organization_id !== organizationId) {
+      throw new Error("The authenticated customer catalogue context warehouse could not be resolved safely.");
+    }
+    customerCatalogContextWarehouseId = customerCatalogContextRows[0].id;
+
     await tx.unsafe(
       "insert into public.customer_item_reservation_policies(" +
       "organization_id,branch_id,is_enabled,hold_duration_minutes,policy_revision,updated_by_profile_id" +
@@ -783,6 +821,38 @@ async function main() {
       await tx.unsafe("reset role");
     }
   });
+
+  // Verify against the exact authenticated RPCs used by the storefront, not only
+  // against fixture SQL. This catches a default-warehouse mismatch before Chromium.
+  const customerAccessToken = await signInLocalAccessToken(emailA, passwordA, userAId);
+  const customerTenantContext = await callCustomerRpc(customerAccessToken, "get_current_tenant_context", {});
+  if (
+    customerTenantContext?.organization_id !== organizationId ||
+    customerTenantContext?.warehouse_id !== customerCatalogContextWarehouseId
+  ) {
+    throw new Error("The actual authenticated customer tenant context does not match the post-fixture warehouse selection.");
+  }
+  const customerCatalog = await callCustomerRpc(customerAccessToken, "get_storefront_catalog_page", {
+    p_search: "",
+    p_category_id: null,
+    p_page: 1,
+    p_page_size: 100,
+    p_available_only: false,
+    p_brand_id: null,
+    p_unit: null,
+    p_price_displayable_only: false,
+    p_product_id: null,
+  });
+  const checkoutCatalogItem = Array.isArray(customerCatalog?.items)
+    ? customerCatalog.items.find((item) => item?.id === checkoutProductId)
+    : null;
+  if (
+    !checkoutCatalogItem ||
+    checkoutCatalogItem.inventory?.product_id !== checkoutProductId ||
+    Number(checkoutCatalogItem.inventory?.quantity_available) !== 100
+  ) {
+    throw new Error("The actual authenticated storefront catalog RPC does not expose the dedicated checkout fixture with its verified 100 available units.");
+  }
 
   const configuredTenant = await db.unsafe(
     "select public.public_storefront_organization_id() as organization_id, " +
