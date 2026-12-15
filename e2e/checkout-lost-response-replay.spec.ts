@@ -60,11 +60,11 @@ test("checkout replays one committed order after its success response is lost an
   const password = process.env.E2E_PASSWORD;
   const customerName = process.env.E2E_CUSTOMER_NAME?.trim();
   const phone = process.env.E2E_PHONE?.trim();
-  const productId = process.env.E2E_PRODUCT_ID?.trim();
+  const productId = process.env.E2E_CHECKOUT_PRODUCT_ID?.trim();
   const databaseUrl = process.env.TEST_DATABASE_URL;
   if (!email || !password || !customerName || customerName.length < 2 || !phone || phone.length < 6 ||
       !productId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId) || !databaseUrl) {
-    throw new Error("The dedicated local customer, checkout product and loopback PostgreSQL fixture are required; do not simulate this proof when absent.");
+    throw new Error("The dedicated local customer, isolated checkout product and loopback PostgreSQL fixture are required; do not simulate this proof when absent.");
   }
   if (!["localhost", "127.0.0.1"].includes(new URL(databaseUrl).hostname)) {
     throw new Error("This idempotency proof is restricted to the isolated loopback PostgreSQL fixture.");
