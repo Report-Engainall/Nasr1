@@ -39,12 +39,7 @@ function csvCell(value: string): string {
   return '"' + safeValue.replace(/"/g, '""') + '"';
 }
 
-/** Exports only the already loaded customer-scoped page; never exports amounts or internal IDs. */
-export function buildCustomerReturnsPageCsv(records: readonly CustomerReturnHistoryRecord[]): string {
-  if (records.length > 50) {
-    throw new Error("لا يمكن تصدير أكثر من 50 سجلًا في ملف صفحة واحد.");
-  }
-
+function buildCustomerReturnsCsv(records: readonly CustomerReturnHistoryRecord[]): string {
   const rows: string[][] = [[
     "رقم طلب الإرجاع",
     "رقم الطلب الأصلي",
@@ -86,4 +81,21 @@ export function buildCustomerReturnsPageCsv(records: readonly CustomerReturnHist
   }
 
   return "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+}
+
+
+/** Exports exactly one already-loaded page. */
+export function buildCustomerReturnsPageCsv(records: readonly CustomerReturnHistoryRecord[]): string {
+  if (records.length > 50) {
+    throw new Error("لا يمكن تصدير أكثر من 50 سجلًا في ملف صفحة واحد.");
+  }
+  return buildCustomerReturnsCsv(records);
+}
+
+/** Exports a complete server-filtered history after the caller verifies every page. */
+export function buildCustomerReturnsFullCsv(records: readonly CustomerReturnHistoryRecord[]): string {
+  if (records.length > 5000) {
+    throw new Error("يتجاوز سجل المرتجعات حد التصدير الآمن البالغ 5000 طلب؛ استخدم مرشحًا أضيق.");
+  }
+  return buildCustomerReturnsCsv(records);
 }

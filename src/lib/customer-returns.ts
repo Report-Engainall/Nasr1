@@ -63,6 +63,25 @@ export interface CustomerReturnHistoryPage {
 
 const RETURN_HISTORY_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/**
+ * Compare PostgreSQL timestamptz strings without losing the final three
+ * fractional digits. Date.parse only retains milliseconds; PostgreSQL keeps
+ * microseconds, which are part of the stable keyset cursor ordering.
+ */
+export function compareCustomerReturnHistoryTimestampsExact(left: string, right: string): number {
+  const leftMillis = Date.parse(left);
+  const rightMillis = Date.parse(right);
+  if (leftMillis !== rightMillis) return leftMillis < rightMillis ? -1 : 1;
+
+  const subMillisecondMicros = (value: string) => {
+    const fraction = value.match(/\.(\d+)(?=Z|[+-]\d{2}:\d{2}$)/i)?.[1] ?? "";
+    return Number(fraction.padEnd(6, "0").slice(3, 6) || "0");
+  };
+  const leftRemainder = subMillisecondMicros(left);
+  const rightRemainder = subMillisecondMicros(right);
+  return leftRemainder === rightRemainder ? 0 : leftRemainder < rightRemainder ? -1 : 1;
+}
+
 function validHistoryTimestamp(value: unknown, field: string): string {
   const timestamp = requiredText(value, field);
   if (!Number.isFinite(Date.parse(timestamp))) throw new Error("تاريخ غير صالح في سجل المرتجعات: " + field);
@@ -104,7 +123,7 @@ export function readCustomerReturnHistoryPage(value: unknown): CustomerReturnHis
     });
     const request = summary.requests[0];
     validHistoryTimestamp(request.created_at, "request.created_at");
-    if (!RETURN_HISTORY_UUID.test(request.id) || Date.parse(request.created_at) > Date.parse(asOf)) {
+    if (!RETURN_HISTORY_UUID.test(request.id) || compareCustomerReturnHistoryTimestampsExact(request.created_at, asOf) > 0) {
       throw new Error("تاريخ أو معرّف طلب الإرجاع خارج حدود لقطة المصدر.");
     }
     return {
@@ -126,10 +145,9 @@ export function readCustomerReturnHistoryPage(value: unknown): CustomerReturnHis
     if (index > 0) {
       const previous = requests[index - 1].request;
       const current = record.request;
-      const previousTime = Date.parse(previous.created_at);
-      const currentTime = Date.parse(current.created_at);
-      if (previousTime < currentTime ||
-          (previousTime === currentTime && previous.id.toLowerCase() < current.id.toLowerCase())) {
+      const timestampOrder = compareCustomerReturnHistoryTimestampsExact(previous.created_at, current.created_at);
+      if (timestampOrder < 0 ||
+          (timestampOrder === 0 && previous.id.toLowerCase() < current.id.toLowerCase())) {
         throw new Error("ترتيب صفحة سجل المرتجعات لا يطابق مؤشر المصدر.");
       }
     }
@@ -146,7 +164,7 @@ export function readCustomerReturnHistoryPage(value: unknown): CustomerReturnHis
   if (value.has_more) {
     if (!nextCursor || requests.length === 0) throw new Error("صفحة المرتجعات تعلن وجود صفحات تالية دون مؤشر موثوق.");
     const last = requests[requests.length - 1].request;
-    if (Date.parse(nextCursor.created_at) !== Date.parse(last.created_at) || nextCursor.id !== last.id) {
+    if (compareCustomerReturnHistoryTimestampsExact(nextCursor.created_at, last.created_at) !== 0 || nextCursor.id !== last.id) {
       throw new Error("مؤشر صفحة المرتجعات التالية لا يطابق آخر سجل معروض.");
     }
   } else if (nextCursor !== null) {
