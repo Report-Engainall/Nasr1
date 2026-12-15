@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -131,6 +131,7 @@ describe("supplier payment operational workflow", () => {
     workspace = initialWorkspace();
     mocks.useAuth.mockReturnValue({
       ready: true,
+      sessionRevision: 1,
       user: { id: "finance-user-1", profileId: "finance-profile-1", roles: ["accountant"] },
     });
     mocks.fetchWorkspace.mockImplementation(async () => workspace);
@@ -301,6 +302,44 @@ describe("supplier payment operational workflow", () => {
     expect(mocks.recordPayment).not.toHaveBeenCalled();
     expect(mocks.reconcilePayment).not.toHaveBeenCalled();
     expect(mocks.prepareJournal).not.toHaveBeenCalled();
+  });
+
+  it("clears tenant-scoped supplier finance data and ignores a delayed read after an A-to-B session switch", async () => {
+    const tenantA = initialWorkspace();
+    tenantA.suppliers = [{ id: SUPPLIER_ID, name: "مورد المؤسسة أ" }];
+    const tenantB = initialWorkspace();
+    tenantB.suppliers = [{ id: SUPPLIER_ID, name: "مورد المؤسسة ب" }];
+    workspace = tenantA;
+
+    const view = render(createElement(SupplierPaymentWorkspace, { accounts, onRefresh: vi.fn(async () => undefined) }));
+    await screen.findByRole("option", { name: "مورد المؤسسة أ" });
+    await waitFor(() => expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(2));
+
+    let resolveStaleRead!: (value: SupplierPaymentWorkspaceData) => void;
+    const staleRead = new Promise<SupplierPaymentWorkspaceData>((resolve) => {
+      resolveStaleRead = resolve;
+    });
+    mocks.fetchWorkspace.mockImplementationOnce(() => staleRead);
+    fireEvent.click(screen.getByRole("button", { name: "تحديث بيانات السداد" }));
+    await waitFor(() => expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(3));
+
+    workspace = tenantB;
+    mocks.useAuth.mockReturnValue({
+      ready: true,
+      sessionRevision: 2,
+      user: { id: "finance-user-2", profileId: "finance-profile-2", roles: ["accountant"] },
+    });
+    view.rerender(createElement(SupplierPaymentWorkspace, { accounts, onRefresh: vi.fn(async () => undefined) }));
+
+    await screen.findByRole("option", { name: "مورد المؤسسة ب" });
+    expect(screen.queryByRole("option", { name: "مورد المؤسسة أ" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveStaleRead(tenantA);
+      await staleRead;
+    });
+    expect(screen.getByRole("option", { name: "مورد المؤسسة ب" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "مورد المؤسسة أ" })).not.toBeInTheDocument();
   });
 
   it("does not load or expose supplier payment commands to an operations staff role", () => {
