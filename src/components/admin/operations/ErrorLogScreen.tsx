@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, RefreshCw, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 import {
   fetchAdminRuntimeErrorEvents,
   transitionAdminRuntimeErrorEvent,
@@ -43,6 +44,12 @@ function nextAction(status: RuntimeErrorStatus): "acknowledged" | "resolved" | n
 }
 
 export function ErrorLogScreen() {
+  const { user, ready, sessionRevision } = useAuth();
+  const canRead = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canRead ? "read" : "denied"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const requestRevisionRef = useRef(0);
+
   const [statusFilter, setStatusFilter] = useState<"all" | RuntimeErrorStatus>("open");
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<RuntimeErrorEvent[]>([]);
@@ -54,8 +61,39 @@ export function ErrorLogScreen() {
   const [actionError, setActionError] = useState(false);
   const [refreshRevision, setRefreshRevision] = useState(0);
 
+  const isCurrentSession = (scope: string): boolean =>
+    scope === sessionScope && activeSessionScopeRef.current === scope;
+
+  // A session change is a tenant boundary: invalidate old requests and clear event data
+  // in a layout effect before paint so data from account A cannot flash in account B.
+  useLayoutEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    requestRevisionRef.current += 1;
+    setItems([]);
+    setTotal(0);
+    setReadAt(null);
+    setLoadError(false);
+    setActionError(false);
+    setBusyId(null);
+    setPage(0);
+    setStatusFilter("open");
+    setLoading(ready && canRead);
+  }, [sessionScope, ready, canRead]);
+
   useEffect(() => {
+    if (!ready || !canRead || activeSessionScopeRef.current !== sessionScope) {
+      setLoading(false);
+      return;
+    }
+
+    const requestRevision = ++requestRevisionRef.current;
     let active = true;
+    const isCurrentRequest = () =>
+      active &&
+      requestRevisionRef.current === requestRevision &&
+      activeSessionScopeRef.current === sessionScope;
+
     setLoading(true);
     setLoadError(false);
     setItems([]);
@@ -64,40 +102,65 @@ export function ErrorLogScreen() {
       limit: PAGE_SIZE,
       offset: page * PAGE_SIZE,
     }).then((snapshot) => {
-      if (!active) return;
+      if (!isCurrentRequest()) return;
       setItems(snapshot.items);
       setTotal(snapshot.total);
       setReadAt(snapshot.read_at);
     }).catch(() => {
-      if (!active) return;
+      if (!isCurrentRequest()) return;
       setItems([]);
       setTotal(0);
       setReadAt(null);
       setLoadError(true);
     }).finally(() => {
-      if (active) setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     });
-    return () => { active = false; };
-  }, [statusFilter, page, refreshRevision]);
+    return () => {
+      active = false;
+      if (requestRevisionRef.current === requestRevision) requestRevisionRef.current += 1;
+    };
+  }, [statusFilter, page, refreshRevision, sessionScope, ready, canRead]);
 
   async function handleTransition(event: RuntimeErrorEvent) {
     const target = nextAction(event.status);
-    if (!target || busyId) return;
+    const operationScope = sessionScope;
+    if (!target || busyId || !ready || !canRead || !isCurrentSession(operationScope)) return;
     setBusyId(event.id);
     setActionError(false);
     try {
       await transitionAdminRuntimeErrorEvent(event.id, target);
+      if (!isCurrentSession(operationScope)) return;
       setRefreshRevision((value) => value + 1);
     } catch {
-      setActionError(true);
+      if (isCurrentSession(operationScope)) setActionError(true);
     } finally {
-      setBusyId(null);
+      if (isCurrentSession(operationScope)) setBusyId(null);
     }
   }
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const canGoBack = page > 0;
   const canGoForward = page + 1 < pageCount;
+
+  if (!ready || activeSessionScopeRef.current !== sessionScope) {
+    return (
+      <section dir="rtl" aria-label="سجل الأخطاء" className="space-y-4">
+        <p role="status" aria-live="polite" className="rounded-xl border p-4 text-sm text-muted-foreground">
+          جارٍ التحقق من جلسة المؤسسة وعزل سجلاتها…
+        </p>
+      </section>
+    );
+  }
+
+  if (!canRead) {
+    return (
+      <section dir="rtl" aria-label="سجل الأخطاء" className="space-y-4">
+        <p role="alert" className="rounded-xl border p-4 text-sm text-muted-foreground">
+          لا تملك صلاحية قراءة سجل أخطاء المؤسسة.
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section dir="rtl" aria-label="سجل الأخطاء" className="space-y-4">

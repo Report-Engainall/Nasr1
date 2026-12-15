@@ -6,6 +6,11 @@ import * as ts from "typescript";
 import { resolve } from "node:path";
 
 const runtimeErrors = vi.hoisted(() => ({ fetch: vi.fn(), transition: vi.fn() }));
+const authState = vi.hoisted(() => ({ useAuth: vi.fn() }));
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: authState.useAuth,
+}));
 
 vi.mock("@/lib/runtime-error-events", () => ({
   fetchAdminRuntimeErrorEvents: runtimeErrors.fetch,
@@ -276,6 +281,11 @@ describe("P4 monitoring screens", () => {
   });
 
   it("renders only server-confirmed persistent error metadata, never temporary raw error data", async () => {
+    authState.useAuth.mockReturnValue({
+      ready: true,
+      sessionRevision: 1,
+      user: { id: "admin-observability-test", profileId: "admin-observability-profile", roles: ["admin"] },
+    });
     runtimeErrors.fetch.mockResolvedValue({
       items: [],
       total: 0,
