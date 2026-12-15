@@ -219,7 +219,7 @@ describe("customer reservations page", () => {
 
   it("reuses the same cancellation key after an ambiguous failure", async () => {
     mocks.cancelReservation
-      .mockRejectedValueOnce(new Error("lost cancellation reply"))
+      .mockRejectedValueOnce({ message: "lost cancellation reply" })
       .mockResolvedValueOnce({ reservationId: RESERVATION_ID, status: "cancelled", cancelled: true });
     mocks.fetchReservations
       .mockResolvedValueOnce({ reservations: [activeReservation], asOf: AS_OF })
