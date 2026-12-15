@@ -280,6 +280,29 @@ describe("supplier payment operational workflow", () => {
     expect(mocks.fetchActivity).toHaveBeenCalledTimes(4);
   });
 
+  it("reports an unavailable payment contract without sending or implying a payment", async () => {
+    mocks.fetchWorkspace.mockRejectedValueOnce(
+      new Error("PGRST202: Could not find the function fetch_supplier_payment_workspace"),
+    );
+
+    render(createElement(SupplierPaymentWorkspace, { accounts, onRefresh: vi.fn(async () => undefined) }));
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("alert").some((item) =>
+        item.textContent?.includes("وظيفة سداد الموردين غير متاحة في قاعدة البيانات المتصلة")
+      )).toBe(true);
+    });
+    const alert = screen.getAllByRole("alert").find((item) =>
+      item.textContent?.includes("وظيفة سداد الموردين غير متاحة في قاعدة البيانات المتصلة")
+    )!;
+    expect(alert).toHaveTextContent("لم تُرسل أي عملية");
+    expect(alert).toHaveTextContent("التحقق من نشر الترحيل والعقد المعتمدين");
+    expect(alert).not.toHaveTextContent(/Bolt New/i);
+    expect(mocks.recordPayment).not.toHaveBeenCalled();
+    expect(mocks.reconcilePayment).not.toHaveBeenCalled();
+    expect(mocks.prepareJournal).not.toHaveBeenCalled();
+  });
+
   it("does not load or expose supplier payment commands to an operations staff role", () => {
     mocks.useAuth.mockReturnValue({
       ready: true,
