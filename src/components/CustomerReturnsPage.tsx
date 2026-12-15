@@ -144,7 +144,7 @@ function CustomerReturnsWorkspace({ user }: {
         p_search: appliedQuery || null,
         p_status: appliedStatus || null,
       });
-      if (rpcError) throw new Error(rpcError.message || "تعذر تحميل سجل المرتجعات من حسابك.");
+      if (rpcError) throw new Error("تعذر تحميل سجل المرتجعات من حسابك.");
       const result = readCustomerReturnHistoryPage(data);
       if (generation !== requestGeneration.current) return;
 
