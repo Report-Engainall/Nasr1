@@ -137,7 +137,7 @@ export async function exportAllCustomerReturns(input: {
     readPage: async (args) => {
       const { data, error } = await supabase.rpc("list_my_customer_return_history", args);
       if (error) {
-        throw new Error(error.message || "تعذر تحميل صفحات سجل المرتجعات؛ لم يُنشأ ملف جزئي.");
+        throw new Error("تعذر تحميل صفحات سجل المرتجعات؛ لم يُنشأ ملف جزئي.");
       }
       return data;
     },
