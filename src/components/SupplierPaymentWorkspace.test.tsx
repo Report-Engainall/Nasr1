@@ -304,6 +304,58 @@ describe("supplier payment operational workflow", () => {
     expect(mocks.prepareJournal).not.toHaveBeenCalled();
   });
 
+  it("does not show a completed tenant A payment result after switching to tenant B", async () => {
+    const tenantA = initialWorkspace();
+    tenantA.suppliers = [{ id: SUPPLIER_ID, name: "مورد المؤسسة أ" }];
+    const tenantB = initialWorkspace();
+    tenantB.suppliers = [{ id: SUPPLIER_ID, name: "مورد المؤسسة ب" }];
+    workspace = tenantA;
+
+    let resolvePayment!: (value: { paymentId: string; paymentNumber: string; status: "recorded"; amount: string; currency: string; replayed: boolean }) => void;
+    const paymentResponse = new Promise<{ paymentId: string; paymentNumber: string; status: "recorded"; amount: string; currency: string; replayed: boolean }>((resolve) => {
+      resolvePayment = resolve;
+    });
+    mocks.recordPayment.mockReturnValueOnce(paymentResponse);
+    const onRefresh = vi.fn(async () => undefined);
+    const view = render(createElement(SupplierPaymentWorkspace, { accounts, onRefresh }));
+
+    await screen.findByRole("button", { name: "تحديث بيانات السداد" });
+    fireEvent.change(screen.getByLabelText("المورد"), { target: { value: SUPPLIER_ID } });
+    fireEvent.change(screen.getByLabelText("العملة"), { target: { value: "YER" } });
+    fireEvent.change(screen.getByLabelText("تخصيص الإيصال GR-2026-001"), { target: { value: "100.00" } });
+    fireEvent.change(screen.getByLabelText("مرجع أداة السداد"), { target: { value: "CASH-REF-001" } });
+    const savePayment = screen.getByRole("button", { name: "حفظ سند السداد والتخصيصات" });
+    await waitFor(() => expect(savePayment).toBeEnabled());
+    fireEvent.click(savePayment);
+    await waitFor(() => expect(mocks.recordPayment).toHaveBeenCalledTimes(1));
+
+    workspace = tenantB;
+    mocks.useAuth.mockReturnValue({
+      ready: true,
+      sessionRevision: 2,
+      user: { id: "finance-user-2", profileId: "finance-profile-2", roles: ["accountant"] },
+    });
+    view.rerender(createElement(SupplierPaymentWorkspace, { accounts, onRefresh }));
+    await screen.findByRole("option", { name: "مورد المؤسسة ب" });
+
+    await act(async () => {
+      resolvePayment({
+        paymentId: PAYMENT_ID,
+        paymentNumber: "PAY-A-SECRET",
+        status: "recorded",
+        amount: "100.00",
+        currency: "YER",
+        replayed: false,
+      });
+      await paymentResponse;
+    });
+
+    expect(screen.queryByText(/PAY-A-SECRET/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/تم حفظ سند سداد المورد رقم/)).not.toBeInTheDocument();
+    expect(onRefresh).not.toHaveBeenCalled();
+    expect(mocks.fetchActivity).not.toHaveBeenCalled();
+  });
+
   it("clears tenant-scoped supplier finance data and ignores a delayed read after an A-to-B session switch", async () => {
     const tenantA = initialWorkspace();
     tenantA.suppliers = [{ id: SUPPLIER_ID, name: "مورد المؤسسة أ" }];
