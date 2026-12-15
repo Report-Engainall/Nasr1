@@ -26,6 +26,7 @@ if (
 const organizationId = "a0000000-0000-0000-0000-000000000001";
 const foreignOrganizationId = "a1111111-1111-4111-8111-111111111111";
 const productId = "a1000000-0000-0000-0000-000000000001";
+const checkoutProductId = randomUUID();
 const reservationProductId = randomUUID();
 const foreignProductId = "a1000000-0000-0000-0000-000000000002";
 const preferredWarehouseId = "d0000000-0000-0000-0000-000000000001";
@@ -363,6 +364,59 @@ async function main() {
       throw new Error("The isolated P2 product fixture is missing, inactive, or owned by another tenant.");
     }
     purchaseProduct = product[0];
+
+    // Checkout owns a dedicated sellable product. FEFO/stock-count acceptance
+    // deliberately consumes the legacy E2E_PRODUCT_ID fixture; the browser order
+    // journey must not depend on that mutable inventory ledger.
+    const checkoutItemCode = "P2-CHECKOUT-" + suffix.toUpperCase();
+    await tx.unsafe(
+      "insert into public.products(" +
+      "id,organization_id,category_id,name,item_code,barcode,description,unit,base_price,cost_price,min_stock,status,min_order_quantity,order_quantity_multiple" +
+      ") values($1::uuid,$2::uuid,NULL,'P2 Local E2E Checkout Product',$3,NULL," +
+      "'Dedicated checkout and lost-ack browser acceptance product','carton',38500,0,0,'active',1,1) " +
+      "on conflict(id) do nothing",
+      [checkoutProductId, organizationId, checkoutItemCode],
+    );
+    const checkoutProduct = await tx.unsafe(
+      "select id,organization_id,item_code,name,unit,status,min_order_quantity,order_quantity_multiple " +
+      "from public.products where id=$1::uuid and organization_id=$2::uuid " +
+      "and item_code=$3::text and status='active' and min_order_quantity=1 and order_quantity_multiple=1",
+      [checkoutProductId, organizationId, checkoutItemCode],
+    );
+    if (checkoutProduct.length !== 1) {
+      throw new Error("The dedicated local checkout product fixture is missing, inactive, or outside the verified tenant.");
+    }
+    await tx.unsafe(
+      "insert into public.product_prices(product_id,tier,price,min_quantity,is_active) values " +
+      "($1::uuid,'retail',38500,1,true),($1::uuid,'wholesale',37000,1,true),($1::uuid,'vip',35500,1,true) " +
+      "on conflict(product_id,tier,min_quantity) do update set price=excluded.price,is_active=true",
+      [checkoutProductId],
+    );
+    await tx.unsafe(
+      "insert into public.inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,reorder_point) " +
+      "values($1::uuid,$2::uuid,100,0,0) " +
+      "on conflict(product_id,warehouse_id) do update set quantity_on_hand=100,quantity_reserved=0,reorder_point=0",
+      [checkoutProductId, preferredWarehouseId],
+    );
+    const checkoutStock = await tx.unsafe(
+      "select ib.quantity_on_hand::text,ib.quantity_reserved::text,ib.quantity_available::text," +
+      "count(batch.id)::integer as batch_count," +
+      "coalesce(sum(batch.quantity_on_hand-batch.quantity_reserved),0)::text as batch_available " +
+      "from public.inventory_balances ib " +
+      "left join public.inventory_batches batch on batch.organization_id=$3::uuid " +
+      "and batch.product_id=ib.product_id and batch.warehouse_id=ib.warehouse_id " +
+      "where ib.product_id=$1::uuid and ib.warehouse_id=$2::uuid " +
+      "group by ib.id",
+      [checkoutProductId, preferredWarehouseId, organizationId],
+    );
+    if (checkoutStock.length !== 1 ||
+        Number(checkoutStock[0].quantity_on_hand) !== 100 ||
+        Number(checkoutStock[0].quantity_reserved) !== 0 ||
+        Number(checkoutStock[0].quantity_available) !== 100 ||
+        Number(checkoutStock[0].batch_count) < 1 ||
+        Number(checkoutStock[0].batch_available) !== 100) {
+      throw new Error("The dedicated local checkout fixture must start with 100/0 aggregate stock and a matching FEFO batch ledger.");
+    }
 
     // Reservation uses its own product so FEFO/Onyx acceptance scripts that exercise
     // the shared catalogue product cannot alter branch-reservation stock before Chromium.
@@ -739,6 +793,7 @@ async function main() {
     "E2E_STAFF_EMAIL=" + staffEmail,
     "E2E_STAFF_PASSWORD=" + staffPassword,
     "E2E_PRODUCT_ID=" + productId,
+    "E2E_CHECKOUT_PRODUCT_ID=" + checkoutProductId,
     "E2E_RESERVATION_PRODUCT_ID=" + reservationProductId,
   "E2E_RESERVATION_BRANCH_ID=" + reservationBranchId,
     "E2E_RESERVATION_BRANCH_NAME=" + reservationBranchName,
