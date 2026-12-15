@@ -65,8 +65,11 @@ async function createPersistedOrder(page: Page): Promise<{ orderNumber: string; 
     throw new Error("The authenticated order journey requires the dedicated E2E_CHECKOUT_PRODUCT_ID fixture.");
   }
   await page.goto("/catalog");
-  const productCard = page.locator(`.sf-product-card[data-product-id="${productId}"]`);
-  await expect(productCard, "The exact dedicated checkout product must be present in this tenant catalog.").toBeVisible();
+  // The same product can also appear in the home page's "latest" rail on /catalog.
+  // Scope to the catalog results so the locator selects the purchasable list card only.
+  const productCard = page.locator(`section.sf-products .sf-product-card[data-product-id="${productId}"]`);
+  await expect(productCard, "The exact dedicated checkout product must appear once in this tenant catalog.").toHaveCount(1);
+  await expect(productCard).toBeVisible();
   const addButton = productCard.locator(".sf-add-btn:not(:disabled)");
   await expect(addButton, "The exact dedicated checkout product must be purchasable.").toBeEnabled();
   await addButton.click();
