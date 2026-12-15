@@ -60,9 +60,9 @@ async function signIn(page: Page, email: string, password: string) {
 }
 
 async function createPersistedOrder(page: Page): Promise<{ orderNumber: string; detailPath: string }> {
-  const productId = process.env.E2E_PRODUCT_ID?.trim();
+  const productId = process.env.E2E_CHECKOUT_PRODUCT_ID?.trim();
   if (!productId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(productId)) {
-    throw new Error("The authenticated order journey requires the dedicated E2E_PRODUCT_ID fixture.");
+    throw new Error("The authenticated order journey requires the dedicated E2E_CHECKOUT_PRODUCT_ID fixture.");
   }
   await page.goto("/catalog");
   const productCard = page.locator(`.sf-product-card[data-product-id="${productId}"]`);
