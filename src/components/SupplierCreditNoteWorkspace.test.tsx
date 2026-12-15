@@ -75,27 +75,27 @@ describe("supplier credit-note workspace session isolation", () => {
       .mockReturnValueOnce(tenantB.promise);
 
     const view = render(<SupplierCreditNoteWorkspace />);
-    expect(await screen.findByText(/Supplier A/)).toBeInTheDocument();
+    expect(await screen.findByText("مرتجع RET-Supplier A — Supplier A")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "تحديث القائمة" }));
     expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(2);
 
     mocks.useAuth.mockReturnValue(auth("tenant-b-user", 2));
     view.rerender(<SupplierCreditNoteWorkspace />);
-    expect(screen.queryByText(/Supplier A/)).not.toBeInTheDocument();
+    expect(screen.queryByText("مرتجع RET-Supplier A — Supplier A")).not.toBeInTheDocument();
     expect(mocks.fetchWorkspace).toHaveBeenCalledTimes(3);
 
     await act(async () => {
       tenantB.resolve(workspace("Supplier B"));
       await tenantB.promise;
     });
-    expect(await screen.findByText(/Supplier B/)).toBeInTheDocument();
+    expect(await screen.findByText("مرتجع RET-Supplier B — Supplier B")).toBeInTheDocument();
 
     await act(async () => {
       lateA.resolve(workspace("Supplier A delayed"));
       await lateA.promise;
     });
-    expect(screen.queryByText(/Supplier A delayed/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Supplier B/)).toBeInTheDocument();
+    expect(screen.queryByText("مرتجع RET-Supplier A delayed — Supplier A delayed")).not.toBeInTheDocument();
+    expect(screen.getByText("مرتجع RET-Supplier B — Supplier B")).toBeInTheDocument();
   });
 });
