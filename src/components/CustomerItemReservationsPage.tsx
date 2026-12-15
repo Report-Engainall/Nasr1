@@ -168,10 +168,11 @@ function CustomerItemReservationsWorkspace() {
         ? "أكد الخادم إلغاء الحجز وتحرير الكمية."
         : "الحجز لم يعد نشطاً؛ حالة الخادم الحالية: " + STATUS_LABELS[result.status] + ".");
       setRetry((value) => value + 1);
-    } catch (cause: unknown) {
+    } catch {
       // Preserve the key after an ambiguous failure so a retry cannot release stock twice.
+      // Never expose raw transport or server diagnostics to the customer.
       setFailedCancelId(reservationId);
-      setActionError(errorMessage(cause, "تعذر تأكيد إلغاء الحجز؛ أعد المحاولة."));
+      setActionError("تعذر تأكيد إلغاء الحجز؛ أعد المحاولة.");
     } finally {
       setBusyId("");
     }
