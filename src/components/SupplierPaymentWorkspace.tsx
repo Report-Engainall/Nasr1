@@ -125,11 +125,14 @@ function explainUnavailable(error: unknown): string {
 }
 
 export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
-  const { user, ready } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canManageFinance = Boolean(user?.roles.some((role) =>
     role === "admin" || role === "manager" || role === "accountant"
   ));
   const canVoid = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canManageFinance ? "finance" : "read-only"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const workspaceRequestRevisionRef = useRef(0);
 
   const [payload, setPayload] = useState<SupplierPaymentWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
@@ -159,6 +162,36 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
   const pendingEvidence = useRef<Record<string, PaymentFingerprint>>({});
   const pendingJournal = useRef<Record<string, string>>({});
 
+  // A user/profile/auth revision change is a hard boundary for tenant-scoped finance state.
+  // Invalidate in-flight reads and discard all local drafts before the next session loads.
+  useEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    workspaceRequestRevisionRef.current += 1;
+    pendingPayment.current = null;
+    pendingEvidence.current = {};
+    pendingJournal.current = {};
+    setPayload(null);
+    setLoading(ready && canManageFinance);
+    setSaving(false);
+    setError("");
+    setNotice("");
+    setSupplierId("");
+    setCurrencyCode("");
+    setReceiptPage(0);
+    setPaymentReference("");
+    setAllocationValues({});
+    setSettlementAccountMappingId("");
+    setPayableAccountId("");
+    setShowAccountSetup(false);
+    setSetupAccountId("");
+    setSetupName("");
+    setEvidenceDrafts({});
+    setVoidReasons({});
+    setShowVoids(false);
+    setPrintDocument(null);
+  }, [sessionScope, ready, canManageFinance]);
+
   const readWorkspace = useCallback(async (overrides?: {
     supplierId?: string | null;
     currency?: string | null;
@@ -182,25 +215,33 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
     currency?: string | null;
     offset?: number;
   }): Promise<SupplierPaymentWorkspace> => {
+    const requestRevision = ++workspaceRequestRevisionRef.current;
+    const requestSessionScope = sessionScope;
+    const isCurrentRequest = () =>
+      requestRevision === workspaceRequestRevisionRef.current &&
+      requestSessionScope === activeSessionScopeRef.current;
     setLoading(true);
     setError("");
     try {
       const result = await readWorkspace(overrides);
-      setPayload(result);
+      if (isCurrentRequest()) setPayload(result);
       return result;
     } catch (cause) {
       const message = explainUnavailable(cause);
-      setError(message);
+      if (isCurrentRequest()) setError(message);
       throw new Error(message);
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
-  }, [readWorkspace]);
+  }, [readWorkspace, sessionScope]);
 
   useEffect(() => {
     if (!ready) return;
     if (!canManageFinance) { setLoading(false); return; }
     void reload().catch(() => undefined);
+    return () => {
+      workspaceRequestRevisionRef.current += 1;
+    };
   }, [ready, canManageFinance, reload]);
 
   useEffect(() => {
@@ -324,14 +365,25 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
     if (!setupAccountId && activeAssetAccounts.length) setSetupAccountId(activeAssetAccounts[0].id);
   }, [setupAccountId, activeAssetAccounts]);
 
-  async function readBackAfterMutation(overrides?: { supplierId?: string | null; currency?: string | null; offset?: number }) {
+  function isCurrentSession(scope: string): boolean {
+    return activeSessionScopeRef.current === scope;
+  }
+
+  async function readBackAfterMutation(
+    overrides?: { supplierId?: string | null; currency?: string | null; offset?: number },
+    operationScope: string = sessionScope,
+  ) {
+    if (!isCurrentSession(operationScope)) return;
     await reload(overrides);
+    if (!isCurrentSession(operationScope)) return;
     await fetchSupplierAccountActivity({ from: "", to: "", limit: 50, offset: 0 });
+    if (!isCurrentSession(operationScope)) return;
     await onRefresh();
   }
 
   async function saveSettlementAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const operationScope = sessionScope;
     if (!canManageFinance) return;
     if (!setupAccountId || !/^[A-Za-z]{3}$/.test(setupCurrency.trim()) || setupName.trim().length < 2) {
       setError("اختر حساب أصل نشطًا وحدد العملة واسم حساب التسوية.");
@@ -345,21 +397,26 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
         currency: setupCurrency.trim().toUpperCase(),
         displayName: setupName.trim(),
       });
+      if (!isCurrentSession(operationScope)) return;
       setCurrencyCode(result.currency);
       setPaymentMethod(result.kind === "cash" ? "cash" : "bank_transfer");
       setShowAccountSetup(false);
       setSetupName("");
-      await readBackAfterMutation({ supplierId: supplierId || null, currency: result.currency, offset: 0 });
+      await readBackAfterMutation({ supplierId: supplierId || null, currency: result.currency, offset: 0 }, operationScope);
+      if (!isCurrentSession(operationScope)) return;
       setReceiptPage(0);
       setNotice("تم ربط حساب التسوية " + result.displayName + " بحساب الأصل " + activeAssetAccounts.find((account) => account.id === result.accountingAccountId)?.code
         + ". هذا تعريف محاسبي فقط ولا يمثل رصيدًا افتتاحيًا أو اتصالًا بالبنك.");
     } catch (cause) {
-      if (!error) setError(cause instanceof Error ? cause.message : "تعذر تعريف حساب التسوية.");
-    } finally { setSaving(false); }
+      if (isCurrentSession(operationScope) && !error) setError(cause instanceof Error ? cause.message : "تعذر تعريف حساب التسوية.");
+    } finally {
+      if (isCurrentSession(operationScope)) setSaving(false);
+    }
   }
 
   async function savePayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const operationScope = sessionScope;
     if (!canManageFinance || !supplierId || !currencyCode || !selectedSettlement || !selectedPayableAccount) {
       setError("اختر المورد والعملة وحساب تسوية نشطًا وحساب الالتزام الصحيح.");
       return;
@@ -407,7 +464,9 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
         ...request,
         idempotencyKey: pendingPayment.current.key,
       });
-      await readBackAfterMutation({ supplierId, currency: currencyCode, offset: 0 });
+      if (!isCurrentSession(operationScope)) return;
+      await readBackAfterMutation({ supplierId, currency: currencyCode, offset: 0 }, operationScope);
+      if (!isCurrentSession(operationScope)) return;
       pendingPayment.current = null;
       setReceiptPage(0);
       setAllocationValues({});
@@ -415,8 +474,12 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
       setNotice("تم حفظ سند سداد المورد رقم " + result.paymentNumber + " بمبلغ "
         + money(result.amount, result.currency) + ". حُجزت التخصيصات، ولم ينخفض المستحق النهائي بعد؛ يلزم إثبات مستقل ثم قيد مرحّل.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر حفظ سند السداد. أعد المحاولة بنفس البيانات.");
-    } finally { setSaving(false); }
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر حفظ سند السداد. أعد المحاولة بنفس البيانات.");
+      }
+    } finally {
+      if (isCurrentSession(operationScope)) setSaving(false);
+    }
   }
 
   function evidenceDraft(payment: SupplierPaymentHistory): ReconciliationDraft {
@@ -441,6 +504,7 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
 
   async function saveEvidence(payment: SupplierPaymentHistory, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const operationScope = sessionScope;
     const draft = evidenceDraft(payment);
     const reference = draft.reference.trim();
     const observed = cents(draft.amount);
@@ -477,17 +541,24 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
         ...request,
         idempotencyKey: pendingEvidence.current[payment.paymentId].key,
       });
-      await readBackAfterMutation({ supplierId: supplierId || null, currency: currencyCode || null, offset: receiptPage * 100 });
+      if (!isCurrentSession(operationScope)) return;
+      await readBackAfterMutation({ supplierId: supplierId || null, currency: currencyCode || null, offset: receiptPage * 100 }, operationScope);
+      if (!isCurrentSession(operationScope)) return;
       delete pendingEvidence.current[payment.paymentId];
       setNotice(result.action === "matched"
         ? "تم حفظ دليل المطابقة للسند رقم " + payment.paymentNumber + " بالمرجع " + result.evidenceReference + ". يستطيع المحاسب إنشاء مسودة القيد بعد إعادة القراءة."
         : "سُجل استثناء مطابقة للسند رقم " + payment.paymentNumber + ". سيظل إنشاء القيد محظورًا حتى تسجل مطابقة لاحقة صحيحة.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تسجيل دليل المطابقة. تأكد أن المنفذ مختلف عن منشئ السند.");
-    } finally { setSaving(false); }
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر تسجيل دليل المطابقة. تأكد أن المنفذ مختلف عن منشئ السند.");
+      }
+    } finally {
+      if (isCurrentSession(operationScope)) setSaving(false);
+    }
   }
 
   async function handoffJournal(payment: SupplierPaymentHistory) {
+    const operationScope = sessionScope;
     if (payment.reconciliationStatus !== "matched" || payment.status !== "recorded") {
       setError("لا يُسمح بإنشاء القيد إلا بعد آخر دليل مطابقة ناجح لسند مسجل.");
       return;
@@ -505,17 +576,24 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
         paymentId: payment.paymentId,
         idempotencyKey: pendingJournal.current[payment.paymentId],
       });
-      await readBackAfterMutation({ supplierId: supplierId || null, currency: currencyCode || null, offset: receiptPage * 100 });
+      if (!isCurrentSession(operationScope)) return;
+      await readBackAfterMutation({ supplierId: supplierId || null, currency: currencyCode || null, offset: receiptPage * 100 }, operationScope);
+      if (!isCurrentSession(operationScope)) return;
       delete pendingJournal.current[payment.paymentId];
       setNotice("أُنشئت مسودة القيد #" + result.journalEntryNumber + " للسند رقم " + payment.paymentNumber
         + ". الحالة التي أعادها الخادم: " + result.journalStatus + ". راجعها ورحّلها صراحةً من قائمة قيود الأستاذ.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تسليم السند إلى دفتر الأستاذ. تحقق من آخر حدث مطابقة وصلاحية المراجع.");
-    } finally { setSaving(false); }
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر تسليم السند إلى دفتر الأستاذ. تحقق من آخر حدث مطابقة وصلاحية المراجع.");
+      }
+    } finally {
+      if (isCurrentSession(operationScope)) setSaving(false);
+    }
   }
 
   async function cancelPayment(payment: SupplierPaymentHistory, event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const operationScope = sessionScope;
     if (!canVoid) return;
     const reason = (voidReasons[payment.paymentId] ?? "").trim();
     if (reason.length < 5 || reason.length > 500) {
@@ -529,16 +607,22 @@ export function SupplierPaymentWorkspace({ accounts, onRefresh }: Props) {
     setSaving(true); setError(""); setNotice("");
     try {
       await voidSupplierPayment({ paymentId: payment.paymentId, reason });
-      await readBackAfterMutation({ supplierId: supplierId || null, currency: currencyCode || null, offset: receiptPage * 100 });
+      if (!isCurrentSession(operationScope)) return;
+      await readBackAfterMutation({ supplierId: supplierId || null, currency: currencyCode || null, offset: receiptPage * 100 }, operationScope);
+      if (!isCurrentSession(operationScope)) return;
       setVoidReasons((current) => ({ ...current, [payment.paymentId]: "" }));
       setNotice("تم إلغاء سند السداد رقم " + payment.paymentNumber + " مع الاحتفاظ بسجل المصدر والتخصيصات.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر إلغاء سند السداد. تأكد من إلغاء مسودة القيد أولًا.");
-    } finally { setSaving(false); }
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر إلغاء سند السداد. تأكد من إلغاء مسودة القيد أولًا.");
+      }
+    } finally {
+      if (isCurrentSession(operationScope)) setSaving(false);
+    }
   }
 
-  if (!ready) {
-    return <section dir="rtl" style={panel}><p role="status" style={muted}>جار التحقق من جلسة المستخدم...</p></section>;
+  if (!ready || activeSessionScopeRef.current !== sessionScope) {
+    return <section dir="rtl" style={panel}><p role="status" style={muted}>جار عزل بيانات جلسة الحساب الحالية والتحقق من صلاحيتها...</p></section>;
   }
   if (!canManageFinance) {
     return <section dir="rtl" style={panel}><p style={muted}>سداد الموردين متاح للمحاسب والمدير والمسؤول المخوّلين فقط.</p></section>;
