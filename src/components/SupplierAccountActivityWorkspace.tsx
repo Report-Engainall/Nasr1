@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, BookOpen, Download, Printer, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -29,10 +29,16 @@ const dateText = (value: string | null) => {
 };
 
 export function SupplierAccountActivityWorkspace({ refreshKey = 0 }: { refreshKey?: number }) {
-  const { user } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canManageFinance = Boolean(user?.roles.some((role) =>
     role === "admin" || role === "manager" || role === "accountant"
   ));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canManageFinance ? "finance" : "denied"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const workspaceRequestRevisionRef = useRef(0);
+  const isCurrentSession = useCallback((scope: string) =>
+    ready && scope === sessionScope && activeSessionScopeRef.current === scope,
+  [ready, sessionScope]);
   const [payload, setPayload] = useState<SupplierAccountActivityPayload | null>(null);
   const [draftFrom, setDraftFrom] = useState("");
   const [draftTo, setDraftTo] = useState("");
@@ -45,20 +51,58 @@ export function SupplierAccountActivityWorkspace({ refreshKey = 0 }: { refreshKe
   const [printError, setPrintError] = useState("");
   const [printDocument, setPrintDocument] = useState<SupplierAccountActivityPrintDocument | null>(null);
 
+  // Finance session changes are a hard tenant boundary: clear the visible statement
+  // before paint and invalidate every read started by the previous user/profile.
+  useLayoutEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    workspaceRequestRevisionRef.current += 1;
+    setPayload(null);
+    setDraftFrom("");
+    setDraftTo("");
+    setFrom("");
+    setTo("");
+    setPage(0);
+    setLoading(ready && canManageFinance);
+    setError("");
+    setExportError("");
+    setPrintError("");
+    setPrintDocument(null);
+  }, [sessionScope, ready, canManageFinance]);
+
   const load = useCallback(async () => {
-    if (!canManageFinance) { setLoading(false); return; }
-    setLoading(true); setError("");
+    const requestRevision = ++workspaceRequestRevisionRef.current;
+    const requestScope = sessionScope;
+    const isCurrentRequest = () =>
+      requestRevision === workspaceRequestRevisionRef.current && isCurrentSession(requestScope);
+    if (!ready || !canManageFinance || !isCurrentSession(requestScope)) {
+      if (requestScope === activeSessionScopeRef.current) setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
     try {
       const result = await fetchSupplierAccountActivity({
         from, to, limit: 50, offset: page * 50,
       });
-      setPayload(result);
+      if (isCurrentRequest()) setPayload(result);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل حركة حسابات الموردين.");
-    } finally { setLoading(false); }
-  }, [canManageFinance, from, to, page, refreshKey]);
+      if (isCurrentRequest()) {
+        setError(cause instanceof Error ? cause.message : "تعذر تحميل حركة حسابات الموردين.");
+      }
+    } finally {
+      if (isCurrentRequest()) setLoading(false);
+    }
+  }, [ready, canManageFinance, sessionScope, isCurrentSession, from, to, page, refreshKey]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!ready) return;
+    if (!canManageFinance) { setLoading(false); return; }
+    void load();
+    return () => {
+      workspaceRequestRevisionRef.current += 1;
+    };
+  }, [ready, canManageFinance, load]);
 
   useEffect(() => {
     if (!printDocument || typeof window === "undefined" ||
@@ -112,6 +156,7 @@ export function SupplierAccountActivityWorkspace({ refreshKey = 0 }: { refreshKe
   }
 
   function createStatementDocument(): SupplierAccountActivityPrintDocument {
+    if (!ready || !isCurrentSession(sessionScope)) throw new Error("انتهت جلسة الحساب المالي؛ أعد تحميل الكشف من حسابك الحالي.");
     if (!payload) throw new Error("لا توجد بيانات مصدرية لإنشاء كشف الموردين.");
     return projectSupplierAccountActivityPrintDocument(payload, { from, to });
   }
@@ -138,7 +183,7 @@ export function SupplierAccountActivityWorkspace({ refreshKey = 0 }: { refreshKe
     }
   }
 
-  if (!canManageFinance) return null;
+  if (!ready || !canManageFinance) return null;
   const entries = payload?.entries ?? [];
   const suppliers = payload?.suppliers ?? [];
   const currencyTotals = payload?.currencyTotals ?? [];
