@@ -117,7 +117,7 @@ describe("collectCustomerReturnHistoryForExport", () => {
   it("orders PostgreSQL microsecond timestamps before the UUID tie-breaker", async () => {
     const { all } = twoPageReader();
     all[49].request.created_at = "2026-12-12T11:11:00.123456Z";
-    all[49].request.id = "22222222-2222-4222-8222-000000000001";
+    all[49].request.id = "22222222-2222-4222-8222-000000000052";
     all[50].request.created_at = "2026-12-12T11:11:00.123455Z";
     all[50].request.id = "22222222-2222-4222-8222-ffffffffffff";
     const readPage = vi.fn(async (args: CustomerReturnHistoryPageArgs) =>
