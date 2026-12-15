@@ -79,6 +79,7 @@ let purchaseSupplierCode = "";
 let purchaseSupplierName = "";
 let purchaseWarehouse = null;
 let purchaseProduct = null;
+let customerCatalogContextWarehouseId = "";
 
 const db = postgres(connectionString, { max: 2, prepare: false, idle_timeout: 5 });
 
@@ -314,7 +315,7 @@ async function main() {
         customerCatalogContextRows[0].organization_id !== organizationId) {
       throw new Error("The authenticated customer catalogue context warehouse could not be resolved safely.");
     }
-    const customerCatalogContextWarehouseId = customerCatalogContextRows[0].id;
+    customerCatalogContextWarehouseId = customerCatalogContextRows[0].id;
 
     // Keep the manager's stock-count assignment isolated from the two deliberately
     // unassigned warehouses used by the negative/positive RLS authorization test.
