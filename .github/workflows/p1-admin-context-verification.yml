@@ -543,6 +543,7 @@ on:
       - "src/components/AdminOrderCreationDialog.tsx"
       - "src/components/AdminOrderCreationDialog.test.tsx"
       - "src/components/CustomerMyDevicesPage.tsx"
+      - "src/components/CustomerMyDevicesPage.test.tsx"
       - "src/components/CustomerAssetsPanel.tsx"
       - "src/components/CustomerAssetsPanel.test.tsx"
       - "src/test/customer-my-devices-pagination.test.tsx"
@@ -1200,6 +1201,8 @@ on:
       - "src/lib/reference-model/observability/source-readiness.ts"
       - "src/lib/reference-model/observability/source-readiness.test.ts"
       - "supabase/tests/admin_runtime_error_log_acceptance.sql"
+      - "src/components/CustomerMyDevicesPage.tsx"
+      - "src/components/CustomerMyDevicesPage.test.tsx"
   workflow_dispatch:
 
 permissions:
