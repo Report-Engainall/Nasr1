@@ -89,8 +89,11 @@ test("checkout replays one committed order after its success response is lost an
       await route.continue();
     });
     await page.goto("/catalog");
-    const productCard = page.locator(`.sf-product-card[data-product-id="${productId}"]`);
-    await expect(productCard, "The dedicated checkout product must be present in this tenant catalog.").toBeVisible({ timeout: 30_000 });
+    // The home latest-products rail can render the same product a second time.
+    // Target only the card in the catalog results section.
+    const productCard = page.locator(`section.sf-products .sf-product-card[data-product-id="${productId}"]`);
+    await expect(productCard, "The dedicated checkout product must appear once in the catalog results.").toHaveCount(1);
+    await expect(productCard).toBeVisible({ timeout: 30_000 });
     const add = productCard.locator(".sf-add-btn:not(:disabled)");
     await expect(add, "The dedicated checkout product must be purchasable.").toBeEnabled();
     await add.click();
