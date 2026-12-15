@@ -274,12 +274,22 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
       const countTable = manager.getByRole("table").filter({
         has: manager.getByRole("columnheader", { name: "العد الفعلي", exact: true }),
       });
-      const firstRow = countTable.locator("tbody tr").first();
-      const itemCode = (await firstRow.locator("td").nth(0).innerText()).trim();
-      const itemName = (await firstRow.locator("td").nth(1).innerText()).trim();
+      const exportedTargetRows = countTable.locator("tbody tr").filter({
+        hasText: "P2-LOCAL-E2E-001",
+      });
+      await expect(exportedTargetRows, "The exported count must be checked against the same stable item_code that was counted.").toHaveCount(1);
+      const exportedTargetRow = exportedTargetRows.first();
+      const itemCode = (await exportedTargetRow.locator("td").nth(0).innerText()).trim();
+      const itemName = (await exportedTargetRow.locator("td").nth(1).innerText()).trim();
+      expect(itemCode).toBe("P2-LOCAL-E2E-001");
       expect(detailsXml).toContain(itemCode);
       expect(detailsXml).toContain(itemName);
-      expect(detailsXml).toContain('<c r="F2" t="n"><v>99</v></c>');
+      const exportedRows = Array.from(detailsXml.matchAll(/<row r="(\\d+)">([\\s\\S]*?)<\\/row>/g));
+      const matchingWorkbookRow = exportedRows.find((match) => match[2].includes(itemCode));
+      if (!matchingWorkbookRow) throw new Error("The downloaded XLSX omitted the counted product row.");
+      expect(matchingWorkbookRow[2]).toContain(
+        `<c r="F${matchingWorkbookRow[1]}" t="n"><v>99</v></c>`,
+      );
       const exportedXml = workbookXml + "\n" + summaryXml + "\n" + detailsXml;
       expect(exportedXml).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
       expect(exportedXml).not.toMatch(/<f(?:\s|>)/i);
