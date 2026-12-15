@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ClipboardList, PackageMinus, RefreshCw, Send } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { SupplierReturnDocumentActions } from "@/components/SupplierReturnDocumentActions";
@@ -21,8 +21,14 @@ const dateText = (value: string) => {
 };
 
 export function SupplierReturnWorkspace() {
-  const { user } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canManage = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canManage ? "purchasing" : "denied"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const requestRevisionRef = useRef(0);
+  const isCurrentSession = useCallback((scope: string) =>
+    ready && scope === sessionScope && activeSessionScopeRef.current === scope,
+  [ready, sessionScope]);
   const [data, setData] = useState<SupplierReturnWorkspaceData>({ receipts: [], returns: [] });
   const [receiptId, setReceiptId] = useState("");
   const [lineDrafts, setLineDrafts] = useState<ReturnLineDrafts>({});
@@ -35,24 +41,61 @@ export function SupplierReturnWorkspace() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  // Receipt quantities, cost source and return history must never survive an
+  // organization/user switch. Request revisions reject slow reads from the old session.
+  useLayoutEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    requestRevisionRef.current += 1;
+    setData({ receipts: [], returns: [] });
+    setReceiptId("");
+    setLineDrafts({});
+    setReason("");
+    setNotes("");
+    setSelectedReturnId(null);
+    setSubmissionKey(null);
+    setLoading(ready && canManage);
+    setBusy(false);
+    setError("");
+    setNotice("");
+  }, [sessionScope, ready, canManage]);
+
   const load = useCallback(async () => {
-    if (!canManage) { setLoading(false); return; }
-    setLoading(true); setError("");
+    const requestRevision = ++requestRevisionRef.current;
+    const requestScope = sessionScope;
+    const isCurrentRequest = () =>
+      requestRevision === requestRevisionRef.current && isCurrentSession(requestScope);
+    if (!ready || !canManage || !isCurrentSession(requestScope)) {
+      if (requestScope === activeSessionScopeRef.current) setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError("");
     try {
       const result = await fetchSupplierReturns();
+      if (!isCurrentRequest()) return;
       setData(result);
       setReceiptId((current) => current && result.receipts.some((receipt) => receipt.id === current)
         ? current : result.receipts[0]?.id ?? "");
       setSelectedReturnId((current) => current && result.returns.some((item) => item.id === current)
         ? current : result.returns[0]?.id ?? null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل إيصالات الشراء ومرتجعات الموردين.");
+      if (isCurrentRequest()) {
+        setError(cause instanceof Error ? cause.message : "تعذر تحميل إيصالات الشراء ومرتجعات الموردين.");
+      }
     } finally {
-      setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
-  }, [canManage]);
+  }, [ready, canManage, sessionScope, isCurrentSession]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!ready) return;
+    if (!canManage) { setLoading(false); return; }
+    void load();
+    return () => {
+      requestRevisionRef.current += 1;
+    };
+  }, [ready, canManage, load]);
 
   const selectedReceipt = useMemo<SupplierReturnableReceipt | null>(
     () => data.receipts.find((receipt) => receipt.id === receiptId) ?? null,
@@ -75,7 +118,8 @@ export function SupplierReturnWorkspace() {
   );
 
   async function saveDraft() {
-    if (!selectedReceipt || busy) return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || !selectedReceipt || busy) return;
     const lines: Array<{ receipt_item_id: string; quantity: number }> = [];
     for (const item of returnableLines) {
       const raw = lineDrafts[item.receiptItemId];
@@ -109,7 +153,9 @@ export function SupplierReturnWorkspace() {
         notes,
         idempotencyKey,
       });
+      if (!isCurrentSession(operationScope)) return;
       await load();
+      if (!isCurrentSession(operationScope)) return;
       setSelectedReturnId(result.supplierReturn.id);
       setSubmissionKey(null);
       setLineDrafts({});
@@ -119,14 +165,17 @@ export function SupplierReturnWorkspace() {
         ? "تم استرجاع مسودة مرتجع المورد نفسها؛ لم يُنشأ مستند مكرر."
         : "تم حفظ مسودة المرتجع " + result.supplierReturn.returnNumber + ". لم يتغير المخزون حتى الآن.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر حفظ مسودة مرتجع المورد.");
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر حفظ مسودة مرتجع المورد.");
+      }
     } finally {
-      setBusy(false);
+      if (isCurrentSession(operationScope)) setBusy(false);
     }
   }
 
   async function postDraft(item: SupplierReturn) {
-    if (busy || item.status !== "draft") return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || busy || item.status !== "draft") return;
     const costNotice = item.totalCost === null
       ? "\nتكلفة المصدر غير مكتملة؛ ستُفتح مهمة استكمال تكلفة، ولن يُنشأ إشعار دائن مالي آليًا."
       : "\nستُفتح مهمة محاسبية لمطابقة إشعار المورد الدائن مع تكلفة المصدر. لن يُرحّل قيد تلقائي.";
@@ -138,11 +187,13 @@ export function SupplierReturnWorkspace() {
       costNotice +
       "\n\nتأكد من فحص البضاعة وتجهيزها فعليًا للإرجاع إلى المورد قبل المتابعة."
     );
-    if (!confirmed) return;
+    if (!confirmed || !isCurrentSession(operationScope)) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await postSupplierReturn(item.id);
+      if (!isCurrentSession(operationScope)) return;
       await load();
+      if (!isCurrentSession(operationScope)) return;
       setSelectedReturnId(result.supplierReturn.id);
       setNotice(
         "تم ترحيل المرتجع " + result.supplierReturn.returnNumber +
@@ -152,12 +203,17 @@ export function SupplierReturnWorkspace() {
           : "أُنشئت مهمة للمحاسب لمطابقة إشعار المورد الدائن؛ لا يوجد قيد مالي مرحّل تلقائيًا.")
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر ترحيل مرتجع المورد. راجع المتاح الفعلي والمحجوز.");
+      if (isCurrentSession(operationScope)) {
+        setError(cause instanceof Error ? cause.message : "تعذر ترحيل مرتجع المورد. راجع المتاح الفعلي والمحجوز.");
+      }
     } finally {
-      setBusy(false);
+      if (isCurrentSession(operationScope)) setBusy(false);
     }
   }
 
+  if (!ready || activeSessionScopeRef.current !== sessionScope) {
+    return <section className="panel" dir="rtl" role="status">جارٍ عزل مرتجعات الموردين والتحقق من جلسة المؤسسة الحالية...</section>;
+  }
   if (!canManage) {
     return <section className="panel" dir="rtl"><h2>صلاحية إدارة المشتريات مطلوبة</h2><p className="po-muted">مرتجعات الموردين متاحة لمدير المؤسسة أو المدير فقط، ويطبق الخادم الصلاحية نفسها.</p></section>;
   }
