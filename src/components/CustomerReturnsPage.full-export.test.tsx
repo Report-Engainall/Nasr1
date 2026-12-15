@@ -223,4 +223,17 @@ describe("CustomerReturnsPage full CSV export", () => {
       else Reflect.deleteProperty(URL, "createObjectURL");
     }
   });
+
+  it("keeps raw PostgREST details private when loading the customer return history", async () => {
+    mocks.rpc.mockResolvedValue({
+      data: null,
+      error: { message: "permission denied: internal schema and policy diagnostics" },
+    });
+
+    render(<CustomerReturnsPage />);
+    await screen.findByRole("heading", { name: "مرتجعاتي" });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("تعذر تحميل سجل المرتجعات من حسابك.");
+    expect(alert).not.toHaveTextContent("permission denied");
+  });
 });
