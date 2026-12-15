@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, CheckCircle2, ClipboardCheck, FileSpreadsheet, FileText, Printer, RefreshCw, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -98,11 +98,15 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
   purchaseOrders?: readonly { items: readonly { id: string; quantity_ordered: number }[] }[];
   purchaseOrdersLoading?: boolean;
 }) {
-  const { user, sessionRevision } = useAuth();
+  const { user, ready, sessionRevision } = useAuth();
   const canUseFinance = Boolean(user?.roles.some((role) =>
     role === "admin" || role === "manager" || role === "accountant"
   ));
   const canReadPurchaseOrders = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
+  const sessionScope = `${user?.id ?? ""}:${user?.profileId ?? ""}:${sessionRevision}:${canUseFinance ? "finance" : "denied"}:${canReadPurchaseOrders ? "purchase-orders" : "no-purchase-orders"}`;
+  const activeSessionScopeRef = useRef(sessionScope);
+  const isCurrentSession = (scope: string) =>
+    ready && scope === sessionScope && activeSessionScopeRef.current === scope;
   const isCapture = mode === "capture";
   const [workspace, setWorkspace] = useState<SupplierInvoiceWorkspace | null>(null);
   const [orderOptions, setOrderOptions] = useState<SupplierInvoiceWorkspace["purchaseOrders"]>([]);
@@ -157,15 +161,81 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
   const dueDateRequestRef = useRef(0);
   const evidenceRequestRef = useRef(0);
   const evidenceLinkRequestRef = useRef(0);
+  const purchaseOrderRequestRef = useRef(0);
+
+  // A finance-session boundary is cleared before paint. In-flight reads and signed links
+  // from the previous user are invalidated, and all pending client operation keys are dropped.
+  useLayoutEffect(() => {
+    if (activeSessionScopeRef.current === sessionScope) return;
+    activeSessionScopeRef.current = sessionScope;
+    workspaceRequestRef.current += 1;
+    dueDateRequestRef.current += 1;
+    evidenceRequestRef.current += 1;
+    evidenceLinkRequestRef.current += 1;
+    purchaseOrderRequestRef.current += 1;
+
+    setWorkspace(null);
+    setOrderOptions([]);
+    setOrderedQuantityByItemId(new Map());
+    setOrderedQuantitiesLoading(false);
+    setOrderedQuantitiesError("");
+    setPurchaseOrderId("");
+    setSelectedInvoiceId(null);
+    setInvoiceQuery("");
+    setInvoiceStatusFilter("all");
+    invoiceFiltersRef.current = { query: "", status: "all" };
+    skipNextInvoiceFilterDebounceRef.current = true;
+    setOffset(0);
+    setLineDrafts({});
+    setInvoiceNumber("");
+    setInvoiceDate(localToday());
+    setMerchandiseSubtotal("");
+    setTaxAmount("0.00");
+    setInvoiceTotal("");
+    setReviewReason("");
+    setReviewDecision("approve");
+    setLoading(ready && canUseFinance);
+    setBusy(false);
+    setError("");
+    setNotice("");
+    submissionKey.current = null;
+    accountingKey.current = null;
+    setAccountingStatus(null);
+    setAccountingLoading(false);
+    setAccountingBusy(false);
+    setAccountingError("");
+    setTaxAccountId("");
+    setVarianceAccountId("");
+    setEvidenceRows([]);
+    setDueDateRows([]);
+    setDueDateDraft(localToday());
+    setDueDateEvidenceId("");
+    setDueDateSourceReference("");
+    setDueDateReason("");
+    setDueDateLoading(false);
+    setDueDateBusy(false);
+    setDueDateError("");
+    setEvidenceLoading(false);
+    setEvidenceBusy(false);
+    setEvidenceError("");
+    setEvidenceLinks({});
+    setEvidenceLinkBusy(null);
+    setPrintDocument(null);
+    setPrintError("");
+    restorePreviousPrintMode();
+  }, [sessionScope, ready, canUseFinance]);
 
   useEffect(() => {
-    if (!canUseFinance) {
+    const requestId = ++purchaseOrderRequestRef.current;
+    const requestScope = sessionScope;
+    if (!ready || !isCurrentSession(requestScope) || !canUseFinance) {
       setOrderedQuantityByItemId(new Map());
       setOrderedQuantitiesLoading(false);
       setOrderedQuantitiesError("");
       return;
     }
     if (purchaseOrders !== undefined) {
+      if (!isCurrentSession(requestScope)) return;
       setOrderedQuantitiesLoading(purchaseOrdersLoading);
       setOrderedQuantitiesError("");
       try {
@@ -188,14 +258,25 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
     setOrderedQuantitiesError("");
     void fetchPurchaseOrders()
       .then((orders) => {
-        if (active) setOrderedQuantityByItemId(buildSupplierInvoiceOrderedQuantityIndex(orders));
+        if (active && requestId === purchaseOrderRequestRef.current && isCurrentSession(requestScope)) {
+          setOrderedQuantityByItemId(buildSupplierInvoiceOrderedQuantityIndex(orders));
+        }
       })
       .catch((cause: unknown) => {
-        if (active) setOrderedQuantitiesError(cause instanceof Error ? cause.message : "تعذر تحميل الكميات المطلوبة من أوامر الشراء.");
+        if (active && requestId === purchaseOrderRequestRef.current && isCurrentSession(requestScope)) {
+          setOrderedQuantitiesError(cause instanceof Error ? cause.message : "تعذر تحميل الكميات المطلوبة من أوامر الشراء.");
+        }
       })
-      .finally(() => { if (active) setOrderedQuantitiesLoading(false); });
-    return () => { active = false; };
-  }, [canUseFinance, canReadPurchaseOrders, isCapture, purchaseOrders, purchaseOrdersLoading, user?.id, user?.profileId, sessionRevision]);
+      .finally(() => {
+        if (active && requestId === purchaseOrderRequestRef.current && isCurrentSession(requestScope)) {
+          setOrderedQuantitiesLoading(false);
+        }
+      });
+    return () => {
+      active = false;
+      if (requestId === purchaseOrderRequestRef.current) purchaseOrderRequestRef.current += 1;
+    };
+  }, [ready, sessionScope, canUseFinance, canReadPurchaseOrders, isCapture, purchaseOrders, purchaseOrdersLoading]);
 
   function restorePreviousPrintMode() {
     if (typeof document === "undefined") return;
@@ -207,7 +288,8 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
 
   const refreshDueDates = useCallback(async () => {
     const requestId = ++dueDateRequestRef.current;
-    if (!canUseFinance) {
+    const requestScope = sessionScope;
+    if (!ready || !canUseFinance || !isCurrentSession(requestScope)) {
       setDueDateRows([]);
       setDueDateError("");
       setDueDateLoading(false);
@@ -218,15 +300,15 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
     setDueDateError("");
     try {
       const rows = await fetchSupplierInvoiceDueDates();
-      if (requestId === dueDateRequestRef.current) setDueDateRows(rows);
+      if (requestId === dueDateRequestRef.current && isCurrentSession(requestScope)) setDueDateRows(rows);
     } catch (cause) {
-      if (requestId === dueDateRequestRef.current) {
+      if (requestId === dueDateRequestRef.current && isCurrentSession(requestScope)) {
         setDueDateError(cause instanceof Error ? cause.message : "تعذر تحميل تواريخ استحقاق الموردين.");
       }
     } finally {
-      if (requestId === dueDateRequestRef.current) setDueDateLoading(false);
+      if (requestId === dueDateRequestRef.current && isCurrentSession(requestScope)) setDueDateLoading(false);
     }
-  }, [canUseFinance, user?.id, user?.profileId, sessionRevision]);
+  }, [ready, canUseFinance, sessionScope]);
 
   useEffect(() => {
     void refreshDueDates();
@@ -234,7 +316,8 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
 
   const refreshEvidence = useCallback(async (invoiceId: string | null) => {
     const requestId = ++evidenceRequestRef.current;
-    if (!canUseFinance || !invoiceId) {
+    const requestScope = sessionScope;
+    if (!ready || !canUseFinance || !invoiceId || !isCurrentSession(requestScope)) {
       setEvidenceRows([]);
       setEvidenceError("");
       setDueDateEvidenceId("");
@@ -247,15 +330,15 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
     setEvidenceError("");
     try {
       const rows = await fetchSupplierInvoiceEvidence(invoiceId);
-      if (requestId === evidenceRequestRef.current) setEvidenceRows(rows);
+      if (requestId === evidenceRequestRef.current && isCurrentSession(requestScope)) setEvidenceRows(rows);
     } catch (cause) {
-      if (requestId === evidenceRequestRef.current) {
+      if (requestId === evidenceRequestRef.current && isCurrentSession(requestScope)) {
         setEvidenceError(cause instanceof Error ? cause.message : "تعذر تحميل مرفقات الفاتورة.");
       }
     } finally {
-      if (requestId === evidenceRequestRef.current) setEvidenceLoading(false);
+      if (requestId === evidenceRequestRef.current && isCurrentSession(requestScope)) setEvidenceLoading(false);
     }
-  }, [canUseFinance, user?.id, user?.profileId, sessionRevision]);
+  }, [ready, canUseFinance, sessionScope]);
   useEffect(() => {
     setEvidenceLinks({});
     void refreshEvidence(selectedInvoiceId);
@@ -295,14 +378,17 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
   }, [printDocument]);
 
   async function addInvoiceEvidence(file: File) {
-  if (!selectedInvoice || evidenceBusy) return;
+  const operationScope = sessionScope;
+  if (!isCurrentSession(operationScope) || !selectedInvoice || evidenceBusy) return;
   setEvidenceBusy(true);
   setEvidenceError("");
   setError("");
   setNotice("");
   try {
     const saved = await uploadSupplierInvoiceEvidence({ invoiceId: selectedInvoice.id, file });
+    if (!isCurrentSession(operationScope)) return;
     const refreshed = await fetchSupplierInvoiceEvidence(selectedInvoice.id);
+    if (!isCurrentSession(operationScope)) return;
     if (!refreshed.some((item) => item.id === saved.id && item.contentSha256 === saved.contentSha256)) {
       throw new Error("رُفع الملف لكن لم يظهر سجل مرفقه في قراءة الخادم اللاحقة.");
     }
@@ -310,14 +396,15 @@ export function SupplierInvoiceWorkspace({ mode, accounts = [], onRefresh, purch
     setEvidenceLinks({});
     setNotice("حُفظ مستند الدليل في تخزين خاص وربط بالفاتورة مع بصمة SHA-256. سجل المرفق غير قابل للاستبدال أو الحذف من الواجهة.");
   } catch (cause) {
-    setEvidenceError(cause instanceof Error ? cause.message : "تعذر رفع مستند الفاتورة.");
+    if (isCurrentSession(operationScope)) setEvidenceError(cause instanceof Error ? cause.message : "تعذر رفع مستند الفاتورة.");
   } finally {
-    setEvidenceBusy(false);
+    if (isCurrentSession(operationScope)) setEvidenceBusy(false);
   }
 }
 
 async function saveDueDate() {
-  if (!selectedInvoice || dueDateBusy) return;
+  const operationScope = sessionScope;
+  if (!isCurrentSession(operationScope) || !selectedInvoice || dueDateBusy) return;
   if (selectedInvoice.matchStatus !== "matched" || Number(selectedInvoice.taxAmount) !== 0) {
     setDueDateError("لا يُسجل استحقاق التدفق النقدي قبل اكتمال مطابقة الفاتورة وتسوية الضريبة.");
     return;
@@ -344,34 +431,37 @@ async function saveDueDate() {
       reason: dueDateReason,
       idempotencyKey: globalThis.crypto.randomUUID(),
     });
+    if (!isCurrentSession(operationScope)) return;
     await refreshDueDates();
+    if (!isCurrentSession(operationScope)) return;
     setDueDateReason("");
     setNotice(result.replayed
       ? "تاريخ الاستحقاق محفوظ مسبقًا بنفس مستند المصدر."
       : "حُفظ تاريخ الاستحقاق مع ربطه بمرفق الفاتورة وسجل التدقيق؛ لم تُنشأ دفعة أو حركة نقدية.");
   } catch (cause) {
-    setDueDateError(cause instanceof Error ? cause.message : "تعذر حفظ تاريخ استحقاق المورد.");
+    if (isCurrentSession(operationScope)) setDueDateError(cause instanceof Error ? cause.message : "تعذر حفظ تاريخ استحقاق المورد.");
   } finally {
-    setDueDateBusy(false);
+    if (isCurrentSession(operationScope)) setDueDateBusy(false);
   }
 }
 
 async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
-  if (evidenceLinkBusy) return;
+  const operationScope = sessionScope;
+  if (!isCurrentSession(operationScope) || evidenceLinkBusy) return;
   const requestId = ++evidenceLinkRequestRef.current;
   setEvidenceLinkBusy(evidence.id);
   setEvidenceError("");
   try {
     const url = await createSupplierInvoiceEvidenceSignedUrl(evidence.storagePath);
-    if (requestId === evidenceLinkRequestRef.current) {
+    if (requestId === evidenceLinkRequestRef.current && isCurrentSession(operationScope)) {
       setEvidenceLinks((current) => ({ ...current, [evidence.id]: url }));
     }
   } catch (cause) {
-    if (requestId === evidenceLinkRequestRef.current) {
+    if (requestId === evidenceLinkRequestRef.current && isCurrentSession(operationScope)) {
       setEvidenceError(cause instanceof Error ? cause.message : "تعذر فتح رابط مستند الفاتورة.");
     }
   } finally {
-    if (requestId === evidenceLinkRequestRef.current) setEvidenceLinkBusy(null);
+    if (requestId === evidenceLinkRequestRef.current && isCurrentSession(operationScope)) setEvidenceLinkBusy(null);
   }
 }
 
@@ -382,7 +472,9 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
     requestedStatus = invoiceStatusFilter,
   ) => {
     const requestId = ++workspaceRequestRef.current;
-    if (!canUseFinance) {
+    const requestScope = sessionScope;
+    const isCurrentRequest = () => requestId === workspaceRequestRef.current && isCurrentSession(requestScope);
+    if (!ready || !canUseFinance || !isCurrentSession(requestScope)) {
       setWorkspace(null);
       setOrderOptions([]);
       setSelectedInvoiceId(null);
@@ -408,7 +500,7 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
         search: requestedQuery,
         matchStatus: requestedStatus,
       });
-      if (requestId !== workspaceRequestRef.current) return null;
+      if (!isCurrentRequest()) return null;
       const exactInvoiceFound = exactLinkedInvoiceLookup &&
         result.invoices.some((invoice) => invoice.id === initialInvoiceId);
       const displayedResult = exactLinkedInvoiceLookup && !exactInvoiceFound
@@ -430,16 +522,20 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
       }
       return displayedResult;
     } catch (cause) {
-      if (requestId === workspaceRequestRef.current) {
+      if (isCurrentRequest()) {
         setError(supplierInvoiceUnavailableMessage(cause));
       }
       return null;
     } finally {
-      if (requestId === workspaceRequestRef.current) setLoading(false);
+      if (isCurrentRequest()) setLoading(false);
     }
-  }, [canUseFinance, isCapture, mode, initialInvoiceId, purchaseOrderId, invoiceQuery, invoiceStatusFilter, user?.id, user?.profileId, sessionRevision]);
+  }, [ready, canUseFinance, isCapture, mode, initialInvoiceId, purchaseOrderId, invoiceQuery, invoiceStatusFilter, sessionScope]);
 
   useEffect(() => {
+    if (!ready || !isCurrentSession(sessionScope)) {
+      setLoading(false);
+      return;
+    }
     // Invalidate and clear user-scoped invoice rows before loading the next identity.
     workspaceRequestRef.current += 1;
     evidenceLinkRequestRef.current += 1;
@@ -465,7 +561,7 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
     submissionKey.current = null;
     accountingKey.current = null;
     void load(0, isCapture ? purchaseOrderId || null : null, linkedInvoiceId, "all");
-  }, [canUseFinance, isCapture, purchaseOrderId, initialInvoiceId, user?.id, user?.profileId, sessionRevision]);
+  }, [ready, sessionScope, canUseFinance, isCapture, purchaseOrderId, initialInvoiceId]);
 
   useEffect(() => {
     if (skipNextInvoiceFilterDebounceRef.current) {
@@ -484,7 +580,8 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
 
   useEffect(() => {
     let active = true;
-    if (mode !== "review" || !canUseFinance || !selectedInvoiceId) {
+    const requestScope = sessionScope;
+    if (!ready || !isCurrentSession(requestScope) || mode !== "review" || !canUseFinance || !selectedInvoiceId) {
       setAccountingStatus(null);
       setAccountingError("");
       setAccountingLoading(false);
@@ -494,20 +591,20 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
     setAccountingError("");
     void fetchSupplierInvoiceAccountingStatus(selectedInvoiceId)
       .then((result) => {
-        if (!active) return;
+        if (!active || !isCurrentSession(requestScope)) return;
         setAccountingStatus(result);
         setTaxAccountId(result.taxAccountId ?? "");
         setVarianceAccountId(result.merchandiseVarianceAccountId ?? "");
         if (result.accountingStatus === "journal_void") accountingKey.current = null;
       })
       .catch((cause) => {
-        if (active) setAccountingError(supplierInvoiceUnavailableMessage(cause));
+        if (active && isCurrentSession(requestScope)) setAccountingError(supplierInvoiceUnavailableMessage(cause));
       })
       .finally(() => {
-        if (active) setAccountingLoading(false);
+        if (active && isCurrentSession(requestScope)) setAccountingLoading(false);
       });
     return () => { active = false; };
-  }, [mode, canUseFinance, selectedInvoiceId, user?.id, user?.profileId, sessionRevision]);
+  }, [ready, sessionScope, mode, canUseFinance, selectedInvoiceId]);
 
   const selectedOrder = useMemo(
     () => orderOptions.find((order) => order.id === purchaseOrderId) ?? null,
@@ -565,7 +662,8 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
 
   async function saveInvoice(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isCapture || busy || !selectedOrder) return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || !isCapture || busy || !selectedOrder) return;
     const lines: Array<{ receiptItemId: string; quantity: string; unitCost: string; lineTotal: string }> = [];
     const seen = new Set<string>();
     let lineSum = 0n;
@@ -626,7 +724,9 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
     setBusy(true); setError(""); setNotice("");
     try {
       const result = await recordSupplierInvoice({ ...payload, idempotencyKey });
+      if (!isCurrentSession(operationScope)) return;
       const refreshed = await load(0, selectedOrder.id);
+      if (!isCurrentSession(operationScope)) return;
       if (!refreshed?.invoices.some((invoice) => invoice.id === result.invoiceId)) {
         throw new Error("أُرسل طلب الفاتورة لكن لم تظهر في قراءة المصدر اللاحقة؛ لا تعرض نجاحًا حتى تتوفر قراءة مؤكدة.");
       }
@@ -645,14 +745,15 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
           ? "حُفظت فاتورة المورد وربطت ببنود أمر الشراء والاستلام. المطابقة السعرية مكتملة."
           : "حُفظت الفاتورة كفرق سعر بانتظار مراجعة مالية مستقلة؛ لم يُرحّل قيد أو ضريبة.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر حفظ فاتورة المورد.");
+      if (isCurrentSession(operationScope)) setError(cause instanceof Error ? cause.message : "تعذر حفظ فاتورة المورد.");
     } finally {
-      setBusy(false);
+      if (isCurrentSession(operationScope)) setBusy(false);
     }
   }
 
   async function reviewInvoice(invoice: SupplierInvoiceRecord) {
-    if (busy || invoice.matchStatus !== "variance_pending") return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || busy || invoice.matchStatus !== "variance_pending") return;
     if (invoice.createdByProfileId === user?.profileId) {
       setError("لا يمكن لمنشئ الفاتورة اعتماد فرق سعرها أو رفضه. يلزم مستخدم مالي آخر.");
       return;
@@ -669,7 +770,9 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
         approve: reviewDecision === "approve",
         reason: reviewReason.trim(),
       });
+      if (!isCurrentSession(operationScope)) return;
       const refreshed = await load(offset);
+      if (!isCurrentSession(operationScope)) return;
       const confirmed = refreshed?.invoices.find((item) => item.id === invoice.id);
       if (!confirmed || confirmed.matchStatus !== expected) {
         throw new Error("لم يظهر قرار المراجعة في سجل الفاتورة بعد إعادة القراءة؛ لم يتم إعلان اكتمال القرار.");
@@ -679,9 +782,9 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
         ? "سُجل اعتماد فرق السعر بواسطة مراجع مستقل مع حفظ السبب وسجل الحدث."
         : "سُجل رفض فرق السعر مع حفظ السبب وسجل الحدث؛ بقيت الفاتورة موثقة دون حذف.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تسجيل قرار مراجعة الفاتورة.");
+      if (isCurrentSession(operationScope)) setError(cause instanceof Error ? cause.message : "تعذر تسجيل قرار مراجعة الفاتورة.");
     } finally {
-      setBusy(false);
+      if (isCurrentSession(operationScope)) setBusy(false);
     }
   }
 
@@ -722,7 +825,8 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
   }
 
   async function prepareAccountingHandoff() {
-    if (!selectedInvoice || !accountingStatus || accountingBusy || mode !== "review") return;
+    const operationScope = sessionScope;
+    if (!isCurrentSession(operationScope) || !selectedInvoice || !accountingStatus || accountingBusy || mode !== "review") return;
     if (selectedInvoice.createdByProfileId === user?.profileId) {
       setAccountingError("منشئ الفاتورة لا ينفذ تسويتها المحاسبية؛ يلزم مستخدم مالي مستقل.");
       return;
@@ -765,7 +869,9 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
     setNotice("");
     try {
       const result = await prepareSupplierInvoiceAccountingDraft({ ...payload, idempotencyKey });
+      if (!isCurrentSession(operationScope)) return;
       const refreshed = await fetchSupplierInvoiceAccountingStatus(selectedInvoice.id);
+      if (!isCurrentSession(operationScope)) return;
       if (refreshed.invoiceId !== selectedInvoice.id ||
           (result.accountingStatus === "no_adjustment_required" && refreshed.accountingStatus !== "no_adjustment_required") ||
           (result.journalEntryId !== null && refreshed.journalEntryId !== result.journalEntryId)) {
@@ -774,16 +880,21 @@ async function prepareEvidenceLink(evidence: SupplierInvoiceEvidence) {
       setAccountingStatus(refreshed);
       if (refreshed.accountingStatus === "journal_void") accountingKey.current = null;
       try { await onRefresh?.(); } catch { /* The persisted handoff is already confirmed by its dedicated readback. */ }
+      if (!isCurrentSession(operationScope)) return;
       setNotice(refreshed.accountingStatus === "no_adjustment_required"
         ? "تطابقت الفاتورة مع تكلفة الاستلام المسجلة؛ لم تكن هناك حاجة لقيد إضافي أو التزام مكرر."
         : refreshed.journalEntryNumber
           ? "أُنشئت مسودة قيد التسوية رقم " + refreshed.journalEntryNumber + " في دفتر الأستاذ. لم يُرحّل القيد ولم يُسدد المورد."
           : "حُفظت تسوية فاتورة المورد؛ راجع حالة القيد من دفتر الأستاذ قبل أي ترحيل.");
     } catch (cause) {
-      setAccountingError(cause instanceof Error ? cause.message : "تعذر إنشاء مسودة تسوية فاتورة المورد.");
+      if (isCurrentSession(operationScope)) setAccountingError(cause instanceof Error ? cause.message : "تعذر إنشاء مسودة تسوية فاتورة المورد.");
     } finally {
-      setAccountingBusy(false);
+      if (isCurrentSession(operationScope)) setAccountingBusy(false);
     }
+  }
+
+  if (!ready || activeSessionScopeRef.current !== sessionScope) {
+    return <section dir="rtl" style={cardStyle} role="status">جارٍ عزل بيانات فاتورة المورد والتحقق من جلسة المؤسسة الحالية...</section>;
   }
 
   if (!canUseFinance) {
