@@ -398,7 +398,9 @@ test("customer creates, safely retries and cancels one branch reservation; forei
     const ownedReservationCard = pageA.locator('[data-reservation-id="' + committedReservationId + '"]');
     await expect(ownedReservationCard.getByRole("button", { name: "إلغاء الحجز" })).toBeEnabled();
     await ownedReservationCard.getByRole("button", { name: "إلغاء الحجز" }).click();
-    await expect(pageA.getByRole("alert").filter({ hasText: "P2 simulated lost cancellation acknowledgement after commit" })).toBeVisible();
+    const cancellationAlert = pageA.getByRole("alert");
+    await expect(cancellationAlert).toContainText("تعذر تأكيد إلغاء الحجز؛ أعد المحاولة.");
+    await expect(cancellationAlert.getByRole("button", { name: "إعادة محاولة الإلغاء" })).toBeVisible();
     expect(cancelCalls).toBe(1);
 
     const afterLostCancelAck = await sql.unsafe(
