@@ -242,7 +242,7 @@ export function Login({
   const [name, setName] = useState('');
   const [businessName, setBusinessName] = useState('');
   const [email, setEmail] = useState('');
-  const [phoneLogin, setPhoneLogin] = useState(initialMode === 'register');
+  const [phoneLogin, setPhoneLogin] = useState(initialMode !== 'forgot');
   const [phoneSignupPending, setPhoneSignupPending] = useState(false);
   const [pendingPhone, setPendingPhone] = useState('');
   const [verificationCode, setVerificationCode] = useState('');
@@ -352,7 +352,7 @@ export function Login({
           <button className="login-submit" type="submit" disabled={loading}>
             {loading ? 'جارٍ المعالجة...' : phoneSignupPending ? 'تأكيد رقم الهاتف' : mode === 'login' ? 'دخول' : mode === 'register' ? 'إنشاء الحساب' : 'إرسال الرابط'}
           </button>
-          <LoginModeActions mode={mode} onModeChange={(next) => { setMode(next); setPhoneLogin(next === 'register'); setPhoneSignupPending(false); setPendingPhone(''); setVerificationCode(''); setEmail(""); setBusinessName(''); setPassword(''); setError(""); setInfo(""); }} />
+          <LoginModeActions mode={mode} onModeChange={(next) => { setMode(next); setPhoneLogin(next !== 'forgot'); setPhoneSignupPending(false); setPendingPhone(''); setVerificationCode(''); setEmail(""); setBusinessName(''); setPassword(''); setError(""); setInfo(""); }} />
         </form>
       </div>
     </div>
