@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 import { normalizeAuthPhoneIdentifier, useAuth } from '@/lib/auth';
 import { normalizeAuthDigits } from '@/lib/auth-phone';
@@ -221,6 +221,17 @@ export function Login({
   initialMode?: Mode;
 }) {
   const { signIn, signUp, verifyPhoneSignup, resendPhoneSignupCode, resetPassword, loading } = useAuth();
+
+  useEffect(() => {
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!themeColor) return;
+    const previousColor = themeColor.content;
+    themeColor.content = "#0e8fa3";
+    return () => {
+      themeColor.content = previousColor;
+    };
+  }, []);
+
   const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [businessName, setBusinessName] = useState('');
