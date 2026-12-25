@@ -25,7 +25,7 @@ describe("customer phone registration UI integration", () => {
     expect(markup).toContain("الاسم الكامل");
     expect(markup).toContain("رقم الهاتف");
     expect(markup).toContain("التسجيل بالبريد الإلكتروني");
-    expect(markup).toContain("اسم المحل / الشركة (اختياري)");
+    expect(markup).toContain("اسم المحل (اختياري)");
     expect(markup).toContain("إنشاء الحساب");
   });
 
@@ -57,6 +57,7 @@ describe("customer phone registration UI integration", () => {
     expect(markup).toContain("تسجيل الدخول بالبريد الإلكتروني");
     expect(markup).toContain("كلمة المرور");
     expect(markup).toContain("نسيت كلمة المرور؟");
+    expect(markup).toContain("أدخل رقم هاتفك وكلمة المرور");
   });
 
   it("wires phone mode to a telephone field, phone Auth signup, SMS verification and resend", () => {
