@@ -404,6 +404,27 @@
 }
 
 
+/* Apply the public reference palette to semantic UI primitives used by customer pages. */
+.customer-route-shell,
+.storefront,
+.login-screen {
+  --primary: oklch(0.598 0.102 212.3);
+  --primary-foreground: oklch(0.990 0.004 205);
+  --secondary: oklch(0.963 0.015 207.1);
+  --secondary-foreground: oklch(0.454 0.077 213.6);
+  --accent: oklch(0.963 0.015 207.1);
+  --accent-foreground: oklch(0.454 0.077 213.6);
+  --muted: oklch(0.963 0.015 207.1);
+  --muted-foreground: oklch(0.510 0.035 215);
+  --border: oklch(0.923 0.018 210.2);
+  --input: oklch(0.923 0.018 210.2);
+  --ring: oklch(0.598 0.102 212.3);
+  --sidebar-primary: oklch(0.598 0.102 212.3);
+  --sidebar-primary-foreground: oklch(0.990 0.004 205);
+  --sidebar-accent: oklch(0.963 0.015 207.1);
+  --sidebar-accent-foreground: oklch(0.454 0.077 213.6);
+}
+
 /* The storefront is customer-facing even before authentication. Keep this palette
    scoped to commerce pages so administration retains its own design tokens. */
 .storefront {
