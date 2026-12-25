@@ -72,7 +72,7 @@ describe("customer phone registration UI integration", () => {
   it("wires phone mode to a telephone field, phone Auth signup, SMS verification and resend", () => {
     const source = readFileSync(new URL("./Login.tsx", import.meta.url), "utf8");
 
-    expect(source).toContain('const isPhone = (mode === "login" || mode === "register") && phoneLogin;');
+    expect(source).toContain('const isPhone = supportsPhone && phoneLogin && !value.includes("@");');
     expect(source).toContain('type={isPhone ? "tel" : "email"}');
     expect(source).toContain('placeholder={isPhone ? "+967 7xxxxxxxx أو 7xxxxxxxx" : "name@example.com"}');
     expect(source).toContain("phoneLogin ? 'phone' : 'email'");
