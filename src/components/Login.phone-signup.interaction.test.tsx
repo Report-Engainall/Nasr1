@@ -19,6 +19,21 @@ vi.mock("@/lib/auth", async (importOriginal) => {
 });
 
 describe("interactive customer phone registration", () => {
+  it("sets and restores the turquoise browser theme on the public login screen", () => {
+    document.querySelectorAll('meta[name="theme-color"]').forEach((element) => element.remove());
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = "#14532d";
+    document.head.appendChild(meta);
+
+    const view = render(createElement(Login, { initialMode: "login" }));
+    expect(meta.content).toBe("#0e8fa3");
+
+    view.unmount();
+    expect(meta.content).toBe("#14532d");
+    meta.remove();
+  });
+
   it("keeps the phone identifier when an existing phone signup returns to login", async () => {
     vi.clearAllMocks();
     authMocks.signUp.mockResolvedValue({ needsConfirmation: false, confirmationType: "none", existingAccount: true });
