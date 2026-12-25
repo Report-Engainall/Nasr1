@@ -443,3 +443,85 @@
   --aghbari-brand-hover-surface: #096f80;
   --aghbari-brand-soft: #e8f6f8;
 }
+
+
+/* Clean customer sign-in surface: centered form rather than the legacy split marketing page. */
+.login-screen {
+  min-height: 100vh;
+  min-height: 100svh;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: clamp(18px, 4vw, 44px);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(14, 143, 163, .10), transparent 30rem),
+    #f4f8fa;
+}
+.login-left {
+  display: none !important;
+}
+.login-right {
+  display: block;
+  width: min(100%, 440px);
+  padding: 0;
+  background: transparent;
+}
+.login-auth-card {
+  width: 100%;
+  padding: clamp(22px, 5vw, 38px);
+  border: 1px solid #d9e9ec;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 54px rgba(14, 91, 104, .10);
+}
+.login-auth-card .login-brand {
+  justify-content: center;
+  margin-bottom: 26px;
+  color: #174c57;
+}
+.login-auth-card .login-brand-icon {
+  background: #e8f6f8;
+}
+.login-auth-card .login-brand-icon img {
+  object-fit: contain;
+}
+.login-auth-card .login-brand strong {
+  color: #0e8fa3;
+}
+.login-form {
+  width: 100%;
+}
+.login-form h1 {
+  margin-bottom: 5px;
+  text-align: center;
+  color: #183f4a;
+}
+.login-form > p {
+  margin-bottom: 24px;
+  text-align: center;
+  line-height: 1.8;
+}
+.login-form .login-submit {
+  background: linear-gradient(140deg, #0e8fa3, #0b7f92);
+  box-shadow: 0 8px 20px rgba(14, 143, 163, .18);
+}
+.login-form .login-submit:hover {
+  background: #096f80;
+  box-shadow: 0 12px 28px rgba(14, 143, 163, .22);
+}
+.login-form .login-input-wrap:focus-within {
+  border-color: #0e8fa3;
+  box-shadow: 0 0 0 3px rgba(14, 143, 163, .12);
+}
+.login-auth-card :where(button, a, input):focus-visible {
+  outline-color: rgba(14, 143, 163, .36);
+}
+@media (max-width: 480px) {
+  .login-screen {
+    padding: 14px;
+  }
+  .login-auth-card {
+    border-radius: 18px;
+    padding: 22px 18px;
+  }
+}
