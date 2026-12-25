@@ -75,10 +75,10 @@ describe("customer phone registration UI integration", () => {
     expect(source).toContain('const isPhone = supportsPhone && phoneLogin && !value.includes("@");');
     expect(source).toContain('type={isPhone ? "tel" : "email"}');
     expect(source).toContain('placeholder={isPhone ? "+967 7xxxxxxxx أو 7xxxxxxxx" : "name@example.com"}');
-    expect(source).toContain("phoneLogin ? 'phone' : 'email'");
+    expect(source).toContain("usesPhoneIdentifier ? 'phone' : 'email'");
     expect(source).toContain("useState(initialMode !== 'forgot')");
     expect(source).toContain("businessName");
-    expect(source).toContain("await signUp(email, password, name, phoneLogin ? 'phone' : 'email', businessName)");
+    expect(source).toContain("await signUp(email, password, name, usesPhoneIdentifier ? 'phone' : 'email', businessName)");
     expect(source).toContain("verifyPhoneSignup(pendingPhone, verificationCode)");
     expect(source).toContain("resendPhoneSignupCode(pendingPhone)");
     expect(source).toContain("رمز التحقق المرسل إلى الهاتف");
