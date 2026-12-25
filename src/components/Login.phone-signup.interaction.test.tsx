@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { createElement } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Login } from "./Login";
 
 const authMocks = vi.hoisted(() => ({
@@ -17,6 +17,8 @@ vi.mock("@/lib/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth")>();
   return { ...actual, useAuth: () => ({ ...authMocks, loading: false }) };
 });
+
+afterEach(() => cleanup());
 
 describe("interactive customer phone registration", () => {
   it("sets and restores the turquoise browser theme on the public login screen", () => {
@@ -48,6 +50,27 @@ describe("interactive customer phone registration", () => {
     expect(screen.getByLabelText(/رقم الهاتف/)).toHaveAttribute("type", "tel");
     expect((screen.getByLabelText(/رقم الهاتف/) as HTMLInputElement).value).toBe("٧١٢٣٤٥٦٧٨");
     expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
+  });
+
+  it("detects email identifiers while keeping phone as the initial login mode", async () => {
+    vi.clearAllMocks();
+    authMocks.signIn.mockResolvedValue(undefined);
+
+    render(createElement(Login, { initialMode: "login" }));
+    const identifier = screen.getByLabelText("رقم الهاتف أو البريد الإلكتروني");
+    expect(identifier).toHaveAttribute("type", "tel");
+
+    fireEvent.change(identifier, { target: { value: "customer@example.com" } });
+    expect(identifier).toHaveAttribute("type", "email");
+    expect(screen.getByText("البريد الإلكتروني")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "تسجيل الدخول برقم الهاتف" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "secure-pass-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "دخول" }));
+
+    await waitFor(() => {
+      expect(authMocks.signIn).toHaveBeenCalledWith("customer@example.com", "secure-pass-123");
+    });
   });
 
   it("accepts Arabic phone digits and converts localized SMS digits before verification", async () => {
