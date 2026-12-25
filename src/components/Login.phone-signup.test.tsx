@@ -29,6 +29,15 @@ describe("customer phone registration UI integration", () => {
     expect(markup).toContain("إنشاء الحساب");
   });
 
+  it("adds customer-only PWA shortcuts for catalogue, orders and cart", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("../../public/manifest.webmanifest", import.meta.url), "utf8"),
+    ) as { shortcuts?: Array<{ url: string }> };
+
+    expect(manifest.shortcuts?.map((item) => item.url)).toEqual(["/catalog", "/orders", "/cart"]);
+    expect(manifest.shortcuts?.some((item) => item.url === "/admin")).toBe(false);
+  });
+
   it("scopes the verified teal design tokens to customer-facing surfaces only", () => {
     const css = readFileSync(new URL("./CustomerRouteShell.css", import.meta.url), "utf8");
 
