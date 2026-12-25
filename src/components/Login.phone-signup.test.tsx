@@ -45,7 +45,7 @@ describe("customer phone registration UI integration", () => {
 
     expect(markup).toContain('class="login-auth-card"');
     expect(markup).toContain("إنجاز");
-    expect(markup).toContain("بوابة الأغبري للطلبات التجارية");
+    expect(markup).toContain("بوابة الأغبري لتجارة المواد الغذائية");
     expect(markup).not.toContain('class="login-left"');
   });
 
