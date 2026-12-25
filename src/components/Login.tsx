@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 import { normalizeAuthPhoneIdentifier, useAuth } from '@/lib/auth';
 import { normalizeAuthDigits } from '@/lib/auth-phone';
@@ -58,13 +58,24 @@ function LoginEmailField({
   phoneLogin: boolean;
   onPhoneLoginChange: (value: boolean) => void;
 }) {
-  const isPhone = (mode === "login" || mode === "register") && phoneLogin;
+  const inputId = useId();
+  const supportsPhone = mode === "login" || mode === "register";
+  const isPhone = supportsPhone && phoneLogin && !value.includes("@");
+  const fieldLabel = isPhone ? "رقم الهاتف" : "البريد الإلكتروني";
+  const accessibleLabel = supportsPhone && phoneLogin
+    ? "رقم الهاتف أو البريد الإلكتروني"
+    : fieldLabel;
+
   return (
-    <label className="login-field">
-      <span>{isPhone ? "رقم الهاتف" : "البريد الإلكتروني"}</span>
+    <div className="login-field">
+      <label htmlFor={inputId}>
+        <span>{fieldLabel}</span>
+      </label>
       <div className="login-input-wrap">
         {isPhone ? <User size={18} /> : <Mail size={18} />}
         <input
+          id={inputId}
+          aria-label={accessibleLabel}
           type={isPhone ? "tel" : "email"}
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -74,20 +85,21 @@ function LoginEmailField({
           required
         />
       </div>
-      {mode === "login" || mode === "register" ? (
+      {supportsPhone ? (
         <button
           type="button"
           className="sf-link"
-          onClick={() => onPhoneLoginChange(!phoneLogin)}
+          onClick={() => onPhoneLoginChange(!isPhone)}
         >
           {mode === "register"
-            ? phoneLogin ? "التسجيل بالبريد الإلكتروني" : "التسجيل برقم الهاتف"
-            : phoneLogin ? "تسجيل الدخول بالبريد الإلكتروني" : "تسجيل الدخول برقم الهاتف"}
+            ? isPhone ? "التسجيل بالبريد الإلكتروني" : "التسجيل برقم الهاتف"
+            : isPhone ? "تسجيل الدخول بالبريد الإلكتروني" : "تسجيل الدخول برقم الهاتف"}
         </button>
       ) : null}
-    </label>
+    </div>
   );
 }
+
 function LoginPhoneVerificationField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <label className="login-field">
@@ -123,12 +135,17 @@ function LoginPasswordField({
   onChange: (value: string) => void;
   onToggleVisibility: () => void;
 }) {
+  const inputId = useId();
+
   return (
-    <label className="login-field">
-      <span>كلمة المرور</span>
+    <div className="login-field">
+      <label htmlFor={inputId}>
+        <span>كلمة المرور</span>
+      </label>
       <div className="login-input-wrap">
         <Lock size={18} />
         <input
+          id={inputId}
           type={visible ? 'text' : 'password'}
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -143,7 +160,7 @@ function LoginPasswordField({
           {visible ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>
-    </label>
+    </div>
   );
 }
 
@@ -266,7 +283,8 @@ export function Login({
       return;
     }
 
-    const validationError = validateLoginInput(mode, name, email, password, phoneLogin);
+    const usesPhoneIdentifier = phoneLogin && !email.trim().includes("@");
+    const validationError = validateLoginInput(mode, name, email, password, usesPhoneIdentifier);
     if (validationError) {
       setError(validationError);
       return;
@@ -280,7 +298,7 @@ export function Login({
       }
 
       if (mode === 'register') {
-        const { needsConfirmation, confirmationType, existingAccount } = await signUp(email, password, name, phoneLogin ? 'phone' : 'email', businessName);
+        const { needsConfirmation, confirmationType, existingAccount } = await signUp(email, password, name, usesPhoneIdentifier ? 'phone' : 'email', businessName);
         if (existingAccount) {
           setMode('login');
           // Preserve the identifier type so a phone signup retry returns to phone login.
