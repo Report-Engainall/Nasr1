@@ -51,7 +51,7 @@ export function CustomerRouteShell({ children }: { children: ReactNode }) {
             <img src="/icons/injaz-icon.svg" alt="" width={30} height={30} />
             <span>
               <strong>إنجاز</strong>
-              <small>مساحة تاجر الأغبري</small>
+              <small>بوابة التاجر الذكية</small>
             </span>
           </Link>
         </div>
