@@ -985,7 +985,7 @@ test("public customer routes preserve RTL and fit mobile and desktop viewports",
 });
 
 
-test("login supports keyboard-only focus and password-visibility control", async ({ page }) => {
+test("phone-first login supports keyboard-only focus and password visibility", async ({ page }) => {
   const pageErrors: string[] = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.route("https://tfdwtuwkdddnzgyhcoyy.supabase.co/**", (route) =>
@@ -995,28 +995,29 @@ test("login supports keyboard-only focus and password-visibility control", async
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "تسجيل الدخول" })).toBeVisible();
 
-  const email = page.getByLabel("البريد الإلكتروني");
-  const password = page.getByRole("textbox", { name: /كلمة المرور/ });
-  await expect(email).toBeVisible();
+  const identifier = page.getByLabel("رقم الهاتف أو البريد الإلكتروني");
+  const password = page.getByRole("textbox", { name: "كلمة المرور" });
+  await expect(identifier).toBeVisible();
+  await expect(identifier).toHaveAttribute("type", "tel");
 
-  // Reach the field with real keyboard Tab navigation; do not call locator.focus().
+  // Reach the default phone-first field and all adjacent actions using real Tab navigation.
   for (let attempt = 0; attempt < 20; attempt += 1) {
-    if (await email.evaluate((element) => document.activeElement === element)) break;
+    if (await identifier.evaluate((element) => document.activeElement === element)) break;
     await page.keyboard.press("Tab");
   }
-  await expect(email).toBeFocused();
+  await expect(identifier).toBeFocused();
 
-  const emailFocus = await email.evaluate((element) => {
+  const identifierFocus = await identifier.evaluate((element) => {
     const style = getComputedStyle(element);
     return { outlineStyle: style.outlineStyle, outlineWidth: Number.parseFloat(style.outlineWidth), outlineColor: style.outlineColor };
   });
-  expect(emailFocus.outlineStyle).toBe("solid");
-  expect(emailFocus.outlineWidth).toBeGreaterThanOrEqual(3);
-  expect(emailFocus.outlineColor).toBe("rgb(20, 83, 45)");
+  expect(identifierFocus.outlineStyle).toBe("solid");
+  expect(identifierFocus.outlineWidth).toBeGreaterThanOrEqual(3);
+  expect(identifierFocus.outlineColor).toBe("rgba(14, 143, 163, 0.36)");
 
-  const phoneLogin = page.getByRole("button", { name: "تسجيل الدخول برقم الهاتف" });
+  const emailMode = page.getByRole("button", { name: "تسجيل الدخول بالبريد الإلكتروني" });
   await page.keyboard.press("Tab");
-  await expect(phoneLogin).toBeFocused();
+  await expect(emailMode).toBeFocused();
 
   await page.keyboard.press("Tab");
   await expect(password).toBeFocused();
@@ -1030,7 +1031,7 @@ test("login supports keyboard-only focus and password-visibility control", async
   });
   expect(toggleFocus.outlineStyle).toBe("solid");
   expect(toggleFocus.outlineWidth).toBeGreaterThanOrEqual(3);
-  expect(toggleFocus.outlineColor).toBe("rgb(20, 83, 45)");
+  expect(toggleFocus.outlineColor).toBe("rgba(14, 143, 163, 0.36)");
 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "إخفاء كلمة المرور" })).toBeFocused();
