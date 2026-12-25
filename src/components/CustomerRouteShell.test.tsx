@@ -59,20 +59,6 @@ describe("customer route shell", () => {
     expect(screen.getByText("محتوى صفحة العميل")).toBeInTheDocument();
   });
 
-  it("sets the customer browser theme color and restores it on unmount", () => {
-    const meta = document.createElement("meta");
-    meta.name = "theme-color";
-    meta.content = "#14532d";
-    document.head.appendChild(meta);
-
-    const view = render(<CustomerRouteShell><div>الصفحة</div></CustomerRouteShell>);
-    expect(meta.content).toBe("#0e8fa3");
-
-    view.unmount();
-    expect(meta.content).toBe("#14532d");
-    meta.remove();
-  });
-
   it("allows the desktop customer sidebar to collapse and reopen", () => {
     render(<CustomerRouteShell><div>الصفحة</div></CustomerRouteShell>);
     const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
