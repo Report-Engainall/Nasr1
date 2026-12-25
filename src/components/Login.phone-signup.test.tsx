@@ -29,6 +29,16 @@ describe("customer phone registration UI integration", () => {
     expect(markup).toContain("إنشاء الحساب");
   });
 
+  it("uses phone as the default customer login while preserving the email alternative", () => {
+    const markup = renderToStaticMarkup(createElement(Login, { initialMode: "login" }));
+
+    expect(markup).toContain("رقم الهاتف");
+    expect(markup).toContain('type="tel"');
+    expect(markup).toContain("تسجيل الدخول بالبريد الإلكتروني");
+    expect(markup).toContain("كلمة المرور");
+    expect(markup).toContain("نسيت كلمة المرور؟");
+  });
+
   it("wires phone mode to a telephone field, phone Auth signup, SMS verification and resend", () => {
     const source = readFileSync(new URL("./Login.tsx", import.meta.url), "utf8");
 
@@ -36,7 +46,7 @@ describe("customer phone registration UI integration", () => {
     expect(source).toContain('type={isPhone ? "tel" : "email"}');
     expect(source).toContain('placeholder={isPhone ? "+967 7xxxxxxxx أو 7xxxxxxxx" : "name@example.com"}');
     expect(source).toContain("phoneLogin ? 'phone' : 'email'");
-    expect(source).toContain("useState(initialMode === 'register')");
+    expect(source).toContain("useState(initialMode !== 'forgot')");
     expect(source).toContain("businessName");
     expect(source).toContain("await signUp(email, password, name, phoneLogin ? 'phone' : 'email', businessName)");
     expect(source).toContain("verifyPhoneSignup(pendingPhone, verificationCode)");
