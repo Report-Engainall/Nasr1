@@ -29,6 +29,15 @@ describe("customer phone registration UI integration", () => {
     expect(markup).toContain("إنشاء الحساب");
   });
 
+  it("renders the customer sign-in as a centered portal card", () => {
+    const markup = renderToStaticMarkup(createElement(Login, { initialMode: "login" }));
+
+    expect(markup).toContain('class="login-auth-card"');
+    expect(markup).toContain("إنجاز");
+    expect(markup).toContain("بوابة الأغبري للطلبات التجارية");
+    expect(markup).not.toContain('class="login-left"');
+  });
+
   it("uses phone as the default customer login while preserving the email alternative", () => {
     const markup = renderToStaticMarkup(createElement(Login, { initialMode: "login" }));
 
