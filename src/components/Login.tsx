@@ -9,7 +9,7 @@ function LoginBrand() {
   return (
     <div className="login-brand">
       <div className="login-brand-icon"><img src="/icons/injaz-icon.svg" alt="" width={42} height={42} /></div>
-      <div><strong>إنجاز</strong><span>منصة الأغبري التجارية</span></div>
+      <div><strong>إنجاز</strong><span>بوابة الأغبري للطلبات التجارية</span></div>
     </div>
   );
 }
@@ -19,8 +19,8 @@ function LoginMarketingPanel() {
     <div className="login-left">
       <LoginBrand />
       <div className="login-hero">
-        <h2>منصة تجارة الجملة والتوزيع الذكية</h2>
-        <p>اطلب بالجملة، تابع طلباتك، وأدر عملياتك التجارية من مكان واحد.</p>
+        <h2>بوابة الأغبري لتجارة الجملة</h2>
+        <p>نظام طلبات ذكي يتيح لك تصفح الأصناف ومتابعة طلباتك وأسعار حسابك من مكان واحد.</p>
       </div>
       <div className="login-features">
         <div className="login-feature"><ShieldCheck size={20} /> <span>دخول آمن وصلاحيات حسب الدور</span></div>
