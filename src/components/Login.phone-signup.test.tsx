@@ -29,6 +29,17 @@ describe("customer phone registration UI integration", () => {
     expect(markup).toContain("إنشاء الحساب");
   });
 
+  it("scopes the verified teal design tokens to customer-facing surfaces only", () => {
+    const css = readFileSync(new URL("./CustomerRouteShell.css", import.meta.url), "utf8");
+
+    expect(css).toContain(".customer-route-shell,");
+    expect(css).toContain(".storefront,");
+    expect(css).toContain(".login-screen");
+    expect(css).toContain("--primary: oklch(0.598 0.102 212.3)");
+    expect(css).toContain(".storefront .sf-product-card");
+    expect(css).toContain(".login-auth-card");
+  });
+
   it("renders the customer sign-in as a centered portal card", () => {
     const markup = renderToStaticMarkup(createElement(Login, { initialMode: "login" }));
 
