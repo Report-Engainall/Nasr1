@@ -272,7 +272,7 @@ export function Login({
         const { needsConfirmation, confirmationType, existingAccount } = await signUp(email, password, name, phoneLogin ? 'phone' : 'email', businessName);
         if (existingAccount) {
           setMode('login');
-          setPhoneLogin(false);
+          // Preserve the identifier type so a phone signup retry returns to phone login.
           setPassword('');
           setInfo('لم يكتمل إنشاء الحساب بهذه المحاولة. انتقل إلى تسجيل الدخول، وإذا لم تتذكر كلمة المرور فاستخدم «نسيت كلمة المرور؟». إذا كنت تسجّل لأول مرة واستمرت المشكلة، تواصل مع الإدارة.');
           return;
