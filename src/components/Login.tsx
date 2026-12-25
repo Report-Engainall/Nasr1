@@ -9,7 +9,7 @@ function LoginBrand() {
   return (
     <div className="login-brand">
       <div className="login-brand-icon"><img src="/icons/injaz-icon.svg" alt="" width={42} height={42} /></div>
-      <div><strong>إنجاز</strong><span>بوابة الأغبري للطلبات التجارية</span></div>
+      <div><strong>إنجاز</strong><span>بوابة الأغبري لتجارة المواد الغذائية</span></div>
     </div>
   );
 }
@@ -29,7 +29,7 @@ function LoginNameField({ value, onChange }: { value: string; onChange: (value: 
 function LoginBusinessField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <label className="login-field">
-      <span>اسم المحل / الشركة (اختياري)</span>
+      <span>اسم المحل (اختياري)</span>
       <div className="login-input-wrap">
         <User size={18} />
         <input
@@ -154,7 +154,7 @@ function LoginFormIntro({ mode, title, phoneConfirmationPending }: { mode: Mode;
       ? 'ابدأ برقم هاتفك؛ سنرسل رمز تحقق، ثم يُرسل حسابك إلى الإدارة للاعتماد'
       : mode === 'forgot'
         ? 'سنرسل لك رابطاً لتعيين كلمة مرور جديدة'
-        : 'أدخل بياناتك للمتابعة';
+        : 'أدخل رقم هاتفك وكلمة المرور';
 
   return (
     <>
