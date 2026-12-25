@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Activity, Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ShieldCheck, User } from 'lucide-react';
 import { normalizeAuthPhoneIdentifier, useAuth } from '@/lib/auth';
 import { normalizeAuthDigits } from '@/lib/auth-phone';
 
@@ -10,23 +10,6 @@ function LoginBrand() {
     <div className="login-brand">
       <div className="login-brand-icon"><img src="/icons/injaz-icon.svg" alt="" width={42} height={42} /></div>
       <div><strong>إنجاز</strong><span>بوابة الأغبري للطلبات التجارية</span></div>
-    </div>
-  );
-}
-
-function LoginMarketingPanel() {
-  return (
-    <div className="login-left">
-      <LoginBrand />
-      <div className="login-hero">
-        <h2>بوابة الأغبري لتجارة الجملة</h2>
-        <p>نظام طلبات ذكي يتيح لك تصفح الأصناف ومتابعة طلباتك وأسعار حسابك من مكان واحد.</p>
-      </div>
-      <div className="login-features">
-        <div className="login-feature"><ShieldCheck size={20} /> <span>دخول آمن وصلاحيات حسب الدور</span></div>
-        <div className="login-feature"><Activity size={20} /> <span>أسعار ومخزون محدّث مباشرة</span></div>
-        <div className="login-feature"><Lock size={20} /> <span>بياناتك التجارية محمية</span></div>
-      </div>
     </div>
   );
 }
@@ -329,10 +312,11 @@ export function Login({
   }
 
   return (
-    <div className="login-screen" dir="rtl">
-      <LoginMarketingPanel />
+    <main className="login-screen" dir="rtl">
       <div className="login-right">
-        <form className="login-form" onSubmit={handleSubmit} noValidate>
+        <section className="login-auth-card" aria-label="بوابة الأغبري لتسجيل الدخول">
+          <LoginBrand />
+          <form className="login-form" onSubmit={handleSubmit} noValidate>
           <LoginFormIntro mode={mode} title={loginTitle(mode)} phoneConfirmationPending={phoneSignupPending} />
           {mode === 'register' && !phoneSignupPending ? <LoginNameField value={name} onChange={setName} /> : null}
           {mode === 'register' && !phoneSignupPending ? <LoginBusinessField value={businessName} onChange={setBusinessName} /> : null}
@@ -353,8 +337,9 @@ export function Login({
             {loading ? 'جارٍ المعالجة...' : phoneSignupPending ? 'تأكيد رقم الهاتف' : mode === 'login' ? 'دخول' : mode === 'register' ? 'إنشاء الحساب' : 'إرسال الرابط'}
           </button>
           <LoginModeActions mode={mode} onModeChange={(next) => { setMode(next); setPhoneLogin(next !== 'forgot'); setPhoneSignupPending(false); setPendingPhone(''); setVerificationCode(''); setEmail(""); setBusinessName(''); setPassword(''); setError(""); setInfo(""); }} />
-        </form>
+          </form>
+        </section>
       </div>
-    </div>
+    </main>
   );
 }
