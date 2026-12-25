@@ -15,9 +15,9 @@
   gap: 16px;
   min-height: 66px;
   padding: 9px 22px;
-  border-bottom: 1px solid rgba(15, 76, 74, 0.1);
+  border-bottom: 1px solid rgba(14, 91, 104, 0.1);
   background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 3px 14px rgba(15, 76, 74, 0.045);
+  box-shadow: 0 3px 14px rgba(14, 91, 104, 0.045);
   backdrop-filter: blur(12px);
 }
 
@@ -53,8 +53,8 @@
 }
 .customer-route-header__actions a:hover {
   border-color: #dce9e4;
-  background: #f4f8f5;
-  color: #087f8d;
+  background: #f4f8fa;
+  color: #0e8fa3;
 }
 
 .customer-route-menu-toggle {
@@ -108,9 +108,9 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     padding: 6px 5px calc(6px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid rgba(15, 76, 74, 0.12);
+    border-top: 1px solid rgba(14, 91, 104, 0.12);
     background: rgba(255, 255, 255, 0.98);
-    box-shadow: 0 -5px 18px rgba(15, 76, 74, 0.08);
+    box-shadow: 0 -5px 18px rgba(14, 91, 104, 0.08);
     backdrop-filter: blur(12px);
   }
   .customer-route-mobile-nav__item {
@@ -130,8 +130,8 @@
     text-decoration: none;
   }
   .customer-route-mobile-nav__item.active {
-    background: #eaf5f0;
-    color: #087f8d;
+    background: #e8f6f8;
+    color: #0e8fa3;
   }
 }
 
@@ -145,22 +145,23 @@
 /* Customer portal visual unification.
    The root route mounts this shell only for a verified customer identity. */
 .customer-route-shell {
-  --customer-shell-bg: #f4f8f5;
+  --customer-shell-bg: #f4f8fa;
   --customer-shell-surface: #ffffff;
   --customer-shell-text: #183f3e;
   --customer-shell-muted: #647974;
-  --customer-shell-border: rgba(15, 76, 74, 0.12);
-  --customer-shell-accent: #087f8d;
-  --customer-shell-accent-soft: #e8f4ef;
+  --customer-shell-border: rgba(14, 91, 104, 0.12);
+  --customer-shell-accent: #0e8fa3;
+  --customer-shell-accent-soft: #e8f6f8;
   min-height: 100vh;
   color: var(--customer-shell-text);
   background:
-    radial-gradient(ellipse at 4% 0%, rgba(8, 127, 141, 0.055), transparent 34rem),
+    radial-gradient(ellipse at 4% 0%, rgba(14, 143, 163, 0.055), transparent 34rem),
     var(--customer-shell-bg);
   font-family: "Cairo", "Noto Sans Arabic", system-ui, sans-serif;
 }
 
 .customer-route-header {
+  border-top: 3px solid var(--customer-shell-accent);
   min-height: 72px;
   padding: 10px clamp(14px, 2.2vw, 32px);
   border-bottom-color: var(--customer-shell-border);
@@ -179,7 +180,7 @@
   width: 38px;
   height: 38px;
   padding: 4px;
-  border: 1px solid rgba(8, 127, 141, 0.12);
+  border: 1px solid rgba(14, 143, 163, 0.12);
   border-radius: 12px;
   background: #f1f8f5;
   object-fit: contain;
@@ -212,7 +213,7 @@
 
 .customer-route-header__actions a:hover {
   border-color: #dcebe4;
-  background: #f1f8f4;
+  background: #eff8fa;
   color: var(--customer-shell-accent);
 }
 
@@ -227,7 +228,7 @@
 
 .customer-route-menu-toggle:hover {
   border-color: #bcd8cd;
-  background: #f1f8f4;
+  background: #eff8fa;
 }
 
 .customer-route-layout {
@@ -266,15 +267,15 @@
 }
 
 .customer-route-layout > .sf-side-nav .sf-side-nav-item:hover {
-  border-color: #e0eee7;
-  background: #f3f9f5;
-  color: #087f8d;
+  border-color: #dceef0;
+  background: #eff8fa;
+  color: #0e8fa3;
 }
 
 .customer-route-layout > .sf-side-nav .sf-side-nav-item.active {
-  border-color: #d2e9df;
+  border-color: #d1e9ed;
   background: var(--customer-shell-accent-soft);
-  color: #087f8d;
+  color: #0e8fa3;
 }
 
 .customer-route-content {
@@ -302,7 +303,7 @@
 .customer-route-content :where(button, a, input, select, textarea):focus-visible,
 .customer-route-header :where(button, a):focus-visible,
 .customer-route-mobile-nav__item:focus-visible {
-  outline: 3px solid rgba(8, 127, 141, 0.32);
+  outline: 3px solid rgba(14, 143, 163, 0.32);
   outline-offset: 2px;
 }
 
@@ -346,7 +347,7 @@
     justify-content: center;
     padding: 7px 9px;
     border-color: #edf2ee;
-    background: #fbfdfb;
+    background: #f7fbfc;
   }
 
   .customer-route-layout {
