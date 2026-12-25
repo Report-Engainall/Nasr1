@@ -403,6 +403,38 @@
   }
 }
 
+
+/* The storefront is customer-facing even before authentication. Keep this palette
+   scoped to commerce pages so administration retains its own design tokens. */
+.storefront {
+  --aghbari-brand: #0e8fa3;
+  --aghbari-brand-medium: #20a4b3;
+  --aghbari-brand-hover: #096f80;
+  --aghbari-brand-surface: #0e8fa3;
+  --aghbari-brand-medium-surface: #0b7f92;
+  --aghbari-brand-hover-surface: #096f80;
+  --aghbari-brand-soft: #e8f6f8;
+  --aghbari-deep-surface: #086b7b;
+  --aghbari-border: #d9e9ec;
+  --aghbari-surface-soft: #f3f9fa;
+}
+.storefront .sf-header {
+  border-top: 3px solid #0e8fa3;
+}
+.storefront .sf-product-card,
+.storefront .sf-detail-layout,
+.storefront .sf-cart-page,
+.storefront .sf-checkout-card {
+  border-color: #d9e9ec;
+}
+.storefront .sf-product-card:hover {
+  box-shadow: 0 12px 28px rgba(14, 143, 163, .11);
+}
+.storefront .sf-product-price strong,
+.storefront .sf-detail-category {
+  color: #0e8fa3;
+}
+
 /* Public customer entry screens share the same verified turquoise accent. */
 .login-screen {
   --aghbari-brand: #0e8fa3;
