@@ -152,6 +152,12 @@
   --customer-shell-border: rgba(14, 91, 104, 0.12);
   --customer-shell-accent: #0e8fa3;
   --customer-shell-accent-soft: #e8f6f8;
+  /* Customer-scoped brand tokens: public reference theme color is #0e8fa3. */
+  --aghbari-brand: #0e8fa3;
+  --aghbari-brand-surface: #0e8fa3;
+  --aghbari-brand-medium-surface: #0b7f92;
+  --aghbari-brand-hover-surface: #096f80;
+  --aghbari-brand-soft: #e8f6f8;
   min-height: 100vh;
   color: var(--customer-shell-text);
   background:
@@ -395,4 +401,13 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* Public customer entry screens share the same verified turquoise accent. */
+.login-screen {
+  --aghbari-brand: #0e8fa3;
+  --aghbari-brand-surface: #0e8fa3;
+  --aghbari-brand-medium-surface: #0b7f92;
+  --aghbari-brand-hover-surface: #096f80;
+  --aghbari-brand-soft: #e8f6f8;
 }
