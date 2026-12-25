@@ -19,6 +19,22 @@ vi.mock("@/lib/auth", async (importOriginal) => {
 });
 
 describe("interactive customer phone registration", () => {
+  it("keeps the phone identifier when an existing phone signup returns to login", async () => {
+    vi.clearAllMocks();
+    authMocks.signUp.mockResolvedValue({ needsConfirmation: false, confirmationType: "none", existingAccount: true });
+
+    render(createElement(Login, { initialMode: "register" }));
+    fireEvent.change(screen.getByLabelText("الاسم الكامل"), { target: { value: "تاجر الأغبري" } });
+    fireEvent.change(screen.getByLabelText(/رقم الهاتف/), { target: { value: "٧١٢٣٤٥٦٧٨" } });
+    fireEvent.change(screen.getByLabelText("كلمة المرور"), { target: { value: "secure-pass-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "إنشاء الحساب" }));
+
+    await screen.findByText(/لم يكتمل إنشاء الحساب بهذه المحاولة/);
+    expect(screen.getByLabelText(/رقم الهاتف/)).toHaveAttribute("type", "tel");
+    expect((screen.getByLabelText(/رقم الهاتف/) as HTMLInputElement).value).toBe("٧١٢٣٤٥٦٧٨");
+    expect(screen.getByLabelText("كلمة المرور")).toBeInTheDocument();
+  });
+
   it("accepts Arabic phone digits and converts localized SMS digits before verification", async () => {
     vi.clearAllMocks();
     authMocks.signUp.mockResolvedValue({ needsConfirmation: true, confirmationType: "phone", existingAccount: false });
