@@ -89,7 +89,14 @@ function LoginEmailField({
         <button
           type="button"
           className="sf-link"
-          onClick={() => onPhoneLoginChange(!isPhone)}
+          onClick={() => {
+            if (isPhone) {
+              onPhoneLoginChange(false);
+            } else {
+              if (value.includes("@")) onChange("");
+              onPhoneLoginChange(true);
+            }
+          }}
         >
           {mode === "register"
             ? isPhone ? "التسجيل بالبريد الإلكتروني" : "التسجيل برقم الهاتف"
