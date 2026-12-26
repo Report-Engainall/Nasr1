@@ -1,4 +1,4 @@
-import { MAX_CATALOG_SEARCH_LENGTH } from "@/lib/commerce-utils";
+import { MAX_CATALOG_SEARCH_LENGTH, normalizeCatalogSearchQuery } from "@/lib/commerce-utils";
 
 const CATALOG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -10,6 +10,27 @@ export type CatalogSearch = {
   unit?: string;
   priced?: "1";
 };
+
+/** Build a bounded, URL-safe catalog query from the advanced-search form. */
+export function buildCatalogSearch(input: {
+  query: string;
+  categoryId: string;
+  availableOnly: boolean;
+  brandId: string;
+  unit: string;
+  priceDisplayableOnly: boolean;
+}): CatalogSearch {
+  const query = normalizeCatalogSearchQuery(input.query).trim()
+    .slice(0, MAX_CATALOG_SEARCH_LENGTH);
+  return parseCatalogSearch({
+    q: query,
+    category: input.categoryId,
+    available: input.availableOnly ? "1" : undefined,
+    brand: input.brandId,
+    unit: input.unit,
+    priced: input.priceDisplayableOnly ? "1" : undefined,
+  });
+}
 
 /**
  * Keep only bounded catalog state in the URL. Invalid filters are dropped instead
