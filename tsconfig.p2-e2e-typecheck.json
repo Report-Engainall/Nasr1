@@ -6,6 +6,7 @@
   },
   "include": [
     "e2e/admin-category-tree.spec.ts",
+    "e2e/admin-organization-theme.spec.ts",
     "e2e/admin-error-log.spec.ts",
     "e2e/checkout-lost-response-replay.spec.ts",
     "e2e/customer-order-shopping-list-replay.spec.ts",
