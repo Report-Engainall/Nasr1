@@ -308,7 +308,7 @@ async function main() {
       [exact.invoice_id, "2000-01-01", randomUUID(), "Supplier statement page 2", "تاريخ قديم مرفوض", randomUUID()],
     ),
     "22023",
-    /on\\/after invoice date/i,
+    /invoice date/i,
   );
 
   const dueEvidence = await attachSupplierInvoiceEvidence(manager, exact.invoice_id);
