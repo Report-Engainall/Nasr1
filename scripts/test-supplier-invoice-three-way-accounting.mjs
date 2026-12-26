@@ -290,12 +290,16 @@ async function main() {
     "an undated supplier invoice must never create a forecast OUTFLOW",
   );
 
+  const dueDateRows = await db.unsafe(
+    "select ((statement_timestamp() at time zone 'UTC')::date+30)::text as due_date",
+  );
+  const dueDate = dueDateRows[0].due_date;
   await setIdentity(manager);
   await expectSqlState(
     "due date cannot reference an unattached document",
     () => rpcJson(
       "select public.record_purchase_supplier_invoice_due_date($1::uuid,$2::date,$3::uuid,$4::text,$5::text,$6::uuid) as result",
-      [exact.invoice_id, "2099-06-30", randomUUID(), "Supplier statement page 2", "مستند استحقاق تجريبي", randomUUID()],
+      [exact.invoice_id, dueDate, randomUUID(), "Supplier statement page 2", "مستند استحقاق تجريبي", randomUUID()],
     ),
     "42501",
     /attached source document/i,
@@ -312,10 +316,6 @@ async function main() {
   );
 
   const dueEvidence = await attachSupplierInvoiceEvidence(manager, exact.invoice_id);
-  const dueDateRows = await db.unsafe(
-    "select ((statement_timestamp() at time zone 'UTC')::date+30)::text as due_date",
-  );
-  const dueDate = dueDateRows[0].due_date;
   const dueDateInput = {
     invoiceId: exact.invoice_id,
     dueDate,
