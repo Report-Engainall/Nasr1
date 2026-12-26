@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Search, SlidersHorizontal } from "lucide-react";
 import { fetchCategories } from "@/lib/api";
 import { fetchStorefrontCatalogPage, type StorefrontCatalogFilters } from "@/lib/storefront-catalog";
+import { buildCatalogSearch } from "@/lib/catalog-search";
 import { MAX_CATALOG_SEARCH_LENGTH, normalizeCatalogSearchQuery } from "@/lib/commerce-utils";
 import { useFetch } from "@/lib/useFetch";
 
@@ -247,13 +248,24 @@ function AdvancedSearchForm({
           <button type="button" className="sf-btn-secondary" onClick={onFiltersRetry}>إعادة تحميل خيارات الفلاتر</button>
         </div>
       ) : null}
-      <SearchBrandSelect brands={filters.brands} value={brandId} disabled={filtersLoading || Boolean(filtersError) || filters.supportsBrandFilter !== true} onChange={onBrandChange} />
+      <SearchBrandSelect brands={filters.brands} value={brandId} disabled={filtersLoading || Boolean(filtersError) || filters.supportsBrandFilter !== true || filters.brands.length === 0} onChange={onBrandChange} />
       <SearchUnitSelect units={filters.units} value={unit} disabled={filtersLoading || Boolean(filtersError) || filters.supportsUnitFilter !== true} onChange={onUnitChange} />
       <SearchAvailabilityField checked={availableOnly} onChange={onAvailabilityChange} />
       <SearchPriceDisplayableField checked={priceDisplayableOnly} disabled={filters.supportsPriceDisplayableOnly !== true} onChange={onPriceDisplayableChange} />
-      <p role="note" style={{ margin: 0, color: "#657b7d", fontSize: 13 }}>
-        البحث بالعلامة التجارية ووحدة البيع وتصفية السعر غير متاح في خدمة الكتالوج الحالية؛ استخدم الاسم أو الرمز أو التصنيف أو التوفر.
-      </p>
+      {!filtersLoading && !filtersError && (
+        filters.supportsBrandFilter !== true ||
+        filters.supportsUnitFilter !== true ||
+        filters.supportsPriceDisplayableOnly !== true
+      ) ? (
+        <p role="note" style={{ margin: 0, color: "#657b7d", fontSize: 13 }}>
+          بعض فلاتر الكتالوج غير متاحة في إصدار الخدمة الحالي؛ ستبقى الفلاتر المدعومة فقط مفعّلة.
+        </p>
+      ) : null}
+      {!filtersLoading && !filtersError && filters.supportsBrandFilter === true && filters.brands.length === 0 ? (
+        <p role="note" style={{ margin: 0, color: "#657b7d", fontSize: 13 }}>
+          لم تُسجل علامات تجارية معتمدة للأصناف حتى الآن؛ فلاتر وحدة البيع والسعر متاحة.
+        </p>
+      ) : null}
       <SearchFormError message={formError} />
       <button type="submit" className="sf-btn-primary" style={{ display: "inline-flex", alignItems: "center", gap: 8, justifyContent: "center" }}>
         <Search size={17} /> عرض النتائج
@@ -285,21 +297,21 @@ export function AdvancedStorefrontSearchPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const normalizedQuery = normalizeCatalogSearchQuery(query).trim();
-    if (!normalizedQuery && !categoryId && !availableOnly) {
-      setFormError("أدخل اسمًا أو رمز صنف أو اختر تصنيفًا أو فعّل فلتر الأصناف المتاحة.");
+    const search = buildCatalogSearch({
+      query,
+      categoryId,
+      availableOnly,
+      brandId,
+      unit,
+      priceDisplayableOnly,
+    });
+    if (Object.keys(search).length === 0) {
+      setFormError("أدخل عبارة بحث أو اختر تصنيفًا أو أحد فلاتر العلامة والوحدة والسعر والتوفر.");
       return;
     }
 
     setFormError("");
-    void navigate({
-      to: "/catalog",
-      search: {
-        ...(normalizedQuery ? { q: normalizedQuery } : {}),
-        ...(categoryId ? { category: categoryId } : {}),
-        ...(availableOnly ? { available: "1" as const } : {}),
-      },
-    });
+    void navigate({ to: "/catalog", search });
   }
 
   const activeCategories = (categoryQuery.data ?? []).filter((category) => category.is_active !== false);
