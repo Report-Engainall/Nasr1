@@ -1,10 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { parseCatalogSearch } from "./catalog-search";
+import { buildCatalogSearch, parseCatalogSearch } from "./catalog-search";
 
 const brandId = "a2000000-0000-4000-8000-000000000002";
 const categoryId = "b2000000-0000-4000-8000-000000000003";
 
 describe("catalog route search", () => {
+  it("preserves every selected advanced-search facet in the results URL", () => {
+    expect(buildCatalogSearch({
+      query: "  قمح  ",
+      categoryId,
+      availableOnly: true,
+      brandId,
+      unit: " كرتون ",
+      priceDisplayableOnly: true,
+    })).toEqual({
+      q: "قمح",
+      category: categoryId,
+      available: "1",
+      brand: brandId,
+      unit: "كرتون",
+      priced: "1",
+    });
+  });
+
+  it("allows an advanced-filter-only search without requiring text or availability", () => {
+    expect(buildCatalogSearch({
+      query: "",
+      categoryId: "",
+      availableOnly: false,
+      brandId: "",
+      unit: "كيس",
+      priceDisplayableOnly: false,
+    })).toEqual({ unit: "كيس" });
+  });
+
   it("restores category, brand, alternate unit, availability and price-displayability filters", () => {
     expect(parseCatalogSearch({
       q: "  أرز  ",
