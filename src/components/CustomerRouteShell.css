@@ -15,9 +15,9 @@
   gap: 16px;
   min-height: 66px;
   padding: 9px 22px;
-  border-bottom: 1px solid rgba(15, 76, 74, 0.1);
+  border-bottom: 1px solid rgba(14, 91, 104, 0.1);
   background: rgba(255, 255, 255, 0.97);
-  box-shadow: 0 3px 14px rgba(15, 76, 74, 0.045);
+  box-shadow: 0 3px 14px rgba(14, 91, 104, 0.045);
   backdrop-filter: blur(12px);
 }
 
@@ -53,8 +53,8 @@
 }
 .customer-route-header__actions a:hover {
   border-color: #dce9e4;
-  background: #f4f8f5;
-  color: #087f8d;
+  background: #f4f8fa;
+  color: #0e8fa3;
 }
 
 .customer-route-menu-toggle {
@@ -108,9 +108,9 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 2px;
     padding: 6px 5px calc(6px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid rgba(15, 76, 74, 0.12);
+    border-top: 1px solid rgba(14, 91, 104, 0.12);
     background: rgba(255, 255, 255, 0.98);
-    box-shadow: 0 -5px 18px rgba(15, 76, 74, 0.08);
+    box-shadow: 0 -5px 18px rgba(14, 91, 104, 0.08);
     backdrop-filter: blur(12px);
   }
   .customer-route-mobile-nav__item {
@@ -130,8 +130,8 @@
     text-decoration: none;
   }
   .customer-route-mobile-nav__item.active {
-    background: #eaf5f0;
-    color: #087f8d;
+    background: #e8f6f8;
+    color: #0e8fa3;
   }
 }
 
@@ -145,22 +145,29 @@
 /* Customer portal visual unification.
    The root route mounts this shell only for a verified customer identity. */
 .customer-route-shell {
-  --customer-shell-bg: #f4f8f5;
+  --customer-shell-bg: #f4f8fa;
   --customer-shell-surface: #ffffff;
   --customer-shell-text: #183f3e;
   --customer-shell-muted: #647974;
-  --customer-shell-border: rgba(15, 76, 74, 0.12);
-  --customer-shell-accent: #087f8d;
-  --customer-shell-accent-soft: #e8f4ef;
+  --customer-shell-border: rgba(14, 91, 104, 0.12);
+  --customer-shell-accent: #0e8fa3;
+  --customer-shell-accent-soft: #e8f6f8;
+  /* Customer-scoped brand tokens: public reference theme color is #0e8fa3. */
+  --aghbari-brand: #0e8fa3;
+  --aghbari-brand-surface: #0e8fa3;
+  --aghbari-brand-medium-surface: #0b7f92;
+  --aghbari-brand-hover-surface: #096f80;
+  --aghbari-brand-soft: #e8f6f8;
   min-height: 100vh;
   color: var(--customer-shell-text);
   background:
-    radial-gradient(ellipse at 4% 0%, rgba(8, 127, 141, 0.055), transparent 34rem),
+    radial-gradient(ellipse at 4% 0%, rgba(14, 143, 163, 0.055), transparent 34rem),
     var(--customer-shell-bg);
   font-family: "Cairo", "Noto Sans Arabic", system-ui, sans-serif;
 }
 
 .customer-route-header {
+  border-top: 3px solid var(--customer-shell-accent);
   min-height: 72px;
   padding: 10px clamp(14px, 2.2vw, 32px);
   border-bottom-color: var(--customer-shell-border);
@@ -179,7 +186,7 @@
   width: 38px;
   height: 38px;
   padding: 4px;
-  border: 1px solid rgba(8, 127, 141, 0.12);
+  border: 1px solid rgba(14, 143, 163, 0.12);
   border-radius: 12px;
   background: #f1f8f5;
   object-fit: contain;
@@ -212,7 +219,7 @@
 
 .customer-route-header__actions a:hover {
   border-color: #dcebe4;
-  background: #f1f8f4;
+  background: #eff8fa;
   color: var(--customer-shell-accent);
 }
 
@@ -227,7 +234,7 @@
 
 .customer-route-menu-toggle:hover {
   border-color: #bcd8cd;
-  background: #f1f8f4;
+  background: #eff8fa;
 }
 
 .customer-route-layout {
@@ -266,15 +273,15 @@
 }
 
 .customer-route-layout > .sf-side-nav .sf-side-nav-item:hover {
-  border-color: #e0eee7;
-  background: #f3f9f5;
-  color: #087f8d;
+  border-color: #dceef0;
+  background: #eff8fa;
+  color: #0e8fa3;
 }
 
 .customer-route-layout > .sf-side-nav .sf-side-nav-item.active {
-  border-color: #d2e9df;
+  border-color: #d1e9ed;
   background: var(--customer-shell-accent-soft);
-  color: #087f8d;
+  color: #0e8fa3;
 }
 
 .customer-route-content {
@@ -302,7 +309,7 @@
 .customer-route-content :where(button, a, input, select, textarea):focus-visible,
 .customer-route-header :where(button, a):focus-visible,
 .customer-route-mobile-nav__item:focus-visible {
-  outline: 3px solid rgba(8, 127, 141, 0.32);
+  outline: 3px solid rgba(14, 143, 163, 0.32);
   outline-offset: 2px;
 }
 
@@ -346,7 +353,7 @@
     justify-content: center;
     padding: 7px 9px;
     border-color: #edf2ee;
-    background: #fbfdfb;
+    background: #f7fbfc;
   }
 
   .customer-route-layout {
@@ -393,5 +400,150 @@
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+
+/* Apply the public reference palette to semantic UI primitives used by customer pages. */
+.customer-route-shell,
+.storefront,
+.login-screen {
+  --primary: oklch(0.598 0.102 212.3);
+  --primary-foreground: oklch(0.990 0.004 205);
+  --secondary: oklch(0.963 0.015 207.1);
+  --secondary-foreground: oklch(0.454 0.077 213.6);
+  --accent: oklch(0.963 0.015 207.1);
+  --accent-foreground: oklch(0.454 0.077 213.6);
+  --muted: oklch(0.963 0.015 207.1);
+  --muted-foreground: oklch(0.510 0.035 215);
+  --border: oklch(0.923 0.018 210.2);
+  --input: oklch(0.923 0.018 210.2);
+  --ring: oklch(0.598 0.102 212.3);
+  --sidebar-primary: oklch(0.598 0.102 212.3);
+  --sidebar-primary-foreground: oklch(0.990 0.004 205);
+  --sidebar-accent: oklch(0.963 0.015 207.1);
+  --sidebar-accent-foreground: oklch(0.454 0.077 213.6);
+}
+
+/* The storefront is customer-facing even before authentication. Keep this palette
+   scoped to commerce pages so administration retains its own design tokens. */
+.storefront {
+  --aghbari-brand: #0e8fa3;
+  --aghbari-brand-medium: #20a4b3;
+  --aghbari-brand-hover: #096f80;
+  --aghbari-brand-surface: #0e8fa3;
+  --aghbari-brand-medium-surface: #0b7f92;
+  --aghbari-brand-hover-surface: #096f80;
+  --aghbari-brand-soft: #e8f6f8;
+  --aghbari-deep-surface: #086b7b;
+  --aghbari-border: #d9e9ec;
+  --aghbari-surface-soft: #f3f9fa;
+}
+.storefront .sf-header {
+  border-top: 3px solid #0e8fa3;
+}
+.storefront .sf-product-card,
+.storefront .sf-detail-layout,
+.storefront .sf-cart-page,
+.storefront .sf-checkout-card {
+  border-color: #d9e9ec;
+}
+.storefront .sf-product-card:hover {
+  box-shadow: 0 12px 28px rgba(14, 143, 163, .11);
+}
+.storefront .sf-product-price strong,
+.storefront .sf-detail-category {
+  color: #0e8fa3;
+}
+
+/* Public customer entry screens share the same verified turquoise accent. */
+.login-screen {
+  --aghbari-brand: #0e8fa3;
+  --aghbari-brand-surface: #0e8fa3;
+  --aghbari-brand-medium-surface: #0b7f92;
+  --aghbari-brand-hover-surface: #096f80;
+  --aghbari-brand-soft: #e8f6f8;
+}
+
+
+/* Clean customer sign-in surface: centered form rather than the legacy split marketing page. */
+.login-screen {
+  min-height: 100vh;
+  min-height: 100svh;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  justify-items: center;
+  padding: clamp(18px, 4vw, 44px);
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(14, 143, 163, .10), transparent 30rem),
+    #f4f8fa;
+}
+.login-left {
+  display: none !important;
+}
+.login-right {
+  display: block;
+  width: min(100%, 440px);
+  padding: 0;
+  background: transparent;
+}
+.login-auth-card {
+  width: 100%;
+  padding: clamp(22px, 5vw, 38px);
+  border: 1px solid #d9e9ec;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 18px 54px rgba(14, 91, 104, .10);
+}
+.login-auth-card .login-brand {
+  justify-content: center;
+  margin-bottom: 26px;
+  color: #174c57;
+}
+.login-auth-card .login-brand-icon {
+  background: #e8f6f8;
+}
+.login-auth-card .login-brand-icon img {
+  object-fit: contain;
+}
+.login-auth-card .login-brand strong {
+  color: #0e8fa3;
+}
+.login-form {
+  width: 100%;
+}
+.login-form h1 {
+  margin-bottom: 5px;
+  text-align: center;
+  color: #183f4a;
+}
+.login-form > p {
+  margin-bottom: 24px;
+  text-align: center;
+  line-height: 1.8;
+}
+.login-form .login-submit {
+  background: linear-gradient(140deg, #0e8fa3, #0b7f92);
+  box-shadow: 0 8px 20px rgba(14, 143, 163, .18);
+}
+.login-form .login-submit:hover {
+  background: #096f80;
+  box-shadow: 0 12px 28px rgba(14, 143, 163, .22);
+}
+.login-form .login-input-wrap:focus-within {
+  border-color: #0e8fa3;
+  box-shadow: 0 0 0 3px rgba(14, 143, 163, .12);
+}
+.login-screen .login-auth-card .login-form :where(button, a, input):focus-visible {
+  outline: 3px solid rgba(14, 143, 163, .36);
+  outline-offset: 3px;
+}
+@media (max-width: 480px) {
+  .login-screen {
+    padding: 14px;
+  }
+  .login-auth-card {
+    border-radius: 18px;
+    padding: 22px 18px;
   }
 }
