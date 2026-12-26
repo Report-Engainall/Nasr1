@@ -43,6 +43,7 @@ import { Route as SearchRouteImport } from './routes/search'
 import { Route as ServiceCasesRouteImport } from './routes/service-cases'
 import { Route as ShoppingListsRouteImport } from './routes/shopping-lists'
 import { Route as StatementRouteImport } from './routes/statement'
+import { Route as ShopRouteImport } from './routes/shop'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AccountPasswordRouteImport } from './routes/account.password'
@@ -257,6 +258,11 @@ const ShoppingListsRoute = ShoppingListsRouteImport.update({
 const StatementRoute = StatementRouteImport.update({
   id: '/statement',
   path: '/statement',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopRoute = ShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoreRoute = StoreRouteImport.update({
@@ -522,6 +528,7 @@ export interface FileRoutesByFullPath {
   '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
+  '/shop': typeof ShopRoute
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin/ai': typeof AdminAiRoute
@@ -602,6 +609,7 @@ export interface FileRoutesByTo {
   '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
+  '/shop': typeof ShopRoute
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin/ai': typeof AdminAiRoute
@@ -684,6 +692,7 @@ export interface FileRoutesById {
   '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
+  '/shop': typeof ShopRoute
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin_/ai': typeof AdminAiRoute
@@ -766,6 +775,7 @@ export interface FileRouteTypes {
     | '/shopping-lists'
     | '/statement'
     | '/store'
+    | '/shop'
     | '/wishlist'
     | '/account/password'
     | '/admin/ai'
@@ -845,6 +855,7 @@ export interface FileRouteTypes {
     | '/shopping-lists'
     | '/statement'
     | '/store'
+    | '/shop'
     | '/wishlist'
     | '/account/password'
     | '/admin/ai'
@@ -925,6 +936,7 @@ export interface FileRouteTypes {
     | '/shopping-lists'
     | '/statement'
     | '/store'
+    | '/shop'
     | '/wishlist'
     | '/account/password'
     | '/admin_/ai'
@@ -1007,6 +1019,7 @@ export interface RootRouteChildren {
   ShoppingListsRoute: typeof ShoppingListsRoute
   StatementRoute: typeof StatementRoute
   StoreRoute: typeof StoreRoute
+  ShopRoute: typeof ShopRoute
   WishlistRoute: typeof WishlistRoute
   AccountPasswordRoute: typeof AccountPasswordRoute
   AdminAiRoute: typeof AdminAiRoute
@@ -1294,6 +1307,13 @@ declare module '@tanstack/react-router' {
       path: '/store'
       fullPath: '/store'
       preLoaderRoute: typeof StoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop': {
+      id: '/shop'
+      path: '/shop'
+      fullPath: '/shop'
+      preLoaderRoute: typeof ShopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/wishlist': {
@@ -1680,6 +1700,7 @@ const rootRouteChildren: RootRouteChildren = {
   ShoppingListsRoute: ShoppingListsRoute,
   StatementRoute: StatementRoute,
   StoreRoute: StoreRoute,
+  ShopRoute: ShopRoute,
   WishlistRoute: WishlistRoute,
   AccountPasswordRoute: AccountPasswordRoute,
   AdminAiRoute: AdminAiRoute,
