@@ -327,22 +327,41 @@ test("mounted category tree creates a parent and child, persists parent_id, and 
     expect(onHandColumnIndex, "The staff projection must expose a distinct on-hand stock column.").toBeGreaterThanOrEqual(0);
     const onHandCell = staffProductRow.locator("td").nth(onHandColumnIndex);
     await expect(onHandCell).toBeVisible();
-    // Read the exact on-hand baseline after preceding disposable stock workflows.
-    const expectedStockRows = await sql.unsafe(
-      "select b.quantity_on_hand::text as quantity_on_hand " +
-      "from public.inventory_balances b " +
-      "join public.warehouses w on w.id=b.warehouse_id " +
-      "where b.product_id=$1::uuid and b.warehouse_id=public.public_storefront_warehouse_id() " +
-      "and w.organization_id=$2::uuid and w.is_active=true",
-      [fixtureProductId, fixtureOrganizationId],
-    );
-    expect(expectedStockRows, "Compare against one tenant-owned active warehouse balance.").toHaveLength(1);
-    const expectedOnHand = normalizeQuantityDigits(String(expectedStockRows[0].quantity_on_hand));
-    expect(expectedOnHand).toMatch(/^\d+(?:\.\d+)?$/);
-    expect(
-      normalizeQuantityDigits(await onHandCell.innerText()),
-      "The on-hand cell must equal the actual isolated database balance after digit normalization.",
-    ).toBe(expectedOnHand);
+    // The UI is scoped to the authenticated staff member's own tenant context.
+    // Never compare it with the public storefront warehouse unless both contexts match.
+    const staffTenantContextResponse = await localAuthenticatedRpc(staff, "get_current_tenant_context", {});
+    expect(staffTenantContextResponse.status, "Staff must read only their own tenant context.").toBe(200);
+    const staffTenantContext = staffTenantContextResponse.payload as Record<string, unknown>;
+    expect(staffTenantContext.organization_id).toBe(fixtureOrganizationId);
+    const staffWarehouseId =
+      typeof staffTenantContext.warehouse_id === "string" ? staffTenantContext.warehouse_id : null;
+
+    if (!staffWarehouseId) {
+      expect(
+        normalizeQuantityDigits(await onHandCell.innerText()),
+        "Staff without an assigned warehouse must not inherit the public storefront warehouse balance.",
+      ).toBe("غير متاح");
+    } else {
+      const expectedStockRows = await sql.unsafe(
+        "select b.quantity_on_hand::text as quantity_on_hand " +
+        "from public.inventory_balances b " +
+        "join public.warehouses w on w.id=b.warehouse_id " +
+        "where b.product_id=$1::uuid and b.warehouse_id=$2::uuid " +
+        "and w.organization_id=$3::uuid and w.is_active=true",
+        [fixtureProductId, staffWarehouseId, fixtureOrganizationId],
+      );
+      expect(expectedStockRows.length, "Compare only against the staff-scoped warehouse balance.").toBeLessThanOrEqual(1);
+      if (expectedStockRows.length === 0) {
+        expect(normalizeQuantityDigits(await onHandCell.innerText())).toBe("غير متاح");
+      } else {
+        const expectedOnHand = normalizeQuantityDigits(String(expectedStockRows[0].quantity_on_hand));
+        expect(expectedOnHand).toMatch(/^\d+(?:\.\d+)?$/);
+        expect(
+          normalizeQuantityDigits(await onHandCell.innerText()),
+          "The on-hand cell must equal the actual staff-scoped database balance after digit normalization.",
+        ).toBe(expectedOnHand);
+      }
+    }
 
     // Customer direct navigation is blocked before the administrative category screen renders.
     customerContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
