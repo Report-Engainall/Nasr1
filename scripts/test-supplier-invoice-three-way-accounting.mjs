@@ -12,7 +12,7 @@ function requiredEnv(name) {
 function asJson(value) { return typeof value === "string" ? JSON.parse(value) : value; }
 
 const connectionString = requiredEnv("TEST_DATABASE_URL");
-const e2eSupabaseUrl = requiredEnv("E2E_SUPABASE_URL").replace(/\\/+$/, "");
+const e2eSupabaseUrl = new URL(requiredEnv("E2E_SUPABASE_URL")).origin;
 const storageServiceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
 validateCashExpenseEndpoints(e2eSupabaseUrl, connectionString);
 const organizationId = "a0000000-0000-0000-0000-000000000001";
