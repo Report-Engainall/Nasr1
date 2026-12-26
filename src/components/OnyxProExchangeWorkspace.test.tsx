@@ -177,12 +177,12 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
     fireEvent.click(screen.getByRole("button", { name: "قراءة حالة الأنواع التسعة" }));
 
     await waitFor(() => expect(mocks.invokeErpReadSync).toHaveBeenCalledTimes(9));
-    expect(screen.getAllByText(/إصدار نقطة الحفظ: 3/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText((_, element) => element?.textContent?.trim() === "إصدار نقطة الحفظ: 3").length).toBeGreaterThan(0);
     expect(screen.getAllByText(/صفحة 1 · HTTP 200 · 2 سجل/).length).toBeGreaterThan(0);
 
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-    expect(screen.queryAllByText(/إصدار نقطة الحفظ: 3/)).toHaveLength(0);
+    expect(screen.queryAllByText((_, element) => element?.textContent?.trim() === "إصدار نقطة الحفظ: 3")).toHaveLength(0);
     expect(screen.queryAllByText(/صفحة 1 · HTTP 200 · 2 سجل/)).toHaveLength(0);
   });
 
