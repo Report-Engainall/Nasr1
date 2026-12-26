@@ -291,9 +291,11 @@ async function main() {
   );
 
   const dueDateRows = await db.unsafe(
-    "select ((statement_timestamp() at time zone 'UTC')::date+30)::text as due_date",
+    "select ((statement_timestamp() at time zone 'UTC')::date+30)::text as due_date, " +
+      "((statement_timestamp() at time zone 'UTC')::date+31)::text as alternate_due_date",
   );
   const dueDate = dueDateRows[0].due_date;
+  const alternateDueDate = dueDateRows[0].alternate_due_date;
   await setIdentity(manager);
   await expectSqlState(
     "due date cannot reference an unattached document",
@@ -336,13 +338,13 @@ async function main() {
   assert.equal(dueDateReplay.replayed, true);
   await expectSqlState(
     "same due-date idempotency key with changed payload",
-    () => recordSupplierInvoiceDueDate(manager, { ...dueDateInput, dueDate: "2099-06-30" }),
+    () => recordSupplierInvoiceDueDate(manager, { ...dueDateInput, dueDate: alternateDueDate }),
     "23505",
     /idempotency key was reused with a changed payload/i,
   );
   await expectSqlState(
     "an invoice cannot receive a second different immutable due date",
-    () => recordSupplierInvoiceDueDate(manager, { ...dueDateInput, idempotencyKey: randomUUID(), dueDate: "2099-06-30" }),
+    () => recordSupplierInvoiceDueDate(manager, { ...dueDateInput, idempotencyKey: randomUUID(), dueDate: alternateDueDate }),
     "23505",
     /different immutable due-date source/i,
   );
