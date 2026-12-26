@@ -9,6 +9,7 @@ const ROUTES_WITH_OWN_STOREFRONT_NAVIGATION = new Set([
   "/store",
   "/catalog",
   "/products",
+  "/shop",
   "/cart",
   "/checkout",
   "/wishlist",
