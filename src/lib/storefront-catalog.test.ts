@@ -84,6 +84,84 @@ describe("storefront catalog category filter boundary", () => {
     });
   });
 
+  it("falls back to the established five-argument RPC when optional catalogue facets are not deployed", async () => {
+    mocks.rpc.mockReset()
+      .mockResolvedValueOnce({
+        data: null,
+        error: {
+          code: "PGRST202",
+          message: "Could not find the extended get_storefront_catalog_page function in the schema cache",
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          page: 1,
+          page_size: 24,
+          total_count: 115,
+          total_pages: 5,
+          items: [baseRow],
+        },
+        error: null,
+      });
+
+    const result = await fetchStorefrontCatalogPage({
+      search: "",
+      categoryId: null,
+      page: 1,
+      pageSize: 24,
+      availableOnly: false,
+    });
+
+    expect(mocks.rpc).toHaveBeenNthCalledWith(1, "get_storefront_catalog_page", {
+      p_search: "",
+      p_category_id: null,
+      p_page: 1,
+      p_page_size: 24,
+      p_available_only: false,
+      p_brand_id: null,
+      p_unit: null,
+      p_price_displayable_only: false,
+      p_product_id: null,
+    });
+    expect(mocks.rpc).toHaveBeenNthCalledWith(2, "get_storefront_catalog_page", {
+      p_search: "",
+      p_category_id: null,
+      p_page: 1,
+      p_page_size: 24,
+      p_available_only: false,
+    });
+    expect(result.totalCount).toBe(115);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].name).toBe("أرز بسمتي");
+    expect(result.filters).toMatchObject({
+      brands: [],
+      units: [],
+      supportsBrandFilter: false,
+      supportsUnitFilter: false,
+      supportsPriceDisplayableOnly: false,
+    });
+  });
+
+  it("does not silently discard an advanced filter when the extended RPC is unavailable", async () => {
+    mocks.rpc.mockReset().mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "PGRST202",
+        message: "Could not find the extended get_storefront_catalog_page function in the schema cache",
+      },
+    });
+
+    await expect(fetchStorefrontCatalogPage({
+      search: "",
+      categoryId: null,
+      page: 1,
+      availableOnly: false,
+      brandId: "a2000000-0000-4000-8000-000000000002",
+    })).rejects.toThrow("الفلاتر المتقدمة غير متاحة");
+
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps advanced filters disabled for an older server response without a filters projection", () => {
     expect(parseStorefrontCatalogFilters(undefined)).toEqual({
       brands: [],

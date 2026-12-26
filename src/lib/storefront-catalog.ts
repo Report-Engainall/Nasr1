@@ -220,7 +220,7 @@ export async function fetchStorefrontCatalogPage(input: {
 
   // These named arguments match the extended SECURITY DEFINER RPC already deployed
   // in the repository migration. Filtering, counts and pagination stay server-side.
-  const { data, error } = await invokeCatalogRpc('get_storefront_catalog_page', {
+  const extendedArgs = {
     p_search: search,
     p_category_id: categoryId,
     p_page: page,
@@ -230,7 +230,26 @@ export async function fetchStorefrontCatalogPage(input: {
     p_unit: unit,
     p_price_displayable_only: priceDisplayableOnly,
     p_product_id: productId,
-  });
+  };
+  let { data, error } = await invokeCatalogRpc('get_storefront_catalog_page', extendedArgs);
+
+  // Production may still expose the established five-argument RPC while the
+  // application has moved ahead with optional catalogue facets. Keep the base
+  // catalogue/search/category/page flow working against that older contract.
+  // Never drop an explicitly requested advanced filter: that must fail closed.
+  const advancedFilterRequested =
+    brandId !== null || unit !== null || priceDisplayableOnly || productId !== null;
+  if (error?.code === 'PGRST202' && !advancedFilterRequested) {
+    ({ data, error } = await invokeCatalogRpc('get_storefront_catalog_page', {
+      p_search: search,
+      p_category_id: categoryId,
+      p_page: page,
+      p_page_size: pageSize,
+      p_available_only: input.availableOnly,
+    }));
+  } else if (error?.code === 'PGRST202' && advancedFilterRequested) {
+    throw new Error('الفلاتر المتقدمة غير متاحة على إصدار خدمة الكتالوج الحالي؛ أزل فلتر العلامة أو الوحدة أو السعر ثم أعد المحاولة.');
+  }
   if (error) {
     if (
       error.code === 'P0002' &&
