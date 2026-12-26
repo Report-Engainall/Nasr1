@@ -16,5 +16,54 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "orientation": "any",
+  "categories": [
+    "business",
+    "productivity",
+    "shopping"
+  ],
+  "prefer_related_applications": false,
+  "shortcuts": [
+    {
+      "name": "المتجر",
+      "short_name": "المتجر",
+      "url": "/catalog",
+      "icons": [
+        {
+          "src": "/icons/injaz-icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "الطلبات",
+      "short_name": "الطلبات",
+      "url": "/orders",
+      "icons": [
+        {
+          "src": "/icons/injaz-icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "سلة المشتريات",
+      "short_name": "السلة",
+      "url": "/cart",
+      "icons": [
+        {
+          "src": "/icons/injaz-icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
   ]
 }

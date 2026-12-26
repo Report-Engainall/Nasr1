@@ -28,6 +28,7 @@ vi.mock("@/lib/api", () => ({
 vi.mock("@/lib/format", () => ({
   formatCurrency: (value: number) => String(value),
   formatNumber: (value: number) => String(value),
+  formatQuantity: (value: number) => String(value),
 }));
 vi.mock("@/lib/admin-catalog-commands", () => ({
   createAdminCatalogCategory: mocks.createCategory,
@@ -237,8 +238,17 @@ describe("AdminCategoryTree", () => {
   });
 
 
-  it("renders the category catalogue from the selected category with administrative prices and warehouse evidence", async () => {
-    const item = catalogProduct();
+  it("renders fractional warehouse quantities without rounding the stock projection", async () => {
+    const item = catalogProduct({
+      inventory: {
+        product_id: PRODUCT_ID,
+        warehouse_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        quantity_on_hand: 97.125,
+        quantity_reserved: 4,
+        quantity_available: 93.125,
+        reorder_point: 5.125,
+      },
+    });
     mocks.fetchAdminProductsPage.mockResolvedValueOnce({
       items: [item], page: 1, pageSize: 40, hasNextPage: false,
     });
@@ -256,9 +266,9 @@ describe("AdminCategoryTree", () => {
     });
     expect(within(table).getByRole("columnheader", { name: "السعر الأساسي" })).toBeInTheDocument();
     expect(within(table).getByText("125")).toBeInTheDocument();
-    expect(within(table).getByText("8")).toBeInTheDocument();
-    expect(within(table).getByText("6")).toBeInTheDocument();
-    expect(within(table).getByText("5")).toBeInTheDocument();
+    expect(within(table).getByText("97.125")).toBeInTheDocument();
+    expect(within(table).getByText("93.125")).toBeInTheDocument();
+    expect(within(table).getByText("5.125")).toBeInTheDocument();
     expect(within(table).getByText("ضمن الحد")).toBeInTheDocument();
   });
 

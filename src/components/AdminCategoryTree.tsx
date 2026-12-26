@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, ChevronDown, ChevronLeft, FolderTree, LoaderCircle, Pencil, Plus, RefreshCw, RotateCcw, Search, Tags, X } from 'lucide-react';
 import { fetchAdminProductsPage, fetchCategories } from '@/lib/api';
-import { formatCurrency, formatNumber } from '@/lib/format';
+import { formatCurrency, formatNumber, formatQuantity } from '@/lib/format';
 import { projectAdminCategoryCatalogMetrics } from '@/lib/admin-category-catalog';
 import { archiveAdminCatalogCategory, createAdminCatalogCategory, renameAdminCatalogCategory, restoreAdminCatalogCategory, setAdminCatalogCategoryArtwork } from '@/lib/admin-catalog-commands';
 import { StorefrontArtworkPicker } from '@/components/StorefrontArtworkPicker';
@@ -488,9 +488,9 @@ export function AdminCategoryTree({ onNotice, onOpenProduct }: {
                           <td><button type="button" className="admin-category-catalog__product" aria-label={'فتح المنتج ' + product.name} onClick={() => onOpenProduct({ id: product.id, name: product.name, item_code: product.item_code, unit: product.unit, status: product.status ?? null })}><strong>{product.name}</strong><small>{product.item_code} · {product.unit}</small></button></td>
                           <td>{lifecycleLabel}</td>
                           {canViewPrices && <td>{metrics.price === null ? 'غير متاح' : formatCurrency(metrics.price)}</td>}
-                          <td>{metrics.quantityOnHand === null ? 'غير متاح' : formatNumber(metrics.quantityOnHand)}</td>
-                          <td>{metrics.quantityAvailable === null ? 'غير متاح' : formatNumber(metrics.quantityAvailable)}</td>
-                          <td>{metrics.reorderPoint === null ? 'غير متاح' : formatNumber(metrics.reorderPoint)}</td>
+                          <td>{metrics.quantityOnHand === null ? 'غير متاح' : formatQuantity(metrics.quantityOnHand)}</td>
+                          <td>{metrics.quantityAvailable === null ? 'غير متاح' : formatQuantity(metrics.quantityAvailable)}</td>
+                          <td>{metrics.reorderPoint === null ? 'غير متاح' : formatQuantity(metrics.reorderPoint)}</td>
                           <td><span className={'admin-category-catalog__status is-' + metrics.stockStatus}>{stockLabel}</span></td>
                         </tr>;
                       })}</tbody>

@@ -2,6 +2,10 @@ export function formatNumber(n: number): string {
   return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 0 }).format(n);
 }
 
+export function formatQuantity(n: number): string {
+  return new Intl.NumberFormat('ar-EG', { maximumFractionDigits: 6 }).format(n);
+}
+
 export function formatCurrency(n: number): string {
   return `${formatNumber(n)} ر.ي`;
 }

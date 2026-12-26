@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Bell,
@@ -24,6 +24,16 @@ const MOBILE_NAV_ITEMS = [
 export function CustomerRouteShell({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
+  useEffect(() => {
+    const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (!themeColor) return;
+    const previousColor = themeColor.content;
+    themeColor.content = "#0e8fa3";
+    return () => {
+      themeColor.content = previousColor;
+    };
+  }, []);
+
   return (
     <div className="customer-route-shell" dir="rtl">
       <header className="customer-route-header" aria-label="رأس مساحة العميل">
@@ -41,7 +51,7 @@ export function CustomerRouteShell({ children }: { children: ReactNode }) {
             <img src="/icons/injaz-icon.svg" alt="" width={30} height={30} />
             <span>
               <strong>إنجاز</strong>
-              <small>مساحة تاجر الأغبري</small>
+              <small>بوابة التاجر الذكية</small>
             </span>
           </Link>
         </div>
