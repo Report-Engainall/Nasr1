@@ -19,6 +19,7 @@ import type { CustomerTierPricePreview } from '@/lib/api';
 import { StorefrontProductReviewModeration } from '@/components/StorefrontProductReviewModeration';
 import { StorefrontProductQuestionModeration } from '@/components/StorefrontProductQuestionModeration';
 import { AdminStorefrontProductDetailsEditor } from '@/components/AdminStorefrontProductDetailsEditor';
+import { AdminProductCatalogDetails } from '@/components/AdminProductCatalogDetails';
 import { EMPTY_ADMIN_STOREFRONT_PRODUCT_DETAILS, fetchAdminStorefrontProductDetails, type AdminStorefrontProductDetails } from '@/lib/storefront-product-details';
 import { archiveAdminCatalogProduct, saveAdminCatalogProductWithStorefrontDetails } from '@/lib/admin-catalog-commands';
 import { buildAdminProductCatalogCsv, reviewAdminProductCatalog, type AdminProductCatalogReview } from '@/lib/admin-product-catalog-review';
@@ -1576,7 +1577,7 @@ function Products({ onNotice, initialSearch }: { onNotice: (m: string) => void; 
     </section>}
     <section className="panel table-panel"><div className="table-head"><h2>كتالوج المنتجات</h2><label className="search-field"><Search size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث بالاسم أو الرمز أو SKU أو الباركود..." /></label></div>
       {loading ? <Loading /> : error ? <><ErrorBox message={error} /><Button variant="outline" onClick={() => void refreshProducts()}>إعادة تحميل الصفحة</Button></> : <TableWrap><table>
-        <thead><tr>{canManageProductLifecycle && <th><span className="sr-only">تحديد</span></th>}<th>المنتج</th><th>الصور</th><th>الرمز</th><th>التصنيف</th><th>حالة المنتج</th><th>السعر</th><th>المتاح</th><th>حالة المخزون</th><th>إجراء المخزون</th><th /></tr></thead>
+        <thead><tr>{canManageProductLifecycle && <th><span className="sr-only">تحديد</span></th>}<th>المنتج</th><th>الصور</th><th>حالة المنتج</th><th>السعر</th><th>المتاح</th><th>حالة المخزون</th><th>إجراء المخزون</th><th /></tr></thead>
         <tbody>{rows.map((p) => {
           const qty = p.inventory?.quantity_available;
           const reorderPoint = p.inventory?.reorder_point ?? p.min_stock_level;
@@ -1586,7 +1587,7 @@ function Products({ onNotice, initialSearch }: { onNotice: (m: string) => void; 
           const primaryImageUrl = imageStatus.hasPrimary && typeof p.image_url === 'string' ? p.image_url.trim() : null;
           return <tr key={p.id}>
             {canManageProductLifecycle && <td><input type="checkbox" aria-label={'تحديد المنتج ' + p.name} checked={selectedProductIds.has(p.id)} disabled={bulkSaving || lifecycleBusyId === p.id} onChange={(event) => toggleProductSelection(p.id, event.target.checked)} /></td>}
-            <td><strong>{p.name}</strong><small>{p.description ?? 'بدون وصف'}</small><small>{p.is_featured ? 'منتج مميز في واجهة المتجر' : 'عرض عادي'} · ترتيب الظهور: {formatNumber(p.sort_order ?? 0)}</small></td>
+            <td><strong>{p.name}</strong><AdminProductCatalogDetails itemCode={p.item_code} sku={p.sku} barcode={p.barcode} categoryName={p.category?.name ?? 'غير مصنف'} description={p.description} featured={p.is_featured} sortOrder={p.sort_order ?? 0} /></td>
             <td>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 132 }}>
                 {primaryImageUrl ? (
@@ -1607,7 +1608,7 @@ function Products({ onNotice, initialSearch }: { onNotice: (m: string) => void; 
                 </span>
               </div>
             </td>
-            <td><code>{p.item_code}</code>{p.sku && <small>SKU: {p.sku}</small>}{p.barcode && <small>باركود: {p.barcode}</small>}</td><td>{p.category?.name ?? 'غير مصنف'}</td><td><span className={'badge ' + (p.status === 'inactive' ? 'warning' : p.status === 'active' ? 'success' : 'info')}>{p.status === 'inactive' ? 'مؤرشف' : p.status === 'active' ? 'نشط' : 'غير محدد'}</span></td><td>{typeof p.base_price === 'number' && Number.isFinite(p.base_price) ? formatCurrency(p.base_price) : 'غير متاح'}</td><td>{typeof qty === 'number' && Number.isFinite(qty) ? formatNumber(qty) + ' ' + p.unit : 'غير متاح'}</td>
+            <td><span className={'badge ' + (p.status === 'inactive' ? 'warning' : p.status === 'active' ? 'success' : 'info')}>{p.status === 'inactive' ? 'مؤرشف' : p.status === 'active' ? 'نشط' : 'غير محدد'}</span></td><td>{typeof p.base_price === 'number' && Number.isFinite(p.base_price) ? formatCurrency(p.base_price) : 'غير متاح'}</td><td>{typeof qty === 'number' && Number.isFinite(qty) ? formatNumber(qty) + ' ' + p.unit : 'غير متاح'}</td>
             <td><span className={'badge ' + (stockStatus === 'unknown' ? 'info' : low ? 'warning' : 'success')}>{stockStatus === 'unknown' ? 'غير متاح' : low ? 'منخفض' : 'متوفر'}</span></td>
             <td><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><Button variant="outline" onClick={() => openTransfer(p)}><ArrowLeftRight size={15} /> نقل مخزون</Button>{canManageReorderPoint && <Button variant="outline" onClick={() => openThreshold(p)}>حد إعادة الطلب</Button>}</div></td>
             <td><div className="row-actions">
