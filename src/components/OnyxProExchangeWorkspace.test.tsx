@@ -155,6 +155,37 @@ describe("OnyxProExchangeWorkspace live stock export scope", () => {
     expect(screen.getByText(/النقل الخارجي متوقف/)).toBeInTheDocument();
   });
 
+  it.each([
+    ["مزود ERP", "al_mutakamel"],
+    ["معرف الشركة الخارجي", "company-02"],
+    ["معرف الفرع الخارجي", "branch-02"],
+    ["معرف المستودع للأرصدة", "warehouse-02"],
+    ["العملة للبيانات المالية والأسعار", "USD"],
+  ])("clears prior ERP evidence when %s changes", async (label, value) => {
+    render(
+      <OnyxProExchangeWorkspace
+        onBack={vi.fn()}
+        onOpenImport={vi.fn()}
+        canManageImports
+        onOpenSnapshots={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("معرف الشركة الخارجي"), { target: { value: "company-01" } });
+    fireEvent.change(screen.getByLabelText("معرف الفرع الخارجي"), { target: { value: "branch-01" } });
+    fireEvent.change(screen.getByLabelText("معرف المستودع للأرصدة"), { target: { value: "warehouse-01" } });
+    fireEvent.change(screen.getByLabelText("العملة للبيانات المالية والأسعار"), { target: { value: "YER" } });
+    fireEvent.click(screen.getByRole("button", { name: "قراءة حالة الأنواع التسعة" }));
+
+    await waitFor(() => expect(mocks.invokeErpReadSync).toHaveBeenCalledTimes(9));
+    expect(screen.getAllByText((_, element) => element?.textContent?.trim() === "إصدار نقطة الحفظ: 3").length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/صفحة 1 · HTTP 200 · 2 سجل/).length).toBeGreaterThan(0);
+
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+    expect(screen.queryAllByText((_, element) => element?.textContent?.trim() === "إصدار نقطة الحفظ: 3")).toHaveLength(0);
+    expect(screen.queryAllByText(/صفحة 1 · HTTP 200 · 2 سجل/)).toHaveLength(0);
+  });
+
   it("does not query any ERP scope until a company and branch are supplied", async () => {
     render(
       <OnyxProExchangeWorkspace
