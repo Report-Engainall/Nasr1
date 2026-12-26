@@ -93,6 +93,12 @@ test("public storefront and login routes render without external backend writes"
   await expect(page.getByRole("link", { name: "دخول", exact: true })).toBeVisible();
   await expect(page).toHaveTitle(/الأغبري/);
 
+  // The reference storefront entrypoint /shop is a real same-origin route, not a 404.
+  await page.goto("/shop");
+  await expect(page.locator(".sf-header")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: "المنتجات", exact: true })).toBeVisible();
+  await expect(page).toHaveTitle(/المتجر/);
+
   await page.getByRole("link", { name: "دخول", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "تسجيل الدخول" })).toBeVisible();
