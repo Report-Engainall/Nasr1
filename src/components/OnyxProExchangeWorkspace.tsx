@@ -246,6 +246,11 @@ export function OnyxProExchangeWorkspace({ onBack, onOpenImport, canManageImport
       : current.filter((id) => id !== datasetId));
   }
 
+  function clearErpStatusEvidence() {
+    setStatusRows([]);
+    setStatusError("");
+  }
+
   async function refreshErpStatus() {
     if (!canManageImports) {
       setStatusError("قراءة حالة التكامل متاحة للمدير ومدير النظام فقط.");
@@ -402,26 +407,26 @@ export function OnyxProExchangeWorkspace({ onBack, onOpenImport, canManageImport
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))", gap: 8 }}>
               <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 700 }}>
                 مزود ERP
-                <select value={statusProvider} onChange={(event) => setStatusProvider(event.target.value as ErpProvider)} disabled={statusLoading}>
+                <select value={statusProvider} onChange={(event) => { clearErpStatusEvidence(); setStatusProvider(event.target.value as ErpProvider); }} disabled={statusLoading}>
                   <option value="onyx_pro">Onyx Pro</option>
                   <option value="al_mutakamel">المتكامل المحاسبي</option>
                 </select>
               </label>
               <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 700 }}>
                 معرف الشركة الخارجي
-                <input value={statusCompany} onChange={(event) => setStatusCompany(event.target.value)} maxLength={256} disabled={statusLoading} />
+                <input value={statusCompany} onChange={(event) => { clearErpStatusEvidence(); setStatusCompany(event.target.value); }} maxLength={256} disabled={statusLoading} />
               </label>
               <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 700 }}>
                 معرف الفرع الخارجي
-                <input value={statusBranch} onChange={(event) => setStatusBranch(event.target.value)} maxLength={256} disabled={statusLoading} />
+                <input value={statusBranch} onChange={(event) => { clearErpStatusEvidence(); setStatusBranch(event.target.value); }} maxLength={256} disabled={statusLoading} />
               </label>
               <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 700 }}>
                 معرف المستودع للأرصدة
-                <input value={statusWarehouse} onChange={(event) => setStatusWarehouse(event.target.value)} maxLength={256} disabled={statusLoading} />
+                <input value={statusWarehouse} onChange={(event) => { clearErpStatusEvidence(); setStatusWarehouse(event.target.value); }} maxLength={256} disabled={statusLoading} />
               </label>
               <label style={{ display: "grid", gap: 5, fontSize: 12, fontWeight: 700 }}>
                 العملة للبيانات المالية والأسعار
-                <input value={statusCurrency} onChange={(event) => setStatusCurrency(event.target.value.toUpperCase())} maxLength={3} placeholder="YER" disabled={statusLoading} />
+                <input value={statusCurrency} onChange={(event) => { clearErpStatusEvidence(); setStatusCurrency(event.target.value.toUpperCase()); }} maxLength={3} placeholder="YER" disabled={statusLoading} />
               </label>
             </div>
             <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
