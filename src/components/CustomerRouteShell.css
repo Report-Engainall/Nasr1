@@ -534,8 +534,9 @@
   border-color: #0e8fa3;
   box-shadow: 0 0 0 3px rgba(14, 143, 163, .12);
 }
-.login-auth-card :where(button, a, input):focus-visible {
-  outline-color: rgba(14, 143, 163, .36);
+.login-screen .login-auth-card .login-form :where(button, a, input):focus-visible {
+  outline: 3px solid rgba(14, 143, 163, .36);
+  outline-offset: 3px;
 }
 @media (max-width: 480px) {
   .login-screen {
