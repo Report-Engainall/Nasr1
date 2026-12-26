@@ -80,6 +80,24 @@ describe('InventoryTransferHistoryPage', () => {
     vi.clearAllMocks();
   });
 
+  it('constrains transfer form fields to responsive grid tracks', () => {
+    render(<InventoryTransferHistoryPage />);
+
+    const styles = Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+
+    expect(styles).toContain(
+      '.inventory-transfer-page .form-grid{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}',
+    );
+    expect(styles).toContain(
+      '.inventory-transfer-page .form-grid input,.inventory-transfer-page .form-grid select{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box}',
+    );
+    expect(styles).toContain(
+      '@media(max-width:760px){.inventory-transfer-page .form-grid{grid-template-columns:minmax(0,1fr)}}',
+    );
+  });
+
   it('renders the operational transfer table and paginates newest-first', () => {
     render(<InventoryTransferHistoryPage />);
 
