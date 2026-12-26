@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
 
 import { validateCashExpenseEndpoints } from "./lib/local-endpoint-guard.mjs";
@@ -12,7 +12,9 @@ function requiredEnv(name) {
 function asJson(value) { return typeof value === "string" ? JSON.parse(value) : value; }
 
 const connectionString = requiredEnv("TEST_DATABASE_URL");
-validateCashExpenseEndpoints(requiredEnv("E2E_SUPABASE_URL"), connectionString);
+const e2eSupabaseUrl = new URL(requiredEnv("E2E_SUPABASE_URL")).origin;
+const storageServiceRoleKey = requiredEnv("SUPABASE_SERVICE_ROLE_KEY");
+validateCashExpenseEndpoints(e2eSupabaseUrl, connectionString);
 const organizationId = "a0000000-0000-0000-0000-000000000001";
 const productId = "a1000000-0000-0000-0000-000000000001";
 const supplierId = "a2000000-0000-0000-0000-000000000001";
@@ -153,6 +155,64 @@ async function prepareInvoice(actor, invoiceId, taxAccountId, varianceAccountId,
     [invoiceId, taxAccountId, varianceAccountId, key],
   );
 }
+async function attachSupplierInvoiceEvidence(manager, invoiceId) {
+  const objectId = randomUUID();
+  const storagePath = invoiceId + "/" + objectId + ".pdf";
+  const fileBytes = Buffer.from(
+    "%PDF-1.4\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\\n" +
+    "2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\\n%%EOF\\n",
+    "utf8",
+  );
+  const encodedPath = storagePath.split("/").map(encodeURIComponent).join("/");
+  const upload = await fetch(
+    e2eSupabaseUrl + "/storage/v1/object/supplier-invoice-evidence/" + encodedPath,
+    {
+      method: "POST",
+      headers: {
+        apikey: storageServiceRoleKey,
+        authorization: "Bearer " + storageServiceRoleKey,
+        "content-type": "application/pdf",
+        "x-upsert": "false",
+      },
+      body: fileBytes,
+    },
+  );
+  if (!upload.ok) {
+    const detail = (await upload.text()).slice(0, 500);
+    throw new Error("Local supplier-invoice evidence upload failed (" + upload.status + "): " + detail);
+  }
+
+  const digest = createHash("sha256").update(fileBytes).digest("hex");
+  await setIdentity(manager);
+  const evidence = await rpcJson(
+    "select public.record_purchase_supplier_invoice_evidence($1::uuid,$2::text,$3::text,$4::text,$5::bigint,$6::text) as result",
+    [invoiceId, storagePath, "supplier-invoice-source.pdf", "application/pdf", fileBytes.length, digest],
+  );
+  assert.ok(evidence.id, "the uploaded invoice document must be registered as tenant-scoped evidence");
+  assert.equal(evidence.invoice_id, invoiceId);
+  assert.equal(evidence.replayed, false);
+  return evidence;
+}
+
+async function recordSupplierInvoiceDueDate(manager, input) {
+  await setIdentity(manager);
+  return rpcJson(
+    "select public.record_purchase_supplier_invoice_due_date($1::uuid,$2::date,$3::uuid,$4::text,$5::text,$6::uuid) as result",
+    [input.invoiceId, input.dueDate, input.evidenceId, input.sourceReference, input.reason, input.idempotencyKey],
+  );
+}
+
+async function fetchSupplierPayableSchedule(manager) {
+  await setIdentity(manager);
+  const rows = await db.unsafe(
+    "select public.fetch_supplier_payable_cashflow_schedule(" +
+    "(statement_timestamp() at time zone 'UTC')::date," +
+    "(statement_timestamp() at time zone 'UTC')::date+90," +
+    "statement_timestamp(),'YER') as result",
+  );
+  return asJson(rows[0].result);
+}
+
 async function invoiceSnapshot(invoiceId) {
   await db.unsafe("reset role");
   const rows = await db.unsafe(
@@ -221,6 +281,132 @@ async function main() {
   const exactReplay = await recordInvoice(manager, exactSource, exactInput);
   assert.equal(exactReplay.invoice_id, exact.invoice_id);
   assert.equal(exactReplay.replayed, true);
+  // A supplier invoice is not a cashflow outflow until its own uploaded source document
+  // supports an immutable due date and the physical receipt is fully invoiced.
+  const scheduleBeforeDueDate = await fetchSupplierPayableSchedule(manager);
+  assert.equal(scheduleBeforeDueDate.sideEffects, "NONE");
+  assert.ok(
+    !(scheduleBeforeDueDate.entries ?? []).some(entry => entry.id === "supplier-invoice-outflow:" + exact.invoice_id),
+    "an undated supplier invoice must never create a forecast OUTFLOW",
+  );
+
+  const dueDateRows = await db.unsafe(
+    "select ((statement_timestamp() at time zone 'UTC')::date+30)::text as due_date, " +
+      "((statement_timestamp() at time zone 'UTC')::date+31)::text as alternate_due_date",
+  );
+  const dueDate = dueDateRows[0].due_date;
+  const alternateDueDate = dueDateRows[0].alternate_due_date;
+  await setIdentity(manager);
+  await expectSqlState(
+    "due date cannot reference an unattached document",
+    () => rpcJson(
+      "select public.record_purchase_supplier_invoice_due_date($1::uuid,$2::date,$3::uuid,$4::text,$5::text,$6::uuid) as result",
+      [exact.invoice_id, dueDate, randomUUID(), "Supplier statement page 2", "مستند استحقاق تجريبي", randomUUID()],
+    ),
+    "42501",
+    /attached source document/i,
+  );
+  await setIdentity(manager);
+  await expectSqlState(
+    "due date before the source invoice date is rejected",
+    () => rpcJson(
+      "select public.record_purchase_supplier_invoice_due_date($1::uuid,$2::date,$3::uuid,$4::text,$5::text,$6::uuid) as result",
+      [exact.invoice_id, "2000-01-01", randomUUID(), "Supplier statement page 2", "تاريخ قديم مرفوض", randomUUID()],
+    ),
+    "22023",
+    /invoice date/i,
+  );
+
+  const dueEvidence = await attachSupplierInvoiceEvidence(manager, exact.invoice_id);
+  const dueDateInput = {
+    invoiceId: exact.invoice_id,
+    dueDate,
+    evidenceId: dueEvidence.id,
+    sourceReference: "كشف المورد / الصفحة 2 / المرجع 0031",
+    reason: "تاريخ الاستحقاق مثبت في مستند المورد المرفق ومطابق لفاتورة الاستلام.",
+    idempotencyKey: randomUUID(),
+  };
+  const dueDateFirst = await recordSupplierInvoiceDueDate(manager, dueDateInput);
+  assert.equal(dueDateFirst.replayed, false);
+  assert.ok(dueDateFirst.id, "the immutable due-date evidence row must be persisted");
+  assert.equal(dueDateFirst.invoice_id, exact.invoice_id);
+  assert.equal(dueDateFirst.due_date, dueDate);
+  assert.equal(dueDateFirst.source_evidence_id, dueEvidence.id);
+
+  const dueDateReplay = await recordSupplierInvoiceDueDate(manager, dueDateInput);
+  assert.equal(dueDateReplay.id, dueDateFirst.id, "an exact retry must return the canonical due-date evidence row");
+  assert.equal(dueDateReplay.replayed, true);
+  await expectSqlState(
+    "same due-date idempotency key with changed payload",
+    () => recordSupplierInvoiceDueDate(manager, { ...dueDateInput, dueDate: alternateDueDate }),
+    "23505",
+    /idempotency key was reused with a changed payload/i,
+  );
+  await expectSqlState(
+    "an invoice cannot receive a second different immutable due date",
+    () => recordSupplierInvoiceDueDate(manager, { ...dueDateInput, idempotencyKey: randomUUID(), dueDate: alternateDueDate }),
+    "23505",
+    /different immutable due-date source/i,
+  );
+  const dueDateRead = await rpcJson(
+    "select public.fetch_purchase_supplier_invoice_due_dates($1::uuid) as result",
+    [exact.invoice_id],
+  );
+  assert.equal(dueDateRead.length, 1);
+  assert.equal(dueDateRead[0].id, dueDateFirst.id);
+
+  await db.unsafe("reset role");
+  await expectSqlState(
+    "persisted due-date evidence is append-only",
+    () => db.unsafe(
+      "update public.purchase_supplier_invoice_due_dates set due_date=due_date+1 where organization_id=$1::uuid and id=$2::uuid",
+      [organizationId, dueDateFirst.id],
+    ),
+    "55000",
+    /append-only/i,
+  );
+
+  const scheduleWithDueDate = await fetchSupplierPayableSchedule(manager);
+  const exactOutflow = (scheduleWithDueDate.entries ?? []).find(
+    entry => entry.id === "supplier-invoice-outflow:" + exact.invoice_id,
+  );
+  assert.ok(exactOutflow, "a fully covered matched invoice with source-attested due date must appear as an OUTFLOW");
+  assert.equal(exactOutflow.direction, "OUTFLOW");
+  assert.equal(exactOutflow.dueDate, dueDate);
+  assert.equal(exactOutflow.amount.value, "100.25");
+  assert.equal(exactOutflow.amount.currency, "YER");
+  assert.equal(exactOutflow.amount.status, "VERIFIED");
+  assert.equal(exactOutflow.amount.completeness, "COMPLETE");
+  assert.equal(exactOutflow.amount.quality, "ACCEPTABLE");
+  assert.ok(
+    exactOutflow.amount.lineage.evidenceIds.includes("supplier-invoice-due-date:" + dueDateFirst.id),
+    "the forecast amount must retain its exact due-date evidence lineage",
+  );
+
+  // Partial receipt billing is not cashflow coverage, even with a matched invoice and a due-date document.
+  const partialSource = await makePostedReceipt(manager, admin, accounts, 70, "P2 supplier invoice partial receipt coverage");
+  const partialNumber = "P2-3WAY-PARTIAL-DUE-" + suffix;
+  const partialInvoice = await recordInvoice(manager, partialSource, {
+    invoiceNumber: partialNumber, subtotal: "35.00", tax: "0.00", total: "35.00",
+    unitCost: "70.00", lineTotal: "35.00", quantity: "0.5", key: randomUUID(),
+  });
+  assert.equal(partialInvoice.match_status, "matched", "the partial invoice itself must be exactly matched");
+  const partialEvidence = await attachSupplierInvoiceEvidence(manager, partialInvoice.invoice_id);
+  const partialDueDate = await recordSupplierInvoiceDueDate(manager, {
+    invoiceId: partialInvoice.invoice_id,
+    dueDate,
+    evidenceId: partialEvidence.id,
+    sourceReference: "كشف المورد / جزئي / المرجع 0032",
+    reason: "المستند يثبت تاريخ الاستحقاق لكن تغطية إيصال الاستلام ما زالت جزئية.",
+    idempotencyKey: randomUUID(),
+  });
+  assert.equal(partialDueDate.replayed, false);
+  const scheduleWithPartialReceipt = await fetchSupplierPayableSchedule(manager);
+  assert.ok(
+    !(scheduleWithPartialReceipt.entries ?? []).some(entry => entry.id === "supplier-invoice-outflow:" + partialInvoice.invoice_id),
+    "a partly invoiced receipt must not create a verified OUTFLOW",
+  );
+
 
   await expectSqlState(
     "same invoice idempotency key with changed invoice payload",
