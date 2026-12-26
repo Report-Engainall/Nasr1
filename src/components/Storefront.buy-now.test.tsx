@@ -11,6 +11,9 @@ vi.mock("@/components/StorefrontProductReviews", () => ({
 vi.mock("@/components/StorefrontProductQuestions", () => ({
   StorefrontProductQuestions: () => null,
 }));
+vi.mock("@/components/CustomerItemReservationAction", () => ({
+  CustomerItemReservationAction: () => null,
+}));
 vi.mock("@/lib/product-unit-conversions", () => ({
   fetchProductUnitOptions: vi.fn(async () => ({ base_unit: "كيس", units: [] })),
 }));

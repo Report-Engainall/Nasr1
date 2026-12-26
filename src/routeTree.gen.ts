@@ -22,6 +22,7 @@ import { Route as CollectionsRouteImport } from './routes/collections'
 import { Route as CompareRouteImport } from './routes/compare'
 import { Route as FinanceRouteImport } from './routes/finance'
 import { Route as LoyaltyRouteImport } from './routes/loyalty'
+import { Route as ReservationsRouteImport } from './routes/reservations'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HelpRouteImport } from './routes/help'
 import { Route as InvoicesRouteImport } from './routes/invoices'
@@ -43,6 +44,7 @@ import { Route as SearchRouteImport } from './routes/search'
 import { Route as ServiceCasesRouteImport } from './routes/service-cases'
 import { Route as ShoppingListsRouteImport } from './routes/shopping-lists'
 import { Route as StatementRouteImport } from './routes/statement'
+import { Route as ShopRouteImport } from './routes/shop'
 import { Route as StoreRouteImport } from './routes/store'
 import { Route as WishlistRouteImport } from './routes/wishlist'
 import { Route as AccountPasswordRouteImport } from './routes/account.password'
@@ -154,6 +156,11 @@ const LoyaltyRoute = LoyaltyRouteImport.update({
   path: '/loyalty',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReservationsRoute = ReservationsRouteImport.update({
+  id: '/reservations',
+  path: '/reservations',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
@@ -257,6 +264,11 @@ const ShoppingListsRoute = ShoppingListsRouteImport.update({
 const StatementRoute = StatementRouteImport.update({
   id: '/statement',
   path: '/statement',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopRoute = ShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StoreRoute = StoreRouteImport.update({
@@ -500,6 +512,7 @@ export interface FileRoutesByFullPath {
   '/compare': typeof CompareRoute
   '/finance': typeof FinanceRoute
   '/loyalty': typeof LoyaltyRoute
+  '/reservations': typeof ReservationsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/help': typeof HelpRoute
   '/invoices': typeof InvoicesRoute
@@ -522,6 +535,7 @@ export interface FileRoutesByFullPath {
   '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
+  '/shop': typeof ShopRoute
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin/ai': typeof AdminAiRoute
@@ -581,6 +595,7 @@ export interface FileRoutesByTo {
   '/compare': typeof CompareRoute
   '/finance': typeof FinanceRoute
   '/loyalty': typeof LoyaltyRoute
+  '/reservations': typeof ReservationsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/help': typeof HelpRoute
   '/invoices': typeof InvoicesRoute
@@ -602,6 +617,7 @@ export interface FileRoutesByTo {
   '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
+  '/shop': typeof ShopRoute
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin/ai': typeof AdminAiRoute
@@ -662,6 +678,7 @@ export interface FileRoutesById {
   '/compare': typeof CompareRoute
   '/finance': typeof FinanceRoute
   '/loyalty': typeof LoyaltyRoute
+  '/reservations': typeof ReservationsRoute
   '/forgot-password': typeof ForgotPasswordRoute
   '/help': typeof HelpRoute
   '/invoices': typeof InvoicesRoute
@@ -684,6 +701,7 @@ export interface FileRoutesById {
   '/shopping-lists': typeof ShoppingListsRoute
   '/statement': typeof StatementRoute
   '/store': typeof StoreRoute
+  '/shop': typeof ShopRoute
   '/wishlist': typeof WishlistRoute
   '/account/password': typeof AccountPasswordRoute
   '/admin_/ai': typeof AdminAiRoute
@@ -766,6 +784,7 @@ export interface FileRouteTypes {
     | '/shopping-lists'
     | '/statement'
     | '/store'
+    | '/shop'
     | '/wishlist'
     | '/account/password'
     | '/admin/ai'
@@ -845,6 +864,7 @@ export interface FileRouteTypes {
     | '/shopping-lists'
     | '/statement'
     | '/store'
+    | '/shop'
     | '/wishlist'
     | '/account/password'
     | '/admin/ai'
@@ -925,6 +945,7 @@ export interface FileRouteTypes {
     | '/shopping-lists'
     | '/statement'
     | '/store'
+    | '/shop'
     | '/wishlist'
     | '/account/password'
     | '/admin_/ai'
@@ -985,6 +1006,7 @@ export interface RootRouteChildren {
   CompareRoute: typeof CompareRoute
   FinanceRoute: typeof FinanceRoute
   LoyaltyRoute: typeof LoyaltyRoute
+  ReservationsRoute: typeof ReservationsRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HelpRoute: typeof HelpRoute
   InvoicesRoute: typeof InvoicesRoute
@@ -1007,6 +1029,7 @@ export interface RootRouteChildren {
   ShoppingListsRoute: typeof ShoppingListsRoute
   StatementRoute: typeof StatementRoute
   StoreRoute: typeof StoreRoute
+  ShopRoute: typeof ShopRoute
   WishlistRoute: typeof WishlistRoute
   AccountPasswordRoute: typeof AccountPasswordRoute
   AdminAiRoute: typeof AdminAiRoute
@@ -1140,6 +1163,13 @@ declare module '@tanstack/react-router' {
       path: '/loyalty'
       fullPath: '/loyalty'
       preLoaderRoute: typeof LoyaltyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reservations': {
+      id: '/reservations'
+      path: '/reservations'
+      fullPath: '/reservations'
+      preLoaderRoute: typeof ReservationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/forgot-password': {
@@ -1294,6 +1324,13 @@ declare module '@tanstack/react-router' {
       path: '/store'
       fullPath: '/store'
       preLoaderRoute: typeof StoreRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop': {
+      id: '/shop'
+      path: '/shop'
+      fullPath: '/shop'
+      preLoaderRoute: typeof ShopRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/wishlist': {
@@ -1658,6 +1695,7 @@ const rootRouteChildren: RootRouteChildren = {
   CompareRoute: CompareRoute,
   FinanceRoute: FinanceRoute,
   LoyaltyRoute: LoyaltyRoute,
+  ReservationsRoute: ReservationsRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
   HelpRoute: HelpRoute,
   InvoicesRoute: InvoicesRoute,
@@ -1680,6 +1718,7 @@ const rootRouteChildren: RootRouteChildren = {
   ShoppingListsRoute: ShoppingListsRoute,
   StatementRoute: StatementRoute,
   StoreRoute: StoreRoute,
+  ShopRoute: ShopRoute,
   WishlistRoute: WishlistRoute,
   AccountPasswordRoute: AccountPasswordRoute,
   AdminAiRoute: AdminAiRoute,
