@@ -291,11 +291,17 @@ test("warehouse manager downloads the saved stock-count snapshot XLSX with no in
         expect(matchingWorkbookRow[2]).toContain(
           `<c r="F${matchingWorkbookRow[1]}" t="n"><v>99</v></c>`,
         );
-        expect(matchingWorkbookRow[2]).toContain(
-          `<c r="G${matchingWorkbookRow[1]}" t="n"><v>-21</v></c>`,
+        if (authoritativeQuantity === undefined) {
+          throw new Error("The canonical PostgreSQL source quantity was not captured before variance verification.");
+        }
+        const expectedVariance = Number((99 - authoritativeQuantity).toFixed(3)).toString();
+        const varianceCell = matchingWorkbookRow[2].match(
+          new RegExp(`<c r="G${matchingWorkbookRow[1]}" t="n"><v>([^<]+)</v></c>`),
         );
+        expect(varianceCell?.[1]).toBe(expectedVariance);
       });
-      console.info(`P2_STOCK_COUNT_XLSX_PROOF item_code=${itemCode} count=99 variance=-21`);
+      const expectedVariance = Number((99 - (authoritativeQuantity ?? 99)).toFixed(3)).toString();
+      console.info(`P2_STOCK_COUNT_XLSX_PROOF item_code=${itemCode} count=99 variance=${expectedVariance}`);
       const exportedXml = workbookXml + "\n" + summaryXml + "\n" + detailsXml;
       expect(exportedXml).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i);
       expect(exportedXml).not.toMatch(/<f(?:\s|>)/i);
