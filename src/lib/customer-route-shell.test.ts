@@ -51,6 +51,7 @@ describe("customer route shell eligibility", () => {
       "/store",
       "/catalog",
       "/products",
+      "/shop",
       "/cart",
       "/checkout",
       "/wishlist",
