@@ -515,7 +515,7 @@ test("advanced search recovers from a category-source failure", async ({ page })
   await expect(page.locator("#advanced-storefront-unit")).toBeDisabled();
   await expect(page.locator("#advanced-storefront-unit").getByRole("option", { name: "كرتون", exact: true })).toHaveCount(0);
   await expect(page.getByLabel("إظهار المنتجات التي تسمح سياسة المتجر بعرض أسعارها فقط")).toBeDisabled();
-  await expect(page.getByRole("note")).toContainText("غير متاح في خدمة الكتالوج الحالية");
+  await expect(page.getByRole("note")).toContainText("بعض فلاتر الكتالوج غير متاحة في إصدار الخدمة الحالي");
   // Prove the category endpoint itself was hit for all automatic transient retries.
   expect(fixtureState.categoryReads).toBeGreaterThanOrEqual(3);
 
