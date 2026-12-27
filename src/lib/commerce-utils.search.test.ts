@@ -17,6 +17,7 @@ describe("storefront catalogue search", () => {
     expect(normalizeArabicCatalogSearchQuery("والقمح بالقمح للقمح")).toBe("قمح قمح قمح");
     expect(normalizeArabicCatalogSearchQuery("الأرز")).toBe("أرز");
     expect(normalizeArabicCatalogSearchQuery("ال")).toBe("ال");
+    expect(normalizeArabicCatalogSearchQuery("الله والله")).toBe("الله والله");
     expect(normalizeArabicSearchText("القمح")).toBe("قمح");
     expect(matchesArabicCatalogSearch({ name: "قمح" }, "القمح")).toBe(true);
   });
