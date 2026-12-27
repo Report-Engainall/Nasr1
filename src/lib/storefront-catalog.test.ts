@@ -84,6 +84,40 @@ describe("storefront catalog category filter boundary", () => {
     });
   });
 
+  it("normalizes Arabic definite articles before forwarding catalog search to PostgreSQL", async () => {
+    mocks.rpc.mockReset().mockResolvedValueOnce({
+      data: {
+        page: 1,
+        page_size: 24,
+        total_count: 8,
+        total_pages: 1,
+        filters: { brands: [], units: ["كيس", "كرتون"] },
+        items: [],
+      },
+      error: null,
+    });
+
+    await fetchStorefrontCatalogPage({
+      search: "القمح",
+      categoryId: null,
+      page: 1,
+      pageSize: 24,
+      availableOnly: false,
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith("get_storefront_catalog_page", {
+      p_search: "قمح",
+      p_category_id: null,
+      p_page: 1,
+      p_page_size: 24,
+      p_available_only: false,
+      p_brand_id: null,
+      p_unit: null,
+      p_price_displayable_only: false,
+      p_product_id: null,
+    });
+  });
+
   it("falls back to the established five-argument RPC when optional catalogue facets are not deployed", async () => {
     mocks.rpc.mockReset()
       .mockResolvedValueOnce({

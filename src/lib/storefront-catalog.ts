@@ -1,6 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import type { ProductWithInventory } from '@/lib/types';
-import { normalizeCatalogSearchQuery, MAX_CATALOG_SEARCH_LENGTH } from '@/lib/commerce-utils';
+import { normalizeArabicCatalogSearchQuery, MAX_CATALOG_SEARCH_LENGTH } from '@/lib/commerce-utils';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type CatalogRpcInvoker = (
@@ -196,7 +196,8 @@ export async function fetchStorefrontCatalogPage(input: {
     ? Math.floor(input.pageSize)
     : 24;
   const pageSize = Math.min(100, Math.max(1, requestedPageSize));
-  const search = normalizeCatalogSearchQuery(input.search).slice(0, MAX_CATALOG_SEARCH_LENGTH);
+  // Normalize article variants for PostgreSQL; keep the original text in route state.
+  const search = normalizeArabicCatalogSearchQuery(input.search).slice(0, MAX_CATALOG_SEARCH_LENGTH);
   const categoryId = input.categoryId?.trim() || null;
   const brandId = input.brandId?.trim() || null;
   const unit = input.unit?.trim() || null;

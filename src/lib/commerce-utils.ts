@@ -380,6 +380,19 @@ export function normalizeCatalogSearchQuery(value: unknown): string {
     .slice(0, MAX_CATALOG_SEARCH_LENGTH);
 }
 
+/** Strip the Arabic definite article and common attached proclitics at word boundaries. */
+function stripArabicDefiniteArticles(value: string): string {
+  return value
+    .replace(/(^|\s)(?:(?:و|ف|ب|ك)?ال|لل)(?=\p{Script=Arabic}{3,})/gu, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Normalize a catalog query for the server token matcher without changing URL/search state. */
+export function normalizeArabicCatalogSearchQuery(value: unknown): string {
+  return stripArabicDefiniteArticles(normalizeCatalogSearchQuery(value));
+}
+
 export function normalizeArabicSearchText(value: unknown): string {
   return String(value ?? '')
     .normalize('NFKC')
@@ -440,7 +453,7 @@ export function matchesArabicCatalogSearch(
   product: ArabicCatalogSearchRecord,
   query: string,
 ): boolean {
-  const normalized = normalizeArabicSearchText(query);
+  const normalized = stripArabicDefiniteArticles(normalizeArabicSearchText(query));
   if (!normalized) return true;
 
   const codeQuery = normalized.replace(/\s+/g, '');
@@ -452,7 +465,7 @@ export function matchesArabicCatalogSearch(
   }
 
   const searchableFields = [product.name, product.name_en, product.description]
-    .map((value) => normalizeArabicSearchText(value))
+    .map((value) => stripArabicDefiniteArticles(normalizeArabicSearchText(value)))
     .filter(Boolean);
   if (searchableFields.some((field) => field.includes(normalized))) return true;
 
