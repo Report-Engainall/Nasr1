@@ -2,6 +2,10 @@
 -- left untouched so the scheduler cannot emit misleading "new order" alerts for old orders.
 CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
 
+-- Supabase's Cron module requires the postgres scheduler role to own the job metadata access.
+GRANT USAGE ON SCHEMA cron TO postgres;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA cron TO postgres;
+
 CREATE OR REPLACE FUNCTION public.run_recent_order_created_outbox_events()
 RETURNS jsonb
 LANGUAGE plpgsql
