@@ -26,6 +26,11 @@ BEGIN
     RAISE EXCEPTION 'scheduled outbox worker must not be callable by anon or authenticated';
   END IF;
 
+  IF NOT pg_catalog.has_schema_privilege('postgres', 'cron', 'USAGE')
+     OR NOT pg_catalog.has_table_privilege('postgres', 'cron.job', 'SELECT') THEN
+    RAISE EXCEPTION 'postgres must retain scheduler access to cron metadata';
+  END IF;
+
   SELECT pg_catalog.count(*)::integer
     INTO v_job_count
     FROM cron.job
