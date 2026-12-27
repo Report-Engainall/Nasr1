@@ -377,6 +377,8 @@ describe("product image coverage and direct completion", () => {
     id: "product-missing",
     name: "أرز ناقص",
     item_code: "000101",
+    sku: "RICE-101",
+    barcode: "6280000000101",
     image_url: null,
     image_gallery_urls: [],
     category: { name: "الأرز" },
@@ -396,11 +398,24 @@ describe("product image coverage and direct completion", () => {
   it("exports only missing primary-image products and neutralizes spreadsheet formulas", () => {
     const csv = buildMissingProductImagesCsv([
       missingProduct,
-      { ...missingProduct, id: "formula", item_code: "=1+1", name: "+SUM(A1:A2)" } as ProductWithInventory,
+      {
+        ...missingProduct,
+        id: "formula",
+        item_code: "=1+1",
+        sku: "+2+2",
+        barcode: "@SUM(A1:A2)",
+        name: "+SUM(A1:A2)",
+      } as ProductWithInventory,
       completeProduct,
     ]);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
+    expect(csv).toContain('"SKU"');
+    expect(csv).toContain('"الباركود"');
+    expect(csv).toContain('"RICE-101"');
+    expect(csv).toContain('"6280000000101"');
     expect(csv).toContain("'=1+1");
+    expect(csv).toContain("'+2+2");
+    expect(csv).toContain("'@SUM(A1:A2)");
     expect(csv).toContain("'+SUM(A1:A2)");
     expect(csv.split("\r\n")).toHaveLength(3);
   });
