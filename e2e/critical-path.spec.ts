@@ -263,20 +263,35 @@ async function assertOutboxDeliveryIsExactlyOnce(
   managerEmail: string,
   workerName: string,
 ): Promise<void> {
-  const claimed = await db.unsafe(
-    "select id::text from public.claim_outbox_events($1::text,10,300,$2::uuid)",
-    [workerName, eventId],
+  // Exercise the production scheduled-worker function, not a competing manual lease.
+  // pg_cron may have claimed the order first on the minute boundary; invoking the
+  // same function is therefore idempotent and lets the browser proof cover both cases.
+  const schedulerInvocation = await db.unsafe(
+    "select public.run_recent_order_created_outbox_events() as result",
   );
-  expect(claimed, "The local trusted worker must claim the exact order event before processing it.").toHaveLength(1);
+  expect(schedulerInvocation).toHaveLength(1);
+  expect(schedulerInvocation[0].result.stale_events_replayed).toBe(0);
 
-  const processed = await db.unsafe(
-    "select public.process_outbox_event($1::uuid,$2::text) as result",
-    [eventId, workerName],
+  let finalEventStatus: string | undefined;
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const eventState = await db.unsafe(
+      "select status from public.outbox_events where id=$1::uuid",
+      [eventId],
+    );
+    finalEventStatus = eventState[0]?.status;
+    if (finalEventStatus === "processed") break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  expect(finalEventStatus, "The scheduled worker must finish the exact recent OrderCreated event.").toBe("processed");
+
+  const deliveryProof = await db.unsafe(
+    "select coalesce((result->>'notifications_created')::integer,0)::int as notifications_created from public.outbox_event_deliveries where event_id=$1::uuid and consumer_key='in_app_order_created'",
+    [eventId],
   );
-  expect(processed[0].result.status).toBe("processed");
-  expect(Number(processed[0].result.notifications_created)).toBeGreaterThan(0);
+  expect(deliveryProof, "The scheduled worker must persist one durable delivery receipt.").toHaveLength(1);
+  expect(deliveryProof[0].notifications_created).toBeGreaterThan(0);
 
-  const notificationCounts = await db.unsafe(
+  const notificationCounts = await db.unsafe(`
     "select n.profile_id::text,count(*)::int as count from public.notifications n join public.orders o on o.organization_id=n.organization_id where o.id=$1::uuid and n.type='order' and n.title='طلب جديد' and n.body like '%'||o.order_number||'%' group by n.profile_id",
     [orderId],
   );
