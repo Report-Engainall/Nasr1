@@ -380,8 +380,21 @@ export function normalizeCatalogSearchQuery(value: unknown): string {
     .slice(0, MAX_CATALOG_SEARCH_LENGTH);
 }
 
+/** Strip the Arabic definite article and common attached proclitics at word boundaries. */
+function stripArabicDefiniteArticles(value: string): string {
+  return value
+    .replace(/(^|\s)(?:(?:و|ف|ب|ك)?ال|لل)(?=\p{Script=Arabic}{2,})/gu, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Normalize a catalog query for the server token matcher without changing URL/search state. */
+export function normalizeArabicCatalogSearchQuery(value: unknown): string {
+  return stripArabicDefiniteArticles(normalizeCatalogSearchQuery(value));
+}
+
 export function normalizeArabicSearchText(value: unknown): string {
-  return String(value ?? '')
+  return stripArabicDefiniteArticles(String(value ?? '')
     .normalize('NFKC')
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
@@ -394,7 +407,7 @@ export function normalizeArabicSearchText(value: unknown): string {
     .toLocaleLowerCase('ar')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/\s+/g, ' ');
+    .replace(/\s+/g, ' '));
 }
 
 function editDistanceAtMostOne(left: string, right: string): boolean {
