@@ -394,7 +394,7 @@ export function normalizeArabicCatalogSearchQuery(value: unknown): string {
 }
 
 export function normalizeArabicSearchText(value: unknown): string {
-  return stripArabicDefiniteArticles(String(value ?? '')
+  return String(value ?? '')
     .normalize('NFKC')
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
@@ -407,7 +407,7 @@ export function normalizeArabicSearchText(value: unknown): string {
     .toLocaleLowerCase('ar')
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
-    .replace(/\s+/g, ' '));
+    .replace(/\s+/g, ' ');
 }
 
 function editDistanceAtMostOne(left: string, right: string): boolean {
@@ -453,7 +453,7 @@ export function matchesArabicCatalogSearch(
   product: ArabicCatalogSearchRecord,
   query: string,
 ): boolean {
-  const normalized = normalizeArabicSearchText(query);
+  const normalized = stripArabicDefiniteArticles(normalizeArabicSearchText(query));
   if (!normalized) return true;
 
   const codeQuery = normalized.replace(/\s+/g, '');
@@ -465,7 +465,7 @@ export function matchesArabicCatalogSearch(
   }
 
   const searchableFields = [product.name, product.name_en, product.description]
-    .map((value) => normalizeArabicSearchText(value))
+    .map((value) => stripArabicDefiniteArticles(normalizeArabicSearchText(value)))
     .filter(Boolean);
   if (searchableFields.some((field) => field.includes(normalized))) return true;
 
