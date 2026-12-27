@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   matchesArabicCatalogSearch,
+  normalizeArabicCatalogSearchQuery,
   normalizeArabicSearchText,
   normalizeCatalogSearchQuery,
 } from "./commerce-utils";
@@ -9,6 +10,15 @@ describe("storefront catalogue search", () => {
   it("normalizes Arabic-Indic and Persian digits before sending search terms to the catalog RPC", () => {
     expect(normalizeCatalogSearchQuery("باركود ٦٢٩١٠٤١٥٠٠٢١٣")).toBe("باركود 6291041500213");
     expect(normalizeCatalogSearchQuery("SKU-۶۲۹۱۰۴")).toBe("SKU-629104");
+  });
+
+  it("removes Arabic definite articles and common attached prefixes for catalog matching", () => {
+    expect(normalizeArabicCatalogSearchQuery("القمح")).toBe("قمح");
+    expect(normalizeArabicCatalogSearchQuery("والقمح بالقمح للقمح")).toBe("قمح قمح قمح");
+    expect(normalizeArabicCatalogSearchQuery("الأرز")).toBe("أرز");
+    expect(normalizeArabicCatalogSearchQuery("ال")).toBe("ال");
+    expect(normalizeArabicSearchText("القمح")).toBe("قمح");
+    expect(matchesArabicCatalogSearch({ name: "قمح" }, "القمح")).toBe(true);
   });
 
   it("normalizes localized digits consistently in local matching", () => {
