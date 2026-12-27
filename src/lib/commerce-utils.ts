@@ -383,7 +383,7 @@ export function normalizeCatalogSearchQuery(value: unknown): string {
 /** Strip the Arabic definite article and common attached proclitics at word boundaries. */
 function stripArabicDefiniteArticles(value: string): string {
   return value
-    .replace(/(^|\s)(?:(?:و|ف|ب|ك)?ال|لل)(?=\p{Script=Arabic}{2,})/gu, '$1')
+    .replace(/(^|\s)(?:(?:و|ف|ب|ك)?ال|لل)(?=\p{Script=Arabic}{3,})/gu, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }
