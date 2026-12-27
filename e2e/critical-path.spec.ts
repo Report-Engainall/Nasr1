@@ -291,7 +291,7 @@ async function assertOutboxDeliveryIsExactlyOnce(
   expect(deliveryProof, "The scheduled worker must persist one durable delivery receipt.").toHaveLength(1);
   expect(deliveryProof[0].notifications_created).toBeGreaterThan(0);
 
-  const notificationCounts = await db.unsafe(`
+  const notificationCounts = await db.unsafe(
     "select n.profile_id::text,count(*)::int as count from public.notifications n join public.orders o on o.organization_id=n.organization_id where o.id=$1::uuid and n.type='order' and n.title='طلب جديد' and n.body like '%'||o.order_number||'%' group by n.profile_id",
     [orderId],
   );
