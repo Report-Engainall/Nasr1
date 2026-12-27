@@ -98,9 +98,11 @@ export function getProductImageCoverage(products: readonly ProductWithInventory[
 export function buildMissingProductImagesCsv(
   products: readonly ProductWithInventory[],
 ): string {
-  const headers = ["رمز الصنف", "اسم الصنف", "التصنيف", "عدد الصور الإضافية"];
+  const headers = ["رمز الصنف", "SKU", "الباركود", "اسم الصنف", "التصنيف", "عدد الصور الإضافية"];
   const rows = getProductsMissingPrimaryImage(products).map((product) => [
     product.item_code,
+    product.sku ?? "",
+    product.barcode ?? "",
     product.name,
     product.category?.name ?? "",
     String(Array.isArray(product.image_gallery_urls) ? product.image_gallery_urls.length : 0),
