@@ -6,12 +6,16 @@ const file = (name: string) => ({ name });
 const product = (overrides: Partial<{
   id: string;
   item_code: string;
+  sku: string | null;
+  barcode: string | null;
   name: string;
   image_url: string | null;
   image_gallery_urls: readonly string[];
 }> = {}) => ({
   id: "product-1",
   item_code: "000125",
+  sku: null,
+  barcode: null,
   name: "أرز بسمتي",
   image_url: null,
   image_gallery_urls: [],
@@ -141,6 +145,41 @@ describe("product image filename matching", () => {
       [file("ABC-2.jpg"), file("ABC_2.jpg")],
     );
     expect(entries.map((entry) => entry.status)).toEqual(["unmatched", "unmatched"]);
+  });
+
+  it("matches exact SKU and barcode identifiers as well as item codes", () => {
+    const skuProduct = product({ sku: "SKU-42" });
+    const [skuEntry] = matchProductImagesByCode([skuProduct], [file("SKU-42.jpg")]);
+    expect(skuEntry.status).toBe("ready");
+    expect(skuEntry.product?.id).toBe(skuProduct.id);
+    expect(skuEntry.placement).toBe("primary");
+
+    const barcodeProduct = product({ id: "barcode-product", item_code: "000126", barcode: "6281234567890" });
+    const [barcodeEntry] = matchProductImagesByCode([barcodeProduct], [file("6281234567890.webp")]);
+    expect(barcodeEntry.status).toBe("ready");
+    expect(barcodeEntry.product?.id).toBe("barcode-product");
+    expect(barcodeEntry.placement).toBe("primary");
+  });
+
+  it("uses an exact SKU file before numbered SKU gallery aliases", () => {
+    const skuProduct = product({ sku: "SKU-42" });
+    const entries = matchProductImagesByCode([skuProduct], [
+      file("SKU-42__2.png"),
+      file("SKU-42.jpg"),
+    ]);
+    expect(Object.fromEntries(entries.map((entry) => [entry.file.name, entry.placement]))).toEqual({
+      "SKU-42__2.png": "gallery",
+      "SKU-42.jpg": "primary",
+    });
+  });
+
+  it("refuses an alias that collides with another product identifier", () => {
+    const entries = matchProductImagesByCode([
+      product({ id: "item-code-owner", item_code: "SHARED-1" }),
+      product({ id: "sku-owner", item_code: "OTHER-2", sku: "SHARED-1" }),
+    ], [file("SHARED-1.jpg")]);
+    expect(entries[0].status).toBe("ambiguous");
+    expect(entries[0].product).toBeNull();
   });
 
   it("reports unmatched image codes and unsupported filenames", () => {

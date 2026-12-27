@@ -1,6 +1,8 @@
 export type ProductImageBatchProduct = {
   id: string;
   item_code: string;
+  sku?: string | null;
+  barcode?: string | null;
   name: string;
   image_url?: string | null;
   image_gallery_urls?: readonly string[] | null;
@@ -97,29 +99,46 @@ function resolveProductCode(
   return { matches: [], matchedCode: itemCode };
 }
 
-function productImageFilenameOrder(fileName: string, productItemCode: string): readonly [number, number] {
-  const fileCode = productImageItemCodeFromFilename(fileName);
-  if (!fileCode) return [2, 0];
+function productImageIdentifierKeys(product: ProductImageBatchProduct): string[] {
+  const values = [product.item_code, product.sku, product.barcode];
+  const keys: string[] = [];
+  for (const value of values) {
+    if (typeof value !== "string" || !value.trim()) continue;
+    const key = normalizeProductImageItemCode(value);
+    if (key && !keys.includes(key)) keys.push(key);
+  }
+  return keys;
+}
 
-  const productKey = normalizeProductImageItemCode(productItemCode);
-  if (normalizeProductImageItemCode(fileCode) === productKey) return [0, 0];
+function productImageFilenameOrder(
+  fileName: string,
+  product: ProductImageBatchProduct,
+): readonly [number, number] {
+  const fileCode = productImageItemCodeFromFilename(fileName);
+  if (!fileCode) return [Number.MAX_SAFE_INTEGER, 0];
+
+  const keys = productImageIdentifierKeys(product);
+  const normalizedFileCode = normalizeProductImageItemCode(fileCode);
+  const exactIndex = keys.indexOf(normalizedFileCode);
+  if (exactIndex >= 0) return [exactIndex, 0];
 
   const numberedSuffix = numberedImageSuffix(fileCode);
   if (numberedSuffix?.index !== undefined) {
     const baseCode = fileCode.slice(0, numberedSuffix.index).trim();
-    if (normalizeProductImageItemCode(baseCode) === productKey) {
+    const baseIndex = keys.indexOf(normalizeProductImageItemCode(baseCode));
+    if (baseIndex >= 0) {
       const number = Number(numberedSuffix[1]);
-      return [1, Number.isSafeInteger(number) ? number : Number.MAX_SAFE_INTEGER];
+      return [10 + baseIndex, Number.isSafeInteger(number) ? number : Number.MAX_SAFE_INTEGER];
     }
   }
 
-  return [2, 0];
+  return [Number.MAX_SAFE_INTEGER, 0];
 }
 
 /**
  * Plans a safe, deterministic batch:
- * - exact SKU/item-code match wins over numbered image suffixes;
- * - duplicate product codes are never guessed;
+ * - exact item-code, SKU or barcode matches win over numbered image suffixes;
+ * - duplicate identifiers across products are never guessed;
  * - an existing primary image is never replaced by a batch;
  * - gallery capacity is checked before any file is uploaded.
  */
@@ -129,11 +148,11 @@ export function matchProductImagesByCode<TFile extends ProductImageBatchFile>(
 ): ProductImageBatchEntry<TFile>[] {
   const productsByCode = new Map<string, ProductImageBatchProduct[]>();
   for (const product of products) {
-    const key = normalizeProductImageItemCode(product.item_code);
-    if (!key) continue;
-    const bucket = productsByCode.get(key) ?? [];
-    bucket.push(product);
-    productsByCode.set(key, bucket);
+    for (const key of productImageIdentifierKeys(product)) {
+      const bucket = productsByCode.get(key) ?? [];
+      if (!bucket.some((candidate) => candidate.id === product.id)) bucket.push(product);
+      productsByCode.set(key, bucket);
+    }
   }
 
   const entries: ProductImageBatchEntry<TFile>[] = files.map((file) => {
@@ -196,8 +215,8 @@ export function matchProductImagesByCode<TFile extends ProductImageBatchFile>(
     // aliases (SKU__2.png, SKU (3).webp) are gallery candidates and sort by
     // their numeric suffix, regardless of the order files were selected.
     group.sort((left, right) => {
-      const [leftRank, leftNumber] = productImageFilenameOrder(left.file.name, product.item_code);
-      const [rightRank, rightNumber] = productImageFilenameOrder(right.file.name, product.item_code);
+      const [leftRank, leftNumber] = productImageFilenameOrder(left.file.name, product);
+      const [rightRank, rightNumber] = productImageFilenameOrder(right.file.name, product);
       if (leftRank !== rightRank) return leftRank - rightRank;
       if (leftNumber !== rightNumber) return leftNumber - rightNumber;
       return left.file.name.localeCompare(right.file.name, "en", { numeric: true, sensitivity: "base" });
