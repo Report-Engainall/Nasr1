@@ -56,6 +56,42 @@ function renderUploader(loadProducts: () => Promise<ProductWithInventory[]>, cat
 }
 
 describe("BulkProductImageUploader lazy catalog loading", () => {
+  it("accepts a complete image folder and matches its files through the same safe batch planner", async () => {
+    const product = {
+      id: "folder-product",
+      name: "أرز بسمتي",
+      item_code: "000125",
+      sku: "SKU-125",
+      barcode: "6281234567890",
+      image_url: null,
+      image_gallery_urls: [],
+    } as unknown as ProductWithInventory;
+    const loadProducts = vi.fn().mockResolvedValue([product]);
+    const { container } = renderUploader(loadProducts);
+
+    const details = container.querySelector("details");
+    expect(details).not.toBeNull();
+    details!.open = true;
+    fireEvent(details!, new Event("toggle", { bubbles: true }));
+
+    const folderPicker = await screen.findByLabelText("اختر مجلد صور المنتجات") as HTMLInputElement;
+    await waitFor(() => expect(folderPicker).toBeEnabled());
+    expect(folderPicker.multiple).toBe(true);
+    expect(folderPicker.hasAttribute("webkitdirectory")).toBe(true);
+
+    fireEvent.change(folderPicker, {
+      target: {
+        files: [
+          new File(["primary"], "000125.jpg", { type: "image/jpeg" }),
+          new File(["gallery"], "000125__2.jpg", { type: "image/jpeg" }),
+        ],
+      },
+    });
+
+    expect(await screen.findByText(/مطابقة جاهزة: 2/)).toBeTruthy();
+    expect(container.querySelector("tbody")?.textContent).toContain("أرز بسمتي");
+  });
+
   it("starts only one upload when the same batch is double-clicked before React rerenders", async () => {
     let resolveConversion: ((image: Blob) => void) | undefined;
     vi.mocked(toWebp).mockReturnValue(
@@ -284,6 +320,7 @@ describe("BulkProductImageUploader lazy catalog loading", () => {
 
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("catalog unavailable"));
     expect((screen.getByLabelText("اختر عدة صور (JPG / PNG / WebP)") as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByLabelText("اختر مجلد صور المنتجات") as HTMLInputElement).disabled).toBe(true);
   });
 });
 

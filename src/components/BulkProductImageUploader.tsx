@@ -593,6 +593,18 @@ export function BulkProductImageUploader({
             disabled={busy || Boolean(directUploadBusyId) || !catalogReady || catalogLoading || Boolean(catalogError)}
           />
         </label>
+        <label className="form-field">
+          <span>أو اختر مجلد صور المنتجات بالكامل (تُطابق تلقائيًا بكود الصنف أو SKU أو الباركود)</span>
+          <input
+            ref={(node) => node?.setAttribute("webkitdirectory", "")}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="اختر مجلد صور المنتجات"
+            multiple
+            onChange={selectFiles}
+            disabled={busy || Boolean(directUploadBusyId) || !catalogReady || catalogLoading || Boolean(catalogError)}
+          />
+        </label>
         {catalogLoading && <div className="privacy-note" role="status">جارٍ تحميل قائمة الأصناف للمطابقة الدقيقة...</div>}
         {catalogError && <div className="form-error" role="alert">{catalogError} <button type="button" className="btn outline" onClick={() => void ensureCatalog(true)}>إعادة المحاولة</button></div>}
         {!catalogReady && !catalogLoading && !catalogError && <div className="privacy-note" role="status">يُحمّل الكتالوج الكامل عند فتح هذه الأداة فقط؛ لن تُختار الصور قبل اكتمال المطابقة.</div>}
