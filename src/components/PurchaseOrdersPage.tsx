@@ -876,6 +876,23 @@ function PurchaseOrdersPageSession({ initialPurchaseOrderId, initialReceiptId }:
       <PurchaseOrderSummary totalOpen={totalOpen} totalDraft={totalDraft} totalReceived={totalReceived} />
     </section>
 
+    {!loading && activeSuppliers.length === 0 && (
+      <section className="panel no-print" aria-labelledby="purchase-supplier-prerequisite-title">
+        <div className="panel-head">
+          <div>
+            <h2 id="purchase-supplier-prerequisite-title">أكمل دليل الموردين أولاً</h2>
+            <p className="po-muted">
+              لا يوجد مورد نشط في سجلات المؤسسة. أضف المورد الحقيقي أو استورد قائمة الموردين قبل إعداد أوامر الشراء؛ لن ينشئ النظام موردين افتراضيين.
+            </p>
+          </div>
+          <div className="po-actions">
+            <a className="btn primary" href="/admin/suppliers">إضافة مورد</a>
+            <a className="btn outline" href="/admin/data">استيراد الموردين</a>
+          </div>
+        </div>
+      </section>
+    )}
+
     {error&&<div className="po-error" role="alert"><AlertTriangle size={16} style={{verticalAlign:'middle',marginInlineEnd:6}}/>{error}</div>}
     {notice&&<div className="po-notice" role="status"><CheckCircle2 size={16} style={{verticalAlign:'middle',marginInlineEnd:6}}/>{notice}</div>}
 
