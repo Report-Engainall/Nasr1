@@ -1,0 +1,75 @@
+name: Supabase Migration History Source Guard
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/check-supabase-migration-history.mjs"
+      - "scripts/check-supabase-migration-history.test.mjs"
+      - "package.json"
+      - ".github/workflows/supabase-migration-history-guard.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/**"
+      - "scripts/check-supabase-migration-history.mjs"
+      - "scripts/check-supabase-migration-history.test.mjs"
+      - "package.json"
+      - ".github/workflows/supabase-migration-history-guard.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-migration-history-guard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  source-history-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Select exact source SHA
+        id: source
+        shell: bash
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          source_sha="${PR_HEAD_SHA:-$EVENT_SHA}"
+          echo "$source_sha" | grep -Eq '^[0-9a-f]{40}$'
+          echo "sha=$source_sha" >> "$GITHUB_OUTPUT"
+      - name: Checkout exact tested source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ steps.source.outputs.sha }}
+          fetch-depth: 1
+      - name: Setup Node 22
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+      - name: Verify checked-out SHA
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+      - name: Test migration history parser and fail-closed cases
+        run: npm run test:migration-history
+      - name: Check repository migration filenames and timestamp uniqueness
+        run: npm run check:migration-history -- --check-local
+      - name: Record evidence boundary
+        if: always()
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          {
+            echo "### Migration history source guard"
+            echo "- Tested source SHA: $SOURCE_SHA"
+            echo "- This job is offline and reads repository migration filenames only."
+            echo "- It does not connect to Supabase, execute SQL, repair migration history, apply migrations, or mutate data."
+            echo "- Remote parity requires a separately captured read-only 'supabase migration list --remote=<verified-ref>' output and explicit '--expected-project-ref'."
+          } >> "$GITHUB_STEP_SUMMARY"

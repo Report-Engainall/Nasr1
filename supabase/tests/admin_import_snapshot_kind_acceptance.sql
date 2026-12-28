@@ -146,9 +146,9 @@ AS $f$
 $f$;
 
 \ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql
-\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql
-\ir ../migrations/20261205093000_admin_import_product_snapshot_upsert.sql
-\ir ../migrations/20261205100000_admin_import_supplier_snapshot_application.sql
+\ir ../migrations/20261204235732_admin_import_snapshot_application_row_replay_guards.sql
+\ir ../migrations/20261204235735_admin_import_product_snapshot_upsert.sql
+\ir ../migrations/20261204235739_admin_import_supplier_snapshot_application.sql
 
 INSERT INTO public.organizations VALUES
 ('11111111-1111-4111-8111-111111111111',true),
