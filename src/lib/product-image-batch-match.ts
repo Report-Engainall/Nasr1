@@ -4,6 +4,8 @@ export type ProductImageBatchProduct = {
   sku?: string | null;
   barcode?: string | null;
   name: string;
+  /** Lifecycle state is used for explicit admin warnings; matching remains status-agnostic. */
+  status?: string;
   image_url?: string | null;
   image_gallery_urls?: readonly string[] | null;
 };
