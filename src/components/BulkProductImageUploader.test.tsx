@@ -65,6 +65,7 @@ describe("BulkProductImageUploader lazy catalog loading", () => {
       barcode: "6281234567890",
       image_url: null,
       image_gallery_urls: [],
+      status: "inactive",
     } as unknown as ProductWithInventory;
     const loadProducts = vi.fn().mockResolvedValue([product]);
     const { container } = renderUploader(loadProducts);
@@ -90,6 +91,8 @@ describe("BulkProductImageUploader lazy catalog loading", () => {
 
     expect(await screen.findByText(/مطابقة جاهزة: 2/)).toBeTruthy();
     expect(container.querySelector("tbody")?.textContent).toContain("أرز بسمتي");
+    expect(screen.getByText("صنف غير نشط — لن تظهر الصورة للعميل حتى تفعيل الصنف")).toBeInTheDocument();
+    expect(container.querySelector("tbody")?.textContent).toContain("الصنف غير نشط ولن يظهر للعميل حتى تفعيله");
   });
 
   it("starts only one upload when the same batch is double-clicked before React rerenders", async () => {
@@ -341,6 +344,7 @@ describe("product image batch result report", () => {
         productId: "product-a",
         fileName: '=HYPERLINK("https://example.test","open")',
         productName: "أرز, بسمتي",
+        productStatus: "active",
         placement: "primary",
         ok: true,
         message: "تم الربط بنجاح",
@@ -350,6 +354,7 @@ describe("product image batch result report", () => {
         productId: "product-b",
         fileName: "000126__2.png",
         productName: "صنف آخر",
+        productStatus: "inactive",
         placement: "gallery",
         ok: false,
         message: 'تعذر الرفع\r\n"راجع الصلاحية"',
@@ -358,6 +363,8 @@ describe("product image batch result report", () => {
 
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('"أرز, بسمتي"');
+    expect(csv).toContain('"حالة الصنف"');
+    expect(csv).toContain('"غير نشط"');
     expect(csv).toContain(`"'=HYPERLINK(""https://example.test"",""open"")"`);
     expect(csv).toContain('"تعذر الرفع  ""راجع الصلاحية"""');
     expect(csv.split("\r\n")).toHaveLength(3);
