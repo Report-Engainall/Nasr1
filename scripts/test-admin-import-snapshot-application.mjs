@@ -88,15 +88,15 @@ async function main() {
     const [acceptance, sourceMigration, guardMigration, upsertMigration, supplierMigration] = await Promise.all([
       readFile("supabase/tests/admin_import_snapshot_kind_acceptance.sql", "utf8"),
       readFile("supabase/migrations/20261111230620_enforce_admin_import_snapshot_kind.sql", "utf8"),
-      readFile("supabase/migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql", "utf8"),
-      readFile("supabase/migrations/20261205093000_admin_import_product_snapshot_upsert.sql", "utf8"),
-      readFile("supabase/migrations/20261205100000_admin_import_supplier_snapshot_application.sql", "utf8"),
+      readFile("supabase/migrations/20261204235732_admin_import_snapshot_application_row_replay_guards.sql", "utf8"),
+      readFile("supabase/migrations/20261204235735_admin_import_product_snapshot_upsert.sql", "utf8"),
+      readFile("supabase/migrations/20261204235739_admin_import_supplier_snapshot_application.sql", "utf8"),
     ]);
 
     const sourceInclude = "\\ir ../migrations/20261111230620_enforce_admin_import_snapshot_kind.sql";
-    const guardInclude = "\\ir ../migrations/20261204210000_admin_import_snapshot_application_row_replay_guards.sql";
-    const upsertInclude = "\\ir ../migrations/20261205093000_admin_import_product_snapshot_upsert.sql";
-    const supplierInclude = "\\ir ../migrations/20261205100000_admin_import_supplier_snapshot_application.sql";
+    const guardInclude = "\\ir ../migrations/20261204235732_admin_import_snapshot_application_row_replay_guards.sql";
+    const upsertInclude = "\\ir ../migrations/20261204235735_admin_import_product_snapshot_upsert.sql";
+    const supplierInclude = "\\ir ../migrations/20261204235739_admin_import_supplier_snapshot_application.sql";
     const stopDirective = "\\set ON_ERROR_STOP on";
     assert.ok(acceptance.startsWith(stopDirective + "\n"),
       "the snapshot acceptance must begin with the psql error-stop directive");
