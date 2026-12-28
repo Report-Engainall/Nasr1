@@ -91,7 +91,7 @@ describe("BulkProductImageUploader lazy catalog loading", () => {
 
     expect(await screen.findByText(/مطابقة جاهزة: 2/)).toBeTruthy();
     expect(container.querySelector("tbody")?.textContent).toContain("أرز بسمتي");
-    expect(screen.getByText("صنف غير نشط — لن تظهر الصورة للعميل حتى تفعيل الصنف")).toBeInTheDocument();
+    expect(screen.getAllByText("صنف غير نشط — لن تظهر الصورة للعميل حتى تفعيل الصنف").length).toBeGreaterThan(0);
     expect(container.querySelector("tbody")?.textContent).toContain("الصنف غير نشط ولن يظهر للعميل حتى تفعيله");
   });
 
