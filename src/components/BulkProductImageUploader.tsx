@@ -9,6 +9,7 @@ type UploadResult = {
   productId: string;
   fileName: string;
   productName: string;
+  productStatus: "active" | "inactive" | "unknown";
   placement: "primary" | "gallery";
   ok: boolean;
   message: string;
@@ -40,10 +41,11 @@ export function formatProductImageFileSize(bytes: number): string {
  * Values are quoted and formula-leading text is neutralized before spreadsheet use.
  */
 export function buildProductImageBatchReportCsv(results: readonly UploadResult[]): string {
-  const headers = ["اسم الملف", "الصنف", "موضع الصورة", "الحالة", "النتيجة"];
+  const headers = ["اسم الملف", "الصنف", "حالة الصنف", "موضع الصورة", "الحالة", "النتيجة"];
   const rows = results.map((result) => [
     result.fileName,
     result.productName,
+    productStatusLabel(result.productStatus),
     imagePlacementLabel(result.placement),
     result.ok ? "نجاح" : "تعذر",
     result.message,
@@ -59,6 +61,12 @@ function errorMessage(cause: unknown): string {
 
 function imagePlacementLabel(value: "primary" | "gallery"): string {
   return value === "primary" ? "الصورة الرئيسية" : "صورة إضافية";
+}
+
+function productStatusLabel(status: "active" | "inactive" | "unknown"): string {
+  if (status === "inactive") return "غير نشط";
+  if (status === "active") return "نشط";
+  return "غير محدد";
 }
 
 function hasPrimaryProductImage(product: { image_url?: string | null }): boolean {
@@ -114,7 +122,10 @@ function matchStatusLabel(entry: ProductImageBatchEntry<File>): string {
   if (entry.status === "ambiguous") return "كود مكرر — مرفوض";
   if (entry.status === "gallery_limit") return "تجاوز حد المعرض";
   if (entry.status === "unmatched") return "لا يوجد صنف مطابق";
-  return entry.placement === "primary" ? "الصورة الرئيسية" : "صورة إضافية";
+  const placement = entry.placement === "primary" ? "الصورة الرئيسية" : "صورة إضافية";
+  return entry.product?.status === "inactive"
+    ? placement + " · الصنف غير نشط ولن يظهر للعميل حتى تفعيله"
+    : placement;
 }
 
 export function BulkProductImageUploader({
@@ -423,6 +434,7 @@ export function BulkProductImageUploader({
             productId: product.id,
             fileName: entry.file.name,
             productName: product.name,
+            productStatus: product.status === "active" || product.status === "inactive" ? product.status : "unknown",
             placement,
             ok: true,
             message: "تم تحويل الصورة وربطها بالصنف.",
@@ -644,7 +656,14 @@ export function BulkProductImageUploader({
                           </span>
                         </div>
                       </td>
-                      <td style={{ padding: 8 }}>{entry.product?.name ?? "—"}</td>
+                      <td style={{ padding: 8 }}>
+                        <div>{entry.product?.name ?? "—"}</div>
+                        {entry.product?.status === "inactive" ? (
+                          <small role="alert" style={{ display: "block", marginTop: 4, color: "var(--warning, #9a5b13)" }}>
+                            صنف غير نشط — لن تظهر الصورة للعميل حتى تفعيل الصنف
+                          </small>
+                        ) : null}
+                      </td>
                       <td style={{ padding: 8 }}>
                         {entry.status === "ready" ? matchStatusLabel(entry) : entry.message ?? matchStatusLabel(entry)}
                       </td>
@@ -699,7 +718,7 @@ export function BulkProductImageUploader({
             </p>
             {results.map((result) => (
               <p key={result.fileName + "-" + result.productName} role={result.ok ? "status" : "alert"} style={{ margin: "8px 0 0", color: result.ok ? "var(--success, #16734b)" : "var(--danger, #b42318)" }}>
-                {result.fileName} — {result.productName} — {imagePlacementLabel(result.placement)}: {result.message}
+                {result.fileName} — {result.productName} — {productStatusLabel(result.productStatus)} — {imagePlacementLabel(result.placement)}: {result.message}
               </p>
             ))}
           </section>
