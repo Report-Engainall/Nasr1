@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, CheckCircle2, Package, RefreshCw, Store, Tags, Warehouse } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Image as ImageIcon, Package, RefreshCw, Store, Tags, Warehouse } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 type PublicationReadiness = {
@@ -11,6 +11,10 @@ type PublicationReadiness = {
   categoryCount: number;
   activeCategoryCount: number;
   activeWarehouseCount: number;
+  activeProductsWithPrimaryImage: number | null;
+  activeProductsWithoutPrimaryImage: number | null;
+  activeProductsWithoutBrand: number | null;
+  activeProductsWithoutCategory: number | null;
   selectedWarehouseName: string | null;
   selectedWarehouseActive: boolean;
   blockers: string[];
@@ -60,6 +64,10 @@ function readPublicationReadiness(value: unknown): PublicationReadiness {
     categoryCount: nonNegativeInteger(value.counts.categories, "categories"),
     activeCategoryCount: nonNegativeInteger(value.counts.active_categories, "active_categories"),
     activeWarehouseCount: nonNegativeInteger(value.counts.active_warehouses, "active_warehouses"),
+    activeProductsWithPrimaryImage: value.counts.active_products_with_primary_image === undefined ? null : nonNegativeInteger(value.counts.active_products_with_primary_image, "active_products_with_primary_image"),
+    activeProductsWithoutPrimaryImage: value.counts.active_products_without_primary_image === undefined ? null : nonNegativeInteger(value.counts.active_products_without_primary_image, "active_products_without_primary_image"),
+    activeProductsWithoutBrand: value.counts.active_products_without_brand === undefined ? null : nonNegativeInteger(value.counts.active_products_without_brand, "active_products_without_brand"),
+    activeProductsWithoutCategory: value.counts.active_products_without_category === undefined ? null : nonNegativeInteger(value.counts.active_products_without_category, "active_products_without_category"),
     selectedWarehouseName,
     selectedWarehouseActive: value.selected_warehouse_active,
     blockers,
@@ -167,6 +175,31 @@ export function StorefrontPublicationReadiness() {
             <Metric label="المنتجات النشطة" value={status.activeProductCount} icon={Package} />
             <Metric label="التصنيفات النشطة" value={status.activeCategoryCount} icon={Tags} />
             <Metric label="المستودعات النشطة" value={status.activeWarehouseCount} icon={Warehouse} />
+          </div>
+
+
+          <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+            <h3 className="font-bold text-slate-900">اكتمال محتوى الأصناف النشطة</h3>
+            <p className="mt-1 text-sm leading-6 text-slate-600">
+              هذه مؤشرات جودة للمحتوى التجاري، منفصلة عن جاهزية الاتصال والنشر. لا يتم تفعيل الأصناف أو تعديل بياناتها تلقائياً.
+            </p>
+            {status.activeProductsWithoutPrimaryImage === null || status.activeProductsWithoutBrand === null || status.activeProductsWithoutCategory === null || status.activeProductsWithPrimaryImage === null ? (
+              <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                تفاصيل جودة المحتوى غير متاحة بعد على إصدار قاعدة البيانات الحالي. ستظهر بعد تطبيق تحديث تشخيص المحتوى؛ وتظل حالة النشر الأساسية أعلاه مستقلة عنها.
+              </p>
+            ) : (
+              <>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <Metric label="لها صورة رئيسية" value={status.activeProductsWithPrimaryImage} icon={ImageIcon} />
+                  <Metric label="بلا صورة رئيسية" value={status.activeProductsWithoutPrimaryImage} icon={ImageIcon} />
+                  <Metric label="بلا علامة تجارية" value={status.activeProductsWithoutBrand} icon={Tags} />
+                  <Metric label="بلا تصنيف" value={status.activeProductsWithoutCategory} icon={Package} />
+                </div>
+                <p className="mt-3 text-xs leading-5 text-slate-500">
+                  النطاق: {status.activeProductCount.toLocaleString("ar")} صنف نشط. الصورة تُحتسب فقط عند وجود رابط HTTPS، والعلامة والتصنيف يُحتسبان من علاقات قاعدة البيانات، لا من تشابه الاسم.
+                </p>
+              </>
+            )}
           </div>
 
           <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
