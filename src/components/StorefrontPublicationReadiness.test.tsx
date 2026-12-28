@@ -52,9 +52,9 @@ describe("StorefrontPublicationReadiness content diagnostics", () => {
     const imageGap = screen.getByText("بلا صورة رئيسية").closest("div")?.parentElement;
     const brandGap = screen.getByText("بلا علامة تجارية").closest("div")?.parentElement;
     const categoryGap = screen.getByText("بلا تصنيف").closest("div")?.parentElement;
-    expect(imageGap && within(imageGap).getByText("114")).toBeInTheDocument();
-    expect(brandGap && within(brandGap).getByText("115")).toBeInTheDocument();
-    expect(categoryGap && within(categoryGap).getByText("1")).toBeInTheDocument();
+    expect(imageGap && within(imageGap).getByText((114).toLocaleString("ar"))).toBeInTheDocument();
+    expect(brandGap && within(brandGap).getByText((115).toLocaleString("ar"))).toBeInTheDocument();
+    expect(categoryGap && within(categoryGap).getByText((1).toLocaleString("ar"))).toBeInTheDocument();
     expect(screen.getByText("المتطلبات الأساسية مكتملة")).toBeInTheDocument();
     expect(screen.getByText(/هذه مؤشرات جودة للمحتوى التجاري/)).toBeInTheDocument();
     expect(mockRpc).toHaveBeenCalledTimes(1);
