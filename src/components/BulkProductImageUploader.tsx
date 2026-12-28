@@ -448,6 +448,7 @@ export function BulkProductImageUploader({
             productId: product.id,
             fileName: entry.file.name,
             productName: product.name,
+            productStatus: product.status === "active" || product.status === "inactive" ? product.status : "unknown",
             placement,
             ok: false,
             message: errorMessage(cause),
