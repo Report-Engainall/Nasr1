@@ -54,6 +54,20 @@ describe('purchase orders page',()=>{
   });
   afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
+  it('guides managers to register or import a real supplier when none are active', async () => {
+    mocks.fetchPurchaseOrders.mockResolvedValueOnce([]);
+    mocks.fetchSuppliers.mockResolvedValueOnce([]);
+    render(<PurchaseOrdersPage />);
+
+    expect(await screen.findByRole('heading', { name: 'أكمل دليل الموردين أولاً' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'إضافة مورد' })).toHaveAttribute('href', '/admin/suppliers');
+    expect(screen.getByRole('link', { name: 'استيراد الموردين' })).toHaveAttribute('href', '/admin/data');
+
+    fireEvent.click(screen.getByRole('button', { name: /إنشاء مسودة أمر شراء/ }));
+    expect(screen.getByRole('button', { name: /حفظ مسودة أمر الشراء/ })).toBeDisabled();
+    expect(mocks.createPurchaseOrder).not.toHaveBeenCalled();
+  });
+
   it('loads real supplier/catalog references and allows managers to select and submit a saved draft',async()=>{
     mocks.fetchPurchaseOrders.mockResolvedValueOnce([draft]).mockResolvedValueOnce([submitted]);
     render(<PurchaseOrdersPage/>);
