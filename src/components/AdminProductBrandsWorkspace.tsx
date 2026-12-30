@@ -221,9 +221,6 @@ export function AdminProductBrandsWorkspace({ onNotice }: Props) {
           </div>
 
           {loading ? <p role="status" className="py-8 text-center text-sm text-muted-foreground">جار تحميل العلامات التجارية...</p> : null}
-          {!loading && error ? (
-            <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm">{error}</div>
-          ) : null}
           {!loading && !error && filteredBrands.length === 0 ? (
             <div className="rounded-lg border border-dashed p-8 text-center">
               <Tags size={26} className="mx-auto mb-2 text-muted-foreground" aria-hidden="true" />
