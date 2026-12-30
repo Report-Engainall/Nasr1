@@ -2515,3 +2515,71 @@ button.workspace-section-group__heading { cursor: pointer; }
   align-items: center;
   justify-content: center;
 }
+
+
+/* Customer navigation groups: compact accordion hierarchy for the 29 customer destinations. */
+.sf-side-nav-section {
+  display: grid;
+  gap: 3px;
+}
+.sf-side-nav-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 40px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #0f4c4a;
+  text-align: right;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 850;
+  cursor: pointer;
+}
+.sf-side-nav-section-toggle:hover,
+.sf-side-nav-section-toggle[aria-expanded="true"] {
+  background: rgba(15, 76, 74, 0.06);
+  border-color: rgba(15, 76, 74, 0.08);
+}
+.sf-side-nav-section-toggle:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+.sf-side-nav-section-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  margin-inline-start: auto;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #edf5f3;
+  color: #456b68;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+.sf-side-nav-section-chevron {
+  flex: 0 0 auto;
+  color: #6b8581;
+  transition: transform 0.16s ease;
+}
+.sf-side-nav-section-toggle[aria-expanded="true"] .sf-side-nav-section-chevron {
+  transform: rotate(180deg);
+}
+.sf-side-nav-section-items {
+  display: grid;
+  gap: 2px;
+  margin-inline-start: 8px;
+  padding-inline-start: 7px;
+  border-inline-start: 2px solid #e4efed;
+}
+.sf-side-nav-section-items[hidden] {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-side-nav-section-chevron { transition: none; }
+}
