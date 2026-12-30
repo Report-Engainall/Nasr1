@@ -329,6 +329,8 @@ on:
       - "src/test/admin-notifications-screen-acceptance.test.tsx"
       - "src/test/public-catalog-privacy.test.ts"
       - "src/test/product-image-lifecycle.test.ts"
+      - "src/components/AdminDevicesWorkspace.tsx"
+      - "src/components/AdminDevicesWorkspace.test.tsx"
       - "src/components/DeviceManagement.tsx"
       - "src/components/CustomerDeviceChangeRequests.tsx"
       - "src/components/CustomerDeviceChangeRequests.test.tsx"
