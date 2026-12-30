@@ -64,6 +64,13 @@ describe("AdminProductBrandsWorkspace", () => {
     expect(row).toHaveTextContent("2");
   });
 
+  it("allows the manager role to access the same tenant-scoped workspace", async () => {
+    mocks.useAuth.mockReturnValue({ user: { id: "manager", profileId: "profile-manager", roles: ["manager"] } });
+    render(<AdminProductBrandsWorkspace />);
+    expect(await screen.findByText("الأصيل")).toBeInTheDocument();
+    expect(mocks.fetchBrands).toHaveBeenCalledTimes(1);
+  });
+
   it("does not call brand RPCs for non-manager staff roles", () => {
     mocks.useAuth.mockReturnValue({ user: { id: "staff", profileId: "staff-1", roles: ["staff"] } });
     render(<AdminProductBrandsWorkspace />);
