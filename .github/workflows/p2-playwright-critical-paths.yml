@@ -34,6 +34,7 @@ on:
       - "src/lib/intelligence/cashflow-schedule-client.ts"
       - "src/lib/intelligence/cashflow-schedule-client.operating-commitments.test.ts"
       - "scripts/test-purchase-receipt-accounting.mjs"
+      - "scripts/test-inventory-intelligence-replenishment-commitments.mjs"
       - "scripts/test-supplier-invoice-three-way-accounting.mjs"
       - "scripts/test-inventory-batch-fefo.mjs"
       - "scripts/test-product-gross-margin-batch-cogs.mjs"
@@ -673,6 +674,8 @@ jobs:
 
       - name: Test supplier invoice three-way matching, independent variance review and accounting handoff
         run: node scripts/test-supplier-invoice-three-way-accounting.mjs
+      - name: Test tenant-scoped open purchase-order commitments, partial receipt netting, as-of and UOM safety on PostgreSQL 17
+        run: node scripts/test-inventory-intelligence-replenishment-commitments.mjs
 
       # Keep P2's reservation/lot acceptance ahead of the independent gross-margin
       # projection test so a failure in that later suite cannot skip FEFO proof.
