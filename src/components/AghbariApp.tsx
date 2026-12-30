@@ -67,7 +67,7 @@ const CustomerServiceDesk = lazy(async () => ({ default: (await import('@/compon
 const CustomerActivationInvitationDialog = lazy(async () => ({ default: (await import('@/components/CustomerActivationInvitationDialog')).CustomerActivationInvitationDialog }));
 import type { CustomerActivationCandidate } from '@/components/CustomerActivationInvitationDialog';
 
-const DeviceManagement = lazy(async () => ({ default: (await import('@/components/DeviceManagement')).DeviceManagement }));
+const AdminDevicesWorkspace = lazy(async () => ({ default: (await import('@/components/AdminDevicesWorkspace')).AdminDevicesWorkspace }));
 const TaskCenter = lazy(async () => ({ default: (await import('@/components/TaskCenter')).TaskCenter }));
 const InventoryStockCountPage = lazy(async () => ({ default: (await import('@/components/InventoryStockCountPage')).InventoryStockCountPage }));
 const InventoryTransferHistoryPage = lazy(async () => ({ default: (await import('@/components/InventoryTransferHistoryPage')).InventoryTransferHistoryPage }));
@@ -276,7 +276,7 @@ function AdminWorkspaceContent({
         initialReceiptId={recordContext?.kind === "receipt_reference" ? recordContext.id : undefined}
       />;
     case "devices":
-      return <DeviceManagement onNotice={onNotice} />;
+      return <AdminDevicesWorkspace onNotice={onNotice} />;
     case "reports":
       return <Reports />;
     case "intelligence":
