@@ -12209,6 +12209,10 @@ export type Database = {
         Returns: Json
       }
       get_my_customer_loyalty_wallet: { Args: never; Returns: Json }
+      list_admin_product_brands: {
+        Args: { p_include_inactive?: boolean }
+        Returns: Json
+      }
       list_customer_loyalty_policies_for_admin: { Args: never; Returns: Json }
       get_onyx_live_sync_attempt_evidence: {
         Args: { p_snapshot_id: string }
@@ -13040,6 +13044,10 @@ export type Database = {
         Args: { p_payload: Json; p_product_id: string }
         Returns: Json
       }
+      save_admin_product_brand: {
+        Args: { p_brand_id?: string | null; p_name?: string | null; p_name_en?: string | null }
+        Returns: Json
+      }
       save_customer_address: {
         Args: {
           p_address_id: string
@@ -13146,6 +13154,10 @@ export type Database = {
           p_reason: string
           p_tier: string
         }
+        Returns: Json
+      }
+      set_admin_product_brand_active: {
+        Args: { p_brand_id: string; p_is_active: boolean }
         Returns: Json
       }
       set_customer_service_sla_policy: {
