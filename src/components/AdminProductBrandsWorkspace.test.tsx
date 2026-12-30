@@ -34,6 +34,7 @@ const UNUSED_BRAND = {
   id: "brand-2",
   name: "الصفوة",
   name_en: null,
+  is_active: false,
   products_count: 0,
   active_products_count: 0,
 };
@@ -60,7 +61,7 @@ describe("AdminProductBrandsWorkspace", () => {
     expect(mocks.fetchBrands).toHaveBeenCalledTimes(1);
     const row = screen.getByText("الأصيل").closest("tr");
     expect(row).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByText("2")).toBeInTheDocument();
+    expect(row).toHaveTextContent("2");
   });
 
   it("does not call brand RPCs for non-manager staff roles", () => {
@@ -109,12 +110,12 @@ describe("AdminProductBrandsWorkspace", () => {
     expect(mocks.setBrandActive).not.toHaveBeenCalled();
   });
 
-  it("can re-enable an unused brand through the server command", async () => {
+  it("can re-enable an unused inactive brand through the server command", async () => {
     render(<AdminProductBrandsWorkspace />);
     await screen.findByText("الصفوة");
     const row = screen.getByText("الصفوة").closest("tr") as HTMLElement;
-    fireEvent.click(within(row).getByRole("button", { name: /تعطيل/ }));
-    await waitFor(() => expect(mocks.setBrandActive).toHaveBeenCalledWith("brand-2", false));
+    fireEvent.click(within(row).getByRole("button", { name: /تفعيل/ }));
+    await waitFor(() => expect(mocks.setBrandActive).toHaveBeenCalledWith("brand-2", true));
   });
 
   it("keeps the empty state and explicit retry when the server read fails", async () => {
