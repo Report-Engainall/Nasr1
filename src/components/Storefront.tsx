@@ -398,8 +398,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
   const [recentlyRemovedCartItems, setRecentlyRemovedCartItems] = useState<Array<{ item: CartItem; index: number }>>([]);
   const [cartPricingPreviewStatus, setCartPricingPreviewStatus] = useState<CustomerOrderPricingPreviewStatus>('loading');
   const [cartAvailabilityChanges, setCartAvailabilityChanges] = useState<CartAvailabilityChange[]>([]);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const [sideNavOpen, setSideNavOpen] = useState(true);
+  const [sideNavOpen, setSideNavOpen] = useState(false);
   // Store only the selected ID. Resolve product details from the current identity-bound
   // catalog so stale tenant objects cannot survive while auth or network requests change.
   const [selectedProductState, setSelectedProductState] = useState<{
@@ -1197,14 +1196,16 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
             onProductSelect={openProduct}
             onCategorySelect={(category) => submitPredictiveSearch(query, category.id)}
           />
-          <div className="sf-header-links"><a href="https://wa.me/967773636735" target="_blank" rel="noopener noreferrer" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#0d9488', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><Phone size={15} /> واتساب</a><Link to="/search/advanced" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><SlidersHorizontal size={15} /> بحث متقدم</Link><button onClick={() => void navigate({ to: '/wishlist' })}><Heart size={16} /> المفضلة <b>{wishlist.length}</b></button><button onClick={() => void navigate({ to: '/compare' })}><GitCompare size={16} /> مقارنة</button><button onClick={() => { setMatrixFeedback(null); setView('matrix'); }}><ClipboardList size={16} /> طلب سريع</button><Link to="/orders" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'none', fontSize: 11, fontWeight: 700 }}><FileText size={16} /> طلباتي</Link><StorefrontHeaderAccountActions customerAuthenticated={shouldShowCustomerHomeHub(user)} unreadCount={unreadNotificationCount} />{!user && <Link to="/login" style={{ color: '#0b97a5', fontWeight: 800, fontSize: 11 }}>دخول</Link>}</div>
+          <div className="sf-header-links">
+            <StorefrontHeaderAccountActions customerAuthenticated={shouldShowCustomerHomeHub(user)} unreadCount={unreadNotificationCount} />
+            {!user && <Link to="/login" style={{ color: '#0b97a5', fontWeight: 800, fontSize: 12 }}>تسجيل الدخول</Link>}
+          </div>
           {shouldShowCustomerHomeHub(user) ? (
             <div className="sf-mobile-account-actions">
               <StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={unreadNotificationCount} />
             </div>
           ) : null}
           <button className="sf-cart-btn" onClick={() => window.location.assign('/cart')}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
-          <button className="sf-mobile-toggle" onClick={() => setMobileMenu(!mobileMenu)}><Menu size={22} /></button>
         </div>
       </header>
 
@@ -1228,9 +1229,9 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
         <div className="sf-ticker"><div className="sf-ticker-track">{tickerMessages.map((msg, i) => <span key={i}>{msg}</span>)}</div></div>
       )}
 
-      <nav className={`sf-cats ${mobileMenu ? 'open' : ''}`}>
-        <button className={activeCat === '' ? 'active' : ''} onClick={() => { setActiveCat(''); setCatalogPage(1); setMobileMenu(false); }}>كل المنتجات</button>
-        {categories?.map((c: Category) => <button key={c.id} className={activeCat === c.id ? 'active' : ''} onClick={() => { setActiveCat(c.id); setCatalogPage(1); setMobileMenu(false); }}>{c.name}</button>)}
+      <nav className="sf-cats" aria-label="تصنيفات المنتجات">
+        <button className={activeCat === '' ? 'active' : ''} onClick={() => { setActiveCat(''); setCatalogPage(1); }}>كل المنتجات</button>
+        {categories?.map((c: Category) => <button key={c.id} className={activeCat === c.id ? 'active' : ''} onClick={() => { setActiveCat(c.id); setCatalogPage(1); }}>{c.name}</button>)}
       </nav>
 
       {availableOnly && (
@@ -1247,10 +1248,6 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
           </button>
         </div>
       )}
-
-      <div aria-label="أدوات الحساب التجاري" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', padding: '10px 16px', borderBottom: '1px solid #e4eeee', background: '#fff' }}>
-        {[['/invoices', 'الفواتير'], ['/statement', 'كشف الحساب'], ['/quotes', 'عروض الأسعار'], ['/reorder', 'إعادة الطلب'], ['/barcode', 'ماسح الباركود'], ['/assistant', 'المساعد الذكي'], ['/offline', 'دون اتصال']].map(([to, label]) => <Link key={to} to={to as never} style={{ textDecoration: 'none', color: '#0b7b89', border: '1px solid #d8e9e9', borderRadius: 18, padding: '6px 12px', fontSize: 11, fontWeight: 800 }}>{label}</Link>)}
-      </div>
 
       {!isOnline && <div role="status" style={{ padding: '10px 16px', background: '#fff4df', color: '#7c4a05', borderBottom: '1px solid #efd7a5', textAlign: 'center', fontSize: 12, fontWeight: 700 }}>
         أنت غير متصل حاليًا. يعرض المتجر آخر نسخة محلية متاحة؛ قد تتغير الأسعار والأرصدة، ولن يُعتمد أي طلب حتى يعود الاتصال ويتحقق الخادم من البيانات الحالية.
@@ -1302,10 +1299,9 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
       )}
 
       <div className="sf-shell" style={{ display: 'flex', alignItems: 'stretch', minHeight: 0 }}>
-      <StorefrontSideNav open={sideNavOpen} />
+      <StorefrontSideNav open={sideNavOpen} onNavigate={() => setSideNavOpen(false)} />
       <div style={{ flex: 1, minWidth: 0 }}>
       <main className="sf-main">
-        {view === 'shop' && shouldShowCustomerHomeHub(user) && <StorefrontCustomerHub />}
         {view === 'shop' && (
           <>
             <section className="sf-hero" style={{ background: `linear-gradient(120deg, ${(settings?.theme_primary as string) ?? '#087f8d'}, ${(settings?.theme_accent as string) ?? '#0eaa97'})` }}>
@@ -1473,6 +1469,12 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
                 priceVisibilityPolicy={settings?.show_price_on_cards}
                 onOpen={openProduct}
               />
+            )}
+            {shouldShowCustomerHomeHub(user) && (
+              <details className="sf-customer-summary">
+                <summary>ملخص حسابك وطلباتك</summary>
+                <div className="sf-customer-summary-content"><StorefrontCustomerHub /></div>
+              </details>
             )}
           </>
         )}
