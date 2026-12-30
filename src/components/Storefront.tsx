@@ -1179,7 +1179,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
       <header className="sf-header">
         <div className="sf-header-inner">
           <div className="sf-brand" aria-label="إنجاز — متجر الأغبري"><div className="sf-brand-icon"><img src="/icons/injaz-icon.svg" alt="" width={42} height={42} /></div><div><strong>إنجاز</strong><span>{(settings?.store_name as string) ?? 'متجر الأغبري'}</span></div></div>
-          <button className="sf-side-nav-toggle" aria-pressed={sideNavOpen} aria-label="تبديل القائمة الجانبية" onClick={() => setSideNavOpen((open) => !open)}><FolderOpen size={17} /></button>
+          <button className="sf-side-nav-toggle" aria-pressed={sideNavOpen} aria-label={sideNavOpen ? "إغلاق قائمة الخدمات" : "فتح قائمة الخدمات"} onClick={() => setSideNavOpen((open) => !open)}><FolderOpen size={17} /></button>
           {user?.isStaff === true && (
             <button className="sf-admin-btn" onClick={onExit}><Activity size={16} /> لوحة التحكم</button>
           )}
@@ -1311,6 +1311,62 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
 
             <StorefrontPromotionHighlights promotions={promotions ?? []} />
 
+            <section className="sf-products">
+              {isPagedView ? (
+                <section aria-label="فلاتر الكتالوج" data-testid="storefront-catalog-filters" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 12, padding: '14px 16px', marginBottom: 14, border: '1px solid #dce9e8', borderRadius: 14, background: '#fbfdfc' }}>
+                  <label style={{ display: 'grid', gap: 5, minWidth: 170, flex: '1 1 190px', fontSize: 12, fontWeight: 800 }}>العلامة التجارية
+                    <select aria-label="العلامة التجارية" value={brandId} disabled={!pageInfo || productsLoading || !pageInfo.filters.supportsBrandFilter} onChange={(event) => updateCatalogFilters({ brandId: event.currentTarget.value })}>
+                      <option value="">كل العلامات التجارية</option>{(pageInfo?.filters.brands ?? []).map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                    </select>
+                  </label>
+                  <label style={{ display: 'grid', gap: 5, minWidth: 150, flex: '1 1 170px', fontSize: 12, fontWeight: 800 }}>وحدة البيع
+                    <select aria-label="وحدة البيع" value={unit} disabled={!pageInfo || productsLoading || !pageInfo.filters.supportsUnitFilter} onChange={(event) => updateCatalogFilters({ unit: event.currentTarget.value })}>
+                      <option value="">كل الوحدات</option>{(pageInfo?.filters.units ?? []).map((unitOption) => <option key={unitOption} value={unitOption}>{unitOption}</option>)}
+                    </select>
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40 }}><input type="checkbox" checked={availableOnly} disabled={!pageInfo || productsLoading} onChange={(event) => updateCatalogFilters({ availableOnly: event.currentTarget.checked })} /> الأصناف المتاحة فقط</label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40 }}><input type="checkbox" checked={priceDisplayableOnly} disabled={!pageInfo || productsLoading || !pageInfo.filters.supportsPriceDisplayableOnly} onChange={(event) => updateCatalogFilters({ priceDisplayableOnly: event.currentTarget.checked })} /> ذات السعر المصرح بعرضه فقط</label>
+                  {(brandId || unit || availableOnly || priceDisplayableOnly) ? <button type="button" className="sf-btn-secondary" disabled={!pageInfo || productsLoading} onClick={() => updateCatalogFilters({ availableOnly: false, brandId: '', unit: '', priceDisplayableOnly: false })}>مسح الفلاتر</button> : null}
+                </section>
+              ) : null}
+              {pageInfo && (!pageInfo.filters.supportsBrandFilter || !pageInfo.filters.supportsUnitFilter || !pageInfo.filters.supportsPriceDisplayableOnly) ? (
+                <small role="note" style={{ display: 'block', margin: '0 0 10px', color: '#6b7f83' }}>
+                  فلاتر العلامة التجارية ووحدة البيع والسعر غير متاحة مؤقتاً حتى تحديث خدمة الكتالوج.
+                </small>
+              ) : null}
+              <div className="sf-products-head"><div><h2>المنتجات</h2><span>{productsLoading && !products.length ? 'جار تحميل الكتالوج...' : `${formatNumber(serverPageActive && pageInfo ? pageInfo.totalCount : filtered.length)} صنف حسب بحثك وتصنيفك`}</span></div><div className="sf-discovery-links"><button onClick={() => void navigate({ to: '/wishlist' })}><Heart size={15} /> المفضلة</button><button onClick={() => void navigate({ to: '/compare' })}><GitCompare size={15} /> المقارنة ({compare.length}/3)</button><button onClick={() => { setMatrixFeedback(null); setView('matrix'); }}><ClipboardList size={15} /> طلب سريع</button></div></div>
+              {productsLoading && !products.length
+                ? <div className="sf-empty" role="status"><Package size={30} /><span>جار تحميل كتالوج المنتجات...</span></div>
+                : productsError && !products.length
+                  ? <div className="sf-empty" role="alert"><Package size={30} /><strong>تعذر تحميل الكتالوج</strong><small>{productsError}</small><button type="button" className="sf-btn-secondary" onClick={() => void refetchProducts()}>إعادة المحاولة</button></div>
+                  : <ProductGrid
+                    products={filtered}
+                    priceVisibilityPolicy={settings?.show_price_on_cards}
+                    wishlist={wishlist}
+                    compare={compare}
+                    emptyTitle={(serverPageActive && pageInfo ? pageInfo.totalCount : products.length) === 0 ? 'لا توجد أصناف منشورة حالياً' : 'لا توجد منتجات مطابقة'}
+                    emptyDescription={(serverPageActive && pageInfo ? pageInfo.totalCount : products.length) === 0
+                      ? 'لا توجد أصناف نشطة متاحة للعرض في المتجر حالياً. يُرجى التواصل مع إدارة المتجر إذا كنت تتوقع ظهور المنتجات.'
+                      : 'جرّب تغيير البحث أو التصنيف'}
+                    onOpen={openProduct}
+                    onAdd={(product, quantity) => addToCart(product, quantity)}
+                    cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))}
+                    onWishlist={toggleWishlist}
+                    onCompare={toggleCompare}
+                  />}
+              {serverPageActive && pageInfo && pageInfo.totalPages > 1 && (
+                <nav aria-label="صفحات الكتالوج" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '18px 10px' }}>
+                  <button type="button" className="sf-btn-secondary" disabled={productsLoading || pageInfo.page <= 1} onClick={() => setCatalogPage((current) => Math.max(1, current - 1))}>
+                    <ChevronLeft size={15} /> السابقة
+                  </button>
+                  <span role="status" aria-live="polite">صفحة {pageInfo.page} من {pageInfo.totalPages} · {formatNumber(pageInfo.totalCount)} صنف</span>
+                  <button type="button" className="sf-btn-secondary" disabled={productsLoading || pageInfo.page >= pageInfo.totalPages} onClick={() => setCatalogPage((current) => Math.min(pageInfo.totalPages, current + 1))}>
+                    التالية <ChevronLeft size={15} style={{ transform: 'rotate(180deg)' }} />
+                  </button>
+                </nav>
+              )}
+            </section>
+
             {shouldShowCustomerHomeHub(user) && featuredCustomerProducts.length > 0 && (
               <section
                 aria-labelledby="sf-featured-customer-products-title"
@@ -1407,61 +1463,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
               </section>
             )}
 
-            <section className="sf-products">
-              {isPagedView ? (
-                <section aria-label="فلاتر الكتالوج" data-testid="storefront-catalog-filters" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 12, padding: '14px 16px', marginBottom: 14, border: '1px solid #dce9e8', borderRadius: 14, background: '#fbfdfc' }}>
-                  <label style={{ display: 'grid', gap: 5, minWidth: 170, flex: '1 1 190px', fontSize: 12, fontWeight: 800 }}>العلامة التجارية
-                    <select aria-label="العلامة التجارية" value={brandId} disabled={!pageInfo || productsLoading || !pageInfo.filters.supportsBrandFilter} onChange={(event) => updateCatalogFilters({ brandId: event.currentTarget.value })}>
-                      <option value="">كل العلامات التجارية</option>{(pageInfo?.filters.brands ?? []).map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
-                    </select>
-                  </label>
-                  <label style={{ display: 'grid', gap: 5, minWidth: 150, flex: '1 1 170px', fontSize: 12, fontWeight: 800 }}>وحدة البيع
-                    <select aria-label="وحدة البيع" value={unit} disabled={!pageInfo || productsLoading || !pageInfo.filters.supportsUnitFilter} onChange={(event) => updateCatalogFilters({ unit: event.currentTarget.value })}>
-                      <option value="">كل الوحدات</option>{(pageInfo?.filters.units ?? []).map((unitOption) => <option key={unitOption} value={unitOption}>{unitOption}</option>)}
-                    </select>
-                  </label>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40 }}><input type="checkbox" checked={availableOnly} disabled={!pageInfo || productsLoading} onChange={(event) => updateCatalogFilters({ availableOnly: event.currentTarget.checked })} /> الأصناف المتاحة فقط</label>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minHeight: 40 }}><input type="checkbox" checked={priceDisplayableOnly} disabled={!pageInfo || productsLoading || !pageInfo.filters.supportsPriceDisplayableOnly} onChange={(event) => updateCatalogFilters({ priceDisplayableOnly: event.currentTarget.checked })} /> ذات السعر المصرح بعرضه فقط</label>
-                  {(brandId || unit || availableOnly || priceDisplayableOnly) ? <button type="button" className="sf-btn-secondary" disabled={!pageInfo || productsLoading} onClick={() => updateCatalogFilters({ availableOnly: false, brandId: '', unit: '', priceDisplayableOnly: false })}>مسح الفلاتر</button> : null}
-                </section>
-              ) : null}
-              {pageInfo && (!pageInfo.filters.supportsBrandFilter || !pageInfo.filters.supportsUnitFilter || !pageInfo.filters.supportsPriceDisplayableOnly) ? (
-                <small role="note" style={{ display: 'block', margin: '0 0 10px', color: '#6b7f83' }}>
-                  فلاتر العلامة التجارية ووحدة البيع والسعر غير متاحة مؤقتاً حتى تحديث خدمة الكتالوج.
-                </small>
-              ) : null}
-              <div className="sf-products-head"><div><h2>المنتجات</h2><span>{productsLoading && !products.length ? 'جار تحميل الكتالوج...' : `${formatNumber(serverPageActive && pageInfo ? pageInfo.totalCount : filtered.length)} صنف حسب بحثك وتصنيفك`}</span></div><div className="sf-discovery-links"><button onClick={() => void navigate({ to: '/wishlist' })}><Heart size={15} /> المفضلة</button><button onClick={() => void navigate({ to: '/compare' })}><GitCompare size={15} /> المقارنة ({compare.length}/3)</button><button onClick={() => { setMatrixFeedback(null); setView('matrix'); }}><ClipboardList size={15} /> طلب سريع</button></div></div>
-              {productsLoading && !products.length
-                ? <div className="sf-empty" role="status"><Package size={30} /><span>جار تحميل كتالوج المنتجات...</span></div>
-                : productsError && !products.length
-                  ? <div className="sf-empty" role="alert"><Package size={30} /><strong>تعذر تحميل الكتالوج</strong><small>{productsError}</small><button type="button" className="sf-btn-secondary" onClick={() => void refetchProducts()}>إعادة المحاولة</button></div>
-                  : <ProductGrid
-                    products={filtered}
-                    priceVisibilityPolicy={settings?.show_price_on_cards}
-                    wishlist={wishlist}
-                    compare={compare}
-                    emptyTitle={(serverPageActive && pageInfo ? pageInfo.totalCount : products.length) === 0 ? 'لا توجد أصناف منشورة حالياً' : 'لا توجد منتجات مطابقة'}
-                    emptyDescription={(serverPageActive && pageInfo ? pageInfo.totalCount : products.length) === 0
-                      ? 'لا توجد أصناف نشطة متاحة للعرض في المتجر حالياً. يُرجى التواصل مع إدارة المتجر إذا كنت تتوقع ظهور المنتجات.'
-                      : 'جرّب تغيير البحث أو التصنيف'}
-                    onOpen={openProduct}
-                    onAdd={(product, quantity) => addToCart(product, quantity)}
-                    cartQuantities={Object.fromEntries(cart.map((item) => [item.product.id, item.quantity]))}
-                    onWishlist={toggleWishlist}
-                    onCompare={toggleCompare}
-                  />}
-              {serverPageActive && pageInfo && pageInfo.totalPages > 1 && (
-                <nav aria-label="صفحات الكتالوج" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '18px 10px' }}>
-                  <button type="button" className="sf-btn-secondary" disabled={productsLoading || pageInfo.page <= 1} onClick={() => setCatalogPage((current) => Math.max(1, current - 1))}>
-                    <ChevronLeft size={15} /> السابقة
-                  </button>
-                  <span role="status" aria-live="polite">صفحة {pageInfo.page} من {pageInfo.totalPages} · {formatNumber(pageInfo.totalCount)} صنف</span>
-                  <button type="button" className="sf-btn-secondary" disabled={productsLoading || pageInfo.page >= pageInfo.totalPages} onClick={() => setCatalogPage((current) => Math.min(pageInfo.totalPages, current + 1))}>
-                    التالية <ChevronLeft size={15} style={{ transform: 'rotate(180deg)' }} />
-                  </button>
-                </nav>
-              )}
-            </section>
+
             {shouldShowCustomerHomeHub(user) && (
               <StorefrontRecentlyViewed
                 products={products}
