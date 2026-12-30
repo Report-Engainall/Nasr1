@@ -169,6 +169,18 @@ export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavig
       : pathname === to || pathname.startsWith(`${to}/`))
   )?.id ?? 'shopping';
   const [expandedSectionId, setExpandedSectionId] = useState<string | null>(activeSectionId);
+  const [searchQuery, setSearchQuery] = useState('');
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase('ar-YE');
+  const visibleSections = SIDE_NAV_SECTIONS
+    .map((section) => ({
+      ...section,
+      items: normalizedQuery
+        ? section.items.filter(({ label, to }) =>
+            label.toLocaleLowerCase('ar-YE').includes(normalizedQuery)
+            || to.toLocaleLowerCase('ar-YE').includes(normalizedQuery))
+        : section.items,
+    }))
+    .filter((section) => section.items.length > 0);
 
   useEffect(() => {
     setExpandedSectionId(activeSectionId);
@@ -177,8 +189,26 @@ export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavig
   return (
     <aside className={`sf-side-nav${open ? ' open' : ''}`} aria-label="قائمة العميل الرئيسية" dir="rtl" aria-hidden={!open}>
       <div className="sf-side-nav-title">مساحة التاجر</div>
-      {SIDE_NAV_SECTIONS.map((section) => {
-        const expanded = expandedSectionId === section.id;
+      <label className="sf-side-nav-search">
+        <Search size={16} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="ابحث عن صفحة أو خدمة"
+          placeholder="ابحث عن خدمة أو صفحة..."
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.currentTarget.value)}
+          dir="rtl"
+        />
+        {searchQuery ? (
+          <button type="button" aria-label="مسح البحث" onClick={() => setSearchQuery('')}>
+            مسح
+          </button>
+        ) : null}
+      </label>
+      {visibleSections.length === 0 ? (
+        <p className="sf-side-nav-empty" role="status">لا توجد نتائج مطابقة</p>
+      ) : visibleSections.map((section) => {
+        const expanded = Boolean(normalizedQuery) || expandedSectionId === section.id;
         const panelId = `sf-customer-nav-${section.id}`;
         return (
           <section key={section.id} className="sf-side-nav-section" aria-label={section.title}>
@@ -187,6 +217,7 @@ export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavig
               className="sf-side-nav-section-toggle"
               aria-expanded={expanded}
               aria-controls={panelId}
+              disabled={Boolean(normalizedQuery)}
               onClick={() => setExpandedSectionId((current) => current === section.id ? null : section.id)}
             >
               <span>{section.title}</span>
