@@ -14,12 +14,12 @@ import { CustomerRouteShell } from "./CustomerRouteShell";
 afterEach(() => cleanup());
 
 describe("customer route shell", () => {
-  it("exposes all 25 customer destinations and five mobile essentials on standalone pages", () => {
+  it("exposes all 28 customer destinations and five mobile essentials on standalone pages", () => {
     render(<CustomerRouteShell><div>محتوى صفحة العميل</div></CustomerRouteShell>);
 
     const sidebar = document.querySelector("aside.sf-side-nav");
     expect(sidebar).toHaveAttribute("aria-hidden", "true");
-    expect(sidebar?.querySelectorAll("a")).toHaveLength(25);
+    expect(sidebar?.querySelectorAll("a")).toHaveLength(28);
     for (const path of [
       "/",
       "/catalog",
@@ -28,6 +28,7 @@ describe("customer route shell", () => {
       "/shopping-lists",
       "/wishlist",
       "/compare",
+      "/barcode",
       "/orders",
       "/reservations",
       "/quotes",
@@ -41,8 +42,10 @@ describe("customer route shell", () => {
       "/company/contacts",
       "/addresses",
       "/my-devices",
+      "/offline",
       "/notifications",
       "/service-cases",
+      "/assistant",
       "/help",
       "/profile",
       "/account/password",
