@@ -96,6 +96,10 @@ describe("customer primary navigation", () => {
     expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
     expect(screen.getByRole("button", { name: /التسوق/ })).toHaveAttribute("aria-expanded", "true");
 
+    fireEvent.change(search, { target: { value: "/account/password" } });
+    expect(screen.getByRole("link", { name: "أمان الحساب وكلمة المرور" })).toHaveAttribute("href", "/account/password");
+    expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
+
     fireEvent.change(search, { target: { value: "لا توجد صفحة بهذا الاسم" } });
     expect(screen.getByRole("status")).toHaveTextContent("لا توجد نتائج مطابقة");
 
