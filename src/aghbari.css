@@ -187,6 +187,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
 .sf-header-links { display: flex; align-items: center; gap: 6px; margin-right: auto; }
 .sf-mobile-account-actions { display: none; }
+.sf-mobile-login-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--aghbari-border);
+  border-radius: 10px;
+  background: var(--aghbari-brand-soft);
+  color: var(--aghbari-brand);
+  font-size: 11px;
+  font-weight: 900;
+  text-decoration: none;
+}
 .sf-header-links button, .sf-discovery-links button { border: 0; background: transparent; color: var(--aghbari-text-muted); display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; white-space: nowrap; }
 .sf-header-links button:hover, .sf-discovery-links button:hover { color: var(--aghbari-brand); }
 .sf-header-links b { min-width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; color: var(--aghbari-brand); background: var(--aghbari-brand-soft); font-size: 9px; }
