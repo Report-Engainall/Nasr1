@@ -41,6 +41,7 @@ import { Login } from '@/components/Login';
 import { DashboardLoadError } from '@/components/DashboardLoadError';
 import { StorefrontPublicationReadiness } from '@/components/StorefrontPublicationReadiness';
 const AdminCategoryTree = lazy(async () => ({ default: (await import('@/components/AdminCategoryTree')).AdminCategoryTree }));
+const AdminProductBrandsWorkspace = lazy(async () => ({ default: (await import('@/components/AdminProductBrandsWorkspace')).AdminProductBrandsWorkspace }));
 const SystemHealthScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).SystemHealthScreen }));
 const ErrorLogScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).ErrorLogScreen }));
 const ArchitectureScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).ArchitectureScreen }));
@@ -115,6 +116,7 @@ const ADMIN_NAV_ICONS: Readonly<Record<View, IconType>> = {
   dashboard: LayoutDashboard,
   products: Box,
   categories: Tags,
+  brands: Tags,
   customers: Users,
   orders: ShoppingCart,
   pricing: SlidersHorizontal,
@@ -216,6 +218,12 @@ function AdminWorkspaceContent({
       return <Dashboard onNavigate={onNavigate} />;
     case "products":
       return <Products onNotice={onNotice} initialSearch={recordContext?.kind === "product" ? recordContext.query : undefined} />;
+    case "brands":
+      return (
+        <Suspense fallback={<section className="panel" role="status" style={{ padding: 16 }}>جار تحميل إدارة العلامات التجارية...</section>}>
+          <AdminProductBrandsWorkspace onNotice={onNotice} />
+        </Suspense>
+      );
     case "categories":
       return <AdminCategoryTree
         onNotice={onNotice}
