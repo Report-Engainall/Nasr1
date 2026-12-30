@@ -188,6 +188,14 @@ BEGIN
     NULL;
   END;
 
+  PERFORM pg_catalog.set_config('request.jwt.claim.sub','a2000000-0000-4000-8000-000000000002',false);
+  PERFORM pg_catalog.set_config('app.test_profile_id','a1000000-0000-4000-8000-000000000002',false);
+  v_result := public.save_admin_product_brand(NULL,'علامة المدير','Manager Brand');
+  IF v_result->'brand'->>'name' <> 'علامة المدير'
+     OR (v_result->>'created')::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'manager brand creation was not accepted';
+  END IF;
+
   PERFORM pg_catalog.set_config('request.jwt.claim.sub','a2000000-0000-4000-8000-000000000003',false);
   PERFORM pg_catalog.set_config('app.test_profile_id','a1000000-0000-4000-8000-000000000003',false);
   BEGIN
@@ -224,8 +232,8 @@ BEGIN
     NULL;
   END;
   v_result := public.list_admin_product_brands(true);
-  IF pg_catalog.jsonb_array_length(v_result->'brands') <> 1 THEN
-    RAISE EXCEPTION 'tenant A list exposed another organization brand';
+  IF pg_catalog.jsonb_array_length(v_result->'brands') <> 2 THEN
+    RAISE EXCEPTION 'tenant A list exposed another organization brand or omitted its own manager-created brand';
   END IF;
 
   BEGIN
@@ -260,7 +268,7 @@ BEGIN
   SELECT pg_catalog.count(*)::integer INTO v_audit_count
   FROM public.audit_logs
   WHERE entity_type = 'product_brand';
-  IF v_audit_count < 5 THEN
+  IF v_audit_count < 6 THEN
     RAISE EXCEPTION 'brand mutations were not recorded in the audit log';
   END IF;
 END
