@@ -100,6 +100,9 @@ describe("customer primary navigation", () => {
     expect(screen.getByRole("link", { name: "أمان الحساب وكلمة المرور" })).toHaveAttribute("href", "/account/password");
     expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
 
+    fireEvent.change(search, { target: { value: "امان" } });
+    expect(screen.getByRole("link", { name: "أمان الحساب وكلمة المرور" })).toHaveAttribute("href", "/account/password");
+
     fireEvent.change(search, { target: { value: "لا توجد صفحة بهذا الاسم" } });
     expect(screen.getByRole("status")).toHaveTextContent("لا توجد نتائج مطابقة");
 
