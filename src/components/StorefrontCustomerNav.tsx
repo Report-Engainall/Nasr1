@@ -154,7 +154,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
 
 export const CUSTOMER_SIDE_NAV_ITEMS: readonly SideNavItem[] = SIDE_NAV_SECTIONS.flatMap((section) => section.items);
 
-export function StorefrontSideNav({ open }: { open: boolean }) {
+export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavigate?: () => void }) {
   return (
     <aside className={`sf-side-nav${open ? ' open' : ''}`} aria-label="قائمة العميل الرئيسية" dir="rtl" aria-hidden={!open}>
       <div className="sf-side-nav-title">مساحة التاجر</div>
@@ -168,6 +168,7 @@ export function StorefrontSideNav({ open }: { open: boolean }) {
               className="sf-side-nav-item"
               activeOptions={{ exact: to === '/' }}
               activeProps={{ className: 'sf-side-nav-item active', 'aria-current': 'page' }}
+              onClick={onNavigate}
             >
               <Icon size={17} aria-hidden="true" />
               <span>{label}</span>
