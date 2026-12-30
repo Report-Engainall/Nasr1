@@ -22,7 +22,7 @@ const MOBILE_NAV_ITEMS = [
 ] as const;
 
 export function CustomerRouteShell({ children }: { children: ReactNode }) {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -73,7 +73,7 @@ export function CustomerRouteShell({ children }: { children: ReactNode }) {
       </header>
 
       <div className="customer-route-layout">
-        <StorefrontSideNav open={sidebarOpen} />
+        <StorefrontSideNav open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} />
         <div className="customer-route-content">{children}</div>
       </div>
 
