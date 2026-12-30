@@ -86,6 +86,25 @@ describe("customer primary navigation", () => {
     expect(navigation.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).not.toBeInTheDocument();
   });
 
+  it("searches customer destinations by Arabic labels and clears back to the active group", () => {
+    render(<StorefrontSideNav open />);
+    const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
+    const search = screen.getByRole("searchbox", { name: "ابحث عن صفحة أو خدمة" });
+
+    fireEvent.change(search, { target: { value: "مقارنة" } });
+    expect(screen.getByRole("link", { name: "مقارنة المنتجات" })).toHaveAttribute("href", "/compare");
+    expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /التسوق/ })).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.change(search, { target: { value: "لا توجد صفحة بهذا الاسم" } });
+    expect(screen.getByRole("status")).toHaveTextContent("لا توجد نتائج مطابقة");
+
+    fireEvent.click(screen.getByRole("button", { name: "مسح البحث" }));
+    expect(search).toHaveValue("");
+    expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: /التسوق/ })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("keeps the collapsed sidebar out of the accessibility tree", () => {
     const { container } = render(<StorefrontSideNav open={false} />);
     const sidebar = container.querySelector("aside.sf-side-nav");
