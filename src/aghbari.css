@@ -2583,3 +2583,62 @@ button.workspace-section-group__heading { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   .sf-side-nav-section-chevron { transition: none; }
 }
+
+/* Fast, accessible search for the grouped customer navigation. */
+.sf-side-nav-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  margin: 8px 6px 10px;
+  padding: 0 10px;
+  border: 1px solid #e0ebe8;
+  border-radius: 11px;
+  background: #f7faf9;
+  color: #55736f;
+}
+.sf-side-nav-search:focus-within {
+  border-color: #0d9488;
+  box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.10);
+}
+.sf-side-nav-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #173f3c;
+  font: inherit;
+  font-size: 12px;
+}
+.sf-side-nav-search input::placeholder { color: #829994; }
+.sf-side-nav-search button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 7px;
+  background: #e7f1ee;
+  color: #315e58;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sf-side-nav-search button:focus-visible {
+  outline: 2px solid #0d9488;
+  outline-offset: 2px;
+}
+.sf-side-nav-section-toggle:disabled {
+  opacity: 0.85;
+  cursor: default;
+}
+.sf-side-nav-empty {
+  margin: 8px 6px;
+  padding: 12px 10px;
+  border: 1px dashed #d5e4e0;
+  border-radius: 10px;
+  color: #6b8581;
+  font-size: 12px;
+  text-align: center;
+}
