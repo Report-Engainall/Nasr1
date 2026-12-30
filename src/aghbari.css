@@ -2642,3 +2642,9 @@ button.workspace-section-group__heading { cursor: pointer; }
   font-size: 12px;
   text-align: center;
 }
+.sf-side-nav-search-status {
+  margin: -3px 8px 9px;
+  color: #55736f;
+  font-size: 10px;
+  font-weight: 750;
+}
