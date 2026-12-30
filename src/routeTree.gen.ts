@@ -51,6 +51,7 @@ import { Route as AccountPasswordRouteImport } from './routes/account.password'
 import { Route as AdminAiRouteImport } from './routes/admin_.ai'
 import { Route as AdminArchitectureRouteImport } from './routes/admin_.architecture'
 import { Route as AdminAuditRouteImport } from './routes/admin_.audit'
+import { Route as AdminBrandsRouteImport } from './routes/admin_.brands'
 import { Route as AdminCategoriesRouteImport } from './routes/admin_.categories'
 import { Route as AdminCustomersRouteImport } from './routes/admin_.customers'
 import { Route as AdminDataRouteImport } from './routes/admin_.data'
@@ -301,6 +302,11 @@ const AdminAuditRoute = AdminAuditRouteImport.update({
   path: '/admin/audit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminBrandsRoute = AdminBrandsRouteImport.update({
+  id: '/admin_/brands',
+  path: '/admin/brands',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminCategoriesRoute = AdminCategoriesRouteImport.update({
   id: '/admin_/categories',
   path: '/admin/categories',
@@ -541,6 +547,7 @@ export interface FileRoutesByFullPath {
   '/admin/ai': typeof AdminAiRoute
   '/admin/architecture': typeof AdminArchitectureRoute
   '/admin/audit': typeof AdminAuditRoute
+  '/admin/brands': typeof AdminBrandsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/data': typeof AdminDataRoute
@@ -790,6 +797,7 @@ export interface FileRouteTypes {
     | '/admin/ai'
     | '/admin/architecture'
     | '/admin/audit'
+    | '/admin/brands'
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/data'
@@ -1035,6 +1043,7 @@ export interface RootRouteChildren {
   AdminAiRoute: typeof AdminAiRoute
   AdminArchitectureRoute: typeof AdminArchitectureRoute
   AdminAuditRoute: typeof AdminAuditRoute
+  AdminBrandsRoute: typeof AdminBrandsRoute
   AdminCategoriesRoute: typeof AdminCategoriesRoute
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminDataRoute: typeof AdminDataRoute
@@ -1366,6 +1375,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/audit'
       fullPath: '/admin/audit'
       preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin_/brands': {
+      id: '/admin_/brands'
+      path: '/admin/brands'
+      fullPath: '/admin/brands'
+      preLoaderRoute: typeof AdminBrandsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin_/categories': {
@@ -1724,6 +1740,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminAiRoute: AdminAiRoute,
   AdminArchitectureRoute: AdminArchitectureRoute,
   AdminAuditRoute: AdminAuditRoute,
+  AdminBrandsRoute: AdminBrandsRoute,
   AdminCategoriesRoute: AdminCategoriesRoute,
   AdminCustomersRoute: AdminCustomersRoute,
   AdminDataRoute: AdminDataRoute,
