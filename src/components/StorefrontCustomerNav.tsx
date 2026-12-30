@@ -10,6 +10,7 @@ import {
   readRecentlyViewedProducts,
 } from '@/lib/recently-viewed-products';
 import type { ProductWithInventory } from '@/lib/types';
+import { normalizeCustomerNavigationSearch } from '@/lib/customer-navigation-search';
 
 type BottomNavItem = { to: string; label: string; icon: LucideIcon };
 
@@ -170,14 +171,14 @@ export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavig
   )?.id ?? 'shopping';
   const [expandedSectionId, setExpandedSectionId] = useState<string | null>(activeSectionId);
   const [searchQuery, setSearchQuery] = useState('');
-  const normalizedQuery = searchQuery.trim().toLocaleLowerCase('ar-YE');
+  const normalizedQuery = normalizeCustomerNavigationSearch(searchQuery);
   const visibleSections = SIDE_NAV_SECTIONS
     .map((section) => ({
       ...section,
       items: normalizedQuery
         ? section.items.filter(({ label, to }) =>
-            label.toLocaleLowerCase('ar-YE').includes(normalizedQuery)
-            || to.toLocaleLowerCase('ar-YE').includes(normalizedQuery))
+            normalizeCustomerNavigationSearch(label).includes(normalizedQuery)
+            || normalizeCustomerNavigationSearch(to).includes(normalizedQuery))
         : section.items,
     }))
     .filter((section) => section.items.length > 0);
