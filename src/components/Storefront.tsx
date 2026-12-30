@@ -1197,7 +1197,7 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
           />
           <div className="sf-header-links">
             <StorefrontHeaderAccountActions customerAuthenticated={shouldShowCustomerHomeHub(user)} unreadCount={unreadNotificationCount} />
-            {!user && <Link to="/login" style={{ color: '#0b97a5', fontWeight: 800, fontSize: 12 }}>تسجيل الدخول</Link>}
+            {!user && <Link to="/login" style={{ color: '#0b97a5', fontWeight: 800, fontSize: 12 }}>دخول</Link>}
           </div>
           {shouldShowCustomerHomeHub(user) ? (
             <div className="sf-mobile-account-actions">
