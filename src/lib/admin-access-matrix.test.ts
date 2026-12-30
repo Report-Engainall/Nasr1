@@ -23,11 +23,11 @@ describe("admin access presentation contract", () => {
   it("assigns every admin page to exactly one navigation group", () => {
     const ids = ADMIN_NAV_GROUPS.flatMap((group) => [...group.views]);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toHaveLength(29);
+    expect(ids).toHaveLength(30);
     expect(ADMIN_NAV_GROUPS.find(({ id }) => id === 'catalog')?.views).toContain('categories');
-    expect(ADMIN_NAV_GROUPS.find(({ id }) => id === 'catalog')?.items).toEqual(ADMIN_NAV_ITEMS.filter(({ id }) => ['products', 'categories', 'pricing', 'offers'].includes(id)));
+    expect(ADMIN_NAV_GROUPS.find(({ id }) => id === 'catalog')?.items).toEqual(ADMIN_NAV_ITEMS.filter(({ id }) => ['products', 'brands', 'categories', 'pricing', 'offers'].includes(id)));
     expect(ADMIN_NAV_GROUPS).toHaveLength(7);
-    expect(ADMIN_NAV_ITEMS).toHaveLength(29);
+    expect(ADMIN_NAV_ITEMS).toHaveLength(30);
     expect(ADMIN_NAV_GROUPS.find(({ id }) => id === "finance")?.items).toEqual([
       { id: "finance", label: "الفواتير والتحصيل", path: "/admin/finance" },
     ]);
@@ -35,6 +35,7 @@ describe("admin access presentation contract", () => {
     expect(new Set(ADMIN_NAV_ITEMS.map(({ path }) => path)).size).toBe(ADMIN_NAV_ITEMS.length);
     expect(ADMIN_NAV_ITEMS.every(({ label, path }) => label.trim().length > 0 && path.startsWith('/admin'))).toBe(true);
     expect(ADMIN_NAV_PATHS.categories).toBe('/admin/categories');
+    expect(ADMIN_NAV_PATHS.brands).toBe('/admin/brands');
     expect(ADMIN_NAV_PATHS['system-health']).toBe('/admin/system-health');
     expect(ADMIN_NAV_PATHS['error-log']).toBe('/admin/error-log');
     expect(ADMIN_NAV_PATHS.architecture).toBe('/admin/architecture');
@@ -134,6 +135,16 @@ describe("admin access presentation contract", () => {
     expect(financeCase).toContain("<SupplierFinancialWorkspaceHub />");
     expect(financeCase).toContain('user.roles.includes("accountant")');
     expect(financeCase).toContain('role === "admin" || role === "manager" || role === "staff"');
+  });
+
+
+  it("restricts product brand management to active administration roles", () => {
+    expect(roleCanAccessView("admin", "brands")).toBe(true);
+    expect(roleCanAccessView("manager", "brands")).toBe(true);
+    for (const role of ["staff", "accountant", "customer_manager", "customer"]) {
+      expect(roleCanAccessView(role, "brands")).toBe(false);
+    }
+    expect(pageAccessReason("staff", "brands")).toContain("العلامات التجارية");
   });
 
   it("explains blocked pages and operations", () => {
