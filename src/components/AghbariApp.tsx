@@ -35,6 +35,7 @@ import { normalizePricingRuleTargetTier, PRICING_RULE_TARGET_OPTIONS } from '@/l
 import { findPotentialPricingRuleConflicts } from '@/lib/pricing-rule-conflicts';
 import { CUSTOMER_STATUS_LABELS, ORDER_STATUS_LABELS, type Category, type CreatePricingRuleInput, type Customer, type PricingRule, type ProductWithInventory } from '@/lib/types';
 import { useAuth } from '@/lib/auth';
+import { useAdminOrderAlerts } from '@/hooks/use-admin-order-alerts';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Login } from '@/components/Login';
 import { DashboardLoadError } from '@/components/DashboardLoadError';
@@ -580,7 +581,8 @@ function AppContent({ initialView = 'dashboard' }: { initialView?: View }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [orderDetailId, setOrderDetailId] = useState<string | null>(() => recordContext?.kind === "order" ? recordContext.id : null);
   const [navigationBlocked, setNavigationBlocked] = useState(false);
-  const showNotice = (message: string) => { setNotice(message); window.setTimeout(() => setNotice(null), 2800); };
+  const showNotice = useCallback((message: string) => { setNotice(message); window.setTimeout(() => setNotice(null), 2800); }, []);
+  useAdminOrderAlerts({ enabled: canOperateAdmin, userId: user?.id, onAlert: showNotice });
   useEffect(() => {
     try {
       recordContextStorage?.removeItem(LEGACY_ADMIN_RECORD_CONTEXT_KEY);
