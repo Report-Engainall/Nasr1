@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  Award, Bell, CalendarClock, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
+  Award, Barcode, Bell, CalendarClock, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, MessageCircle, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, WifiOff, KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -120,6 +120,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
       { to: '/shopping-lists', label: 'قوائم الشراء', icon: ListChecks },
       { to: '/wishlist', label: 'المفضلة', icon: FolderOpen },
       { to: '/compare', label: 'مقارنة المنتجات', icon: GitCompareArrows },
+      { to: '/barcode', label: 'ماسح الباركود', icon: Barcode },
     ],
   },
   {
@@ -143,8 +144,10 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
       { to: '/company/contacts', label: 'جهات اتصال الشركة', icon: Users },
       { to: '/addresses', label: 'عناوين التوصيل', icon: MapPin },
       { to: '/my-devices', label: 'أجهزتي وجلساتي', icon: Smartphone },
+      { to: '/offline', label: 'استخدام دون اتصال', icon: WifiOff },
       { to: '/notifications', label: 'التنبيهات', icon: Bell },
       { to: '/service-cases', label: 'خدمة العملاء', icon: Headphones },
+      { to: '/assistant', label: 'المساعد الذكي', icon: MessageCircle },
       { to: '/help', label: 'مركز المساعدة', icon: Headphones },
       { to: '/profile', label: 'حسابي وإعداداتي', icon: UserRound },
       { to: '/account/password', label: 'أمان الحساب وكلمة المرور', icon: KeyRound },
