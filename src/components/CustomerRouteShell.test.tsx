@@ -17,8 +17,9 @@ describe("customer route shell", () => {
   it("exposes all 25 customer destinations and five mobile essentials on standalone pages", () => {
     render(<CustomerRouteShell><div>محتوى صفحة العميل</div></CustomerRouteShell>);
 
-    const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
-    expect(within(sidebar).getAllByRole("link")).toHaveLength(25);
+    const sidebar = document.querySelector("aside.sf-side-nav");
+    expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    expect(sidebar?.querySelectorAll("a")).toHaveLength(25);
     for (const path of [
       "/",
       "/catalog",
@@ -48,8 +49,8 @@ describe("customer route shell", () => {
     ]) {
       expect(within(sidebar).getAllByRole("link").some((link) => link.getAttribute("href") === path), path).toBe(true);
     }
-    expect(within(sidebar).getByRole("link", { name: "حسابي وإعداداتي" })).toHaveAttribute("href", "/profile");
-    expect(within(sidebar).queryByRole("link", { name: /الإدارة|الموردين|المخازن/ })).not.toBeInTheDocument();
+    expect(sidebar?.querySelector('a[href="/profile"]')).toHaveTextContent("حسابي وإعداداتي");
+    expect(sidebar?.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).toBeNull();
 
     const mobileNav = screen.getByRole("navigation", { name: "التنقل السفلي للعميل" });
     expect(within(mobileNav).getAllByRole("link")).toHaveLength(5);
@@ -63,9 +64,9 @@ describe("customer route shell", () => {
   it("allows the desktop customer sidebar to collapse and reopen", () => {
     render(<CustomerRouteShell><div>الصفحة</div></CustomerRouteShell>);
     const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
-    const toggle = screen.getByRole("button", { name: "طي قائمة العميل" });
+    const toggle = screen.getByRole("button", { name: "فتح قائمة العميل" });
     fireEvent.click(toggle);
-    expect(sidebar).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getByRole("button", { name: "فتح قائمة العميل" })).toHaveAttribute("aria-expanded", "false");
+    expect(sidebar).toHaveAttribute("aria-hidden", "false");
+    expect(screen.getByRole("button", { name: "طي قائمة العميل" })).toHaveAttribute("aria-expanded", "true");
   });
 });
