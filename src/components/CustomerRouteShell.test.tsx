@@ -47,7 +47,7 @@ describe("customer route shell", () => {
       "/profile",
       "/account/password",
     ]) {
-      expect(within(sidebar).getAllByRole("link").some((link) => link.getAttribute("href") === path), path).toBe(true);
+      expect(sidebar?.querySelector(`a[href="${path}"]`), path).not.toBeNull();
     }
     expect(sidebar?.querySelector('a[href="/profile"]')).toHaveTextContent("حسابي وإعداداتي");
     expect(sidebar?.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).toBeNull();
@@ -61,12 +61,16 @@ describe("customer route shell", () => {
     expect(screen.getByText("محتوى صفحة العميل")).toBeInTheDocument();
   });
 
-  it("allows the desktop customer sidebar to collapse and reopen", () => {
+  it("opens the extended customer menu only when requested and closes it after navigation", () => {
     render(<CustomerRouteShell><div>الصفحة</div></CustomerRouteShell>);
-    const sidebar = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
+    const sidebar = document.querySelector("aside.sf-side-nav");
     const toggle = screen.getByRole("button", { name: "فتح قائمة العميل" });
+    expect(sidebar).toHaveAttribute("aria-hidden", "true");
     fireEvent.click(toggle);
     expect(sidebar).toHaveAttribute("aria-hidden", "false");
     expect(screen.getByRole("button", { name: "طي قائمة العميل" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(sidebar!.querySelector('a[href="/invoices"]')!);
+    expect(sidebar).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByRole("button", { name: "فتح قائمة العميل" })).toHaveAttribute("aria-expanded", "false");
   });
 });
