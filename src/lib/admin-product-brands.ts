@@ -17,6 +17,8 @@ export type SaveAdminProductBrandInput = {
   nameEn: string | null;
 };
 
+export type AdminProductBrandMutation = Pick<AdminProductBrand, "id" | "name" | "name_en" | "is_active">;
+
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? value as Record<string, unknown>
@@ -28,6 +30,23 @@ function nonNegativeInteger(value: unknown, field: string): number {
     throw new Error("تعذر قراءة بيانات العلامات التجارية: قيمة " + field + " غير صالحة.");
   }
   return value;
+}
+
+function readBrandMutation(value: unknown): AdminProductBrandMutation {
+  const row = record(value);
+  if (!row ||
+      typeof row.id !== "string" || !row.id.trim() ||
+      typeof row.name !== "string" || !row.name.trim() ||
+      (row.name_en !== null && typeof row.name_en !== "string") ||
+      typeof row.is_active !== "boolean") {
+    throw new Error("لم يؤكد الخادم هوية العلامة التجارية وحالتها بعد الحفظ.");
+  }
+  return {
+    id: row.id,
+    name: row.name,
+    name_en: typeof row.name_en === "string" ? row.name_en : null,
+    is_active: row.is_active,
+  };
 }
 
 function readBrand(value: unknown): AdminProductBrand {
@@ -79,7 +98,7 @@ export async function fetchAdminProductBrands(): Promise<AdminProductBrand[]> {
   return result.brands.map(readBrand);
 }
 
-export async function saveAdminProductBrand(input: SaveAdminProductBrandInput): Promise<AdminProductBrand> {
+export async function saveAdminProductBrand(input: SaveAdminProductBrandInput): Promise<AdminProductBrandMutation> {
   const { data, error } = await supabase.rpc("save_admin_product_brand", {
     p_brand_id: input.id,
     p_name: input.name,
@@ -88,13 +107,13 @@ export async function saveAdminProductBrand(input: SaveAdminProductBrandInput): 
   if (error) throwRpcError(error);
   const result = record(data);
   if (!result) throw new Error("لم يؤكد الخادم حفظ العلامة التجارية.");
-  return readBrand(result.brand);
+  return readBrandMutation(result.brand);
 }
 
 export async function setAdminProductBrandActive(
   brandId: string,
   isActive: boolean,
-): Promise<AdminProductBrand> {
+): Promise<AdminProductBrandMutation> {
   const { data, error } = await supabase.rpc("set_admin_product_brand_active", {
     p_brand_id: brandId,
     p_is_active: isActive,
@@ -102,5 +121,5 @@ export async function setAdminProductBrandActive(
   if (error) throwRpcError(error);
   const result = record(data);
   if (!result) throw new Error("لم يؤكد الخادم تغيير حالة العلامة التجارية.");
-  return readBrand(result.brand);
+  return readBrandMutation(result.brand);
 }
