@@ -630,6 +630,7 @@ export interface FileRoutesByTo {
   '/admin/ai': typeof AdminAiRoute
   '/admin/architecture': typeof AdminArchitectureRoute
   '/admin/audit': typeof AdminAuditRoute
+  '/admin/brands': typeof AdminBrandsRoute
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/data': typeof AdminDataRoute
@@ -714,6 +715,7 @@ export interface FileRoutesById {
   '/admin_/ai': typeof AdminAiRoute
   '/admin_/architecture': typeof AdminArchitectureRoute
   '/admin_/audit': typeof AdminAuditRoute
+  '/admin_/brands': typeof AdminBrandsRoute
   '/admin_/categories': typeof AdminCategoriesRoute
   '/admin_/customers': typeof AdminCustomersRoute
   '/admin_/data': typeof AdminDataRoute
@@ -878,6 +880,7 @@ export interface FileRouteTypes {
     | '/admin/ai'
     | '/admin/architecture'
     | '/admin/audit'
+    | '/admin/brands'
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/data'
@@ -959,6 +962,7 @@ export interface FileRouteTypes {
     | '/admin_/ai'
     | '/admin_/architecture'
     | '/admin_/audit'
+    | '/admin_/brands'
     | '/admin_/categories'
     | '/admin_/customers'
     | '/admin_/data'
