@@ -41,6 +41,8 @@
     "src/components/AdminSuppliersWorkspace.tsx",
     "src/components/AdminDevicesWorkspace.test.tsx",
     "src/components/AdminDevicesWorkspace.tsx",
+    "src/components/CustomerDeviceChangeRequests.test.tsx",
+    "src/components/CustomerDeviceChangeRequests.tsx",
     "src/components/AghbariApp.tsx",
     "src/components/BulkProductImageUploader.tsx",
     "src/components/CashExpenseCommitmentWorkspace.test.tsx",
