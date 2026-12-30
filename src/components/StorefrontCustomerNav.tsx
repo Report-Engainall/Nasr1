@@ -182,6 +182,7 @@ export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavig
         : section.items,
     }))
     .filter((section) => section.items.length > 0);
+  const visibleItemCount = visibleSections.reduce((total, section) => total + section.items.length, 0);
 
   useEffect(() => {
     setExpandedSectionId(activeSectionId);
@@ -206,6 +207,11 @@ export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavig
           </button>
         ) : null}
       </label>
+      {normalizedQuery && visibleItemCount > 0 ? (
+        <p className="sf-side-nav-search-status" role="status" aria-live="polite" aria-atomic="true">
+          {visibleItemCount.toLocaleString('ar-YE')} نتيجة مطابقة
+        </p>
+      ) : null}
       {visibleSections.length === 0 ? (
         <p className="sf-side-nav-empty" role="status">لا توجد نتائج مطابقة</p>
       ) : visibleSections.map((section) => {
