@@ -2396,21 +2396,21 @@ button.workspace-section-group__heading { cursor: pointer; }
 .sf-side-nav-item.active { background: rgba(13, 148, 136, 0.12); color: #0d9488; }
 
 .sf-side-nav-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 34px;
-    height: 34px;
-    border-radius: 10px;
-    border: 1px solid rgba(15, 76, 74, 0.16);
-    background: #ffffff;
-    color: #0f4c4a;
-    cursor: pointer;
-    flex: 0 0 34px;
-    transition: background-color 0.15s ease;
-  }
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 1px solid rgba(15, 76, 74, 0.16);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #0f4c4a;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
 .sf-side-nav-toggle:hover { background: rgba(15, 76, 74, 0.06); }
-  .sf-side-nav-toggle[aria-pressed='false'] { background: rgba(15, 76, 74, 0.08); }
+.sf-side-nav-toggle[aria-pressed='false'] { background: rgba(15, 76, 74, 0.08); }
 
 .sf-bottom-nav { display: none; }
 
