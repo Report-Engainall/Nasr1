@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Archive, Check, Edit3, Plus, RefreshCw, Search, Tags, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import {
@@ -16,6 +16,13 @@ export function AdminProductBrandsWorkspace({ onNotice }: Props) {
   const { user } = useAuth();
   const canManage = Boolean(user?.roles.some((role) => role === "admin" || role === "manager"));
   const [brands, setBrands] = useState<AdminProductBrand[]>([]);
+  const currentIdentityKey = JSON.stringify({
+    userId: user?.id ?? null,
+    profileId: user?.profileId ?? null,
+    roles: [...(user?.roles ?? [])].sort(),
+  });
+  const identityKeyRef = useRef(currentIdentityKey);
+  identityKeyRef.current = currentIdentityKey;
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -30,25 +37,40 @@ export function AdminProductBrandsWorkspace({ onNotice }: Props) {
 
   async function loadBrands(showRefresh = false) {
     if (!canManage) return;
+    const requestedIdentity = currentIdentityKey;
     setError("");
     if (showRefresh) setRefreshing(true);
     else setLoading(true);
     try {
       const rows = await fetchAdminProductBrands();
-      setBrands(rows);
+      if (identityKeyRef.current === requestedIdentity) setBrands(rows);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "تعذر تحميل العلامات التجارية.");
+      if (identityKeyRef.current === requestedIdentity) {
+        setError(cause instanceof Error ? cause.message : "تعذر تحميل العلامات التجارية.");
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (identityKeyRef.current === requestedIdentity) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }
 
   useEffect(() => {
-    if (canManage) void loadBrands();
-    // The workspace is scoped to the authenticated role and tenant context.
+    setBrands([]);
+    setError("");
+    setNotice("");
+    setQuery("");
+    setStatusFilter("all");
+    if (!canManage) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+    void loadBrands();
+    // Requests are guarded by the identity key before state is committed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canManage, user?.id, user?.profileId, user?.roles.join("|")]);
+  }, [canManage, currentIdentityKey]);
 
   const filteredBrands = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase("ar-YE");
