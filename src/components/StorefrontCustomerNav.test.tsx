@@ -95,6 +95,7 @@ describe("customer primary navigation", () => {
     expect(screen.getByRole("link", { name: "مقارنة المنتجات" })).toHaveAttribute("href", "/compare");
     expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
     expect(screen.getByRole("button", { name: /التسوق/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(/نتيجة مطابقة/);
 
     fireEvent.change(search, { target: { value: "/account/password" } });
     expect(screen.getByRole("link", { name: "أمان الحساب وكلمة المرور" })).toHaveAttribute("href", "/account/password");
