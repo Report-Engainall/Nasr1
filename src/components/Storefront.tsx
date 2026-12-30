@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, Minus, Plus, ShoppingCart, Trash2,
-  Package, Phone, MapPin, Mail, Check, ChevronLeft, Menu, ClipboardList, Printer,
-  Heart, GitCompare, ArrowRight, SlidersHorizontal, CreditCard, FolderOpen,
+  Package, Phone, MapPin, Mail, Check, ChevronLeft, ClipboardList, Printer,
+  Heart, GitCompare, ArrowRight, CreditCard, FolderOpen,
 } from 'lucide-react';
 import { fetchProducts, fetchCategories, fetchStorefrontPromotions, fetchSettingsMap, fetchStorefrontAnnouncements } from '@/lib/api';
 import { fetchStorefrontCatalogPage, type StorefrontCatalogPage } from '@/lib/storefront-catalog';
@@ -54,7 +54,6 @@ import { StorefrontPredictiveSearch } from '@/components/StorefrontPredictiveSea
 import { StorefrontMobileSearch } from '@/components/StorefrontMobileSearch';
 import { useAuth } from '@/lib/auth';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { FileText } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { fetchCustomerAddresses, type CustomerAddress } from '@/lib/customer-addresses';
 import { isCustomerCheckoutAddressAllowed, persistCustomerCheckoutAddressId, readPendingCheckoutAddressId, restoreCustomerCheckoutAddressId } from '@/lib/customer-checkout-address-state';
