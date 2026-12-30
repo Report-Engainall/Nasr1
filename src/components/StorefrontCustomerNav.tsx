@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import {
-  Award, Bell, CalendarClock, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, Package, PackageCheck, RotateCcw, RefreshCw, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, KeyRound,
+  Award, Barcode, Bell, CalendarClock, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, MessageCircle, Package, PackageCheck, RotateCcw, RefreshCw, Search, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, WifiOff, KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -115,11 +115,13 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
     items: [
       { to: '/', label: 'الرئيسية', icon: Home },
       { to: '/catalog', label: 'المتجر والكتالوج', icon: ShoppingBag },
+      { to: '/search/advanced', label: 'البحث المتقدم', icon: Search },
       { to: '/offers', label: 'العروض التجارية', icon: Package },
       { to: '/reorder', label: 'إعادة الطلب', icon: RefreshCw },
       { to: '/shopping-lists', label: 'قوائم الشراء', icon: ListChecks },
       { to: '/wishlist', label: 'المفضلة', icon: FolderOpen },
       { to: '/compare', label: 'مقارنة المنتجات', icon: GitCompareArrows },
+      { to: '/barcode', label: 'ماسح الباركود', icon: Barcode },
     ],
   },
   {
@@ -143,8 +145,10 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
       { to: '/company/contacts', label: 'جهات اتصال الشركة', icon: Users },
       { to: '/addresses', label: 'عناوين التوصيل', icon: MapPin },
       { to: '/my-devices', label: 'أجهزتي وجلساتي', icon: Smartphone },
+      { to: '/offline', label: 'استخدام دون اتصال', icon: WifiOff },
       { to: '/notifications', label: 'التنبيهات', icon: Bell },
       { to: '/service-cases', label: 'خدمة العملاء', icon: Headphones },
+      { to: '/assistant', label: 'المساعد الذكي', icon: MessageCircle },
       { to: '/help', label: 'مركز المساعدة', icon: Headphones },
       { to: '/profile', label: 'حسابي وإعداداتي', icon: UserRound },
       { to: '/account/password', label: 'أمان الحساب وكلمة المرور', icon: KeyRound },
@@ -154,7 +158,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
 
 export const CUSTOMER_SIDE_NAV_ITEMS: readonly SideNavItem[] = SIDE_NAV_SECTIONS.flatMap((section) => section.items);
 
-export function StorefrontSideNav({ open }: { open: boolean }) {
+export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavigate?: () => void }) {
   return (
     <aside className={`sf-side-nav${open ? ' open' : ''}`} aria-label="قائمة العميل الرئيسية" dir="rtl" aria-hidden={!open}>
       <div className="sf-side-nav-title">مساحة التاجر</div>
@@ -168,6 +172,7 @@ export function StorefrontSideNav({ open }: { open: boolean }) {
               className="sf-side-nav-item"
               activeOptions={{ exact: to === '/' }}
               activeProps={{ className: 'sf-side-nav-item active', 'aria-current': 'page' }}
+              onClick={onNavigate}
             >
               <Icon size={17} aria-hidden="true" />
               <span>{label}</span>

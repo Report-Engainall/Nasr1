@@ -58,7 +58,7 @@
 }
 
 .customer-route-menu-toggle {
-  display: none;
+  display: inline-flex;
   width: 35px;
   height: 35px;
   align-items: center;
@@ -88,12 +88,20 @@
 
 .customer-route-mobile-nav { display: none; }
 
-@media (min-width: 1024px) {
-  .customer-route-menu-toggle { display: inline-flex; }
-}
-
 @media (max-width: 1023px) {
   .customer-route-layout .sf-side-nav { display: none !important; }
+  .customer-route-layout > .sf-side-nav.open {
+    position: fixed;
+    inset-inline: 10px;
+    top: 70px;
+    z-index: 85;
+    display: flex !important;
+    width: auto;
+    max-height: calc(100dvh - 145px);
+    margin: 0;
+    overflow-y: auto;
+    box-shadow: 0 18px 46px rgba(15, 46, 45, 0.22);
+  }
   .customer-route-header { min-height: 60px; padding: 8px 12px; }
   .customer-route-header__actions { gap: 3px; }
   .customer-route-header__actions a { padding: 7px; }
