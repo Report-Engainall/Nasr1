@@ -1203,6 +1203,10 @@ function StorefrontSession({ onExit, initialView = 'shop', initialProductId, ini
             <div className="sf-mobile-account-actions">
               <StorefrontHeaderAccountActions customerAuthenticated compact unreadCount={unreadNotificationCount} />
             </div>
+          ) : !user ? (
+            <div className="sf-mobile-account-actions">
+              <Link to="/login" className="sf-mobile-login-link">دخول</Link>
+            </div>
           ) : null}
           <button className="sf-cart-btn" onClick={() => window.location.assign('/cart')}><ShoppingCart size={20} /> {cartCount > 0 && <b>{cartCount}</b>}</button>
         </div>
