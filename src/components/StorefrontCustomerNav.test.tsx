@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 
@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
     activeProps?: Record<string, unknown>;
     [key: string]: unknown;
   }) => <a href={to} {...props} {...(activeProps ?? {})}>{children}</a>,
+  useLocation: () => ({ pathname: "/catalog" }),
 }));
 
 import { CUSTOMER_SIDE_NAV_ITEMS, StorefrontBottomNav, StorefrontHeaderAccountActions, StorefrontSideNav } from "./StorefrontCustomerNav";
@@ -21,8 +22,28 @@ describe("customer primary navigation", () => {
   it("exposes all 29 customer destinations without staff workspaces", () => {
     render(<StorefrontSideNav open />);
     const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
-    const links = within(navigation).getAllByRole("link");
     expect(CUSTOMER_SIDE_NAV_ITEMS).toHaveLength(29);
+    const observedLinks = new Map<string, HTMLElement>();
+    const groups = [
+      { label: "التسوق", count: 9 },
+      { label: "الطلبات والمالية", count: 9 },
+      { label: "المنشأة والخدمات", count: 11 },
+    ] as const;
+
+    for (const group of groups) {
+      const toggle = within(navigation).getByRole("button", { name: new RegExp(group.label) });
+      if (toggle.getAttribute("aria-expanded") !== "true") fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      const panelId = toggle.getAttribute("aria-controls");
+      expect(panelId).toBeTruthy();
+      const panel = navigation.querySelector(`#${panelId}`);
+      expect(panel).not.toHaveAttribute("hidden");
+      const groupLinks = within(panel as HTMLElement).getAllByRole("link");
+      expect(groupLinks).toHaveLength(group.count);
+      for (const link of groupLinks) observedLinks.set(link.getAttribute("href") ?? "", link);
+    }
+
+    const links = [...observedLinks.values()];
     expect(links).toHaveLength(29);
 
     const expected = [
@@ -63,6 +84,33 @@ describe("customer primary navigation", () => {
       expect(link).toHaveTextContent(label);
     }
     expect(navigation.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).not.toBeInTheDocument();
+  });
+
+  it("searches customer destinations by Arabic labels and clears back to the active group", () => {
+    render(<StorefrontSideNav open />);
+    const navigation = screen.getByRole("complementary", { name: "قائمة العميل الرئيسية" });
+    const search = screen.getByRole("searchbox", { name: "ابحث عن صفحة أو خدمة" });
+
+    fireEvent.change(search, { target: { value: "مقارنة" } });
+    expect(screen.getByRole("link", { name: "مقارنة المنتجات" })).toHaveAttribute("href", "/compare");
+    expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: /التسوق/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("status")).toHaveTextContent(/نتيجة مطابقة/);
+
+    fireEvent.change(search, { target: { value: "/account/password" } });
+    expect(screen.getByRole("link", { name: "أمان الحساب وكلمة المرور" })).toHaveAttribute("href", "/account/password");
+    expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(1);
+
+    fireEvent.change(search, { target: { value: "امان" } });
+    expect(screen.getByRole("link", { name: "أمان الحساب وكلمة المرور" })).toHaveAttribute("href", "/account/password");
+
+    fireEvent.change(search, { target: { value: "لا توجد صفحة بهذا الاسم" } });
+    expect(screen.getByRole("status")).toHaveTextContent("لا توجد نتائج مطابقة");
+
+    fireEvent.click(screen.getByRole("button", { name: "مسح البحث" }));
+    expect(search).toHaveValue("");
+    expect(navigation.querySelectorAll(".sf-side-nav-section")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: /التسوق/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("keeps the collapsed sidebar out of the accessibility tree", () => {
