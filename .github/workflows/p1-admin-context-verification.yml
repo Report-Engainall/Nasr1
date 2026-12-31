@@ -68,6 +68,8 @@ on:
       - "src/components/Storefront.tsx"
       - "src/components/StorefrontCustomerNav.tsx"
       - "src/components/StorefrontCustomerNav.test.tsx"
+      - "src/components/CustomerNetworkStatusBanner.tsx"
+      - "src/components/CustomerNetworkStatusBanner.test.tsx"
       - "src/components/StorefrontCustomerHub.tsx"
       - "src/components/StorefrontCustomerHub.test.tsx"
       - "src/lib/customer-route-shell.ts"
