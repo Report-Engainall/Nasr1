@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProductWithInventory, Promotion } from "@/lib/types";
 import {
   selectCampaignCustomerProducts,
@@ -78,6 +78,42 @@ describe("selectLatestCustomerProducts", () => {
 });
 
 describe("selectCampaignCustomerProducts", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Calendar-date campaigns stay visible through the final date; timestamp ends remain exact.
+  it("keeps date-only campaigns active through the full end date", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
+
+    const result = selectCampaignCustomerProducts([
+      product("campaign-item"),
+      product("category-item", { category_id: "category-in-campaign" }),
+      product("unrelated-item"),
+    ], [activePromotion]);
+
+    expect(result.map((item) => item.id)).toEqual(["campaign-item", "category-item"]);
+  });
+
+  it("expires a date-only campaign at the start of the following day", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
+
+    expect(selectCampaignCustomerProducts([product("campaign-item")], [activePromotion])).toEqual([]);
+  });
+
+  it("keeps timestamp end dates precise instead of extending them to the next day", () => {
+    vi.useFakeTimers();
+    const timedPromotion = { ...activePromotion, end_date: "2026-12-31T12:00:00.000Z" };
+    vi.setSystemTime(new Date("2026-12-31T11:59:59.999Z"));
+    expect(selectCampaignCustomerProducts([product("campaign-item")], [timedPromotion]).map((item) => item.id))
+      .toEqual(["campaign-item"]);
+
+    vi.setSystemTime(new Date("2026-12-31T12:00:00.001Z"));
+    expect(selectCampaignCustomerProducts([product("campaign-item")], [timedPromotion])).toEqual([]);
+  });
+
   it("selects only current server-published campaign product/category scope", () => {
     const result = selectCampaignCustomerProducts([
       product("campaign-item"),

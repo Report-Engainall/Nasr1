@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
 import {
-  Award, Barcode, Bell, CalendarClock, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, MessageCircle, Package, PackageCheck, RotateCcw, RefreshCw, Search, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, WifiOff, KeyRound,
+  Award, Barcode, Bell, CalendarClock, ChevronDown, ClipboardList, CreditCard, FileText, FolderOpen, GitCompareArrows, Headphones, Home, ListChecks, MapPin, MessageCircle, Package, PackageCheck, RotateCcw, RefreshCw, Search, ShoppingBag, ShoppingCart, Smartphone, Users, UserRound, Wallet, WifiOff, KeyRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -10,6 +10,7 @@ import {
   readRecentlyViewedProducts,
 } from '@/lib/recently-viewed-products';
 import type { ProductWithInventory } from '@/lib/types';
+import { normalizeCustomerNavigationSearch } from '@/lib/customer-navigation-search';
 
 type BottomNavItem = { to: string; label: string; icon: LucideIcon };
 
@@ -109,8 +110,9 @@ export function StorefrontHeaderAccountActions({
 
 type SideNavItem = { to: string; label: string; icon: LucideIcon };
 
-const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[] }[] = [
+const SIDE_NAV_SECTIONS: readonly { id: string; title: string; items: readonly SideNavItem[] }[] = [
   {
+    id: 'shopping',
     title: 'التسوق',
     items: [
       { to: '/', label: 'الرئيسية', icon: Home },
@@ -125,6 +127,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
     ],
   },
   {
+    id: 'orders',
     title: 'الطلبات والمالية',
     items: [
       { to: '/orders', label: 'طلباتي', icon: PackageCheck },
@@ -139,6 +142,7 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
     ],
   },
   {
+    id: 'workspace',
     title: 'المنشأة والخدمات',
     items: [
       { to: '/company/members', label: 'أعضاء وفروع المنشأة', icon: Users },
@@ -159,27 +163,94 @@ const SIDE_NAV_SECTIONS: readonly { title: string; items: readonly SideNavItem[]
 export const CUSTOMER_SIDE_NAV_ITEMS: readonly SideNavItem[] = SIDE_NAV_SECTIONS.flatMap((section) => section.items);
 
 export function StorefrontSideNav({ open, onNavigate }: { open: boolean; onNavigate?: () => void }) {
+  const { pathname } = useLocation();
+  const activeSectionId = SIDE_NAV_SECTIONS.find((section) =>
+    section.items.some(({ to }) => to === '/'
+      ? pathname === '/'
+      : pathname === to || pathname.startsWith(`${to}/`))
+  )?.id ?? 'shopping';
+  const [expandedSectionId, setExpandedSectionId] = useState<string | null>(activeSectionId);
+  const [searchQuery, setSearchQuery] = useState('');
+  const normalizedQuery = normalizeCustomerNavigationSearch(searchQuery);
+  const visibleSections = SIDE_NAV_SECTIONS
+    .map((section) => ({
+      ...section,
+      items: normalizedQuery
+        ? section.items.filter(({ label, to }) =>
+            normalizeCustomerNavigationSearch(label).includes(normalizedQuery)
+            || normalizeCustomerNavigationSearch(to).includes(normalizedQuery))
+        : section.items,
+    }))
+    .filter((section) => section.items.length > 0);
+  const visibleItemCount = visibleSections.reduce((total, section) => total + section.items.length, 0);
+
+  useEffect(() => {
+    setExpandedSectionId(activeSectionId);
+  }, [activeSectionId]);
+
   return (
     <aside className={`sf-side-nav${open ? ' open' : ''}`} aria-label="قائمة العميل الرئيسية" dir="rtl" aria-hidden={!open}>
       <div className="sf-side-nav-title">مساحة التاجر</div>
-      {SIDE_NAV_SECTIONS.map((section) => (
-        <section key={section.title} aria-label={section.title}>
-          <h3 className="sf-side-nav-title">{section.title}</h3>
-          {section.items.map(({ to, label, icon: Icon }) => (
-            <Link
-              key={`${section.title}-${to}`}
-              to={to as never}
-              className="sf-side-nav-item"
-              activeOptions={{ exact: to === '/' }}
-              activeProps={{ className: 'sf-side-nav-item active', 'aria-current': 'page' }}
-              onClick={onNavigate}
+      <label className="sf-side-nav-search">
+        <Search size={16} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="ابحث عن صفحة أو خدمة"
+          placeholder="ابحث عن خدمة أو صفحة..."
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.currentTarget.value)}
+          dir="rtl"
+        />
+        {searchQuery ? (
+          <button type="button" aria-label="مسح البحث" onClick={() => setSearchQuery('')}>
+            مسح
+          </button>
+        ) : null}
+      </label>
+      {normalizedQuery && visibleItemCount > 0 ? (
+        <p className="sf-side-nav-search-status" role="status" aria-live="polite" aria-atomic="true">
+          {visibleItemCount.toLocaleString('ar-YE')} نتيجة مطابقة
+        </p>
+      ) : null}
+      {visibleSections.length === 0 ? (
+        <p className="sf-side-nav-empty" role="status">لا توجد نتائج مطابقة</p>
+      ) : visibleSections.map((section) => {
+        const expanded = Boolean(normalizedQuery) || expandedSectionId === section.id;
+        const panelId = `sf-customer-nav-${section.id}`;
+        return (
+          <section key={section.id} className="sf-side-nav-section" aria-label={section.title}>
+            <button
+              type="button"
+              className="sf-side-nav-section-toggle"
+              aria-expanded={expanded}
+              aria-controls={panelId}
+              disabled={Boolean(normalizedQuery)}
+              onClick={() => setExpandedSectionId((current) => current === section.id ? null : section.id)}
             >
-              <Icon size={17} aria-hidden="true" />
-              <span>{label}</span>
-            </Link>
-          ))}
-        </section>
-      ))}
+              <span>{section.title}</span>
+              <span className="sf-side-nav-section-count" aria-label={`${section.items.length} وجهة`}>
+                {section.items.length.toLocaleString('ar-YE')}
+              </span>
+              <ChevronDown size={16} className="sf-side-nav-section-chevron" aria-hidden="true" />
+            </button>
+            <div id={panelId} className="sf-side-nav-section-items" hidden={!expanded}>
+              {section.items.map(({ to, label, icon: Icon }) => (
+                <Link
+                  key={`${section.id}-${to}`}
+                  to={to as never}
+                  className="sf-side-nav-item"
+                  activeOptions={{ exact: to === '/' }}
+                  activeProps={{ className: 'sf-side-nav-item active', 'aria-current': 'page' }}
+                  onClick={onNavigate}
+                >
+                  <Icon size={17} aria-hidden="true" />
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        );
+      })}
     </aside>
   );
 }

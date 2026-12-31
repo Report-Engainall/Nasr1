@@ -7,6 +7,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ to, children, ...props }: { to: string; children: ReactNode; [key: string]: unknown }) => (
     <a href={to} {...props}>{children}</a>
   ),
+  useLocation: () => ({ pathname: "/orders" }),
 }));
 
 import { CustomerRouteShell } from "./CustomerRouteShell";

@@ -66,8 +66,14 @@ export function selectCampaignCustomerProducts(
   const scopedIds = new Set<string>();
   for (const promo of promotions) {
     if (!promo?.is_active) continue;
-    if (Number.isNaN(Date.parse(promo.start_date)) || Number.isNaN(Date.parse(promo.end_date))) continue;
-    if (Date.parse(promo.start_date) > now || Date.parse(promo.end_date) < now) continue;
+    const startTime = Date.parse(promo.start_date);
+    const endTime = Date.parse(promo.end_date);
+    if (Number.isNaN(startTime) || Number.isNaN(endTime)) continue;
+    // Promotion date columns are date-only values. Treat end_date as inclusive
+    // through the full calendar day, not as midnight at its start.
+    const dateOnlyEnd = /^\d{4}-\d{2}-\d{2}$/.test(promo.end_date);
+    const endBoundary = dateOnlyEnd ? endTime + 24 * 60 * 60 * 1000 : endTime;
+    if (startTime > now || (dateOnlyEnd ? endBoundary <= now : endTime < now)) continue;
     for (const id of promo.product_ids ?? []) scopedIds.add(id);
     for (const id of promo.category_ids ?? []) scopedIds.add(`category:${id}`);
   }
