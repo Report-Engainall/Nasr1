@@ -166,7 +166,7 @@ INSERT INTO public.organizations(id, is_active) VALUES
   ('00000000-0000-4000-8000-000000000003', false);
 
 INSERT INTO public.storefront_publication_config(singleton, organization_id, is_enabled)
-VALUES (true, '00000000-0000-4000-8000-000000000001', false);
+VALUES (true, '00000000-0000-4000-8000-000000000001', true);
 
 INSERT INTO public.products(id, organization_id, status) VALUES
   ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'active'),
