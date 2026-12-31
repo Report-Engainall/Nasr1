@@ -146,6 +146,22 @@ describe("storefront customer home hub", () => {
     expect(mocks.from).toHaveBeenCalledWith("orders");
     expect(mocks.orderQuery.select).toHaveBeenCalledWith("id,order_number,status,total_items,created_at");
     expect(mocks.orderQuery.limit).toHaveBeenCalledWith(3);
+    const customerServiceActivityPanel = screen.getByTestId("customer-service-activity-panel");
+    expect(customerServiceActivityPanel).not.toHaveAttribute("open");
+    fireEvent.click(within(customerServiceActivityPanel).getByText("حالات خدمة العملاء"));
+    expect(customerServiceActivityPanel).toHaveAttribute("open");
+    const customerQuotesActivityPanel = screen.getByTestId("customer-quotes-activity-panel");
+    expect(customerQuotesActivityPanel).not.toHaveAttribute("open");
+    fireEvent.click(within(customerQuotesActivityPanel).getByText("آخر عروض الأسعار"));
+    expect(customerQuotesActivityPanel).toHaveAttribute("open");
+    const customerReturnsActivityPanel = screen.getByTestId("customer-returns-activity-panel");
+    expect(customerReturnsActivityPanel).not.toHaveAttribute("open");
+    fireEvent.click(within(customerReturnsActivityPanel).getByText("آخر طلبات الإرجاع"));
+    expect(customerReturnsActivityPanel).toHaveAttribute("open");
+    const customerNotificationsActivityPanel = screen.getByTestId("customer-notifications-activity-panel");
+    expect(customerNotificationsActivityPanel).not.toHaveAttribute("open");
+    fireEvent.click(within(customerNotificationsActivityPanel).getByText("آخر التنبيهات"));
+    expect(customerNotificationsActivityPanel).toHaveAttribute("open");
     const recentQuotes = screen.getByTestId("customer-recent-quotes");
     expect(await within(recentQuotes).findByText("عرض رقم Q-1001")).toBeInTheDocument();
     expect(within(recentQuotes).getByText("تم التسعير")).toBeInTheDocument();
@@ -207,6 +223,24 @@ describe("storefront customer home hub", () => {
     expect(navigation.querySelector('a[href^="/admin"], a[href*="supplier"], a[href*="warehouse"]')).not.toBeInTheDocument();
   });
 
+  it("keeps secondary activity collapsed until the customer opens it", async () => {
+    render(<StorefrontCustomerHub />);
+    const servicePanel = screen.getByTestId("customer-service-activity-panel");
+    const quotePanel = screen.getByTestId("customer-quotes-activity-panel");
+    const returnPanel = screen.getByTestId("customer-returns-activity-panel");
+    const notificationPanel = screen.getByTestId("customer-notifications-activity-panel");
+
+    for (const panel of [servicePanel, quotePanel, returnPanel, notificationPanel]) {
+      expect(panel).not.toHaveAttribute("open");
+    }
+    expect(screen.getByTestId("customer-recent-orders")).toBeInTheDocument();
+    expect(screen.getByTestId("customer-service-cases")).not.toBeVisible();
+
+    fireEvent.click(within(servicePanel).getByText("حالات خدمة العملاء"));
+    expect(servicePanel).toHaveAttribute("open");
+    expect(await screen.findByText("CASE-A1B2C3D4E5 · متابعة طلب التوصيل")).toBeInTheDocument();
+  });
+
   it("retries a failed recent-orders read and renders the refreshed customer order", async () => {
     mocks.orderQuery.limit
       .mockResolvedValueOnce({ data: null, error: { message: "permission denied" } })
@@ -229,6 +263,7 @@ describe("storefront customer home hub", () => {
 
   it("marks one customer notification as read only after the existing scoped server action succeeds", async () => {
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-notifications-activity-panel")).getByText("آخر التنبيهات"));
     const recentNotifications = screen.getByTestId("customer-recent-notifications");
     const markRead = await within(recentNotifications).findByRole("button", {
       name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
@@ -244,6 +279,7 @@ describe("storefront customer home hub", () => {
   it("keeps an unread notification unchanged when the server does not confirm the read action", async () => {
     mocks.markNotificationRead.mockRejectedValueOnce(new Error("permission denied"));
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-notifications-activity-panel")).getByText("آخر التنبيهات"));
     const recentNotifications = screen.getByTestId("customer-recent-notifications");
     const markRead = await within(recentNotifications).findByRole("button", {
       name: "تعليم التنبيه كمقروء: تم تحديث الطلب A-1001",
@@ -261,6 +297,7 @@ describe("storefront customer home hub", () => {
       .mockRejectedValueOnce(new Error("temporary notification read failure"))
       .mockResolvedValueOnce([RECENT_NOTIFICATIONS[0]]);
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-notifications-activity-panel")).getByText("آخر التنبيهات"));
     const recentNotifications = screen.getByTestId("customer-recent-notifications");
     expect(await within(recentNotifications).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر التنبيهات.");
     fireEvent.click(within(recentNotifications).getByRole("button", { name: "إعادة تحميل التنبيهات" }));
@@ -271,6 +308,7 @@ describe("storefront customer home hub", () => {
   it("shows an honest empty state when the customer has no notifications", async () => {
     mocks.fetchNotifications.mockResolvedValue([]);
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-notifications-activity-panel")).getByText("آخر التنبيهات"));
     const recentNotifications = screen.getByTestId("customer-recent-notifications");
     expect(await within(recentNotifications).findByText("لا توجد تنبيهات مسجلة على هذا الحساب.")).toBeInTheDocument();
     expect(within(recentNotifications).getByRole("link", { name: "فتح مركز التنبيهات" })).toHaveAttribute("href", "/notifications");
@@ -281,6 +319,7 @@ describe("storefront customer home hub", () => {
       .mockRejectedValueOnce(new Error("temporary quote read failure"))
       .mockResolvedValueOnce({ data: [{ id: "quote-1002", quote_number: "Q-1002", status: "requested", created_at: "2026-12-08T07:00:00.000Z" }], error: null });
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-quotes-activity-panel")).getByText("آخر عروض الأسعار"));
     const recentQuotes = screen.getByTestId("customer-recent-quotes");
     expect(await within(recentQuotes).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر عروض الأسعار.");
     fireEvent.click(within(recentQuotes).getByRole("button", { name: "إعادة تحميل العروض" }));
@@ -292,6 +331,7 @@ describe("storefront customer home hub", () => {
   it("shows a clear action when there are no previous customer quotes", async () => {
     mocks.quoteQuery.limit.mockResolvedValue({ data: [], error: null });
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-quotes-activity-panel")).getByText("آخر عروض الأسعار"));
     const recentQuotes = screen.getByTestId("customer-recent-quotes");
     expect(await within(recentQuotes).findByText("لا توجد عروض أسعار سابقة على هذا الحساب.")).toBeInTheDocument();
     expect(within(recentQuotes).getByRole("link", { name: "اطلب عرض سعر تجاري" })).toHaveAttribute("href", "/quotes");
@@ -302,6 +342,7 @@ describe("storefront customer home hub", () => {
       .mockResolvedValueOnce({ data: null, error: { message: "temporary return read failure" } })
       .mockResolvedValueOnce({ data: RECENT_RETURN_PAGE, error: null });
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-returns-activity-panel")).getByText("آخر طلبات الإرجاع"));
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByRole("alert")).toHaveTextContent("تعذر تحميل آخر طلبات الإرجاع.");
     expect(within(recentReturns).getByText("متابعة طلبات الإرجاع المرتبطة بطلبات حسابك")).toBeInTheDocument();
@@ -314,6 +355,7 @@ describe("storefront customer home hub", () => {
   it("shows an honest empty state when the customer has no return requests", async () => {
     mocks.rpc.mockResolvedValue({ data: EMPTY_RETURN_PAGE, error: null });
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-returns-activity-panel")).getByText("آخر طلبات الإرجاع"));
     const recentReturns = screen.getByTestId("customer-recent-returns");
     expect(await within(recentReturns).findByText("لا توجد طلبات إرجاع مسجلة على هذا الحساب.")).toBeInTheDocument();
     expect(within(recentReturns).getByText(/إجمالي طلبات الإرجاع المسجلة: (?:0|٠)/)).toBeInTheDocument();
@@ -325,6 +367,7 @@ describe("storefront customer home hub", () => {
       .mockRejectedValueOnce(new Error("temporary read failure"))
       .mockResolvedValueOnce({ cases: [{ id: "service-case-2", caseCode: "CASE-F6A7B8C9D0", subject: "استفسار فاتورة", status: "in_progress", updatedAt: "2026-12-08T08:00:00.000Z" }] });
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-service-activity-panel")).getByText("حالات خدمة العملاء"));
     const serviceCases = screen.getByTestId("customer-service-cases");
     expect(await within(serviceCases).findByRole("alert")).toHaveTextContent("تعذر تحميل حالات خدمة العملاء.");
     fireEvent.click(within(serviceCases).getByRole("button", { name: "إعادة تحميل الحالات" }));
@@ -336,6 +379,7 @@ describe("storefront customer home hub", () => {
   it("shows a clear next step when the customer has no service cases", async () => {
     mocks.fetchServiceCasesPage.mockResolvedValue({ cases: [] });
     render(<StorefrontCustomerHub />);
+    fireEvent.click(within(screen.getByTestId("customer-service-activity-panel")).getByText("حالات خدمة العملاء"));
     const serviceCases = screen.getByTestId("customer-service-cases");
     expect(await within(serviceCases).findByText("لا توجد حالات خدمة مسجلة على هذا الحساب.")).toBeInTheDocument();
     expect(within(serviceCases).getByRole("link", { name: "فتح طلب خدمة جديد" })).toHaveAttribute("href", "/service-cases");
