@@ -4,6 +4,7 @@ import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { routeTree } from "@/routeTree.gen";
 
@@ -219,8 +220,12 @@ describe("customer order detail real route acceptance", () => {
     vi.stubGlobal("navigator", clipboardNavigator);
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await mountOrderRoute();
-    const copyButton = host?.querySelector<HTMLButtonElement>('button[aria-label="نسخ الرقم المرجعي للطلب"]');
-    expect(copyButton?.textContent).toContain("نسخ الرقم المرجعي");
+    const copyButton = await waitFor(() => {
+      const button = host?.querySelector<HTMLButtonElement>('button[aria-label="نسخ الرقم المرجعي للطلب"]');
+      expect(button).not.toBeNull();
+      return button as HTMLButtonElement;
+    }, { timeout: 5000 });
+    expect(copyButton.textContent).toContain("نسخ الرقم المرجعي");
     await act(async () => {
       copyButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       await Promise.resolve();
