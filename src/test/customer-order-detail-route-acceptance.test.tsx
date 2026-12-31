@@ -212,11 +212,15 @@ describe("customer order detail real route acceptance", () => {
       }], error: null },
     };
     const clipboardWriteText = vi.fn().mockResolvedValue(undefined);
-    const clipboardNavigator = Object.create(navigator) as Navigator;
-    Object.defineProperty(clipboardNavigator, "clipboard", {
-      configurable: true,
-      value: { writeText: clipboardWriteText },
-    });
+    // Use an explicit Navigator facade: Object.create(navigator) loses the
+    // browser's internal receiver and makes inherited getters such as onLine throw.
+    const clipboardNavigator = {
+      onLine: navigator.onLine,
+      userAgent: navigator.userAgent,
+      platform: navigator.platform,
+      language: navigator.language,
+      clipboard: { writeText: clipboardWriteText },
+    } as unknown as Navigator;
     vi.stubGlobal("navigator", clipboardNavigator);
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await mountOrderRoute();
