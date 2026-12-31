@@ -41,6 +41,7 @@ import { Login } from '@/components/Login';
 import { DashboardLoadError } from '@/components/DashboardLoadError';
 import { StorefrontPublicationReadiness } from '@/components/StorefrontPublicationReadiness';
 const AdminCategoryTree = lazy(async () => ({ default: (await import('@/components/AdminCategoryTree')).AdminCategoryTree }));
+const AdminProductBrandsWorkspace = lazy(async () => ({ default: (await import('@/components/AdminProductBrandsWorkspace')).AdminProductBrandsWorkspace }));
 const SystemHealthScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).SystemHealthScreen }));
 const ErrorLogScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).ErrorLogScreen }));
 const ArchitectureScreen = lazy(async () => ({ default: (await import('@/components/admin/operations')).ArchitectureScreen }));
@@ -67,7 +68,7 @@ const CustomerServiceDesk = lazy(async () => ({ default: (await import('@/compon
 const CustomerActivationInvitationDialog = lazy(async () => ({ default: (await import('@/components/CustomerActivationInvitationDialog')).CustomerActivationInvitationDialog }));
 import type { CustomerActivationCandidate } from '@/components/CustomerActivationInvitationDialog';
 
-const DeviceManagement = lazy(async () => ({ default: (await import('@/components/DeviceManagement')).DeviceManagement }));
+const AdminDevicesWorkspace = lazy(async () => ({ default: (await import('@/components/AdminDevicesWorkspace')).AdminDevicesWorkspace }));
 const TaskCenter = lazy(async () => ({ default: (await import('@/components/TaskCenter')).TaskCenter }));
 const InventoryStockCountPage = lazy(async () => ({ default: (await import('@/components/InventoryStockCountPage')).InventoryStockCountPage }));
 const InventoryTransferHistoryPage = lazy(async () => ({ default: (await import('@/components/InventoryTransferHistoryPage')).InventoryTransferHistoryPage }));
@@ -103,7 +104,7 @@ import { adminRecordContextStorageKey, previousAdminRecordContextStorageKey, get
 
 import { WorkspaceSectionGroup, WorkspaceSectionHeader } from '@/components/ui/workspace-sections';
 
-export type AdminView = 'dashboard' | 'products' | 'categories' | 'customers' | 'orders' | 'pricing' | 'offers' | 'reports' | 'data' | 'exports' | 'operations' | 'notifications' | 'ai' | 'suppliers' | 'devices' | 'settings' | 'quotes' | 'finance' | 'tasks' | 'audit' | 'stock-count' | 'inventory-transfers' | 'purchase-orders' | 'intelligence' | 'service-desk' | 'system-health' | 'error-log' | 'architecture' | 'engine-status';
+export type AdminView = 'dashboard' | 'products' | 'brands' | 'categories' | 'customers' | 'orders' | 'pricing' | 'offers' | 'reports' | 'data' | 'exports' | 'operations' | 'notifications' | 'ai' | 'suppliers' | 'devices' | 'settings' | 'quotes' | 'finance' | 'tasks' | 'audit' | 'stock-count' | 'inventory-transfers' | 'purchase-orders' | 'intelligence' | 'service-desk' | 'system-health' | 'error-log' | 'architecture' | 'engine-status';
 export type AdminAppProps = { initialView?: AdminView };
 type View = AdminView;
 
@@ -115,6 +116,7 @@ const ADMIN_NAV_ICONS: Readonly<Record<View, IconType>> = {
   dashboard: LayoutDashboard,
   products: Box,
   categories: Tags,
+  brands: Tags,
   customers: Users,
   orders: ShoppingCart,
   pricing: SlidersHorizontal,
@@ -216,6 +218,12 @@ function AdminWorkspaceContent({
       return <Dashboard onNavigate={onNavigate} />;
     case "products":
       return <Products onNotice={onNotice} initialSearch={recordContext?.kind === "product" ? recordContext.query : undefined} />;
+    case "brands":
+      return (
+        <Suspense fallback={<section className="panel" role="status" style={{ padding: 16 }}>جار تحميل إدارة العلامات التجارية...</section>}>
+          <AdminProductBrandsWorkspace onNotice={onNotice} />
+        </Suspense>
+      );
     case "categories":
       return <AdminCategoryTree
         onNotice={onNotice}
@@ -276,7 +284,7 @@ function AdminWorkspaceContent({
         initialReceiptId={recordContext?.kind === "receipt_reference" ? recordContext.id : undefined}
       />;
     case "devices":
-      return <DeviceManagement onNotice={onNotice} />;
+      return <AdminDevicesWorkspace onNotice={onNotice} />;
     case "reports":
       return <Reports />;
     case "intelligence":

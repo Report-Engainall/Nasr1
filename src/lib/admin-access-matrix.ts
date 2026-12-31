@@ -3,7 +3,7 @@ export type AdminViewId =
   | "operations" | "notifications" | "ai" | "suppliers" | "devices" | "settings" | "quotes"
   | "exports"
   | "finance" | "tasks" | "audit" | "stock-count" | "inventory-transfers" | "purchase-orders"
-  | "intelligence" | "service-desk" | "categories" | "system-health" | "error-log" | "architecture" | "engine-status";
+  | "intelligence" | "service-desk" | "categories" | "brands" | "system-health" | "error-log" | "architecture" | "engine-status";
 
 export type AdminRoleId = "admin" | "manager" | "staff" | "accountant" | "customer_manager" | "customer";
 
@@ -54,6 +54,7 @@ export const ADMIN_NAV_GROUPS: readonly AdminNavigationGroup[] = [
   ]),
   defineAdminNavigationGroup("catalog", "الكتالوج والتسعير", [
     { id: "products", label: "إدارة المنتجات", path: "/admin/products" },
+    { id: "brands", label: "العلامات التجارية", path: "/admin/brands" },
     { id: "categories", label: "التصنيفات الرئيسية والفرعية", path: "/admin/categories" },
     { id: "pricing", label: "مركز التسعير", path: "/admin/pricing" },
     { id: "offers", label: "العروض والحملات", path: "/admin/offers" },
@@ -111,8 +112,8 @@ const GENERAL_OPERATIONS: readonly AdminViewId[] = [
 ];
 
 export const ROLE_PAGE_ACCESS: Readonly<Record<AdminRoleId, readonly AdminViewId[]>> = {
-  admin: [...GENERAL_OPERATIONS, "finance", "audit", "purchase-orders", "intelligence", "system-health", "error-log", "architecture", "engine-status"],
-  manager: [...GENERAL_OPERATIONS, "finance", "audit", "purchase-orders", "intelligence", "system-health", "error-log", "architecture", "engine-status"],
+  admin: [...GENERAL_OPERATIONS, "finance", "audit", "purchase-orders", "intelligence", "system-health", "error-log", "architecture", "engine-status", "brands"],
+  manager: [...GENERAL_OPERATIONS, "finance", "audit", "purchase-orders", "intelligence", "system-health", "error-log", "architecture", "engine-status", "brands"],
   staff: GENERAL_OPERATIONS,
   accountant: ["finance", "tasks"],
   customer_manager: ["customers"],
@@ -136,6 +137,7 @@ export function pageAccessReason(role: string, view: AdminViewId): string {
   if (view === "finance") return "تتطلب مساحة المالية دور مدير النظام أو المدير أو المحاسب.";
   if (view === "audit" || view === "intelligence" || view === "system-health" || view === "error-log" || view === "architecture" || view === "engine-status") return "هذه المساحة محصورة بمدير النظام أو المدير.";
   if (view === "purchase-orders") return "إدارة أوامر الشراء محصورة بمدير النظام أو المدير.";
+  if (view === "brands") return "إدارة العلامات التجارية محصورة بمدير النظام أو المدير.";
   return "لا توجد صلاحية لهذا المسار ضمن الدور المحدد؛ الخادم وسياسات RLS هي المرجع النهائي.";
 }
 

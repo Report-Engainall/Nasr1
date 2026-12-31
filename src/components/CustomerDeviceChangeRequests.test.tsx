@@ -173,7 +173,7 @@ describe("customer device change request workflow", () => {
     expect(await screen.findByText("بانتظار موافقة الإدارة")).toBeInTheDocument();
   });
 
-  it("allows an organization administrator to review a customer request and requires a server decision acknowledgement", async () => {
+  it("allows an administrator to approve through an accessible inline reason form and requires server acknowledgement", async () => {
     mocks.useAuth.mockReturnValue({ user: ADMIN_USER, ready: true, sessionRevision: 1 });
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "fetch_customer_device_change_requests") return { data: adminResponse(), error: null };
@@ -182,12 +182,15 @@ describe("customer device change request workflow", () => {
       }
       return { data: null, error: { message: "unexpected RPC" } };
     });
-    vi.spyOn(window, "prompt").mockReturnValue("تمت مطابقة هوية العميل والجهاز الجديد");
 
     render(<AdminCustomerDeviceChangeRequests onNotice={mocks.notice} />);
     expect(await screen.findByText("عميل اختبار")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "الموافقة واعتماد الجهاز" }));
+    const reason = screen.getByRole("textbox", { name: "سبب قرار طلب تغيير الجهاز" });
+    fireEvent.change(reason, { target: { value: "تمت مطابقة هوية العميل والجهاز الجديد" } });
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد الموافقة" }));
+
     await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith(
       "review_customer_device_change_request",
       expect.objectContaining({
@@ -198,6 +201,38 @@ describe("customer device change request workflow", () => {
       }),
     ));
     await waitFor(() => expect(mocks.notice).toHaveBeenCalledWith(expect.stringContaining("حذف 2 جلسة سابقة")));
+  });
+
+  it("requires a meaningful reason before rejection and preserves the server-owned rejection path", async () => {
+    mocks.useAuth.mockReturnValue({ user: ADMIN_USER, ready: true, sessionRevision: 1 });
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "fetch_customer_device_change_requests") return { data: adminResponse(), error: null };
+      if (name === "review_customer_device_change_request") {
+        return { data: { id: REQUEST_ID, status: "rejected", unlinked_session_count: 0, replayed: false }, error: null };
+      }
+      return { data: null, error: { message: "unexpected RPC" } };
+    });
+
+    render(<AdminCustomerDeviceChangeRequests onNotice={mocks.notice} />);
+    await screen.findByText("عميل اختبار");
+    fireEvent.click(screen.getByRole("button", { name: "رفض وفصل الجهاز الطالب" }));
+    const reason = screen.getByRole("textbox", { name: "سبب قرار طلب تغيير الجهاز" });
+    fireEvent.change(reason, { target: { value: "لا" } });
+    expect(screen.getByRole("button", { name: "تأكيد الرفض وفصل الجهاز" })).toBeDisabled();
+    expect(mocks.rpc).not.toHaveBeenCalledWith("review_customer_device_change_request", expect.anything());
+
+    fireEvent.change(reason, { target: { value: "تم رفض الطلب بعد التحقق من بيانات الحساب والجهاز" } });
+    fireEvent.click(screen.getByRole("button", { name: "تأكيد الرفض وفصل الجهاز" }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalledWith(
+      "review_customer_device_change_request",
+      expect.objectContaining({
+        p_request_id: REQUEST_ID,
+        p_decision: "reject",
+        p_reason: "تم رفض الطلب بعد التحقق من بيانات الحساب والجهاز",
+        p_idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      }),
+    ));
+    expect(mocks.notice).toHaveBeenCalledWith(expect.stringContaining("حذف سجل جلسة Auth"));
   });
 
   it("does not expose the customer request review RPC to managers or malformed queue rows", async () => {
