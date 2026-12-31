@@ -4,13 +4,13 @@ on:
   push:
     branches: [main]
     paths:
-      - "supabase/migrations/20261231010000_admin_product_brand_management.sql"
+      - "supabase/migrations/20261231004819_admin_product_brand_management.sql"
       - "supabase/tests/admin_product_brand_management_acceptance.sql"
       - ".github/workflows/admin-product-brand-management-pg17.yml"
   pull_request:
     branches: [main]
     paths:
-      - "supabase/migrations/20261231010000_admin_product_brand_management.sql"
+      - "supabase/migrations/20261231004819_admin_product_brand_management.sql"
       - "supabase/tests/admin_product_brand_management_acceptance.sql"
       - ".github/workflows/admin-product-brand-management-pg17.yml"
 
