@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { StorefrontSideNav } from "@/components/StorefrontCustomerNav";
 import { CustomerNetworkStatusBanner } from "@/components/CustomerNetworkStatusBanner";
+import { CustomerPwaInstallPrompt } from "@/components/CustomerPwaInstallPrompt";
 import "./CustomerRouteShell.css";
 
 const MOBILE_NAV_ITEMS = [
@@ -73,6 +74,7 @@ export function CustomerRouteShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
 
+      <CustomerPwaInstallPrompt />
       <CustomerNetworkStatusBanner />
 
       <div className="customer-route-layout">
