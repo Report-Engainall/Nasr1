@@ -167,7 +167,7 @@ INSERT INTO public.organizations(id, is_active) VALUES
   ('00000000-0000-4000-8000-000000000003', false);
 
 INSERT INTO public.storefront_publication_config(singleton, organization_id, is_enabled)
-VALUES (true, '00000000-0000-4000-8000-000000000001', true);
+VALUES (true, '00000000-0000-4000-8000-000000000001', false);
 
 INSERT INTO public.products(id, organization_id, status) VALUES
   ('10000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000001', 'active'),
@@ -198,10 +198,10 @@ END
 $privileges$;
 
 -- Anonymous visitors can see only active images from the enabled public shop.
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '', true);
-SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '', true);
-SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'false', true);
-SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '', false);
+SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '', false);
+SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'false', false);
+SET ROLE anon;
 DO $anonymous_public$
 DECLARE v_count integer;
 BEGIN
@@ -215,7 +215,7 @@ RESET ROLE;
 
 -- A disabled storefront denies all anonymous product-media reads.
 UPDATE public.storefront_publication_config SET is_enabled = false WHERE singleton;
-SET LOCAL ROLE anon;
+SET ROLE anon;
 DO $anonymous_disabled$
 DECLARE v_count integer;
 BEGIN
@@ -229,10 +229,10 @@ RESET ROLE;
 UPDATE public.storefront_publication_config SET is_enabled = true WHERE singleton;
 
 -- A customer in the published tenant sees its public active image, not draft media.
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000001', true);
-SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '00000000-0000-4000-8000-000000000001', true);
-SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'false', true);
-SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000001', false);
+SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '00000000-0000-4000-8000-000000000001', false);
+SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'false', false);
+SET ROLE authenticated;
 DO $customer_same_tenant$
 DECLARE v_count integer;
 BEGIN
@@ -245,10 +245,10 @@ $customer_same_tenant$;
 RESET ROLE;
 
 -- Staff can see active and draft product media only within their selected tenant.
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
-SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '00000000-0000-4000-8000-000000000002', true);
-SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'true', true);
-SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', false);
+SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '00000000-0000-4000-8000-000000000002', false);
+SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'true', false);
+SET ROLE authenticated;
 DO $staff_same_tenant$
 DECLARE v_count integer;
 BEGIN
@@ -261,10 +261,10 @@ $staff_same_tenant$;
 RESET ROLE;
 
 -- A customer in another tenant cannot read the public tenant's or staff draft media.
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000003', true);
-SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '00000000-0000-4000-8000-000000000002', true);
-SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'false', true);
-SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000003', false);
+SELECT pg_catalog.set_config('request.jwt.claim.organization_id', '00000000-0000-4000-8000-000000000002', false);
+SELECT pg_catalog.set_config('request.jwt.claim.is_staff', 'false', false);
+SET ROLE authenticated;
 DO $foreign_customer$
 DECLARE v_count integer;
 BEGIN
@@ -276,4 +276,3 @@ END
 $foreign_customer$;
 RESET ROLE;
 
-ROLLBACK;
