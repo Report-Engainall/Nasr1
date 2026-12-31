@@ -11,6 +11,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { StorefrontSideNav } from "@/components/StorefrontCustomerNav";
+import { CustomerNetworkStatusBanner } from "@/components/CustomerNetworkStatusBanner";
 import "./CustomerRouteShell.css";
 
 const MOBILE_NAV_ITEMS = [
@@ -71,6 +72,8 @@ export function CustomerRouteShell({ children }: { children: ReactNode }) {
           </Link>
         </nav>
       </header>
+
+      <CustomerNetworkStatusBanner />
 
       <div className="customer-route-layout">
         <StorefrontSideNav open={sidebarOpen} onNavigate={() => setSidebarOpen(false)} />
