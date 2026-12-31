@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
 import type { AnchorHTMLAttributes } from "react";
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 import type { Category } from "@/lib/types";
 import { groupStorefrontCategories } from "@/lib/storefront-category-groups";
 import { storefrontCategorySlug } from "@/lib/storefront-slugs";
@@ -27,6 +27,8 @@ function category(id: string, name: string, parent_id: string | null): Category 
     icon: null,
   };
 }
+
+afterEach(() => cleanup());
 
 describe("StorefrontDailyCategoryFeature", () => {
   it("links to the existing parent landing page without replacing the catalog filter contract", () => {
