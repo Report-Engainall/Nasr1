@@ -103,6 +103,7 @@ on:
       - "src/lib/customer-order-shopping-list-rpc.test.ts"
       - "src/routes/reorder.tsx"
       - "src/test/customer-reorder-route-acceptance.test.tsx"
+      - "src/test/customer-order-detail-route-acceptance.test.tsx"
       - "src/lib/storefront-artwork.ts"
       - "src/components/StorefrontArtworkPicker.tsx"
       - "src/components/StorefrontArtworkPicker.test.tsx"
