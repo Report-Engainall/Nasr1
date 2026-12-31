@@ -17,11 +17,13 @@ function installEvent(outcome: "accepted" | "dismissed" = "accepted") {
 
 let originalUserAgent: PropertyDescriptor | undefined;
 let originalStandalone: PropertyDescriptor | undefined;
+let originalMatchMedia: PropertyDescriptor | undefined;
 
 beforeEach(() => {
   localStorage.clear();
   originalUserAgent = Object.getOwnPropertyDescriptor(navigator, "userAgent");
   originalStandalone = Object.getOwnPropertyDescriptor(navigator, "standalone");
+  originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
   Object.defineProperty(navigator, "userAgent", { configurable: true, value: "Mozilla/5.0 Chrome/130" });
   Object.defineProperty(navigator, "standalone", { configurable: true, value: false });
   Object.defineProperty(window, "matchMedia", {
@@ -35,7 +37,8 @@ afterEach(() => {
   if (originalUserAgent) Object.defineProperty(navigator, "userAgent", originalUserAgent);
   if (originalStandalone) Object.defineProperty(navigator, "standalone", originalStandalone);
   else Reflect.deleteProperty(navigator, "standalone");
-  Reflect.deleteProperty(window, "matchMedia");
+  if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  else Reflect.deleteProperty(window, "matchMedia");
   vi.unstubAllGlobals();
 });
 
