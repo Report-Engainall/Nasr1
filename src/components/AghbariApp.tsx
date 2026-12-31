@@ -36,6 +36,8 @@ import { findPotentialPricingRuleConflicts } from '@/lib/pricing-rule-conflicts'
 import { CUSTOMER_STATUS_LABELS, ORDER_STATUS_LABELS, type Category, type CreatePricingRuleInput, type Customer, type PricingRule, type ProductWithInventory } from '@/lib/types';
 import { useAuth } from '@/lib/auth';
 import { useAdminOrderAlerts } from '@/hooks/use-admin-order-alerts';
+import { AdminOrderSoundControl } from '@/components/AdminOrderSoundControl';
+import { playAdminNewOrderChime } from '@/lib/admin-order-sound';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Login } from '@/components/Login';
 import { DashboardLoadError } from '@/components/DashboardLoadError';
@@ -590,7 +592,8 @@ function AppContent({ initialView = 'dashboard' }: { initialView?: View }) {
   const [orderDetailId, setOrderDetailId] = useState<string | null>(() => recordContext?.kind === "order" ? recordContext.id : null);
   const [navigationBlocked, setNavigationBlocked] = useState(false);
   const showNotice = useCallback((message: string) => { setNotice(message); window.setTimeout(() => setNotice(null), 2800); }, []);
-  useAdminOrderAlerts({ enabled: canOperateAdmin, userId: user?.id, onAlert: showNotice });
+  const showNewOrderAlert = useCallback((message: string) => { playAdminNewOrderChime(); showNotice(message); }, [showNotice]);
+  useAdminOrderAlerts({ enabled: canOperateAdmin, userId: user?.id, onAlert: showNewOrderAlert });
   useEffect(() => {
     try {
       recordContextStorage?.removeItem(LEGACY_ADMIN_RECORD_CONTEXT_KEY);
@@ -838,7 +841,7 @@ function AppContent({ initialView = 'dashboard' }: { initialView?: View }) {
         <div className="sidebar-bottom"><button onClick={() => setMode('storefront')}><Store size={18} /> عرض المتجر</button><button onClick={() => { if (navigationBlocked) { showNotice('لا يمكن تسجيل الخروج قبل اعتماد تغييرات الطلب أو إلغائها.'); return; } void signOut(); }}><LogOut size={18} /> خروج</button><div className="secure">تنقل مخصص لحسابك</div></div>
       </aside>
       <main className="main">
-        <header className="topbar"><button type="button" ref={mobileMenuButtonRef} className="mobile-menu" aria-label={mobileNav ? "إغلاق القائمة الإدارية" : "فتح القائمة الإدارية"} aria-expanded={mobileNav} aria-controls="admin-sidebar" onClick={() => { if (mobileNav) closeMobileNav(); else setMobileNav(true); }}><Menu size={20} /></button><div className="topbar-title"><span className="live" /> {isFinanceOnly ? 'المحاسبة — الأغبري' : 'مركز تشغيل الأغبري'} <small>{isFinanceOnly ? 'الفواتير والتحصيل وكشف الحساب' : 'الطلبات والمخزون والأسعار والعملاء'}</small></div><div className="top-actions"><button type="button" className="search-button" aria-haspopup="dialog" aria-label="بحث سريع (Ctrl K)" onClick={() => setCommandOpen(true)}><Search size={16} /> بحث سريع <kbd>Ctrl K</kbd></button><button className="notification" aria-label="فتح التنبيهات" onClick={() => runAdminCommand('notifications')}><Bell size={18} /></button><button type="button" className="store-return" aria-label="العودة إلى المتجر" title="العودة إلى المتجر" onClick={() => setMode('storefront')}><Store size={16} /><span>عرض المتجر</span></button></div></header>
+        <header className="topbar"><button type="button" ref={mobileMenuButtonRef} className="mobile-menu" aria-label={mobileNav ? "إغلاق القائمة الإدارية" : "فتح القائمة الإدارية"} aria-expanded={mobileNav} aria-controls="admin-sidebar" onClick={() => { if (mobileNav) closeMobileNav(); else setMobileNav(true); }}><Menu size={20} /></button><div className="topbar-title"><span className="live" /> {isFinanceOnly ? 'المحاسبة — الأغبري' : 'مركز تشغيل الأغبري'} <small>{isFinanceOnly ? 'الفواتير والتحصيل وكشف الحساب' : 'الطلبات والمخزون والأسعار والعملاء'}</small></div><div className="top-actions"><button type="button" className="search-button" aria-haspopup="dialog" aria-label="بحث سريع (Ctrl K)" onClick={() => setCommandOpen(true)}><Search size={16} /> بحث سريع <kbd>Ctrl K</kbd></button>{canOperateAdmin ? <AdminOrderSoundControl /> : null}<button className="notification" aria-label="فتح التنبيهات" onClick={() => runAdminCommand('notifications')}><Bell size={18} /></button><button type="button" className="store-return" aria-label="العودة إلى المتجر" title="العودة إلى المتجر" onClick={() => setMode('storefront')}><Store size={16} /><span>عرض المتجر</span></button></div></header>
         <div className="page-wrap">
           <nav className="admin-breadcrumb" aria-label="مسار التنقل">
             <button type="button" onClick={() => runAdminCommand("dashboard")}>لوحة الإدارة</button>
