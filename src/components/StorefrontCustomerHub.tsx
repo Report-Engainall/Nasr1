@@ -568,16 +568,18 @@ export function StorefrontCustomerHub() {
           </div>
         )}
       </section>
-      <section aria-labelledby="sf-customer-service-cases-title" data-testid="customer-service-cases"
-        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
-        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-          <div>
-            <h3 id="sf-customer-service-cases-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>حالات خدمة العملاء</h3>
-            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>تابع الاستفسارات وطلبات الخدمة مع فريق الأغبري</p>
-          </div>
-          <Link to="/service-cases" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل الحالات</Link>
-        </header>
-        {serviceCasesLoading ? (
+      <details data-testid="customer-service-activity-panel" style={{ marginTop: 12, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff", overflow: "hidden" }}>
+        <summary aria-controls="customer-service-cases-panel" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "13px 14px", cursor: "pointer", color: "#173b3e" }}>
+          <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
+            <strong id="sf-customer-service-cases-title" style={{ fontSize: 14, fontWeight: 900 }}>حالات خدمة العملاء</strong>
+            <small style={{ color: "#718487", fontSize: 11, lineHeight: 1.5 }}>تابع الاستفسارات وطلبات الخدمة مع فريق الأغبري</small>
+          </span>
+          <span style={{ flex: "0 0 auto", padding: "4px 8px", borderRadius: 999, background: "#e8f4f1", color: "#087f8d", fontSize: 10, fontWeight: 850 }}>{serviceCasesLoading ? "جار التحميل" : serviceCasesError ? "تعذر التحديث" : recentServiceCases.length.toLocaleString("ar-YE") + " حالة"}</span>
+        </summary>
+        <section id="customer-service-cases-panel" aria-labelledby="sf-customer-service-cases-title" data-testid="customer-service-cases" style={{ padding: "0 14px 14px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <Link to="/service-cases" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل الحالات</Link>
+          </div>        {serviceCasesLoading ? (
           <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل حالات الخدمة...</p>
         ) : serviceCasesError ? (
           <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
@@ -609,16 +611,19 @@ export function StorefrontCustomerHub() {
           </div>
         )}
       </section>
-      <section aria-labelledby="sf-customer-recent-quotes-title" data-testid="customer-recent-quotes"
-        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
-        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-          <div>
-            <h3 id="sf-customer-recent-quotes-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر عروض الأسعار</h3>
-            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>طلبات التسعير التجارية وتحديثاتها الأخيرة</p>
-          </div>
-          <Link to="/quotes" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل العروض</Link>
-        </header>
-        {quotesLoading ? (
+      </details>
+      <details data-testid="customer-quotes-activity-panel" style={{ marginTop: 12, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff", overflow: "hidden" }}>
+        <summary aria-controls="customer-recent-quotes-panel" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "13px 14px", cursor: "pointer", color: "#173b3e" }}>
+          <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
+            <strong id="sf-customer-recent-quotes-title" style={{ fontSize: 14, fontWeight: 900 }}>آخر عروض الأسعار</strong>
+            <small style={{ color: "#718487", fontSize: 11, lineHeight: 1.5 }}>طلبات التسعير التجارية وتحديثاتها الأخيرة</small>
+          </span>
+          <span style={{ flex: "0 0 auto", padding: "4px 8px", borderRadius: 999, background: "#e8f4f1", color: "#087f8d", fontSize: 10, fontWeight: 850 }}>{quotesLoading ? "جار التحميل" : quotesError ? "تعذر التحديث" : recentQuotes.length.toLocaleString("ar-YE") + " عرض سعر"}</span>
+        </summary>
+        <section id="customer-recent-quotes-panel" aria-labelledby="sf-customer-recent-quotes-title" data-testid="customer-recent-quotes" style={{ padding: "0 14px 14px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <Link to="/quotes" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل العروض</Link>
+          </div>        {quotesLoading ? (
           <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل عروض الأسعار...</p>
         ) : quotesError ? (
           <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
@@ -650,16 +655,19 @@ export function StorefrontCustomerHub() {
           </div>
         )}
       </section>
-      <section aria-labelledby="sf-customer-recent-returns-title" data-testid="customer-recent-returns"
-        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
-        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-          <div>
-            <h3 id="sf-customer-recent-returns-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر طلبات الإرجاع</h3>
-            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>{returnsTotalCount === null ? "متابعة طلبات الإرجاع المرتبطة بطلبات حسابك" : "إجمالي طلبات الإرجاع المسجلة: " + returnsTotalCount.toLocaleString("ar-YE")}</p>
-          </div>
-          <Link to="/returns" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض سجل المرتجعات</Link>
-        </header>
-        {returnsLoading ? (
+      </details>
+      <details data-testid="customer-returns-activity-panel" style={{ marginTop: 12, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff", overflow: "hidden" }}>
+        <summary aria-controls="customer-recent-returns-panel" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "13px 14px", cursor: "pointer", color: "#173b3e" }}>
+          <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
+            <strong id="sf-customer-recent-returns-title" style={{ fontSize: 14, fontWeight: 900 }}>آخر طلبات الإرجاع</strong>
+            <small style={{ color: "#718487", fontSize: 11, lineHeight: 1.5 }}>متابعة طلبات الإرجاع المرتبطة بطلبات حسابك</small>
+          </span>
+          <span style={{ flex: "0 0 auto", padding: "4px 8px", borderRadius: 999, background: "#e8f4f1", color: "#087f8d", fontSize: 10, fontWeight: 850 }}>{returnsLoading ? "جار التحميل" : returnsError ? "تعذر التحديث" : returnsTotalCount === null ? "عرض التفاصيل" : returnsTotalCount.toLocaleString("ar-YE") + " طلب"}</span>
+        </summary>
+        <section id="customer-recent-returns-panel" aria-labelledby="sf-customer-recent-returns-title" data-testid="customer-recent-returns" style={{ padding: "0 14px 14px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <Link to="/returns" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض سجل المرتجعات</Link>
+          </div>        {returnsLoading ? (
           <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل طلبات الإرجاع...</p>
         ) : returnsError ? (
           <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
@@ -696,16 +704,19 @@ export function StorefrontCustomerHub() {
           </div>
         )}
       </section>
-      <section aria-labelledby="sf-customer-recent-notifications-title" data-testid="customer-recent-notifications"
-        style={{ marginTop: 12, padding: 14, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff" }}>
-        <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-          <div>
-            <h3 id="sf-customer-recent-notifications-title" style={{ margin: 0, color: "#173b3e", fontSize: 15, fontWeight: 900 }}>آخر التنبيهات</h3>
-            <p style={{ margin: "3px 0 0", color: "#718487", fontSize: 11 }}>تحديثات موجهة إلى ملف حسابك الحالي</p>
-          </div>
-          <Link to="/notifications" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل التنبيهات</Link>
-        </header>
-        {notificationsLoading ? (
+      </details>
+      <details data-testid="customer-notifications-activity-panel" style={{ marginTop: 12, border: "1px solid #e1ecea", borderRadius: 14, background: "#ffffff", overflow: "hidden" }}>
+        <summary aria-controls="customer-recent-notifications-panel" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 10, padding: "13px 14px", cursor: "pointer", color: "#173b3e" }}>
+          <span style={{ display: "grid", gap: 3, minWidth: 0 }}>
+            <strong id="sf-customer-recent-notifications-title" style={{ fontSize: 14, fontWeight: 900 }}>آخر التنبيهات</strong>
+            <small style={{ color: "#718487", fontSize: 11, lineHeight: 1.5 }}>تحديثات موجهة إلى ملف حسابك الحالي</small>
+          </span>
+          <span style={{ flex: "0 0 auto", padding: "4px 8px", borderRadius: 999, background: "#e8f4f1", color: "#087f8d", fontSize: 10, fontWeight: 850 }}>{notificationsLoading ? "جار التحميل" : notificationsError ? "تعذر التحديث" : recentNotifications.length.toLocaleString("ar-YE") + " تنبيه · " + recentNotifications.filter((item) => !item.is_read).length.toLocaleString("ar-YE") + " جديد"}</span>
+        </summary>
+        <section id="customer-recent-notifications-panel" aria-labelledby="sf-customer-recent-notifications-title" data-testid="customer-recent-notifications" style={{ padding: "0 14px 14px" }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+            <Link to="/notifications" style={{ color: "#087f8d", fontSize: 12, fontWeight: 850, textDecoration: "none" }}>عرض كل التنبيهات</Link>
+          </div>        {notificationsLoading ? (
           <p role="status" style={{ margin: 0, padding: 10, color: "#61777a", fontSize: 12 }}>جار تحميل التنبيهات...</p>
         ) : notificationsError ? (
           <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", padding: 10, borderRadius: 10, background: "#fff8e8", color: "#7b5d20" }}>
@@ -750,6 +761,7 @@ export function StorefrontCustomerHub() {
           </div>
         ) : null}
       </section>
+      </details>
     </section>
   );
 }
