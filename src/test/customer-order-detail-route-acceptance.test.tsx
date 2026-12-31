@@ -95,8 +95,10 @@ const CUSTOMER_PRINT_ADDRESS = {
 describe("customer order detail real route acceptance", () => {
   let root: Root | undefined;
   let host: HTMLDivElement | undefined;
+  let originalClipboardDescriptor: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     vi.clearAllMocks();
     mocks.user = null;
     mocks.results = {};
@@ -111,6 +113,11 @@ describe("customer order detail real route acceptance", () => {
     }
     host?.remove();
     host = undefined;
+    if (originalClipboardDescriptor) {
+      Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
     vi.unstubAllGlobals();
   });
 
@@ -212,16 +219,12 @@ describe("customer order detail real route acceptance", () => {
       }], error: null },
     };
     const clipboardWriteText = vi.fn().mockResolvedValue(undefined);
-    // Use an explicit Navigator facade: Object.create(navigator) loses the
-    // browser's internal receiver and makes inherited getters such as onLine throw.
-    const clipboardNavigator = {
-      onLine: navigator.onLine,
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      language: navigator.language,
-      clipboard: { writeText: clipboardWriteText },
-    } as unknown as Navigator;
-    vi.stubGlobal("navigator", clipboardNavigator);
+    // Override only clipboard on the real Navigator. Replacing navigator can
+    // break JSDOM's native getters used by TanStack Router and the customer shell.
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: clipboardWriteText },
+    });
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await mountOrderRoute();
     const copyButton = await waitFor(() => {
