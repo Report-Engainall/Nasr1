@@ -102,6 +102,17 @@ describe("selectCampaignCustomerProducts", () => {
     expect(selectCampaignCustomerProducts([product("campaign-item")], [activePromotion])).toEqual([]);
   });
 
+  it("keeps timestamp end dates precise instead of extending them to the next day", () => {
+    vi.useFakeTimers();
+    const timedPromotion = { ...activePromotion, end_date: "2026-12-31T12:00:00.000Z" };
+    vi.setSystemTime(new Date("2026-12-31T11:59:59.999Z"));
+    expect(selectCampaignCustomerProducts([product("campaign-item")], [timedPromotion]).map((item) => item.id))
+      .toEqual(["campaign-item"]);
+
+    vi.setSystemTime(new Date("2026-12-31T12:00:00.001Z"));
+    expect(selectCampaignCustomerProducts([product("campaign-item")], [timedPromotion])).toEqual([]);
+  });
+
   it("selects only current server-published campaign product/category scope", () => {
     const result = selectCampaignCustomerProducts([
       product("campaign-item"),
