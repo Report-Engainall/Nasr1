@@ -105,7 +105,7 @@ INSERT INTO public.user_roles (profile_id,role) VALUES
   ('a1000000-0000-4000-8000-000000000004','customer'),
   ('b1000000-0000-4000-8000-000000000001','admin');
 
-\ir ../migrations/20261231010000_admin_product_brand_management.sql
+\ir ../migrations/20261231004819_admin_product_brand_management.sql
 
 DO $acceptance$
 DECLARE
