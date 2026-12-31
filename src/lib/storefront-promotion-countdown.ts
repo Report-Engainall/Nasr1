@@ -8,12 +8,20 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export function promotionEndTimestamp(endDate: string | null | undefined): number | null {
   if (typeof endDate !== "string" || !endDate.trim()) return null;
   const value = endDate.trim();
+  const dateOnly = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/.exec(value);
 
-  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) {
-    const startOfDate = Date.parse(value + "T00:00:00.000Z");
-    if (!Number.isFinite(startOfDate) || new Date(startOfDate).toISOString().slice(0, 10) !== value) {
-      return null;
-    }
+  if (dateOnly) {
+    const year = Number(dateOnly[1]);
+    const month = Number(dateOnly[2]);
+    const day = Number(dateOnly[3]);
+    const startOfDate = Date.UTC(year, month - 1, day);
+    const parsedDate = new Date(startOfDate);
+    const isValidCalendarDate =
+      parsedDate.getUTCFullYear() === year &&
+      parsedDate.getUTCMonth() === month - 1 &&
+      parsedDate.getUTCDate() === day;
+
+    if (!Number.isFinite(startOfDate) || !isValidCalendarDate) return null;
     return startOfDate + DAY_MS;
   }
 
