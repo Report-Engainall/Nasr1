@@ -4,6 +4,7 @@ import { fetchProducts, fetchSettingsMap, fetchStorefrontPromotions } from "@/li
 import { formatCurrency, formatNumber } from "@/lib/format";
 import { StorefrontPricePresentation } from "@/components/StorefrontPricePresentation";
 import { isSafeStorefrontImageUrl } from "@/lib/storefront-image-url";
+import { StorefrontPromotionCountdown } from "@/components/StorefrontPromotionCountdown";
 import { useFetch } from "@/lib/useFetch";
 
 type StoreProduct = Awaited<ReturnType<typeof fetchProducts>>[number];
@@ -214,6 +215,7 @@ function OfferCard({
         <CalendarDays size={15} />
         <span>الفترة المسجلة: {promotion.start_date} — {promotion.end_date}</span>
       </div>
+      <StorefrontPromotionCountdown endDate={promotion.end_date} />
       <OfferIncludedProducts
         targetProducts={targetProducts}
         hasExplicitScope={productIds.length > 0 || categoryIds.length > 0}
