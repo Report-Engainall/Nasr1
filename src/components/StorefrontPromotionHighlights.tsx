@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, Tag } from "lucide-react";
+import { StorefrontPromotionCountdown } from "@/components/StorefrontPromotionCountdown";
 import type { Promotion } from "@/lib/types";
 
 export function StorefrontPromotionHighlights({ promotions }: { promotions: readonly Promotion[] }) {
@@ -58,6 +59,7 @@ export function StorefrontPromotionHighlights({ promotions }: { promotions: read
               <CalendarDays size={14} aria-hidden="true" />
               <span>الفترة: {promotion.start_date} — {promotion.end_date}</span>
             </div>
+            <StorefrontPromotionCountdown endDate={promotion.end_date} />
             <Link
               to="/offers"
               style={{ marginTop: 2, color: "#087f8d", fontSize: 12, fontWeight: 900, textDecoration: "none" }}
