@@ -309,9 +309,9 @@ jobs:
         run: |
           set -euo pipefail
           browser_dir="$HOME/.cache/ms-playwright"
-          browser_bins="$(find "$browser_dir" -type f \( -name chrome -o -name chrome-headless-shell \) -perm -111 -print)"
+          browser_bins="$(find "$browser_dir" -type f -name chrome-headless-shell -perm -111 -print)"
           if [ -z "$browser_bins" ]; then
-            echo "::error title=Chromium cache invalid::No executable Chromium browser was found in $browser_dir."
+            echo "::error title=Chromium installation incomplete::Playwright's headless Chromium executable is still missing after installation."
             exit 1
           fi
           missing=""
@@ -500,6 +500,20 @@ jobs:
         if: steps.chromium-cache.outputs.cache-hit != 'true'
         timeout-minutes: 8
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright install chromium"
+      - name: Repair an incomplete cached Chromium installation
+        if: steps.chromium-cache.outputs.cache-hit == 'true'
+        timeout-minutes: 8
+        shell: bash
+        run: |
+          set -euo pipefail
+          browser_dir="$HOME/.cache/ms-playwright"
+          headless_shell="$(find "$browser_dir" -type f -name chrome-headless-shell -perm -111 -print -quit)"
+          if [ -z "$headless_shell" ]; then
+            echo "::warning title=Incomplete Chromium cache::The cached browser lacks Playwright's headless shell; repairing the pinned Chromium installation."
+            "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright" install chromium
+          else
+            echo "Cached Playwright Chromium headless shell is present."
+          fi
       - name: Verify Chromium OS dependencies and install only if missing
         timeout-minutes: 10
         shell: bash
@@ -848,7 +862,6 @@ jobs:
           E2E_BASE_URL: http://127.0.0.1:4173
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
           E2E_PROOF_PATH: ${{ runner.temp }}/admin-category-tree-browser-proof.json
-          TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
         run: "$RUNNER_TEMP/pw-local/node_modules/.bin/playwright test --config=playwright.config.ts --reporter=list e2e/admin-category-tree.spec.ts"
       - name: Test AI prompt lifecycle, four-eyes, tenant isolation and append-only audit
         if: ${{ !cancelled() }}
