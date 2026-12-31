@@ -38,7 +38,7 @@ describe("StorefrontDailyCategoryFeature", () => {
 
     const region = screen.getByRole("region", { name: "تصنيف اليوم" });
     expect(region).toHaveTextContent("المواد الغذائية");
-    expect(region).toHaveTextContent("10 صنف");
+    expect(region).toHaveTextContent((10).toLocaleString("ar-YE") + " صنف");
     expect(screen.getByRole("link", { name: "تصفح تصنيف اليوم: المواد الغذائية" }))
       .toHaveAttribute("href", "/category/" + storefrontCategorySlug(parent));
   });
@@ -50,6 +50,6 @@ describe("StorefrontDailyCategoryFeature", () => {
 
     render(<StorefrontDailyCategoryFeature group={group} counts={{ [child.id]: 4 }} />);
 
-    expect(screen.getByTestId("storefront-daily-category")).toHaveTextContent("4 صنف");
+    expect(screen.getByTestId("storefront-daily-category")).toHaveTextContent((4).toLocaleString("ar-YE") + " صنف");
   });
 });
