@@ -61,7 +61,7 @@ describe("AdminProductBrandsWorkspace", () => {
     expect(mocks.fetchBrands).toHaveBeenCalledTimes(1);
     const row = screen.getByText("الأصيل").closest("tr");
     expect(row).toBeInTheDocument();
-    expect(row).toHaveTextContent("2");
+    expect(row).toHaveTextContent(/٢/);
   });
 
   it("allows the manager role to access the same tenant-scoped workspace", async () => {

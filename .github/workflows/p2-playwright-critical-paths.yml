@@ -862,7 +862,6 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           E2E_SOURCE_SHA: ${{ steps.source.outputs.sha }}
-          TEST_DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
           PRODUCT_IMAGE_STORAGE_PROOF_PATH: ${{ runner.temp }}/product-image-storage-proof.json
           PRODUCT_IMAGE_UI_PROOF_PATH: ${{ runner.temp }}/product-image-ui-browser-proof.json
           E2E_PRICE_PROOF_PATH: ${{ runner.temp }}/admin-product-tier-price-editor-browser-proof.json

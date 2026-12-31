@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest";
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
 
 vi.mock("@/components/DeviceManagement", () => ({
   DeviceManagement: ({ onNotice }: { onNotice: (message: string) => void }) => (
@@ -22,6 +22,8 @@ vi.mock("@/components/CustomerDeviceChangeRequests", () => ({
 }));
 
 import { AdminDevicesWorkspace } from "./AdminDevicesWorkspace";
+
+afterEach(() => cleanup());
 
 describe("AdminDevicesWorkspace", () => {
   it("mounts employee session management and customer device approvals as separate workflows", () => {
