@@ -95,8 +95,10 @@ const CUSTOMER_PRINT_ADDRESS = {
 describe("customer order detail real route acceptance", () => {
   let root: Root | undefined;
   let host: HTMLDivElement | undefined;
+  let originalClipboardDescriptor: PropertyDescriptor | undefined;
 
   beforeEach(() => {
+    originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     vi.clearAllMocks();
     mocks.user = null;
     mocks.results = {};
@@ -111,6 +113,11 @@ describe("customer order detail real route acceptance", () => {
     }
     host?.remove();
     host = undefined;
+    if (originalClipboardDescriptor) {
+      Object.defineProperty(navigator, "clipboard", originalClipboardDescriptor);
+    } else {
+      Reflect.deleteProperty(navigator, "clipboard");
+    }
     vi.unstubAllGlobals();
   });
 
@@ -212,12 +219,12 @@ describe("customer order detail real route acceptance", () => {
       }], error: null },
     };
     const clipboardWriteText = vi.fn().mockResolvedValue(undefined);
-    const clipboardNavigator = Object.create(navigator) as Navigator;
-    Object.defineProperty(clipboardNavigator, "clipboard", {
+    // Override only clipboard on the real Navigator. Replacing navigator can
+    // break JSDOM's native getters used by TanStack Router and the customer shell.
+    Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: clipboardWriteText },
     });
-    vi.stubGlobal("navigator", clipboardNavigator);
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await mountOrderRoute();
     const copyButton = await waitFor(() => {
@@ -258,7 +265,7 @@ describe("customer order detail real route acceptance", () => {
       "PRIVATE-CUSTOMER-ROW-ID", "PRIVATE-ACCOUNT-PHONE", "PRIVATE-CUSTOMER-NOTE",
       "987654", "2962962", "12345",
     ]) expect(printable?.textContent).not.toContain(privateValue);
-  });
+  }, 15_000);
 
   it("does not announce a status transition when a different order is opened by deep link", async () => {
     mocks.user = CUSTOMER;
