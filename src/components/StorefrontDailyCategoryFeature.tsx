@@ -17,7 +17,6 @@ export function StorefrontDailyCategoryFeature({
 
   return (
     <section
-      aria-labelledby="storefront-daily-category-title"
       aria-label="تصنيف اليوم"
       data-testid="storefront-daily-category"
       dir="rtl"
@@ -55,7 +54,7 @@ export function StorefrontDailyCategoryFeature({
             {group.category.name}
           </h2>
           <p style={{ margin: 0, color: "#64777b", fontSize: 12 }}>
-            {totalCount.toLocaleString("ar-YE")} صنف في التصنيف وفروعه
+            عدد الأصناف: {totalCount.toLocaleString("ar-YE")} صنف
           </p>
         </div>
       </div>
