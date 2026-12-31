@@ -16,7 +16,8 @@ function readOnlineState(): boolean {
 }
 
 export function CustomerNetworkStatusBanner() {
-  const [online, setOnline] = useState(readOnlineState);
+  // Keep server and first client render identical; read the browser signal after mount.
+  const [online, setOnline] = useState(true);
 
   useEffect(() => {
     const updateConnection = () => setOnline(readOnlineState());
