@@ -82,6 +82,7 @@ describe("selectCampaignCustomerProducts", () => {
     vi.useRealTimers();
   });
 
+  // Calendar-date campaigns stay visible through the final date; timestamp ends remain exact.
   it("keeps date-only campaigns active through the full end date", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
