@@ -16,7 +16,7 @@ describe("StorefrontPromotionCountdown", () => {
     vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
     render(<StorefrontPromotionCountdown endDate="2026-12-31" />);
 
-    expect(screen.getByTestId("storefront-promotion-countdown")).toHaveTextContent("ينتهي العرض خلال 12ي 00:00:00");
+    expect(screen.getByTestId("storefront-promotion-countdown")).toHaveTextContent("ينتهي العرض خلال 12:00:00");
 
     act(() => {
       vi.setSystemTime(new Date("2027-01-01T00:00:00.000Z"));
