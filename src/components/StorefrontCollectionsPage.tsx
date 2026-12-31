@@ -2,6 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, RefreshCw, Tags } from "lucide-react";
 import { fetchCategories, fetchProducts } from "@/lib/api";
 import { groupStorefrontCategories } from "@/lib/storefront-category-groups";
+import { selectDailyStorefrontCategory } from "@/lib/storefront-daily-category";
+import { StorefrontDailyCategoryFeature } from "@/components/StorefrontDailyCategoryFeature";
 import { ProductPlaceholderArtwork, resolveProductPlaceholderVariant } from "@/components/ProductPlaceholderArtwork";
 import { normalizeStorefrontArtworkKey } from "@/lib/storefront-artwork";
 import { storefrontCategorySlug } from "@/lib/storefront-slugs";
@@ -258,6 +260,8 @@ export function StorefrontCollectionsPage() {
     return counts;
   }, {});
 
+  const dailyCategory = selectDailyStorefrontCategory(groupStorefrontCategories(categories).groups);
+
   const refresh = () => {
     void categoriesQuery.refetch();
     void productsQuery.refetch();
@@ -266,6 +270,9 @@ export function StorefrontCollectionsPage() {
   return (
     <main className="storefront" dir="rtl" style={{ minHeight: "100vh", padding: 20, maxWidth: 1180, margin: "0 auto" }}>
       <CollectionPageHeader loading={loading} onRefresh={refresh} />
+      {!loading && !error && dailyCategory ? (
+        <StorefrontDailyCategoryFeature group={dailyCategory} counts={productCounts} />
+      ) : null}
       {loading ? <CollectionLoadingState /> : null}
       {!loading && error ? <CollectionErrorState title={errorTitle} details={errorDetails || error} onRetry={refresh} /> : null}
       {!loading && !error && categories.length === 0 ? <CollectionEmptyState /> : null}
