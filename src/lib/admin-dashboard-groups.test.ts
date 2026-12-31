@@ -9,7 +9,7 @@ describe('getVisibleAdminNavigationGroups', () => {
     ]);
     expect(groups.find(({ id }) => id === 'finance')?.views).toEqual(['finance']);
     expect(groups.find(({ id }) => id === 'administration')?.views).not.toContain('finance');
-    expect(groups.find(({ id }) => id === 'catalog')?.views).toEqual(['products', 'categories', 'pricing', 'offers']);
+    expect(groups.find(({ id }) => id === 'catalog')?.views).toEqual(['products', 'brands', 'categories', 'pricing', 'offers']);
     expect(groups.find(({ id }) => id === 'executive')?.views).toContain('system-health');
     expect(groups.find(({ id }) => id === 'executive')?.views).toContain('error-log');
     expect(groups.find(({ id }) => id === 'executive')?.views).toContain('architecture');

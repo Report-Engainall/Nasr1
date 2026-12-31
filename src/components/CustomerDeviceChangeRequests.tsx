@@ -276,6 +276,8 @@ export function AdminCustomerDeviceChangeRequests({ onNotice }: { onNotice: (mes
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [reviewDraft, setReviewDraft] = useState<{ requestId: string; decision: "approve" | "reject" } | null>(null);
+  const [reviewReason, setReviewReason] = useState("");
   const reviewKeys = useRef(new Map<string, { fingerprint: string; key: string }>());
   const generation = useRef(0);
 
@@ -311,13 +313,8 @@ export function AdminCustomerDeviceChangeRequests({ onNotice }: { onNotice: (mes
     return () => { generation.current += 1; };
   }, [load]);
 
-  async function decide(item: AdminRequest, decision: "approve" | "reject") {
+  async function decide(item: AdminRequest, decision: "approve" | "reject", reason: string) {
     if (!canReview || busy) return;
-    const prompt = decision === "approve"
-      ? "سبب الموافقة (5 أحرف على الأقل):"
-      : "سبب رفض طلب الجهاز (5 أحرف على الأقل):";
-    const reason = window.prompt(prompt, "");
-    if (reason === null) return;
     const cleaned = reason.trim();
     if (cleaned.length < 5 || cleaned.length > 500) {
       setError("سبب القرار يجب أن يكون من 5 إلى 500 حرف.");
@@ -352,6 +349,8 @@ export function AdminCustomerDeviceChangeRequests({ onNotice }: { onNotice: (mes
           ? "تم رفض الطلب، وأكد الخادم حذف سجل جلسة Auth للجهاز الذي قدّم الطلب فقط."
           : "انتهت جلسة الجهاز قبل الموافقة؛ أبقى الخادم سجلات الجلسات السابقة كما هي.");
       reviewKeys.current.delete(mapKey);
+      setReviewDraft(null);
+      setReviewReason("");
       await load();
     } catch (cause) {
       await load();
@@ -374,7 +373,11 @@ export function AdminCustomerDeviceChangeRequests({ onNotice }: { onNotice: (mes
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select aria-label="تصفية طلبات أجهزة العملاء" className="rounded-lg border bg-background px-3 py-2 text-sm"
-            value={filter} onChange={(event) => setFilter(event.target.value as "pending_approval" | "all")} disabled={busy !== null}>
+            value={filter} onChange={(event) => {
+              setReviewDraft(null);
+              setReviewReason("");
+              setFilter(event.target.value as "pending_approval" | "all");
+            }} disabled={busy !== null}>
             <option value="pending_approval">بانتظار الموافقة</option>
             <option value="all">كل الطلبات</option>
           </select>
@@ -401,11 +404,56 @@ export function AdminCustomerDeviceChangeRequests({ onNotice }: { onNotice: (mes
             <p className="mt-2 text-xs text-muted-foreground">رقم الطلب: {item.id} · تاريخ الإرسال: {dateLabel(item.created_at)}</p>
             {item.review_reason ? <p className="mt-2 rounded-lg bg-muted/50 p-2 text-sm">سبب القرار السابق: {item.review_reason} · الجلسات المفصولة: {item.unlinked_session_count}</p> : null}
             {item.status === "pending_approval" ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button type="button" className="btn primary" disabled={busy !== null || loading}
-                  onClick={() => void decide(item, "approve")}>{busy === item.id ? "جار التنفيذ…" : "الموافقة واعتماد الجهاز"}</button>
-                <button type="button" className="btn btn-outline" disabled={busy !== null || loading}
-                  onClick={() => void decide(item, "reject")}>رفض وفصل الجهاز الطالب</button>
+              <div className="mt-3 grid gap-3">
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="btn primary" disabled={busy !== null || loading}
+                    onClick={() => {
+                      setReviewDraft({ requestId: item.id, decision: "approve" });
+                      setReviewReason("");
+                      setError("");
+                    }}>الموافقة واعتماد الجهاز</button>
+                  <button type="button" className="btn btn-outline" disabled={busy !== null || loading}
+                    onClick={() => {
+                      setReviewDraft({ requestId: item.id, decision: "reject" });
+                      setReviewReason("");
+                      setError("");
+                    }}>رفض وفصل الجهاز الطالب</button>
+                </div>
+                {reviewDraft?.requestId === item.id ? (
+                  <form className="grid gap-2 rounded-lg border bg-muted/20 p-3"
+                    aria-label={reviewDraft.decision === "approve" ? "نموذج سبب الموافقة" : "نموذج سبب الرفض"}
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void decide(item, reviewDraft.decision, reviewReason);
+                    }}>
+                    <label className="grid gap-1 text-sm font-semibold">
+                      {reviewDraft.decision === "approve" ? "سبب الموافقة" : "سبب الرفض وفصل الجهاز الطالب"}
+                      <textarea
+                        aria-label="سبب قرار طلب تغيير الجهاز"
+                        value={reviewReason}
+                        onChange={(event) => setReviewReason(event.target.value)}
+                        minLength={5}
+                        maxLength={500}
+                        rows={3}
+                        required
+                        disabled={busy === item.id}
+                        placeholder="اكتب سبب القرار من 5 إلى 500 حرف."
+                        className="w-full rounded-lg border bg-background p-3 text-sm font-normal"
+                      />
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="submit" className="btn primary"
+                        disabled={busy !== null || loading || reviewReason.trim().length < 5}>
+                        {busy === item.id ? "جار التنفيذ…" : reviewDraft.decision === "approve" ? "تأكيد الموافقة" : "تأكيد الرفض وفصل الجهاز"}
+                      </button>
+                      <button type="button" className="btn btn-outline" disabled={busy === item.id}
+                        onClick={() => {
+                          setReviewDraft(null);
+                          setReviewReason("");
+                        }}>إلغاء القرار</button>
+                    </div>
+                  </form>
+                ) : null}
               </div>
             ) : null}
           </article>
