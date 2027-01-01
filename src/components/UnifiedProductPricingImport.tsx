@@ -314,7 +314,6 @@ export function UnifiedProductPricingImport() {
       {refreshError && <div className="form-error" role="alert">تعذر تحديث شبكة الأسعار: {refreshError}</div>}
       {formError && <div className="form-error" role="alert">{formError}</div>}
       {mappingNotice && <div className="privacy-note" role="status"><ShieldCheck size={16} />{mappingNotice}</div>}
-      {mappingNotice && <div className="privacy-note" role="status"><ShieldCheck size={16} />{mappingNotice}</div>}
       {successMessage && <div className="privacy-note" role="status"><Check size={16} />{successMessage}</div>}
 
       {preview && (
