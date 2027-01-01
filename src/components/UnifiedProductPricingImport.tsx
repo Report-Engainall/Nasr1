@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
-import { Check, Download, Eye, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
+import { Check, Download, Eye, RefreshCw, ShieldCheck, SlidersHorizontal, Upload, X } from "lucide-react";
 import { fetchAdminProductPriceGrid, fetchCentralSynonyms, saveCentralSynonym, saveProductPriceGrid } from "@/lib/api";
 import { DEFAULT_SYNONYMS, parseXlsxFirstWorksheet } from "@/lib/unified-import";
 import { parsePriceGridCsvRecords } from "@/lib/price-grid-csv";
@@ -208,9 +208,18 @@ export function UnifiedProductPricingImport() {
             لا ينشئ أصنافًا ولا يغيّر المخزون.
           </p>
         </div>
-        <button type="button" className="btn outline" onClick={() => void refetch()} disabled={loading || busy}>
-          <RefreshCw size={15} /> تحديث الأصناف
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/admin/pricing"
+            className="btn outline"
+            aria-label="فتح مركز قواعد التسعير الذكي"
+          >
+            <SlidersHorizontal size={15} /> قواعد التسعير الذكي
+          </a>
+          <button type="button" className="btn outline" onClick={() => void refetch()} disabled={loading || busy}>
+            <RefreshCw size={15} /> تحديث الأصناف
+          </button>
+        </div>
       </div>
 
       <div className="privacy-note">
@@ -219,6 +228,7 @@ export function UnifiedProductPricingImport() {
           الأعمدة المطلوبة: كود الصنف، جملة الجملة، الجملة، التجزئة. السعر الأساسي الداخلي اختياري؛
           عند غيابه يحتفظ النظام بالقيمة الحالية. إذا أُدرج عمود في الملف فلا تقبل خلاياه الفارغة؛ لن تتحول إلى صفر.
           الحفظ يتم دفعة ذرية مع فحص التغييرات المتزامنة وصلاحية المدير أو مدير المؤسسة وسجل التدقيق. حد الدفعة 200 صنف.
+          الأسعار تُحفظ كما وردت في الملف؛ لا تُخترع نسب أو هوامش افتراضية. لإعداد قواعد النسبة وهامش الربح والسعر الثابت والإضافة/الخصم حسب الشريحة والكمية، افتح مركز التسعير الذكي؛ احتساب سعر العميل يظل خادميًا.
         </span>
       </div>
 
