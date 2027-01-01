@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ProductPriceGridRow } from "@/lib/api";
-import { prepareUnifiedPriceImport, buildUnifiedPriceImportTemplateCsv } from "@/lib/unified-price-import";
+import { prepareUnifiedPriceImport, buildUnifiedPriceImportTemplateCsv, suggestUnifiedPriceImportMapping } from "@/lib/unified-price-import";
 
 const product: ProductPriceGridRow = {
   id: "b3c97302-9f92-47e2-8b37-bc601c13c246",
@@ -86,6 +86,37 @@ describe("unified product pricing import", () => {
       ["item_code", "price_wholesale_of_wholesale", "price_wholesale", "price_retail"],
       ["000041", "118.25", "121", "130"],
     ], [product])).toThrow(/لا توجد تغييرات سعرية فعلية/);
+  });
+
+  it("allows the operator to map differently named source columns manually", () => {
+    const headers = ["SKU", "Tier A", "Tier B", "Tier C", "ملاحظة"];
+    const mapping = ["item_code", "price_wholesale_of_wholesale", "price_wholesale", "price_retail", ""];
+    const rows = prepareUnifiedPriceImport([
+      headers,
+      ["000041", "119", "122", "131", "keep"],
+    ], [product], mapping);
+    expect(rows[0].after).toEqual({
+      base_price: 125.5,
+      price_wholesale_of_wholesale: 119,
+      price_wholesale: 122,
+      price_retail: 131,
+    });
+  });
+
+  it("suggests recognized Arabic and English headers but leaves ambiguous columns ignored", () => {
+    expect(suggestUnifiedPriceImportMapping([
+      "كود الصنف", "جملة الجملة", "الجملة", "التجزئة", "سعر البيع",
+    ])).toEqual([
+      "item_code", "price_wholesale_of_wholesale", "price_wholesale", "price_retail", "",
+    ]);
+  });
+
+  it("rejects duplicate manual column targets", () => {
+    expect(() => prepareUnifiedPriceImport([
+      ["code", "tier 1", "tier 2", "tier 3"],
+      ["000041", "119", "122", "131"],
+    ], [product], ["item_code", "price_wholesale", "price_wholesale", "price_retail"]))
+      .toThrow(/تم ربط أكثر من عمود بالحقل/);
   });
 
   it("provides one template for the three commercial tiers", () => {
