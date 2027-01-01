@@ -1,6 +1,6 @@
 import type { ProductPriceGridChange, ProductPriceGridRow } from "@/lib/api";
 import { parsePriceGridInput } from "@/lib/price-grid-money";
-import { normalizeHeader } from "@/lib/unified-import";
+import { DEFAULT_SYNONYMS, normalizeHeader } from "@/lib/unified-import";
 
 export type UnifiedPriceImportPreviewRow = {
   id: string;
@@ -41,9 +41,12 @@ export const UNIFIED_PRICE_IMPORT_FIELD_OPTIONS = [
 ] as const;
 
 /** Suggest only recognized, unambiguous import fields; all other columns stay ignored. */
-export function suggestUnifiedPriceImportMapping(headers: readonly string[]): string[] {
+export function suggestUnifiedPriceImportMapping(
+  headers: readonly string[],
+  synonyms: Record<string, string> = DEFAULT_SYNONYMS,
+): string[] {
   return headers.map((header) => {
-    const field = normalizeHeader(String(header ?? "").trim());
+    const field = normalizeHeader(String(header ?? "").trim(), synonyms);
     return ALLOWED_PRICE_FIELDS.has(field) ? field : "";
   });
 }
