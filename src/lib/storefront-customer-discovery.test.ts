@@ -115,6 +115,9 @@ describe("selectCampaignCustomerProducts", () => {
   });
 
   it("selects only current server-published campaign product/category scope", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-31T12:00:00.000Z"));
+
     const result = selectCampaignCustomerProducts([
       product("campaign-item"),
       product("category-item", { category_id: "category-in-campaign" }),
