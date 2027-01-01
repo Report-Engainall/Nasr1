@@ -6,6 +6,8 @@ import { parsePriceGridCsvRecords } from "@/lib/price-grid-csv";
 import {
   buildUnifiedPriceImportTemplateCsv,
   prepareUnifiedPriceImport,
+  suggestUnifiedPriceImportMapping,
+  UNIFIED_PRICE_IMPORT_FIELD_OPTIONS,
   type UnifiedPriceImportPreviewRow,
 } from "@/lib/unified-price-import";
 import { useFetch } from "@/lib/useFetch";
@@ -36,6 +38,8 @@ function downloadTemplate(): void {
 export function UnifiedProductPricingImport() {
   const { data: products, loading, error: loadError, refreshError, refetch } = useFetch(fetchAdminProductPriceGrid);
   const [preview, setPreview] = useState<UnifiedPriceImportPreviewRow[] | null>(null);
+  const [sourceRecords, setSourceRecords] = useState<string[][] | null>(null);
+  const [columnMapping, setColumnMapping] = useState<string[]>([]);
   const [fileName, setFileName] = useState("");
   const [worksheetName, setWorksheetName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,6 +72,10 @@ export function UnifiedProductPricingImport() {
     setBusy(true);
     setFormError("");
     setSuccessMessage("");
+    setSourceRecords(null);
+    setColumnMapping([]);
+    setPreview(null);
+    setFileName(file.name);
     setWorksheetName("");
     try {
       let records: string[][];
@@ -85,13 +93,31 @@ export function UnifiedProductPricingImport() {
         );
         setWorksheetName(result.worksheetName ?? "");
       }
-      const prepared = prepareUnifiedPriceImport(records, products);
-      setPreview(prepared);
-      setFileName(file.name);
+      if (records.length > 201) {
+        throw new Error("حد الدفعة الواحدة 200 صنف. قسّم ملف الأسعار إلى دفعات أصغر.");
+      }
+      if (!records.length || !records[0]?.length) {
+        throw new Error("لم نعثر على صف عناوين في ملف الأسعار.");
+      }
+      setSourceRecords(records);
+      setColumnMapping(suggestUnifiedPriceImportMapping(records[0]));
     } catch (cause) {
+      setSourceRecords(null);
+      setColumnMapping([]);
       setFormError(cause instanceof Error ? cause.message : "تعذر تحليل ملف الأسعار.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  function previewPrices() {
+    if (!sourceRecords || busy || !products?.length) return;
+    setFormError("");
+    try {
+      const prepared = prepareUnifiedPriceImport(sourceRecords, products, columnMapping);
+      setPreview(prepared);
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : "تعذر بناء معاينة الأسعار.");
     }
   }
 
@@ -103,6 +129,8 @@ export function UnifiedProductPricingImport() {
     try {
       const saved = await saveProductPriceGrid(preview.map((line) => line.command));
       setPreview(null);
+      setSourceRecords(null);
+      setColumnMapping([]);
       setFileName("");
       setWorksheetName("");
       let refreshNote = "";
@@ -122,6 +150,8 @@ export function UnifiedProductPricingImport() {
   function clearPreview() {
     if (busy) return;
     setPreview(null);
+    setSourceRecords(null);
+    setColumnMapping([]);
     setFileName("");
     setWorksheetName("");
     setFormError("");
@@ -165,14 +195,21 @@ export function UnifiedProductPricingImport() {
           aria-label="اختر ملف أسعار CSV أو XLSX"
         />
         {!preview ? (
-          <button
-            type="button"
-            className="btn primary"
-            onClick={() => inputRef.current?.click()}
-            disabled={loading || busy || Boolean(loadError) || !products?.length}
-          >
-            <Upload size={15} /> {busy ? "جارٍ تحليل الملف..." : "اختيار ملف الأسعار"}
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => inputRef.current?.click()}
+              disabled={loading || busy || Boolean(loadError) || !products?.length}
+            >
+              <Upload size={15} /> {busy ? "جارٍ قراءة الملف..." : sourceRecords ? "استبدال ملف الأسعار" : "اختيار ملف الأسعار"}
+            </button>
+            {sourceRecords && (
+              <button type="button" className="btn outline" onClick={previewPrices} disabled={busy}>
+                <Eye size={15} /> معاينة ومراجعة الربط
+              </button>
+            )}
+          </>
         ) : (
           <>
             <button type="button" className="btn outline" onClick={clearPreview} disabled={busy}>
@@ -190,6 +227,50 @@ export function UnifiedProductPricingImport() {
           {loading ? "جارٍ تحميل كتالوج المؤسسة..." : loadError ? "تعذر تحميل كتالوج الأسعار" : (products?.length ?? 0) + " صنف متاح للمطابقة"}
         </span>
       </div>
+
+      {sourceRecords && !preview && (
+        <div className="mt-4 space-y-3" aria-label="تعيين أعمدة ملف الأسعار">
+          <div className="panel-head">
+            <div>
+              <h3>تعيين أعمدة الملف</h3>
+              <p>{fileName}{worksheetName ? " • الورقة: " + worksheetName : ""} • {sourceRecords.length - 1} صفًا مقروءًا</p>
+            </div>
+            <span className="text-xs text-muted-foreground">راجع الربط الآلي أو عدّله يدويًا</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr><th className="p-2 text-right">عنوان المصدر</th><th className="p-2 text-right">الحقل في نصر 1</th><th className="p-2 text-right">عينة القيمة</th></tr></thead>
+              <tbody>
+                {sourceRecords[0].map((header, index) => (
+                  <tr key={index} className="border-t">
+                    <td className="p-2">{header || "عمود بلا عنوان"}</td>
+                    <td className="p-2">
+                      <select
+                        value={columnMapping[index] ?? ""}
+                        onChange={(event) => {
+                          setColumnMapping((previous) => previous.map((field, column) => column === index ? event.target.value : field));
+                          setFormError("");
+                        }}
+                        disabled={busy}
+                        aria-label={"تعيين العمود " + (index + 1)}
+                      >
+                        <option value="">تجاهل هذا العمود</option>
+                        {UNIFIED_PRICE_IMPORT_FIELD_OPTIONS.map((field) => (
+                          <option key={field.value} value={field.value}>{field.label}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className="p-2">{sourceRecords[1]?.[index] ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            يجب تعيين كود الصنف والشرائح الثلاث. يمكن تجاهل الأعمدة الزائدة؛ لا يُسمح بربط عمودين بالحقل نفسه.
+          </p>
+        </div>
+      )}
 
       {loadError && <div className="form-error" role="alert">تعذر تحميل شبكة الأسعار: {String(loadError)}</div>}
       {refreshError && <div className="form-error" role="alert">تم حفظ العملية، لكن تعذر تحديث شبكة الأسعار: {refreshError}</div>}
