@@ -1,7 +1,7 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, Download, Eye, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
-import { fetchAdminProductPriceGrid, saveProductPriceGrid } from "@/lib/api";
-import { parseXlsxFirstWorksheet } from "@/lib/unified-import";
+import { fetchAdminProductPriceGrid, fetchCentralSynonyms, saveCentralSynonym, saveProductPriceGrid } from "@/lib/api";
+import { DEFAULT_SYNONYMS, normalizeHeader, parseXlsxFirstWorksheet } from "@/lib/unified-import";
 import { parsePriceGridCsvRecords } from "@/lib/price-grid-csv";
 import {
   buildUnifiedPriceImportTemplateCsv,
@@ -37,6 +37,18 @@ function downloadTemplate(): void {
 /** Price-list imports update existing products through the atomic, role-authorized price-grid RPC. */
 export function UnifiedProductPricingImport() {
   const { data: products, loading, error: loadError, refreshError, refetch } = useFetch(fetchAdminProductPriceGrid);
+  const { data: storedSynonyms, refetch: refetchSynonyms } = useFetch(fetchCentralSynonyms);
+  const learnedSynonyms = useMemo(() => {
+    const result: Record<string, string> = { ...DEFAULT_SYNONYMS };
+    const normalizeSource = (value: string) => value.trim().toLocaleLowerCase("ar").replace(/[ـ_-]+/g, " ").replace(/\\s+/g, " ");
+    for (const row of storedSynonyms ?? []) {
+      if (row.profile_id) continue;
+      const source = normalizeSource(String(row.source_header ?? ""));
+      const target = String(row.canonical_field ?? "").trim();
+      if (source && /^[a-z][a-z0-9_]{0,79}$/.test(target)) result[source] = target;
+    }
+    return result;
+  }, [storedSynonyms]);
   const [preview, setPreview] = useState<UnifiedPriceImportPreviewRow[] | null>(null);
   const [sourceRecords, setSourceRecords] = useState<string[][] | null>(null);
   const [columnMapping, setColumnMapping] = useState<string[]>([]);
@@ -45,6 +57,7 @@ export function UnifiedProductPricingImport() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [mappingNotice, setMappingNotice] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
@@ -72,6 +85,7 @@ export function UnifiedProductPricingImport() {
     setBusy(true);
     setFormError("");
     setSuccessMessage("");
+    setMappingNotice("");
     setSourceRecords(null);
     setColumnMapping([]);
     setPreview(null);
@@ -100,7 +114,7 @@ export function UnifiedProductPricingImport() {
         throw new Error("لم نعثر على صف عناوين في ملف الأسعار.");
       }
       setSourceRecords(records);
-      setColumnMapping(suggestUnifiedPriceImportMapping(records[0]));
+      setColumnMapping(suggestUnifiedPriceImportMapping(records[0], learnedSynonyms));
     } catch (cause) {
       setSourceRecords(null);
       setColumnMapping([]);
@@ -110,12 +124,33 @@ export function UnifiedProductPricingImport() {
     }
   }
 
-  function previewPrices() {
+  async function previewPrices() {
     if (!sourceRecords || busy || !products?.length) return;
     setFormError("");
     try {
       const prepared = prepareUnifiedPriceImport(sourceRecords, products, columnMapping);
       setPreview(prepared);
+
+      const learnedPairs = sourceRecords[0]
+        .map((sourceHeader, index) => ({
+          sourceHeader: String(sourceHeader ?? "").trim(),
+          canonicalField: columnMapping[index] ?? "",
+        }))
+        .filter((item) => item.sourceHeader && item.canonicalField);
+      if (learnedPairs.length) {
+        try {
+          await Promise.all(learnedPairs.map((item) => saveCentralSynonym({
+            sourceHeader: item.sourceHeader,
+            canonicalField: item.canonicalField,
+            profileId: null,
+            locale: /^[\\x00-\\x7f]+$/.test(item.sourceHeader) ? "en" : "ar",
+          })));
+          await refetchSynonyms();
+          setMappingNotice("حُفظت تعيينات الأعمدة المعتمدة في قاموس مرادفات المؤسسة؛ سيقترحها النظام تلقائيًا في الملفات القادمة.");
+        } catch {
+          setMappingNotice("اكتملت معاينة هذا الملف، لكن تعذر حفظ بعض تعيينات الأعمدة للاستخدام التلقائي لاحقًا. سيظل الربط الحالي صالحًا لهذا الملف.");
+        }
+      }
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : "تعذر بناء معاينة الأسعار.");
     }
@@ -156,6 +191,7 @@ export function UnifiedProductPricingImport() {
     setWorksheetName("");
     setFormError("");
     setSuccessMessage("");
+    setMappingNotice("");
   }
 
   return (
@@ -275,6 +311,7 @@ export function UnifiedProductPricingImport() {
       {loadError && <div className="form-error" role="alert">تعذر تحميل شبكة الأسعار: {String(loadError)}</div>}
       {refreshError && <div className="form-error" role="alert">تعذر تحديث شبكة الأسعار: {refreshError}</div>}
       {formError && <div className="form-error" role="alert">{formError}</div>}
+      {mappingNotice && <div className="privacy-note" role="status"><ShieldCheck size={16} />{mappingNotice}</div>}
       {successMessage && <div className="privacy-note" role="status"><Check size={16} />{successMessage}</div>}
 
       {preview && (
