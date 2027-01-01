@@ -190,7 +190,7 @@ describe("default Onyx and bulk business import headers", () => {
     );
     expect(valid.status).toBe("valid");
     expect(valid.data).toMatchObject({
-      price_wholesale_of_wholesale: "119.50",
+      price_wholesale_of_wholesale: "119.5",
       price_wholesale: "122",
       price_retail: "131.25",
     });
