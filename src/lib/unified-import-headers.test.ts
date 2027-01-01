@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ONYX_ORDER_COLUMNS } from "@/lib/onyx-export";
-import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportApplicationKind, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
+import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportApplicationKind, resolveImportProfileMapping, suggestImportColumnMapping, validateCsvRow, validateImportColumnMapping } from "@/lib/unified-import";
 
 describe("default Onyx and bulk business import headers", () => {
   it("maps every one of the 27 official Onyx order-template column labels", () => {
@@ -173,6 +173,42 @@ describe("default Onyx and bulk business import headers", () => {
   it("does not classify unit conversion rows as StockBalances when warehouse is absent", () => {
     expect(detectImportDatasetKind(["product_code", "unit_code", "unit_name", "conversion_factor"]).kind)
       .toBe("product_units");
+  });
+
+  it("requires every tier on each product row and validates its amount before staging", () => {
+    const profile = resolveImportProfileMapping("products", ["item_code"], "item_code");
+    const headers = [
+      "item_code", "product_name", "unit",
+      "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+    ];
+    const valid = validateCsvRow(
+      ["000041", "طحين فاخر", "كيس", "١١٩٫٥", "122", "131.25"],
+      headers,
+      2,
+      profile.matchingKey,
+      profile.requiredColumns,
+    );
+    expect(valid.status).toBe("valid");
+
+    const missingTier = validateCsvRow(
+      ["000041", "طحين فاخر", "كيس", "119.5", "", "131.25"],
+      headers,
+      3,
+      profile.matchingKey,
+      profile.requiredColumns,
+    );
+    expect(missingTier.status).toBe("rejected");
+    expect(missingTier.errors).toContain('الحقل الإلزامي "price_wholesale" مفقود أو فارغ');
+
+    const invalidTier = validateCsvRow(
+      ["000041", "طحين فاخر", "كيس", "119.555", "122", "131.25"],
+      headers,
+      4,
+      profile.matchingKey,
+      profile.requiredColumns,
+    );
+    expect(invalidTier.status).toBe("rejected");
+    expect(invalidTier.errors.some((error) => error.includes("price_wholesale_of_wholesale"))).toBe(true);
   });
 
   it("preserves configured product profile rules and always requires all three commercial price tiers", () => {
