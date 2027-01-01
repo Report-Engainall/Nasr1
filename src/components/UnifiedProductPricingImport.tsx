@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Check, Download, Eye, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
 import { fetchAdminProductPriceGrid, fetchCentralSynonyms, saveCentralSynonym, saveProductPriceGrid } from "@/lib/api";
-import { DEFAULT_SYNONYMS, normalizeHeader, parseXlsxFirstWorksheet } from "@/lib/unified-import";
+import { DEFAULT_SYNONYMS, parseXlsxFirstWorksheet } from "@/lib/unified-import";
 import { parsePriceGridCsvRecords } from "@/lib/price-grid-csv";
 import {
   buildUnifiedPriceImportTemplateCsv,
@@ -40,7 +40,7 @@ export function UnifiedProductPricingImport() {
   const { data: storedSynonyms, refetch: refetchSynonyms } = useFetch(fetchCentralSynonyms);
   const learnedSynonyms = useMemo(() => {
     const result: Record<string, string> = { ...DEFAULT_SYNONYMS };
-    const normalizeSource = (value: string) => value.trim().toLocaleLowerCase("ar").replace(/[ـ_-]+/g, " ").replace(/\\s+/g, " ");
+    const normalizeSource = (value: string) => value.trim().toLocaleLowerCase("ar").replace(/[ـ_-]+/g, " ").replace(/\s+/g, " ");
     for (const row of storedSynonyms ?? []) {
       if (row.profile_id) continue;
       const source = normalizeSource(String(row.source_header ?? ""));
@@ -131,19 +131,21 @@ export function UnifiedProductPricingImport() {
       const prepared = prepareUnifiedPriceImport(sourceRecords, products, columnMapping);
       setPreview(prepared);
 
+      const defaultMapping = suggestUnifiedPriceImportMapping(sourceRecords[0], DEFAULT_SYNONYMS);
       const learnedPairs = sourceRecords[0]
         .map((sourceHeader, index) => ({
           sourceHeader: String(sourceHeader ?? "").trim(),
           canonicalField: columnMapping[index] ?? "",
+          defaultField: defaultMapping[index] ?? "",
         }))
-        .filter((item) => item.sourceHeader && item.canonicalField);
+        .filter((item) => item.sourceHeader && item.canonicalField && item.canonicalField !== item.defaultField);
       if (learnedPairs.length) {
         try {
           await Promise.all(learnedPairs.map((item) => saveCentralSynonym({
             sourceHeader: item.sourceHeader,
             canonicalField: item.canonicalField,
             profileId: null,
-            locale: /^[\\x00-\\x7f]+$/.test(item.sourceHeader) ? "en" : "ar",
+            locale: /^[\x00-\x7f]+$/.test(item.sourceHeader) ? "en" : "ar",
           })));
           await refetchSynonyms();
           setMappingNotice("حُفظت تعيينات الأعمدة المعتمدة في قاموس مرادفات المؤسسة؛ سيقترحها النظام تلقائيًا في الملفات القادمة.");
@@ -271,7 +273,7 @@ export function UnifiedProductPricingImport() {
               <h3>تعيين أعمدة الملف</h3>
               <p>{fileName}{worksheetName ? " • الورقة: " + worksheetName : ""} • {sourceRecords.length - 1} صفًا مقروءًا</p>
             </div>
-            <span className="text-xs text-muted-foreground">راجع الربط الآلي أو عدّله يدويًا</span>
+            <span className="text-xs text-muted-foreground">راجع الربط الآلي أو عدّله يدويًا؛ تُحفظ التصحيحات المعتمدة لتُستخدم لاحقًا</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -311,6 +313,7 @@ export function UnifiedProductPricingImport() {
       {loadError && <div className="form-error" role="alert">تعذر تحميل شبكة الأسعار: {String(loadError)}</div>}
       {refreshError && <div className="form-error" role="alert">تعذر تحديث شبكة الأسعار: {refreshError}</div>}
       {formError && <div className="form-error" role="alert">{formError}</div>}
+      {mappingNotice && <div className="privacy-note" role="status"><ShieldCheck size={16} />{mappingNotice}</div>}
       {mappingNotice && <div className="privacy-note" role="status"><ShieldCheck size={16} />{mappingNotice}</div>}
       {successMessage && <div className="privacy-note" role="status"><Check size={16} />{successMessage}</div>}
 
