@@ -1345,7 +1345,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       return;
     }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind)) {
-      setMappingError("تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، لكن لا يوجد حتى الآن مسار اعتماد خادمي آمن لهذا النوع. أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
+      setMappingError(mappingDraft.detectedKind === "pricing" ? "هذا ملف قائمة أسعار مستقلة؛ استخدم أداة «استيراد قوائم الأسعار — الشرائح الثلاث» أعلى النافذة. لن نمرره إلى مسار إنشاء الأصناف." : "تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، ولا يوجد لهذا النوع مسار اعتماد خادمي آمن هنا؛ أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
       return;
     }
     if (!mappingDraft.kindConfirmed) {
@@ -1387,7 +1387,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind) || !draft.kindConfirmed) {
       setMappingError(UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind)
-        ? "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
+        ? draft.detectedKind === "pricing" ? "استخدم أداة «استيراد قوائم الأسعار — الشرائح الثلاث» أعلى النافذة؛ هذا المسار لا ينشئ أصنافًا ولا يحدّث الأسعار." : "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
         : "يجب اختيار نوع السجلات يدويًا قبل تشغيل الاستيراد.");
       setMappingDraft({ ...draft, step: "mapping" });
       return;
