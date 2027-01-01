@@ -111,6 +111,19 @@ describe("unified product pricing import", () => {
     ]);
   });
 
+  it("uses the learned organization synonym dictionary when suggesting price columns", () => {
+    const learned = {
+      "Tier A": "price_wholesale_of_wholesale",
+      "Wholesale level two": "price_wholesale",
+      "Retail level three": "price_retail",
+    };
+    expect(suggestUnifiedPriceImportMapping([
+      "SKU", "Tier A", "Wholesale level two", "Retail level three",
+    ], learned)).toEqual([
+      "item_code", "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+    ]);
+  });
+
   it("rejects duplicate manual column targets", () => {
     expect(() => prepareUnifiedPriceImport([
       ["code", "tier 1", "tier 2", "tier 3"],
