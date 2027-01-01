@@ -437,7 +437,6 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "base_price": "base_price",
   "سعر جملة الجملة": "price_wholesale_of_wholesale",
   "جملة الجملة": "price_wholesale_of_wholesale",
-  "سعر جملة الجملة": "price_wholesale_of_wholesale",
   "سعر البيع جملة الجملة": "price_wholesale_of_wholesale",
   "سعر الجملة جملة": "price_wholesale_of_wholesale",
   "price_wholesale_of_wholesale": "price_wholesale_of_wholesale",
