@@ -180,14 +180,21 @@ INSERT INTO public.product_media(product_id, url) VALUES
   ('10000000-0000-4000-8000-000000000003', 'https://cdn.example.test/public-b.webp'),
   ('10000000-0000-4000-8000-000000000004', 'https://cdn.example.test/draft-b.webp');
 
--- Apply the migration under test. This is a disposable PostgreSQL 17 database.
+-- Apply the original narrow-helper migration, then harden the helper into a private schema.
 \ir ../migrations/20261231233902_product_media_safe_rls_policy.sql
+\ir ../migrations/20270101030000_product_media_private_rls_helper.sql
 
 DO $privileges$
 BEGIN
-  IF pg_catalog.has_function_privilege('anon', 'public.can_read_product_media(uuid)'::regprocedure, 'EXECUTE') IS NOT TRUE
-     OR pg_catalog.has_function_privilege('authenticated', 'public.can_read_product_media(uuid)'::regprocedure, 'EXECUTE') IS NOT TRUE THEN
-    RAISE EXCEPTION 'browser roles cannot execute the boolean-only media helper';
+  IF pg_catalog.to_regprocedure('private.can_read_product_media(uuid)') IS NULL
+     OR pg_catalog.has_schema_privilege('anon', 'private', 'USAGE') IS NOT TRUE
+     OR pg_catalog.has_schema_privilege('authenticated', 'private', 'USAGE') IS NOT TRUE
+     OR pg_catalog.has_function_privilege('anon', 'private.can_read_product_media(uuid)'::regprocedure, 'EXECUTE') IS NOT TRUE
+     OR pg_catalog.has_function_privilege('authenticated', 'private.can_read_product_media(uuid)'::regprocedure, 'EXECUTE') IS NOT TRUE THEN
+    RAISE EXCEPTION 'browser roles cannot evaluate the private boolean-only media helper';
+  END IF;
+  IF pg_catalog.to_regprocedure('public.can_read_product_media(uuid)') IS NOT NULL THEN
+    RAISE EXCEPTION 'product-media helper must not remain exposed in public';
   END IF;
   IF pg_catalog.has_function_privilege('anon', 'public.public_storefront_organization_id()'::regprocedure, 'EXECUTE')
      OR pg_catalog.has_function_privilege('authenticated', 'public.public_storefront_organization_id()'::regprocedure, 'EXECUTE') THEN

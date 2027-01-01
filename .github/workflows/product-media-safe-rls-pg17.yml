@@ -4,12 +4,14 @@ on:
     branches: [main]
     paths:
       - "supabase/migrations/20261231233902_product_media_safe_rls_policy.sql"
+      - "supabase/migrations/20270101030000_product_media_private_rls_helper.sql"
       - "supabase/tests/product_media_safe_rls_policy.sql"
       - ".github/workflows/product-media-safe-rls-pg17.yml"
   pull_request:
     branches: [main]
     paths:
       - "supabase/migrations/20261231233902_product_media_safe_rls_policy.sql"
+      - "supabase/migrations/20270101030000_product_media_private_rls_helper.sql"
       - "supabase/tests/product_media_safe_rls_policy.sql"
       - ".github/workflows/product-media-safe-rls-pg17.yml"
   workflow_dispatch:
