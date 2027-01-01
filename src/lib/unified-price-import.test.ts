@@ -85,7 +85,7 @@ describe("unified product pricing import", () => {
     expect(() => prepareUnifiedPriceImport([
       ["item_code", "price_wholesale_of_wholesale", "price_wholesale", "price_retail"],
       ["000041", "118.25", "121", "130"],
-    ], [product])).toThrow(/لا توجد تغييرات سعرية فعلية/);
+    ], [product])).toThrow(/لم توجد تغييرات سعرية فعلية/);
   });
 
   it("allows the operator to map differently named source columns manually", () => {
