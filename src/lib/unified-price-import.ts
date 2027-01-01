@@ -45,8 +45,11 @@ export function suggestUnifiedPriceImportMapping(
   headers: readonly string[],
   synonyms: Record<string, string> = DEFAULT_SYNONYMS,
 ): string[] {
+  const activeSynonyms = synonyms === DEFAULT_SYNONYMS
+    ? DEFAULT_SYNONYMS
+    : { ...DEFAULT_SYNONYMS, ...synonyms };
   return headers.map((header) => {
-    const field = normalizeHeader(String(header ?? "").trim(), synonyms);
+    const field = normalizeHeader(String(header ?? "").trim(), activeSynonyms);
     return ALLOWED_PRICE_FIELDS.has(field) ? field : "";
   });
 }
