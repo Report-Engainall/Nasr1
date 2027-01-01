@@ -34,7 +34,7 @@ function downloadTemplate(): void {
 
 /** Price-list imports update existing products through the atomic, role-authorized price-grid RPC. */
 export function UnifiedProductPricingImport() {
-  const { data: products, loading, error: loadError, refetch } = useFetch(fetchAdminProductPriceGrid);
+  const { data: products, loading, error: loadError, refreshError, refetch } = useFetch(fetchAdminProductPriceGrid);
   const [preview, setPreview] = useState<UnifiedPriceImportPreviewRow[] | null>(null);
   const [fileName, setFileName] = useState("");
   const [worksheetName, setWorksheetName] = useState("");
@@ -192,6 +192,7 @@ export function UnifiedProductPricingImport() {
       </div>
 
       {loadError && <div className="form-error" role="alert">تعذر تحميل شبكة الأسعار: {String(loadError)}</div>}
+      {refreshError && <div className="form-error" role="alert">تم حفظ العملية، لكن تعذر تحديث شبكة الأسعار: {refreshError}</div>}
       {formError && <div className="form-error" role="alert">{formError}</div>}
       {successMessage && <div className="privacy-note" role="status"><Check size={16} />{successMessage}</div>}
 
