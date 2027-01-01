@@ -95,7 +95,16 @@ BEGIN
     RAISE EXCEPTION 'RLS browser roles must be able to evaluate the private helper';
   END IF;
 
-  IF pg_catalog.has_function_privilege('PUBLIC', 'private.can_read_product_media(uuid)'::regprocedure, 'EXECUTE') THEN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_proc AS proc
+    CROSS JOIN LATERAL pg_catalog.aclexplode(
+      coalesce(proc.proacl, pg_catalog.acldefault('f', proc.proowner))
+    ) AS acl
+    WHERE proc.oid = 'private.can_read_product_media(uuid)'::pg_catalog.regprocedure
+      AND acl.grantee = 0
+      AND acl.privilege_type = 'EXECUTE'
+  ) THEN
     RAISE EXCEPTION 'private helper must not be executable through PUBLIC';
   END IF;
 
