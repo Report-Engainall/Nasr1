@@ -189,6 +189,11 @@ describe("default Onyx and bulk business import headers", () => {
       profile.requiredColumns,
     );
     expect(valid.status).toBe("valid");
+    expect(valid.data).toMatchObject({
+      price_wholesale_of_wholesale: "119.50",
+      price_wholesale: "122",
+      price_retail: "131.25",
+    });
 
     const missingTier = validateCsvRow(
       ["000041", "طحين فاخر", "كيس", "119.5", "", "131.25"],
