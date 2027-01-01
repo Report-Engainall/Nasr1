@@ -105,8 +105,13 @@ export function UnifiedProductPricingImport() {
       setPreview(null);
       setFileName("");
       setWorksheetName("");
-      await refetch();
-      setSuccessMessage("أكد الخادم حفظ أسعار " + saved + " صنفًا ذريًا، وسجّل التغييرات في سجل التدقيق.");
+      let refreshNote = "";
+      try {
+        await refetch();
+      } catch {
+        refreshNote = " تعذر تحديث القائمة تلقائيًا؛ أعد تحميلها قبل تعديل آخر.";
+      }
+      setSuccessMessage("أكد الخادم حفظ أسعار " + saved + " صنفًا ذريًا، وسجّل التغييرات في سجل التدقيق." + refreshNote);
     } catch (cause) {
       setFormError(cause instanceof Error ? cause.message : "تعذر اعتماد الأسعار. لم نعلن نجاح الحفظ.");
     } finally {
