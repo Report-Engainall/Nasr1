@@ -48,10 +48,13 @@ export function resolveImportProfileMapping(
   // the database's legacy zero defaults.
   const productRequiredColumns = configuredRequiredColumns?.length
     ? [...configuredRequiredColumns]
-    : ["item_code", "product_name", "unit"];
+    : [];
   return {
     requiredColumns: [...new Set([
       ...productRequiredColumns,
+      "item_code",
+      "product_name",
+      "unit",
       "price_wholesale_of_wholesale",
       "price_wholesale",
       "price_retail",
