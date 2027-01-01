@@ -179,8 +179,8 @@ export function UnifiedProductPricingImport() {
         <ShieldCheck size={17} />
         <span>
           الأعمدة المطلوبة: كود الصنف، جملة الجملة، الجملة، التجزئة. السعر الأساسي الداخلي اختياري؛
-          عند غيابه يحتفظ النظام بالقيمة الحالية. الخلية الفارغة ليست صفرًا ولا تستبدل السعر.
-          الحفظ يتم دفعة ذرية مع فحص التغييرات المتزامنة وصلاحية المدير وسجل التدقيق.
+          عند غيابه يحتفظ النظام بالقيمة الحالية. إذا أُدرج عمود في الملف فلا تقبل خلاياه الفارغة؛ لن تتحول إلى صفر.
+          الحفظ يتم دفعة ذرية مع فحص التغييرات المتزامنة وصلاحية المدير أو مدير المؤسسة وسجل التدقيق. حد الدفعة 200 صنف.
         </span>
       </div>
 
@@ -267,13 +267,13 @@ export function UnifiedProductPricingImport() {
             </table>
           </div>
           <p className="text-xs text-muted-foreground">
-            يجب تعيين كود الصنف والشرائح الثلاث. يمكن تجاهل الأعمدة الزائدة؛ لا يُسمح بربط عمودين بالحقل نفسه.
+            يجب تعيين كود الصنف والشرائح الثلاث. يمكن تجاهل الأعمدة الزائدة؛ لا يُسمح بربط عمودين بالحقل نفسه. في XLSX تُقرأ ورقة Prices أو الأسعار أو التسعير، أو الورقة الأولى عند غيابها؛ لا تُعتمد بقية الأوراق ضمن دفعة الأسعار.
           </p>
         </div>
       )}
 
       {loadError && <div className="form-error" role="alert">تعذر تحميل شبكة الأسعار: {String(loadError)}</div>}
-      {refreshError && <div className="form-error" role="alert">تم حفظ العملية، لكن تعذر تحديث شبكة الأسعار: {refreshError}</div>}
+      {refreshError && <div className="form-error" role="alert">تعذر تحديث شبكة الأسعار: {refreshError}</div>}
       {formError && <div className="form-error" role="alert">{formError}</div>}
       {successMessage && <div className="privacy-note" role="status"><Check size={16} />{successMessage}</div>}
 
