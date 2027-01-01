@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronRight, Download, Eye, RefreshCw, RotateCcw, Save, Search, Upload, X } from 'lucide-react';
-import { downloadPriceGridCsv, parsePriceGridCsv, parsePriceGridRecords } from '@/lib/price-grid-csv';
+import { downloadPriceGridCsv } from '@/lib/price-grid-csv';
 import { downloadPriceGridXlsx } from '@/lib/price-grid-xlsx';
-import { parseXlsxFirstWorksheet } from '@/lib/unified-import';
 import { fetchAdminProductPriceGrid, saveProductPriceGrid, type ProductPriceGridChange, type ProductPriceGridRow } from '@/lib/api';
 import { useFetch } from '@/lib/useFetch';
 import { parsePriceGridInput } from '@/lib/price-grid-money';
@@ -148,7 +147,6 @@ export function PricingGrid({ onNotice }: { onNotice: (message: string) => void 
   const [categoryFilter, setCategoryFilter] = useState<PriceGridFilters['categoryId']>('all');
   const [sortBy, setSortBy] = useState<PriceGridFilters['sortBy']>('name');
   const cells = useRef<Map<string, HTMLInputElement>>(new Map());
-  const importInput = useRef<HTMLInputElement>(null);
   const rows: ProductPriceGridRow[] = products ?? [];
   const visibleRows = useMemo(() => filterPriceGridRows(rows, {
     search: gridSearch,
@@ -232,53 +230,6 @@ export function PricingGrid({ onNotice }: { onNotice: (message: string) => void 
     return result;
   }
 
-  async function importPriceFile(event: ChangeEvent<HTMLInputElement>) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    const isXlsx = file.name.toLowerCase().endsWith('.xlsx') || file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    const isCsv = file.name.toLowerCase().endsWith('.csv') || file.type === 'text/csv';
-    if (!isCsv && !isXlsx) {
-      setFormError('اختر ملف CSV أو XLSX فقط.');
-      return;
-    }
-    const maxSize = isXlsx ? 10_000_000 : 2_000_000;
-    if (file.size > maxSize) {
-      setFormError(isXlsx ? 'حجم ملف XLSX يتجاوز الحد المسموح به (10 ميجابايت).' : 'حجم ملف CSV يتجاوز الحد المسموح به (2 ميجابايت).');
-      return;
-    }
-    if (busy || preview !== null) return;
-    setBusy(true);
-    setFormError('');
-    try {
-      let imported: ReturnType<typeof parsePriceGridCsv>;
-      if (isCsv) {
-        const text = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('تعذر قراءة محتوى CSV كنص UTF-8.'));
-          reader.onerror = () => reject(new Error('تعذر قراءة ملف CSV.'));
-          reader.readAsText(file, 'utf-8');
-        });
-        imported = parsePriceGridCsv(text, rows);
-      } else {
-        const records: string[][] = [];
-        await parseXlsxFirstWorksheet(file, (values) => {
-          if (records.length >= 201) throw new Error('الاستيراد يدعم 200 صنف في الدفعة الواحدة؛ قسّم ورقة XLSX إلى دفعات أصغر.');
-          records.push(values);
-        });
-        imported = parsePriceGridRecords(records, rows);
-      }
-      setDrafts(imported.drafts);
-      setPreview(null);
-      onNotice('تمت مطابقة ' + imported.itemCount + ' صنفًا من ' + (isXlsx ? 'XLSX' : 'CSV') + '. راجع المعاينة ثم اعتمد الحفظ يدويًا؛ لم تُحفظ أي أسعار بعد.');
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : 'تعذر استيراد شبكة الأسعار.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function commitPreview() {
     if (!preview || !preview.length || busy) return;
     setBusy(true); setFormError('');
@@ -302,10 +253,9 @@ export function PricingGrid({ onNotice }: { onNotice: (message: string) => void 
       <div><h2 id="price-grid-heading">شبكة الأسعار — تحرير مجمّع</h2>
         <p>السعر الأساسي وشرائح الأسعار مع ملخص قراءة فقط للمخزون عبر المخازن النشطة. لا تُعدّل الكميات من شبكة الأسعار؛ يحفظ محرك الأسعار الدفعة ذريًا مع فحص التعارض والتدقيق.</p></div>
       <div className="price-grid-actions">
-        <input ref={importInput} className="price-grid-file-input" type="file" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="استيراد ملف أسعار CSV أو XLSX" onChange={(event) => void importPriceFile(event)} />
-        <button type="button" className="btn outline" onClick={() => importInput.current?.click()} disabled={loading || Boolean(error) || !rows.length || busy || preview !== null} title="استيراد قالب CSV إلى مسودة معاينة؛ لا يحفظ دون اعتماد صريح">
-          <Upload size={15} /> استيراد CSV/XLSX إلى معاينة
-        </button>
+        <a href="/admin/data" className="btn outline" title="تتم كل عمليات استيراد الأسعار من مركز البيانات الموحد">
+          <Upload size={15} /> استيراد الأسعار من المركز الموحد
+        </a>
         <button type="button" className="btn outline" onClick={() => downloadPriceGridCsv(rows)} disabled={loading || Boolean(error) || !rows.length || busy} title="تصدير آخر أسعار محفوظة من الخادم، لا التعديلات غير المعتمدة">
           <Download size={15} /> تصدير CSV
         </button>
