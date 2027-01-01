@@ -179,7 +179,7 @@ describe("default Onyx and bulk business import headers", () => {
     expect(resolveImportProfileMapping("products", ["item_code", "unit"], "item_code"))
       .toEqual({
         requiredColumns: [
-          "item_code", "unit",
+          "item_code", "product_name", "unit",
           "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
         ],
         matchingKey: "item_code",
