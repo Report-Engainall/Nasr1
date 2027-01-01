@@ -1074,6 +1074,10 @@ export function validateCsvRow(
       errors.push(
         `السعر في الحقل "${field}" يجب أن يكون رقمًا غير سالب وبحد أقصى منزلتين عشريتين، وقيمته لا تتجاوز الحد المسموح.`,
       );
+    } else {
+      // Persist canonical ASCII numeric text because the catalog RPC accepts a
+      // strict decimal format, not localized Arabic digits or separators.
+      data[field] = normalized;
     }
   }
   return { row_number: rowNumber, data, status: errors.length ? 'rejected' : 'valid', errors };
