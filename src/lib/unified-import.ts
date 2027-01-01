@@ -3,6 +3,7 @@
  * Raw files are streamed and never persisted; callers persist metadata and normalized rows only.
  */
 import { ONYX_PRO_HEADER_SYNONYMS } from "./onyx-pro-schema";
+import { isValidPriceAmount } from "./price-grid-money";
 
 export type ImportDatasetKind = "products" | "customers" | "suppliers" | "inventory" | "product_units";
 
@@ -43,10 +44,22 @@ export function resolveImportProfileMapping(
       matchingKey: configuredMatchingKey?.trim() || "product_unit_key",
     };
   }
+  // A product may never be created from the bulk-import path without all three
+  // explicit commercial tiers. Missing source prices must not fall through to
+  // the database's legacy zero defaults.
+  const productRequiredColumns = configuredRequiredColumns?.length
+    ? [...configuredRequiredColumns]
+    : [];
   return {
-    requiredColumns: configuredRequiredColumns?.length
-      ? [...configuredRequiredColumns]
-      : ["item_code"],
+    requiredColumns: [...new Set([
+      "item_code",
+      "product_name",
+      "unit",
+      ...productRequiredColumns,
+      "price_wholesale_of_wholesale",
+      "price_wholesale",
+      "price_retail",
+    ])],
     matchingKey: configuredMatchingKey?.trim() || "item_code",
   };
 }
@@ -428,11 +441,15 @@ const LEGACY_DEFAULT_SYNONYMS: Record<string, string> = {
   "سعر الجملة جملة": "price_wholesale_of_wholesale",
   "price_wholesale_of_wholesale": "price_wholesale_of_wholesale",
   "سعر الجملة": "price_wholesale",
+  "الجملة": "price_wholesale",
+  "بيع الجملة": "price_wholesale",
   "سعر البيع جملة": "price_wholesale",
   "سعر البيع بالجملة": "price_wholesale",
   "البيع جملة": "price_wholesale",
   "price_wholesale": "price_wholesale",
   "سعر التجزئة": "price_retail",
+  "التجزئة": "price_retail",
+  "بيع التجزئة": "price_retail",
   "سعر البيع تجزئة": "price_retail",
   "سعر البيع بالتجزئة": "price_retail",
   "البيع تجزئة": "price_retail",
@@ -579,7 +596,10 @@ const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
 };
 
 const REQUIRED_IMPORT_FIELDS: Record<MappedImportKind, readonly string[]> = {
-  products: ["item_code", "product_name", "unit"],
+  products: [
+    "item_code", "product_name", "unit",
+    "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+  ],
   customers: ["customer_code"],
   suppliers: ["supplier_code", "supplier_name"],
   inventory: ["item_code", "quantity", "warehouse_code", "as_of_date"],
@@ -1043,6 +1063,25 @@ export function validateCsvRow(
     if (value !== undefined && value !== '' &&
         (typeof value !== 'string' || normalizeImportNumericValue(value) === null)) {
       errors.push(`الحقل ${field} يجب أن يكون رقماً صالحاً أو استخدم فاصلًا عشريًا واضحًا`);
+    }
+  }
+  for (const field of [
+    "base_price",
+    "price_wholesale_of_wholesale",
+    "price_wholesale",
+    "price_retail",
+  ]) {
+    const value = data[field];
+    if (value === undefined || value === "") continue;
+    const normalized = typeof value === "string" ? normalizeImportNumericValue(value) : null;
+    if (normalized === null || !isValidPriceAmount(Number(normalized))) {
+      errors.push(
+        `السعر في الحقل "${field}" يجب أن يكون رقمًا غير سالب وبحد أقصى منزلتين عشريتين، وقيمته لا تتجاوز الحد المسموح.`,
+      );
+    } else {
+      // Persist canonical ASCII numeric text because the catalog RPC accepts a
+      // strict decimal format, not localized Arabic digits or separators.
+      data[field] = normalized;
     }
   }
   return { row_number: rowNumber, data, status: errors.length ? 'rejected' : 'valid', errors };

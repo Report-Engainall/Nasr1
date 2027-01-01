@@ -113,7 +113,8 @@ const PRICE_IMPORT_HEADERS = {
   retail: 'التجزئة',
 } as const;
 
-function parseCsvRecords(source: string): string[][] {
+export function parsePriceGridCsvRecords(source: string): string[][] {
+  if (source.length > 2_000_000) throw new Error('حجم ملف CSV يتجاوز الحد المسموح به (2 ميجابايت).');
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
@@ -187,7 +188,7 @@ export type PriceGridImportResult = { drafts: PriceGridCsvDrafts; itemCount: num
 
 export function parsePriceGridCsv(source: string, currentRows: readonly ProductPriceGridRow[]): PriceGridImportResult {
   if (source.length > 2_000_000) throw new Error('حجم ملف CSV يتجاوز الحد المسموح به (2 ميجابايت).');
-  return parsePriceGridRecords(parseCsvRecords(source), currentRows);
+  return parsePriceGridRecords(parsePriceGridCsvRecords(source), currentRows);
 }
 
 /** Validate normalized worksheet rows identically for CSV and XLSX before producing unsaved drafts. */

@@ -26,6 +26,7 @@ import { useAuth } from "@/lib/auth";
 import { formatNumber } from "@/lib/format";
 import { AdminPage, Button, Empty, ErrorBox, Loading, TableWrap } from "@/components/AdminPages";
 import { OnyxInventoryReconciliationWorkspace } from "@/components/OnyxInventoryReconciliationWorkspace";
+import { UnifiedProductPricingImport } from "@/components/UnifiedProductPricingImport";
 import {
   DataQualityAccumulator, assertImportFileSignature, detectImportDatasetKind, detectCsvDialect, DEFAULT_SYNONYMS, MAX_IMPORT_FILE_BYTES, MAX_IMPORT_COLUMNS, MAX_IMPORT_ROWS, normalizeOnyxStockBalanceHeader,
   PROCESSING_CHUNK_ROWS, UPLOAD_CHUNK_BYTES, IncrementalSha256, StreamingCsvParser, hashFileSha256,
@@ -59,7 +60,8 @@ type ImportTemplate = {
 };
 
 const IMPORT_TEMPLATE_CATALOG: readonly ImportTemplate[] = [
-  { id: "products-prices", title: "قالب الأصناف والأسعار", fileName: "injaz-products-prices.csv", description: "هوية الصنف والوحدة وشرائح جملة الجملة والجملة والتجزئة بصورة منفصلة.", headers: ["item_code", "product_name", "unit", "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail"], supported: true },
+  { id: "products-prices", title: "قالب الأصناف والأسعار", fileName: "injaz-products-prices.csv", description: "إضافة أصناف جديدة أو تحديث بياناتها مع السعر الأساسي وشرائح جملة الجملة والجملة والتجزئة.", headers: ["item_code", "product_name", "unit", "base_price", "price_wholesale_of_wholesale", "price_wholesale", "price_retail"], supported: true },
+  { id: "price-tier-list", title: "قالب تحديث أسعار الأصناف الحالية", fileName: "aghbari-three-tier-prices.csv", description: "تحديث الأسعار الثلاثة لأصناف موجودة فقط بكود الصنف؛ السعر الأساسي اختياري ولا يتغير عند غيابه.", headers: ["item_code", "price_wholesale_of_wholesale", "price_wholesale", "price_retail"], supported: true },
   { id: "stock-balances", title: "قالب أرصدة المخزون", fileName: "injaz-stock-balances.csv", description: "أرصدة المصدر مرتبطة بالصنف والمخزن وتاريخ الرصيد؛ لا تُرحّل إلى المخزن مباشرة.", headers: ["item_code", "warehouse_code", "warehouse_name", "quantity", "as_of_date"], supported: true },
   { id: "warehouse-analytics", title: "قالب مخزون المستودعات التحليلي", fileName: "injaz-warehouse-stock-analysis.csv", description: "الرصيد والمتاح والمحجوز والتشغيلة وتاريخ الانتهاء للمراجعة والتسوية.", headers: ["item_code", "warehouse_code", "warehouse_name", "quantity", "available_quantity", "reserved_quantity", "as_of_date", "batch_number", "expiry_date"], supported: true },
   { id: "customers", title: "قالب بيانات العملاء", fileName: "injaz-customers.csv", description: "بيانات تعريف العميل والتواصل فقط؛ لا تُحمّل أرصدة أو حدود ائتمان من المصدر.", headers: ["customer_code", "business_name", "customer_name", "contact_name", "phone", "email", "address"], supported: true },
@@ -1343,7 +1345,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
       return;
     }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind)) {
-      setMappingError("تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، لكن لا يوجد حتى الآن مسار اعتماد خادمي آمن لهذا النوع. أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
+      setMappingError(mappingDraft.detectedKind === "pricing" ? "هذا ملف قائمة أسعار مستقلة؛ استخدم أداة «استيراد قوائم الأسعار — الشرائح الثلاث» أعلى النافذة. لن نمرره إلى مسار إنشاء الأصناف." : "تم التعرف على الملف كـ" + IMPORT_DETECTION_LABELS[mappingDraft.detectedKind] + "، ولا يوجد لهذا النوع مسار اعتماد خادمي آمن هنا؛ أوقفنا المتابعة بدل توجيهه خطأً إلى الأصناف.");
       return;
     }
     if (!mappingDraft.kindConfirmed) {
@@ -1385,7 +1387,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
     }
     if (UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind) || !draft.kindConfirmed) {
       setMappingError(UNSUPPORTED_IMPORT_DETECTIONS.has(draft.detectedKind)
-        ? "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
+        ? draft.detectedKind === "pricing" ? "استخدم أداة «استيراد قوائم الأسعار — الشرائح الثلاث» أعلى النافذة؛ هذا المسار لا ينشئ أصنافًا ولا يحدّث الأسعار." : "هذا نوع بيانات معروف لكنه لا يملك معاملة اعتماد خادمية في النظام حاليًا."
         : "يجب اختيار نوع السجلات يدويًا قبل تشغيل الاستيراد.");
       setMappingDraft({ ...draft, step: "mapping" });
       return;
@@ -2110,10 +2112,11 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
         <button type="button" role="tab" aria-selected={activeCenterTab === "quality"} className="import-center-tab" onClick={() => setActiveCenterTab("quality")}>السجل والجودة</button>
       </nav>
       <div className="import-layout" hidden={activeCenterTab !== "import"}>
+        <UnifiedProductPricingImport />
         <section className="panel import-upload-panel">
           <div className="import-upload-icon"><Upload size={26} /></div>
           <h2>رفع ملف للمعالجة</h2>
-          <p>اقرأ ملفات CSV وTSV وTXT المفصول وExcel XLSX/XLSM مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة ولا تغيّر رصيد المستودع بمجرد الرفع. الطلبات وقوائم الأسعار المستقلة وحركة الأصناف لا تُوجّه إلى مسار الأصناف؛ تبقى منفصلة حتى تتوفر لها معاملات خادمية مخصصة.</p>
+          <p>اقرأ ملفات CSV وTSV وTXT المفصول وExcel XLSX/XLSM مباشرة. يكتشف النظام نوع البيانات ويعرض عناوين كل الأعمدة وعينة فعلية من الصفوف، ثم يتيح ربط كل عمود تلقائيًا أو يدويًا قبل إنشاء دفعة. اختر ورقة Excel المقصودة عند تعدد الأوراق. مسارات الاعتماد المتاحة: الأصناف، العملاء، الموردون، وحدات الأصناف، ولقطات أرصدة المخزون التي تظل بانتظار المصالحة المعتمدة. تحديث قوائم الأسعار المستقلة يتم من أداة الشرائح الثلاث أعلى هذه النافذة عبر معاملة أسعار خادمية مخصصة؛ الطلبات وحركة الأصناف لا تُوجّه إلى مسار الأصناف.</p>
           <div className="form-grid">
             <label className="form-field"><span>نوع البيانات في الملف</span>
               <select value={applicationKindOverride ?? "auto"} disabled={stage !== null || Boolean(duplicatePrompt) || Boolean(mappingDraft)}
@@ -2273,7 +2276,7 @@ export function UnifiedImportEngine({ onNotice, refreshVersion = 0, initialJobId
               <small>اختر الورقة المطلوبة. يتم قراءة رأسها وعينة بياناتها من الملف نفسه قبل إنشاء الدفعة.</small>
             </label>}
           </div>
-          {UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="form-error" role="alert">تعرف النظام على الملف كـ{IMPORT_DETECTION_LABELS[mappingDraft.detectedKind]}، لكن لا توجد معاملة اعتماد آمنة لهذا النوع حتى الآن. لن يتم توجيه البيانات إلى مسار الأصناف أو العملاء.</div>}
+          {UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="form-error" role="alert">تعرف النظام على الملف كـ{IMPORT_DETECTION_LABELS[mappingDraft.detectedKind]}، لكن لا يُسمح بتوجيهه إلى مسار الأصناف العام. استخدم أداة «استيراد قوائم الأسعار — الشرائح الثلاث» أعلى النافذة؛ لن يتم إنشاء أصناف أو تعديل الأسعار من هذا المسار العام.</div>}
           {!mappingDraft.kindConfirmed && !UNSUPPORTED_IMPORT_DETECTIONS.has(mappingDraft.detectedKind) && <div className="privacy-note" role="status">النوع غير محسوم آليًا؛ اختر نوع السجلات من القائمة يدويًا قبل الانتقال.</div>}
           <div className="privacy-note"><ShieldCheck size={17} /><span>التعيين الآلي يعتمد المرادفات العربية والإنجليزية المعروفة. أي عمود غير مؤكد يبقى «تجاهل» حتى تعيّنه بنفسك. العمود العام «السعر» لا يُنسب تلقائيًا إلى جملة الجملة أو الجملة أو التجزئة. أرصدة المصدر لا تغيّر المخزون الفعلي عند رفع الملف.</span></div>
           {mappingDraft.step === "mapping" ? <>

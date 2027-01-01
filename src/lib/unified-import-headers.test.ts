@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ONYX_ORDER_COLUMNS } from "@/lib/onyx-export";
-import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportApplicationKind, resolveImportProfileMapping, suggestImportColumnMapping, validateImportColumnMapping } from "@/lib/unified-import";
+import { detectImportDatasetKind, normalizeHeader, normalizeOnyxStockBalanceHeader, resolveImportApplicationKind, resolveImportProfileMapping, suggestImportColumnMapping, validateCsvRow, validateImportColumnMapping } from "@/lib/unified-import";
 
 describe("default Onyx and bulk business import headers", () => {
   it("maps every one of the 27 official Onyx order-template column labels", () => {
@@ -175,9 +175,56 @@ describe("default Onyx and bulk business import headers", () => {
       .toBe("product_units");
   });
 
-  it("preserves the active product profile rules for product files", () => {
+  it("requires every tier on each product row and validates its amount before staging", () => {
+    const profile = resolveImportProfileMapping("products", ["item_code"], "item_code");
+    const headers = [
+      "item_code", "product_name", "unit",
+      "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+    ];
+    const valid = validateCsvRow(
+      ["000041", "طحين فاخر", "كيس", "١١٩٫٥", "122", "131.25"],
+      headers,
+      2,
+      profile.matchingKey,
+      profile.requiredColumns,
+    );
+    expect(valid.status).toBe("valid");
+    expect(valid.data).toMatchObject({
+      price_wholesale_of_wholesale: "119.5",
+      price_wholesale: "122",
+      price_retail: "131.25",
+    });
+
+    const missingTier = validateCsvRow(
+      ["000041", "طحين فاخر", "كيس", "119.5", "", "131.25"],
+      headers,
+      3,
+      profile.matchingKey,
+      profile.requiredColumns,
+    );
+    expect(missingTier.status).toBe("rejected");
+    expect(missingTier.errors).toContain('الحقل الإلزامي "price_wholesale" مفقود أو فارغ');
+
+    const invalidTier = validateCsvRow(
+      ["000041", "طحين فاخر", "كيس", "119.555", "122", "131.25"],
+      headers,
+      4,
+      profile.matchingKey,
+      profile.requiredColumns,
+    );
+    expect(invalidTier.status).toBe("rejected");
+    expect(invalidTier.errors.some((error) => error.includes("price_wholesale_of_wholesale"))).toBe(true);
+  });
+
+  it("preserves configured product profile rules and always requires all three commercial price tiers", () => {
     expect(resolveImportProfileMapping("products", ["item_code", "unit"], "item_code"))
-      .toEqual({ requiredColumns: ["item_code", "unit"], matchingKey: "item_code" });
+      .toEqual({
+        requiredColumns: [
+          "item_code", "product_name", "unit",
+          "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+        ],
+        matchingKey: "item_code",
+      });
   });
 });
 
@@ -203,11 +250,31 @@ describe("editable import column mapping", () => {
       .toEqual(["warehouse_code", "quantity", "as_of_date", "item_code"]);
   });
 
-  it("requires a product match key, name and unit before staging", () => {
-    expect(validateImportColumnMapping(["الكود", "الاسم", "الوحدة"],
-      ["item_code", "product_name", "unit"], "products")).toEqual([]);
+  it("requires product identity, name, unit and every commercial price tier before staging", () => {
+    const required = [
+      "item_code", "product_name", "unit",
+      "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+    ];
+    const headers = ["الكود", "الاسم", "الوحدة", "جملة الجملة", "الجملة", "التجزئة"];
+    expect(validateImportColumnMapping(headers, required, "products")).toEqual([]);
+
+    const withoutTiers = validateImportColumnMapping(
+      ["الكود", "الاسم", "الوحدة"],
+      ["item_code", "product_name", "unit"],
+      "products",
+    );
+    expect(withoutTiers).toEqual(expect.arrayContaining([
+      expect.stringContaining("price_wholesale_of_wholesale"),
+      expect.stringContaining("price_wholesale"),
+      expect.stringContaining("price_retail"),
+    ]));
+
     expect(validateImportColumnMapping(["الكود", "الاسم"], ["item_code", ""], "products"))
-      .toEqual(expect.arrayContaining([expect.stringContaining("product_name"), expect.stringContaining("unit")]));
+      .toEqual(expect.arrayContaining([
+        expect.stringContaining("product_name"),
+        expect.stringContaining("unit"),
+        expect.stringContaining("price_wholesale_of_wholesale"),
+      ]));
   });
 
   it("rejects duplicate target mappings and requires a warehouse/date for stock snapshots", () => {
