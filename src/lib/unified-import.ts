@@ -43,10 +43,19 @@ export function resolveImportProfileMapping(
       matchingKey: configuredMatchingKey?.trim() || "product_unit_key",
     };
   }
+  // A product may never be created from the bulk-import path without all three
+  // explicit commercial tiers. Missing source prices must not fall through to
+  // the database's legacy zero defaults.
+  const productRequiredColumns = configuredRequiredColumns?.length
+    ? [...configuredRequiredColumns]
+    : ["item_code", "product_name", "unit"];
   return {
-    requiredColumns: configuredRequiredColumns?.length
-      ? [...configuredRequiredColumns]
-      : ["item_code"],
+    requiredColumns: [...new Set([
+      ...productRequiredColumns,
+      "price_wholesale_of_wholesale",
+      "price_wholesale",
+      "price_retail",
+    ])],
     matchingKey: configuredMatchingKey?.trim() || "item_code",
   };
 }
@@ -579,7 +588,10 @@ const IMPORT_MAPPING_FIELDS: Record<MappedImportKind, readonly string[]> = {
 };
 
 const REQUIRED_IMPORT_FIELDS: Record<MappedImportKind, readonly string[]> = {
-  products: ["item_code", "product_name", "unit"],
+  products: [
+    "item_code", "product_name", "unit",
+    "price_wholesale_of_wholesale", "price_wholesale", "price_retail",
+  ],
   customers: ["customer_code"],
   suppliers: ["supplier_code", "supplier_name"],
   inventory: ["item_code", "quantity", "warehouse_code", "as_of_date"],
