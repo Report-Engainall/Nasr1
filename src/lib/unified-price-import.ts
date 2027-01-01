@@ -32,6 +32,22 @@ const ALLOWED_PRICE_FIELDS = new Set<string>([
   ...REQUIRED_PRICE_FIELDS,
 ]);
 
+export const UNIFIED_PRICE_IMPORT_FIELD_OPTIONS = [
+  { value: "item_code", label: "كود الصنف" },
+  { value: "price_wholesale_of_wholesale", label: "جملة الجملة" },
+  { value: "price_wholesale", label: "الجملة" },
+  { value: "price_retail", label: "التجزئة" },
+  { value: "base_price", label: "السعر الأساسي الداخلي (اختياري)" },
+] as const;
+
+/** Suggest only recognized, unambiguous import fields; all other columns stay ignored. */
+export function suggestUnifiedPriceImportMapping(headers: readonly string[]): string[] {
+  return headers.map((header) => {
+    const field = normalizeHeader(String(header ?? "").trim());
+    return ALLOWED_PRICE_FIELDS.has(field) ? field : "";
+  });
+}
+
 function normalizePriceAmount(value: string): number | null {
   const normalized = value.trim()
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
@@ -66,16 +82,26 @@ function sourcePrice(
 export function prepareUnifiedPriceImport(
   inputRecords: readonly (readonly string[])[],
   currentRows: readonly ProductPriceGridRow[],
+  columnMapping?: readonly string[],
 ): UnifiedPriceImportPreviewRow[] {
   const records = inputRecords
     .map((record) => [...record])
     .filter((record) => record.some((cell) => String(cell ?? "").trim() !== ""));
   if (records.length < 2) throw new Error("ملف الأسعار فارغ أو لا يحتوي على صفوف بيانات.");
 
-  const headers = records[0].map((header) => normalizeHeader(String(header ?? "").trim()));
+  const headers = records[0].map((header) => String(header ?? "").trim());
+  const mapping = columnMapping
+    ? [...columnMapping]
+    : suggestUnifiedPriceImportMapping(headers);
+  if (mapping.length !== headers.length) {
+    throw new Error("عدد تعيينات الأعمدة لا يطابق عدد عناوين الملف.");
+  }
   const indexes = new Map<string, number>();
-  for (const [index, field] of headers.entries()) {
-    if (!ALLOWED_PRICE_FIELDS.has(field)) continue;
+  for (const [index, field] of mapping.entries()) {
+    if (!field) continue;
+    if (!ALLOWED_PRICE_FIELDS.has(field)) {
+      throw new Error("حقل ربط غير مسموح لقائمة الأسعار: " + field + ".");
+    }
     if (indexes.has(field)) {
       throw new Error("تم ربط أكثر من عمود بالحقل «" + field + "». احتفظ بعمود واحد لكل سعر.");
     }
