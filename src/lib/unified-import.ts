@@ -3,6 +3,7 @@
  * Raw files are streamed and never persisted; callers persist metadata and normalized rows only.
  */
 import { ONYX_PRO_HEADER_SYNONYMS } from "./onyx-pro-schema";
+import { isValidPriceAmount } from "./price-grid-money";
 
 export type ImportDatasetKind = "products" | "customers" | "suppliers" | "inventory" | "product_units";
 
@@ -1058,6 +1059,21 @@ export function validateCsvRow(
     if (value !== undefined && value !== '' &&
         (typeof value !== 'string' || normalizeImportNumericValue(value) === null)) {
       errors.push(`الحقل ${field} يجب أن يكون رقماً صالحاً أو استخدم فاصلًا عشريًا واضحًا`);
+    }
+  }
+  for (const field of [
+    "base_price",
+    "price_wholesale_of_wholesale",
+    "price_wholesale",
+    "price_retail",
+  ]) {
+    const value = data[field];
+    if (value === undefined || value === "") continue;
+    const normalized = typeof value === "string" ? normalizeImportNumericValue(value) : null;
+    if (normalized === null || !isValidPriceAmount(Number(normalized))) {
+      errors.push(
+        `السعر في الحقل "${field}" يجب أن يكون رقمًا غير سالب وبحد أقصى منزلتين عشريتين، وقيمته لا تتجاوز الحد المسموح.`,
+      );
     }
   }
   return { row_number: rowNumber, data, status: errors.length ? 'rejected' : 'valid', errors };
